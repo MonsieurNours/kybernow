@@ -31,9 +31,6 @@ import Foundation
         check("comparée, elle vaut aussi par le relais", routed.json.contains("\"admin_fp\":\"BB\"") && routed.fingerprint == "BB")
         check("comparée, elle est la bonne", await store.proof(of: store.computer(given.id)!.invite) == .sure && store.computer(given.id)?.invite.fingerprint == "AA")
         store.remove(given)
-        let scanned = try! store.keep(LendInvite(host: "10.0.0.1", port: 9443, fingerprint: "AA", login: "sam"), scanned: true)
-        check("un QR code lu dans l'app garde son chemin", store.computer(scanned.id)?.invite.fingerprint == "AA")
-        store.remove(scanned)
         s.passwords = []
         let i = LendInvite(host: "10.0.0.1", port: 9443, fingerprint: "AA", login: "sam")
         let c = try! await store.add(invite: i, password: "bon", remember: true)

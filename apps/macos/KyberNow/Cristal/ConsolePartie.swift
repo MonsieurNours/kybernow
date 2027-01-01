@@ -38,6 +38,7 @@ struct PlayStationChrome: View {
         ZStack(alignment: .top) {
             StageContent(page: session.stagePage, kind: .console, tint: .rubis, overPicture: session.stageHasPicture, title: !session.isFullScreen)
                 .environment(\.colorScheme, session.stageDark ? .dark : .light)
+                .preference(key: StagePageKey.self, value: session.stagePage.id)
             if session.phase == .streaming {
                 ConsoleDesk(session: session, store: store)
                 notice.frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 16).allowsHitTesting(false)
@@ -46,10 +47,11 @@ struct PlayStationChrome: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea()
+        .onPreferenceChange(StagePageKey.self) { session.pageShown = $0 }
         .onPreferenceChange(SessionBarRectKey.self) { if $0 != .zero { session.barRect = $0 } }
         .environment(\.kn, KNPalette(dark: true, tint: .rubis))
         // Sur la vidéo, aucun geste ne se redessine à la cadence de l'écran.
-        .environment(\.knPainted, session.phase == .streaming && session.painter != nil)
+        .environment(\.knPainted, session.tracing)
         .environment(\.knCalm, session.phase == .streaming && session.hasPlay)
         .environment(\.knStill, session.stillOnVideo)
         .environment(\.knDeck, session.padMode ? session.deck : nil)
@@ -236,8 +238,14 @@ struct ConsolePicture: View {
         SessionPanel(title: t("group.picture"), maxHeight: maxHeight, close: close) {
             VStack(alignment: .leading, spacing: 0) {
                 PartTitle(gm("settings.appliesRightAway"), .vite)
-                PanelRow(name: t("common.upscaleThePictureToThe"), ruled: false) { PanelSwitch(label: t("common.upscaleThePictureToThe"), on: s.upscale) { v in update { $0.upscale = v } } }
-                if s.upscale {
+                let stopped = session.upscaleStopped, shown = s.upscales && !stopped
+                PanelRow(name: t("common.upscaleThePictureToThe"), help: s.upscaleHeld ?? (s.upscales && stopped ? UpscaleRule.cutHelp : nil), warns: s.upscaleHeld != nil || s.upscales && stopped, ruled: false) {
+                    PanelSwitch(label: t("common.upscaleThePictureToThe"), on: shown) { v in
+                        update { $0.upscale = v }
+                        if v, stopped { session.upscaleAgain(s.upscaleSettings) }
+                    }
+                }
+                if shown {
                     PanelStack(name: t("common.sharpness") + " · " + PSText.percent(s.sharpness), ruled: false) {
                         PanelSlider(label: t("common.sharpness"), spoken: PSText.percent(s.sharpness), value: Double(s.sharpness) / 100) { v, done in if done { update { $0.sharpness = Int((v * 20).rounded()) * 5 } } }
                     }

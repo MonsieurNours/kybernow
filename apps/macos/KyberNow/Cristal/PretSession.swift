@@ -143,6 +143,7 @@ struct SessionLend: View {
     /// La carte arrive pendant qu'on joue : ses boutons attendent une demi-seconde.
     @State private var gate = ListGate()
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.knPainted) private var painted
 
     var body: some View {
         let asked = session.lendShown
@@ -152,10 +153,10 @@ struct SessionLend: View {
                 LendAskCard(request: asked, busy: session.lendAnswering) { yes in gate.run { session.answerLend(asked, yes) } }
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { session.lendAskedRect = $0 }
                     .padding(.top, session.barVisible && session.barAnchor == nil ? 72 : 24).padding(.trailing, 24)
-                    .transition(SurfacePainter.on ? .identity : .opacity)
+                    .transition(painted ? .identity : .opacity)
             }
             if session.isBorrower, session.phase == .streaming, let notice = session.lendNotice {
-                LendLeaving(notice: notice, host: session.lendHost).allowsHitTesting(false).transition(SurfacePainter.on ? .identity : .opacity)
+                LendLeaving(notice: notice, host: session.lendHost).allowsHitTesting(false).transition(painted ? .identity : .opacity)
             }
         }
         .animation(reduce ? nil : .easeOut(duration: 0.25), value: asked?.id)

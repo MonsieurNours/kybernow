@@ -7,6 +7,7 @@
   import { errorText, notify } from '../lib/store.svelte'
   import Confirm from './Confirm.svelte'
   import FormField from './FormField.svelte'
+  import Prints from './Prints.svelte'
   import { typedHour } from './look'
   import { href } from './nav.svelte'
   import { a } from './text'
@@ -100,6 +101,7 @@
     </div>
   </form>
   {#if friend}
+    <Prints who={friend.name} />
     <div class="w-fin">
       <Button size="small" kind="bare" bind:el={deleteButton} onclick={() => (deleting = true)}>{a('friends.deleteSAccount', { personne: friend.name })}</Button>
       <Confirm open={deleting} {busy} text={a('friends.deleteSAccountWillNo', { personne: friend.name })} yes={a('common.delete')} onyes={remove} oncancel={() => (deleting = false)} back={() => deleteButton} />

@@ -238,9 +238,15 @@ impl HostSettings {
         self.changes() > 0
     }
 
-    /// L'agrandissement est allumé : le choix de la personne, sinon la valeur du profil (éteint en Jeu, et sur batterie).
-    pub fn upscales(&self, battery: bool) -> bool {
-        kybernow_rules::upscale::on(self.upscale, Some(self.profile.id()), battery)
+    /// L'agrandissement est allumé : le choix de la personne, qui gagne toujours, sinon la valeur du profil, batterie
+    /// et coupure retenue (`slow`) comprises.
+    pub fn upscales(&self, battery: bool, slow: bool) -> bool {
+        kybernow_rules::upscale::on(self.upscale, Some(self.profile.id()), battery, slow)
+    }
+
+    /// Pourquoi il est éteint sans que la personne l'ait choisi.
+    pub fn upscale_held(&self, battery: bool, slow: bool) -> Option<kybernow_rules::upscale::Held> {
+        kybernow_rules::upscale::held(self.upscale, Some(self.profile.id()), battery, slow)
     }
 
     /// Combien de réglages s'écartent du profil.
@@ -871,6 +877,10 @@ pub struct StationMemory {
     /// Dernière vérification demandée à la Station : la version de l'app d'alors, et quand.
     pub checked_app_version: Option<String>,
     pub checked_at: u64,
+    /// Dernière lecture hors de chez soi, de même ; refusée, pas avant cette heure.
+    pub away_app_version: Option<String>,
+    pub away_at: u64,
+    pub away_not_before: u64,
 }
 
 impl Store {

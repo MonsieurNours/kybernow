@@ -191,6 +191,7 @@
     "fits": "The picture already matches {place}.",
     "near": "The picture nearly matches {place}: upscaling it would gain nothing.",
     "active": "From {from} to {place}’s {to}.",
+    "battery": "Off on battery. You can turn it on.",
     "slow": "Turned itself off: this device was too slow.",
     "cut": "Upscaling turned itself off: this device was too slow."
   },

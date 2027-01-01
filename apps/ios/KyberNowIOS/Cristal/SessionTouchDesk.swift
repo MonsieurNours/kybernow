@@ -156,7 +156,7 @@ extension SessionController {
         // Le téléviseur agrandit déjà l'image : rien à choisir sur l'Apple TV.
         #if !os(tvOS)
         if Available.sharpUpscale, let state = upscaleState {
-            facts.upscale = .init(on: s.upscales && !state.cut, help: state.help, warns: state.cut)
+            facts.upscale = .init(on: s.upscales && !state.cut, help: s.upscaleHeld?.help ?? state.help, warns: state.cut || s.upscaleHeld?.cut == true)
             facts.sharpness = (Double(s.sharpness) / 100, t("common.pct", ["n": "\(s.sharpness)"]))
         }
         #endif

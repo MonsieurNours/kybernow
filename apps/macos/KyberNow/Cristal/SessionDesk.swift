@@ -84,7 +84,7 @@ extension SessionController {
             facts.displays = .init(options: (0..<3).map { .init(id: $0, title: r("value.vus.\($0)")) }, selection: ScreensChoice.allCases.firstIndex(of: s.screens))
         }
         if Available.sharpUpscale, let state = upscaleState {
-            facts.upscale = .init(on: s.upscales && !state.cut, help: state.help, warns: state.cut)
+            facts.upscale = .init(on: s.upscales && !state.cut, help: s.upscaleHeld?.help ?? state.help, warns: state.cut || s.upscaleHeld?.cut == true)
             facts.sharpness = (Double(s.sharpness) / 100, t("common.pct", ["n": "\(s.sharpness)"]))
         }
         // Sans écran virtuel, l'ordinateur garde ses écrans : rien ne se choisit, et on dit pourquoi.

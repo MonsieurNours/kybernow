@@ -7,6 +7,7 @@
 
 use std::time::Instant;
 
+use kybernow_rules::upscale::Held;
 use kybernow_ui::appli::{Change, Page, Ui, Value};
 use kybernow_ui::computer_page::{self as station_page, Here, catalogue, free, lasted, launches, part, sharing, videos, wakers};
 use kybernow_ui::textes::{tx, txv};
@@ -285,7 +286,13 @@ fn image_rows(app: &App, h: &Host, l: &Lines, p: &Picture, console: bool) -> Vec
         Some(colours),
         Some(Row::choice("transport", st.reliable as usize)),
         size,
-        Some(Row::switch("agrandir", st.upscales(app.machine.on_battery()))),
+        Some({
+            let (battery, slow) = (app.machine.on_battery(), app.cuts.has(st.profile.id()));
+            Row::switch("agrandir", st.upscales(battery, slow)).said(st.upscale_held(battery, slow).map(|w| tx(match w {
+                Held::Slow => "session.upscaling.turnedItselfOffThisDevice",
+                Held::Battery => "session.upscaling.offOnBatteryYouCanTurn",
+            })))
+        }),
         Some(Row::slider("nettete", u32::from(st.sharpness), 100)),
         rate,
         screens,
@@ -325,9 +332,11 @@ fn station(app: &App, h: &Host, d: &Desk, console: bool) -> Section {
     let said = op.and_then(|o| match &o.step { StationStep::Done(m) | StationStep::Failed(m) => Some(m.clone()), _ => None });
     let relay = app.station_via_relay(&h.id);
     let new = known.filter(|s| s.available).and_then(|s| s.update_version.clone());
+    // Hors de chez soi, la mise à jour se lance d'ici si la Station le permet.
+    let far = relay && new.is_some() && live.is_some_and(|l| l.online == Online::Away && l.far_update);
     let may = |f: fn(&crate::computer::Rights) -> bool| rights.is_none_or(f) && !relay;
     // Ce qui empêche de l'installer d'ici prend la place du bouton.
-    let why = if relay { Some(app::station_via_relay_text().to_string()) } else if known.is_some_and(|s| !s.supported) { Some(app::too_old_text().into()) } else {
+    let why = if relay && !far { Some(app::station_via_relay_text().to_string()) } else if known.is_some_and(|s| !s.supported) { Some(app::too_old_text().into()) } else {
         match (&new, known) {
             (Some(v), Some(s)) if s.requires_setup => Some(app::requires_setup_text(v)),
             _ => rights.filter(|r| !r.update).map(|r| r.text.clone()),
@@ -342,7 +351,7 @@ fn station(app: &App, h: &Host, d: &Desk, console: bool) -> Section {
     let mut restart = Row::action("relance").off(!busy && !app.station_ready(&h.id) || !may(|r| r.restart));
     // Grisé, le bouton dit pourquoi.
     if !busy {
-        let why = if relay { Some(app::station_via_relay_text().to_string()) }
+        let why = if far { Some(tr("Hors de chez vous, l’app ne peut pas redémarrer la Station.", "Away from home, the app can’t restart the Station.").to_string()) } else if relay { Some(app::station_via_relay_text().to_string()) }
             else if let Some(r) = rights.filter(|r| !r.restart) { Some(if r.text.is_empty() { tr("Cet appareil n’a pas le droit de la redémarrer.", "This device isn’t allowed to restart it.").into() } else { r.text.clone() }) }
             else if known.is_some_and(|s| s.installing) || op.is_some_and(|o| o.busy()) { Some(tx("settings.stationUpdate.cours").into()) }
             else if !app.station_ready(&h.id) { Some(format!("{}.", tx("link.errors.asleep.title"))) } else { None };
@@ -647,6 +656,12 @@ pub fn set(app: &mut App, id: &str, key: &str, v: &Value) -> Vec<Action> {
         "agrandir" | "nettete" => {
             let Some(h) = app.store.host_mut(id) else { return Vec::new() };
             if key == "agrandir" { h.settings.upscale = Some(on) } else { h.settings.sharpness = i.min(100) as u8 }
+            // Allumé par la personne, session ouverte ou non : une coupure retenue s'efface.
+            if key == "agrandir" && on {
+                let profile = h.settings.profile.id();
+                app.cuts.forgive(profile);
+                app.keep_cuts();
+            }
             save()
         }
         "garder" => flip(app, S::Picture, Setting::KeepImage, on),

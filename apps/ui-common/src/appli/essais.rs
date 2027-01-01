@@ -93,7 +93,7 @@ fn la_plongee_d_un_bout_a_l_autre() {
     assert!(t.win.surface.pix.data().iter().all(|v| *v == 0));
     t.ui.session_over();
     t.wait(1200.0);
-    assert!(t.there(".fin") && t.focus() == "connecter");
+    assert!(t.ui.mode == Mode::Home && t.there("[data-a=connecter]") && t.focus() == "connecter", "droit à l'accueil");
 }
 
 #[test]
@@ -1031,4 +1031,16 @@ fn un_bouton_eteint_garde_le_foyer() {
     t.wait(300.0);
     t.send(Event::Choose("[data-id=preter]".into()));
     assert!(t.orders().is_empty());
+}
+
+/// Une panne joue Accroc ; une session finie faute d'activité, ou reprise ailleurs, joue Retour.
+#[test]
+fn une_fin_sans_panne_ne_sonne_pas_comme_un_echec() {
+    for (broke, sound) in [(true, "snag"), (false, "back")] {
+        let mut t = Try::new(Place::Tv);
+        t.ui.orders.clear();
+        t.ui.failed(crate::vues::parcours::View::X1, Default::default(), broke);
+        let heard: Vec<_> = t.ui.orders.iter().filter_map(|o| if let Order::Sound(s) = o { Some(*s) } else { None }).collect();
+        assert_eq!(heard, [sound]);
+    }
 }

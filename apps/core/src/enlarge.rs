@@ -6,19 +6,70 @@
 
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Instant;
 
 use crate::follow::Size;
 use crate::i18n::Lang;
 use crate::profile::Profile;
 use crate::upscale::{self, Draw, State, Upscale};
+use kybernow_rules::upscale::Held;
 
 /// Allumé pour cet ordinateur ? `profile` : le nom gardé avec ses réglages. Dans
 /// ces apps, une retouche garde le nom du profil dont elle part : il n'y a pas
-/// d'autre base.
-pub fn chosen(choice: Option<bool>, profile: &str, battery: bool) -> bool {
-    upscale::on(choice, Profile::parse(profile), None, battery)
+/// d'autre base. `slow` : [`Cuts::has`] pour ce profil.
+pub fn chosen(choice: Option<bool>, profile: &str, battery: bool, slow: bool) -> bool {
+    upscale::on(choice, Profile::parse(profile), None, battery, slow)
+}
+
+/// Pourquoi il est éteint sans que la personne l'ait choisi, pour les réglages.
+pub fn held(choice: Option<bool>, profile: &str, battery: bool, slow: bool, lang: Lang) -> Option<HeldView> {
+    let h = kybernow_rules::upscale::held(choice, Profile::parse(profile).map(Profile::key), battery, slow)?;
+    Some(HeldView { help: upscale::held_text(lang, h), cut: h == Held::Slow })
+}
+
+/// Un texte pour les réglages ; `cut` : il s'est coupé tout seul.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct HeldView {
+    pub help: String,
+    pub cut: bool,
+}
+
+/// Les profils où cet appareil n'a pas suivi, sans que la personne ait rien
+/// choisi : sans cela, les mêmes secondes lentes reviendraient à chaque session.
+/// Une seule liste pour toute l'app, sessions et réglages.
+pub struct Cuts {
+    kept: Mutex<BTreeSet<String>>,
+    save: Box<dyn Fn(Vec<String>) + Send + Sync>,
+}
+
+impl Cuts {
+    /// `save` garde la liste à chaque changement, dans l'ordre.
+    pub fn new(kept: impl IntoIterator<Item = String>, save: impl Fn(Vec<String>) + Send + Sync + 'static) -> Self {
+        Self { kept: Mutex::new(kept.into_iter().collect()), save: Box::new(save) }
+    }
+
+    pub fn has(&self, profile: &str) -> bool {
+        self.change(|k| (k.contains(profile), false))
+    }
+
+    /// La personne allume l'agrandissement, session ouverte ou non.
+    pub fn forgive(&self, profile: &str) {
+        self.change(|k| ((), k.remove(profile)));
+    }
+
+    fn add(&self, profile: &str) {
+        self.change(|k| ((), k.insert(profile.to_string())));
+    }
+
+    fn change<T>(&self, f: impl FnOnce(&mut BTreeSet<String>) -> (T, bool)) -> T {
+        let mut k = self.kept.lock().unwrap_or_else(|e| e.into_inner());
+        let (out, changed) = f(&mut k);
+        if changed {
+            (self.save)(k.iter().cloned().collect());
+        }
+        out
+    }
 }
 
 /// Ce que le panneau Image montre de l'agrandissement.
@@ -27,6 +78,9 @@ pub struct View {
     pub help: String,
     /// Il s'est coupé tout seul.
     pub cut: bool,
+    /// Allumé maintenant : le choix, sinon la valeur d'office, batterie et
+    /// coupure comprises.
+    pub on: bool,
 }
 
 struct Kept {
@@ -36,8 +90,7 @@ struct Kept {
     profile: String,
     /// Le dernier `set` : le même ne redessine rien.
     applied: Option<(Option<bool>, String, u8, bool)>,
-    /// Les profils où cet appareil n'a pas suivi, gardés par l'app d'une session à l'autre.
-    cuts: BTreeSet<String>,
+    battery: bool,
     /// L'écran principal de la session, dont on parle.
     screen: u32,
 }
@@ -52,14 +105,14 @@ pub struct Enlarge {
     turn: AtomicU64,
     started: Instant,
     cut: OnceLock<Box<dyn Fn() + Send + Sync>>,
-    memory: OnceLock<Box<dyn Fn(Vec<String>) + Send + Sync>>,
+    cuts: OnceLock<Arc<Cuts>>,
 }
 
 impl Default for Enlarge {
     fn default() -> Self {
         let mut rule = Upscale::new();
         rule.set(false, upscale::DEFAULT_SHARPNESS);
-        Self { kept: Mutex::new(Kept { rule, choice: None, profile: String::new(), applied: None, cuts: BTreeSet::new(), screen: 0 }), on: AtomicBool::new(false), turn: AtomicU64::new(0), started: Instant::now(), cut: OnceLock::new(), memory: OnceLock::new() }
+        Self { kept: Mutex::new(Kept { rule, choice: None, profile: String::new(), applied: None, battery: false, screen: 0 }), on: AtomicBool::new(false), turn: AtomicU64::new(0), started: Instant::now(), cut: OnceLock::new(), cuts: OnceLock::new() }
     }
 }
 
@@ -77,25 +130,28 @@ impl Enlarge {
 
     /// Les réglages de l'ordinateur : au départ, puis à chaque changement, d'où
     /// qu'il vienne (panneau, réglages ouverts pendant la session, profil).
-    /// Rallumé par la personne, il a de nouveau sa chance ; un changement de
-    /// profil n'efface pas une coupure. Un profil où cet appareil n'a pas suivi
-    /// (`remember`) reste coupé. `battery` : l'appareil est sur batterie. Le même
+    /// Un choix de la personne gagne toujours ; l'allumer redonne sa chance à
+    /// l'agrandissement. Sans choix, un profil où cet appareil n'a pas suivi
+    /// ([`Cuts`]) reste éteint, et un changement de profil n'efface pas une
+    /// coupure de cette session. `battery` : l'appareil est sur batterie. Le même
     /// réglage redonné ne fait rien.
     pub fn set(&self, choice: Option<bool>, profile: &str, sharpness: u8, battery: bool) {
-        let on = chosen(choice, profile, battery);
         let mut k = self.kept();
+        let lit = choice == Some(true) && k.choice.is_some_and(|c| c != Some(true));
+        if lit {
+            self.forgive(profile);
+        }
+        let on = chosen(choice, profile, battery, self.slow(profile));
+        k.battery = battery;
         if k.applied.as_ref() == Some(&(choice, profile.to_string(), sharpness, on)) {
             return;
         }
         k.applied = Some((choice, profile.to_string(), sharpness, on));
-        let lit = choice == Some(true) && k.choice.is_some_and(|c| c != Some(true));
         k.choice = Some(choice);
         k.profile = profile.to_string();
         k.rule.set(on, sharpness);
         if lit {
-            self.forgive(k);
-        } else if k.cuts.contains(profile) {
-            k.rule.cut();
+            k.rule.retry();
         }
         self.on.store(on, Ordering::Relaxed);
         self.turn.fetch_add(1, Ordering::Relaxed);
@@ -103,34 +159,26 @@ impl Enlarge {
 
     /// Coupé tout seul, puis rallumé : le réglage, lui, n'avait pas changé.
     pub fn again(&self) {
-        self.forgive(self.kept());
+        let mut k = self.kept();
+        k.rule.retry();
+        self.forgive(&k.profile);
         self.turn.fetch_add(1, Ordering::Relaxed);
     }
 
-    /// La personne redonne sa chance à l'agrandissement, dans ce profil.
-    fn forgive(&self, mut k: MutexGuard<'_, Kept>) {
-        k.rule.retry();
-        let profile = k.profile.clone();
-        if k.cuts.remove(&profile) {
-            self.tell_memory(k);
+    fn slow(&self, profile: &str) -> bool {
+        self.cuts.get().is_some_and(|c| c.has(profile))
+    }
+
+    fn forgive(&self, profile: &str) {
+        if let Some(c) = self.cuts.get() {
+            c.forgive(profile);
         }
     }
 
-    fn tell_memory(&self, k: MutexGuard<'_, Kept>) {
-        let cuts = k.cuts.iter().cloned().collect();
-        // Rendu avant d'appeler l'app, qui peut reposer ses réglages.
-        drop(k);
-        if let Some(f) = self.memory.get() {
-            f(cuts);
-        }
-    }
-
-    /// Les profils où cet appareil n'a pas suivi, lus par l'app avant le premier
-    /// `set`, et qui les garde quand ils changent : sans cela, les mêmes secondes
-    /// lentes reviendraient à chaque session.
-    pub fn remember(&self, cuts: impl IntoIterator<Item = String>, changed: impl Fn(Vec<String>) + Send + Sync + 'static) {
-        self.kept().cuts = cuts.into_iter().collect();
-        let _ = self.memory.set(Box::new(changed));
+    /// Où retenir une coupure d'une session à l'autre ; à donner avant le premier
+    /// `set`. Sans cela, rien ne se retient.
+    pub fn remember(&self, cuts: Arc<Cuts>) {
+        let _ = self.cuts.set(cuts);
     }
 
     /// Qui prévenir, une fois par session, quand il se coupe tout seul (appelé
@@ -170,13 +218,13 @@ impl Enlarge {
         let mut k = self.kept();
         let before = k.rule.is_cut();
         let told = k.rule.drawn(now, ms);
-        if k.rule.is_cut() && !before {
-            let profile = k.profile.clone();
-            k.cuts.insert(profile);
-            self.tell_memory(k);
-        } else {
-            drop(k);
+        // Un choix de la personne garde sa chance à chaque session, et la batterie ralentit la carte : rien à retenir.
+        if k.rule.is_cut() && !before && k.choice == Some(None) && !k.battery {
+            if let Some(c) = self.cuts.get() {
+                c.add(&k.profile);
+            }
         }
+        drop(k);
         if told {
             log::info!("agrandissement coupé : {ms:.1} ms par image, cet appareil ne suit pas");
             if let Some(f) = self.cut.get() {
@@ -205,7 +253,13 @@ impl Enlarge {
     pub fn view(&self, lang: Lang, window: bool) -> Option<View> {
         let k = self.kept();
         let state = k.rule.state(k.screen);
-        Some(View { help: state.text(lang, window)?, cut: matches!(state, State::TooSlow { .. }) })
+        let help = state.text(lang, window)?;
+        let choice = k.choice.flatten();
+        let (slow, tired) = (self.slow(&k.profile), matches!(state, State::TooSlow { .. }));
+        Some(match held(choice, &k.profile, k.battery, slow, lang) {
+            Some(h) => View { help: h.help, cut: h.cut, on: false },
+            None => View { help, cut: tired, on: chosen(choice, &k.profile, k.battery, slow) && !tired },
+        })
     }
 }
 
@@ -230,8 +284,8 @@ mod tests {
         let e = Enlarge::default();
         assert_eq!(e.picture(1, true, HD, UHD), Draw::Plain);
         for (profile, on) in [("jeu", false), ("bureau", true), ("max", true), ("auto", true), ("inconnu", false)] {
-            assert_eq!(chosen(None, profile, false), on, "{profile}");
-            assert!(chosen(Some(true), profile, false) && !chosen(Some(false), profile, false));
+            assert_eq!(chosen(None, profile, false, false), on, "{profile}");
+            assert!(chosen(Some(true), profile, false, false) && !chosen(Some(false), profile, false, false));
             e.set(None, profile, 40, false);
             assert_eq!(e.picture(1, true, HD, UHD) != Draw::Plain, on, "{profile}");
         }
@@ -247,7 +301,7 @@ mod tests {
         e.set(Some(true), "jeu", 80, false);
         assert_eq!(e.picture(1, true, HD, UHD), Draw::Sharp(0.8));
         e.picture(2, false, UHD, UHD);
-        assert_eq!(e.view(Lang::Fr, false), Some(View { help: "De 1920 × 1080 aux 3840 × 2160 de cet écran.".into(), cut: false }));
+        assert_eq!(e.view(Lang::Fr, false), Some(View { help: "De 1920 × 1080 aux 3840 × 2160 de cet écran.".into(), cut: false, on: true }));
     }
 
     #[test]
@@ -279,39 +333,72 @@ mod tests {
         }
     }
 
-    /// Une coupure se retient pour le profil où elle est arrivée, et s'oublie quand la personne rallume.
+    /// Une coupure se retient tant que la personne n'a rien choisi ; un choix gagne toujours.
     #[test]
-    fn une_coupure_se_retient_d_une_session_a_l_autre() {
-        use std::sync::Arc;
-        let kept: Arc<Mutex<Vec<String>>> = Arc::default();
-        let session = |choice| {
-            let (e, k) = (Enlarge::default(), kept.clone());
-            let cuts = kept.lock().unwrap().clone();
-            e.remember(cuts, move |c| *k.lock().unwrap() = c);
-            e.set(choice, "max", 40, false);
+    fn une_coupure_se_retient_d_une_session_a_l_autre_sauf_choix() {
+        let saved: Arc<Mutex<Vec<String>>> = Arc::default();
+        let to = saved.clone();
+        let cuts = Arc::new(Cuts::new([], move |c| *to.lock().unwrap() = c));
+        let session = |choice, battery| {
+            let e = Enlarge::default();
+            e.remember(cuts.clone());
+            e.set(choice, "max", 40, battery);
             e.picture(1, true, HD, UHD);
             e
         };
-        let e = session(None);
-        for i in 0..400 {
-            e.drawn_at(f64::from(i) / 60.0, 14.0);
+        let sharp = |e: &Enlarge| matches!(e.picture(1, true, HD, UHD), Draw::Sharp(_));
+        let slow = |e: &Enlarge| (0..400).for_each(|i| e.drawn_at(f64::from(i) / 60.0, 14.0));
+        let saved = || saved.lock().unwrap().clone();
+
+        // Un choix allumé, ou la batterie : la session se coupe et le dit, rien ne se retient.
+        for battery in [false, true] {
+            let e = session(Some(true), battery);
+            let told = Arc::new(AtomicU32::new(0));
+            let t = told.clone();
+            e.on_cut(move || drop(t.fetch_add(1, Ordering::Relaxed)));
+            slow(&e);
+            assert!(!sharp(&e) && e.view(Lang::Fr, false).unwrap().cut && saved().is_empty());
+            assert_eq!(told.load(Ordering::Relaxed), 1);
         }
-        assert_eq!(*kept.lock().unwrap(), ["max"]);
-        for choice in [None, Some(true)] {
-            let e = session(choice);
-            assert_eq!(e.picture(1, true, HD, UHD), Draw::Plain, "{choice:?} : coupé d'emblée");
-            assert!(e.view(Lang::Fr, false).unwrap().cut);
+
+        let e = session(None, false);
+        slow(&e);
+        assert_eq!(saved(), ["max"]);
+        // Déjà ouverte ou nouvelle, une session sans choix est éteinte et dit pourquoi.
+        e.set(None, "max", 40, false);
+        for e in [e, session(None, false)] {
+            assert!(!sharp(&e));
+            assert_eq!(e.view(Lang::Fr, false), Some(View { help: "Coupé tout seul\u{202f}: cet appareil n’allait pas assez vite.".into(), cut: true, on: false }));
         }
-        let e = session(None);
+        assert_eq!(held(None, "max", false, true, Lang::En), Some(HeldView { help: "Turned itself off: this device was too slow.".into(), cut: true }));
+        assert!(sharp(&session(Some(true), false)), "un autre ordinateur, allumé à la main");
+        assert_eq!(saved(), ["max"]);
+        let e = session(None, false);
         e.set(None, "bureau", 40, false);
-        e.again();
+        assert!(sharp(&e), "un autre profil a sa chance");
+
+        // Allumé hors session : la coupure s'efface, et les sessions ouvertes suivent.
+        let open = session(None, false);
+        cuts.forgive("max");
+        open.set(None, "max", 40, false);
+        assert!(sharp(&open) && saved().is_empty());
+        // Allumé en session.
+        slow(&open);
+        assert_eq!(saved(), ["max"]);
+        open.set(None, "max", 40, false);
+        open.set(Some(true), "max", 40, false);
+        assert!(sharp(&open) && saved().is_empty());
+    }
+
+    #[test]
+    fn sur_batterie_le_panneau_le_dit() {
+        let e = Enlarge::default();
+        e.set(None, "bureau", 40, true);
+        assert_eq!(e.view(Lang::En, false), Some(View { help: "Off on battery. You can turn it on.".into(), cut: false, on: false }));
         e.set(None, "bureau", 40, false);
-        assert!(matches!(e.picture(1, true, HD, UHD), Draw::Sharp(_)), "un autre profil a sa chance");
-        assert_eq!(*kept.lock().unwrap(), ["max"]);
-        let e = session(None);
-        e.set(Some(true), "max", 40, false);
-        assert!(matches!(e.picture(1, true, HD, UHD), Draw::Sharp(_)), "la personne le rallume");
-        assert!(kept.lock().unwrap().is_empty());
+        assert!(e.view(Lang::En, false).unwrap().on);
+        e.set(None, "jeu", 40, true);
+        assert!(!e.view(Lang::En, false).unwrap().help.contains("battery"), "éteint par le profil");
     }
 
     #[test]

@@ -5,6 +5,7 @@
 use std::time::{Duration, Instant};
 
 use kybernow_rules::limits::{Device, manual_mbps};
+use kybernow_rules::upscale::Held;
 use kybernow_ui::appli::session::{Board, Command, PM, PT};
 use kybernow_ui::appli::{LoanAsk, Order, Ui};
 use kybernow_ui::lend::LendRequestUi;
@@ -134,6 +135,8 @@ fn image(app: &App, s: &SessionUi, flow: &Flow) -> Image {
     };
     let Some(h) = h.filter(|_| !s.visitor()) else { return i };
     let set = &h.settings;
+    let (battery, slow) = (app.machine.on_battery(), app.cuts.has(set.profile.id()));
+    let held = set.upscale_held(battery, slow);
     let pyrowave = set.codec == "pyrowave" || received == Codec::PyroWave;
     let chosen = if s.pw_hevc { Some(Codec::Hevc) } else { Codec::of(&set.codec) };
     let hdr_off = match s.hdr {
@@ -159,8 +162,9 @@ fn image(app: &App, s: &SessionUi, flow: &Flow) -> Image {
         by_hand: flow.bitrate.map_or(set.mbps, |b| b.0) > 0,
         max_bitrate: manual_mbps(Device::Computer, pyrowave).1,
         adaptive: set.adaptive,
-        upscale: set.upscales(app.machine.on_battery()) && !s.upscale_cut,
-        upscale_failed: s.upscale_cut,
+        upscale: set.upscales(battery, slow) && !s.upscale_cut,
+        upscale_failed: s.upscale_cut || held == Some(Held::Slow),
+        upscale_battery: held == Some(Held::Battery),
         sharpness: u32::from(set.sharpness),
         definition: match set.resolution { _ if s.follows => 3, 0 => 0, 2160 if !flow.custom => 1, _ => 2 },
         fit: s.follow.as_ref().filter(|f| f.kind != Fit::Failed).map(|f| (f.buttons.last().cloned().unwrap_or_default(), f.text.clone())),
@@ -712,6 +716,11 @@ fn command(ui: &mut Ui, app: &mut App, id: SessionId, c: Command, flow: &mut Flo
         C::Upscale(v) => {
             if !set!(|h| h.upscale = Some(v)) { return Vec::new() }
             session!(|s| (s.upscale_again, s.upscale_cut) = (v, false));
+            if v {
+                let profile = app.store.host(&host).map(|h| h.settings.profile.id()).unwrap_or_default();
+                app.cuts.forgive(profile);
+                app.keep_cuts();
+            }
             vec![Action::Save]
         }
         C::Sharpness(v) => if set!(|h| h.sharpness = v.min(100) as u8) { vec![Action::Save] } else { Vec::new() },
@@ -1082,6 +1091,18 @@ mod tests {
         assert!(std::mem::take(&mut s(&mut t, id).upscale_again), "rallumé par la personne : une coupure s'efface");
         send(&mut t, Command::Upscale(false));
         assert_eq!((settings(&t).upscale, image(&t).0), (Some(false), false));
+        // Rien de choisi : sur batterie ou après une coupure retenue, éteint, et le panneau dit pourquoi.
+        let why = |t: &Test| { let i = &board(t).session.image; (i.upscale, i.upscale_failed, i.upscale_battery) };
+        t.app.store.host_mut("a").unwrap().settings.upscale = None;
+        t.app.machine.battery = Some((50, false));
+        t.run(50.0);
+        assert_eq!(why(&t), (false, false, true));
+        t.app.machine.battery = None;
+        t.app.cuts.add("max");
+        t.run(50.0);
+        assert_eq!(why(&t), (false, true, false));
+        send(&mut t, Command::Upscale(true));
+        assert!(why(&t) == (true, false, false) && !t.app.cuts.has("max") && t.app.store.app.upscale_cuts.is_empty());
         kybernow_ui::vues::dispo::upscales(false);
         // Le curseur du débit ne demande qu'une fois arrêté.
         assert!(send(&mut t, Command::Bitrate(80)).is_empty() && send(&mut t, Command::Bitrate(120)).is_empty());

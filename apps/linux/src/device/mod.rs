@@ -136,6 +136,7 @@ pub enum Event {
     /// Mise à jour des Stations : la vérification demandée à la Station est faite (`Console::station_check`) ; ce
     /// qu'elle annonce (`None` : Station d'avant la 0.11.3, ou pas de réponse).
     StationChecked { id: String, station: Option<crate::app::StationLive> },
+    StationAway { id: String, found: kybernow_core::station_offer::Away },
     /// Profil Auto : l'avancement du test (les étapes, traduites par le cœur), puis son résultat (les choix et le
     /// JSON d'`AutoResult` à garder, ou le texte de l'échec), sous le numéro du test.
     AutoProgress { attempt: u32, steps: Vec<crate::autotest::Step> },
@@ -155,6 +156,8 @@ pub enum Event {
     /// Invitations : la réponse au mot de passe (numéro de l'essai) : l'ordinateur à garder, ou le texte du refus
     /// (`InviteError::text`).
     Invited { attempt: u32, result: Result<crate::model::Host, String> },
+    /// Invitations : l'empreinte d'Admin, avant le mot de passe.
+    InviteLooked { attempt: u32, seen: crate::app::InviteSeen },
     /// Ce qu'une session envoie, étiqueté par sa session : plusieurs ordinateurs à la fois, un seul
     /// canal. Un événement d'une session finie est écarté.
     Session(SessionId, SessionEvent),
@@ -726,9 +729,8 @@ struct Live {
     hz: u32,
     codec: &'static str,
     game_fullscreen: bool,
-    /// Agrandissement : la session l'a reçu ; les profils où l'appareil n'a pas suivi, à garder quand ils changent.
+    /// Agrandissement : la session l'a reçu.
     upscaling: bool,
-    cuts: Arc<Mutex<Option<Vec<String>>>>,
     /// Par où passe la session (`Platform::on_route`) : gardé pour la dernière session.
     path: crate::app::PathKind,
     /// Par le relais : pourquoi la session a fini quand l'ordinateur n'est pas joignable hors de chez soi
@@ -2056,8 +2058,7 @@ fn follow_upscale(app: &mut App, si: usize, l: &mut Live, wins: &mut Wins, prese
     if let Some(h) = computer.map(|h| &h.settings) {
         if !l.upscaling {
             l.upscaling = true;
-            let kept = l.cuts.clone();
-            enlarge.remember(app.store.app.upscale_cuts.iter().cloned(), move |c| *kept.lock().unwrap_or_else(|e| e.into_inner()) = Some(c));
+            enlarge.remember(app.cuts.clone());
         }
         // Le même réglage redonné ne fait rien.
         enlarge.set(h.upscale, h.profile.id(), h.sharpness, battery);
@@ -2065,8 +2066,7 @@ fn follow_upscale(app: &mut App, si: usize, l: &mut Live, wins: &mut Wins, prese
     if std::mem::take(&mut app.sessions[si].upscale_again) {
         enlarge.again();
     }
-    if let Some(cuts) = l.cuts.lock().unwrap_or_else(|e| e.into_inner()).take() {
-        app.store.app.upscale_cuts = cuts;
+    if app.keep_cuts() {
         app.store.save();
     }
     let view = enlarge.view(kybernow_core::i18n::current(), false);
@@ -3325,6 +3325,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
         Event::LendStatus { id, live, refused } => app.borrowed_seen(&id, live, refused),
         Event::LoanOver(session) => app.loan_over(session),
         Event::FriendProbed { address, port, fingerprint } => app.friend_probed(address, port, fingerprint),
+        Event::InviteLooked { attempt, seen } => actions.extend(app.invitation_looked(attempt, seen)),
         Event::LendSeen { host, asked, view } => app.lend_seen(&host, asked, view),
         Event::FriendAdded(result) => match result {
             Ok(b) => {
@@ -3364,6 +3365,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
         Event::ShareHost { session, result } => app.share_reply(session, result),
         Event::StationReply { host, kind, result } => app.station_reply(&host, kind, result),
         Event::StationChecked { id, station } => offer::checked(app, &id, station),
+        Event::StationAway { id, found } => offer::looked(app, &id, found),
         Event::AutoProgress { attempt, steps } => app.autotest_progress(attempt, steps),
         Event::AutoDone { attempt, result } => {
             // Le plafond de l'encodeur à garder si l'on applique ce résultat, d'après celui gardé maintenant
@@ -3484,6 +3486,7 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
             let Some(si) = app.sessions.iter().position(|s| s.id == id) else { return };
             let is_active = app.active == Some(id);
             let s = &mut app.sessions[si];
+            if s.deaf_to(matches!(st, Status::Ending), matches!(st, Status::Ended { .. })) { return }
             let was_streaming = matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. });
             s.phase = match st {
                 Status::Preparing => Phase::Preparing,
@@ -3501,8 +3504,6 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
                     Phase::Streaming
                 }
                 Status::Reconnecting { attempt, max } => Phase::Reconnecting { attempt, max },
-                // Finie d'ailleurs : l'image reste jusqu'à la raison.
-                Status::Ending if !s.quit && s.opened_at.is_some() && !s.visitor() => s.phase.clone(),
                 Status::Ending => {
                     s.ending_since.get_or_insert_with(Instant::now);
                     Phase::Ending
@@ -4428,7 +4429,8 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
             accounts::sync(app);
             app.store.save();
         }
-        Action::RedeemInvite { attempt, password } => jobs::invite_redeem(attempt, password, device_info(app), tx.clone()),
+        Action::InviteLook { attempt, hosts } => jobs::invite_look(attempt, hosts, tx.clone()),
+        Action::RedeemInvite { attempt, compared, password } => jobs::invite_redeem(attempt, compared, password, device_info(app), tx.clone()),
         Action::FriendAdd { address, port, fingerprint, relay, sid, login, password, remember, editing } => jobs::friend_add(address, port, fingerprint, relay, sid, login, password, remember, editing, tx.clone()),
         Action::Lend(id, op) => {
             let host = lives.get(id).and_then(|l| app.store.host(&l.host)).cloned();
@@ -4473,7 +4475,7 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         Action::Station { host, kind, force } => {
             if let Some(h) = app.store.host(&host).cloned() {
                 log::info!("station : {} demandé{}", if kind == crate::app::StationKind::Update { "mise à jour" } else { "redémarrage" }, if force { " (session coupée)" } else { "" });
-                jobs::station(h, kind, force, app.store.device_id.clone(), tx.clone());
+                jobs::station(h, kind, force, app.live.get(&host).is_some_and(|l| l.online == Online::Away), app.store.device_id.clone(), tx.clone());
             }
         }
         Action::Wake(id) => {
@@ -4853,7 +4855,6 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
         codec: codec_label,
         game_fullscreen: false,
         upscaling: false,
-        cuts: Arc::default(),
         path: crate::app::PathKind::Direct,
         relay_error: None,
         mouse: mouse_mode(&h.settings.mouse),

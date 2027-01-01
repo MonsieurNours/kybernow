@@ -202,7 +202,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
             self?.play?.setFade(nil)
             if self?.phase == .streaming { self?.scene.isHidden = true }
         }
-        scene.fadesInVideo = SurfacePainter.on
+        scene.onFall = { [weak self] in self?.followPainter() }
         scene.prepare(BlockScene(id: console.id, stele: true, tint: .rubis, dark: stageDark, picture: picture), kind: .console)
         input.frame = container.bounds
         input.autoresizingMask = [.width, .height]
@@ -213,28 +213,38 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         chrome.frame = container.bounds
         chrome.autoresizingMask = [.width, .height]
         self.chrome = chrome
-        if !SurfacePainter.on { container.addSubview(chrome) } else {
+        if !SurfacePainter.possible { container.addSubview(chrome) } else {
             let veil = PaintVeil(chrome)
             container.addSubview(veil)
             chromeVeil = veil
             let p = SurfacePainter(chrome, tint: .rubis)
             p.wanted = { [weak self] in self.map { [.init(id: "barre", frame: $0.barRect, shown: $0.barVisible)] } ?? [] }
             p.scale = { [weak self] in self?.streamView.pixelsPerPoint ?? 1 }
-            p.push = { [weak self] here, home in self?.play?.setOverlays(here + home) }
+            p.page = { [weak self] in self?.pageShown ?? 0 }
+            // Les étapes avancent seules ; un échec ne bouge pas.
+            p.lasting = { [weak self] in self?.pageShown == 1 }
+            p.push = { [weak self] here, home in
+                self?.streamView.setOverlays(here + home)
+                self?.scene.lay(here + home)
+            }
             painter = p
             // Chaque changement d'état : ce qui se voit a pu changer.
             painting = objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.followPainter() }
+            chrome.postsFrameChangedNotifications = true
+            resized = NotificationCenter.default.publisher(for: NSView.frameDidChangeNotification, object: chrome).sink { [weak self] _ in MainActor.assumeIsolated { self?.followPainter() } }
         }
         input.onPointerMoved = { [weak self] spot in self?.pointerMoved(spot) }
         input.onShortcut = { [weak self] key in self?.shortcut(key) ?? false }
         window.contentView = container
         window.delegate = self
         self.window = window
+        followPainter()
+        if tracing { painter?.rush() }
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(input)
         // Écran à cadence variable : la première image d'abord, comme pour un ordinateur.
-        if fullScreen { if FullScreenForPicture.waits(window) { fullScreenDue = true } else { FullScreenLine.shared.enter(window) } }
-        steps.onStep = { [weak self] m in if self?.revealed == false { SessionController.announce(ConnectionSteps.spoken(m, first: nil)) } }
+        if fullScreen { if FullScreenForPicture.waits(window, traced: tracing) { fullScreenDue = true } else { FullScreenLine.shared.enter(window) } }
+        steps.onStep = { [weak self] m in self?.followPainter(); if self?.revealed == false { SessionController.announce(ConnectionSteps.spoken(m, first: nil)) } }
         observe()
         guard let asleep else { return begin() }
         steps.at(.preparing)
@@ -313,6 +323,11 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         upscaleCut = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.upscaleCut = false }
     }
+
+    /// Coupé tout seul dans cette partie : l'interrupteur se montre éteint.
+    var upscaleStopped: Bool { if case .tooSlow = play?.upscaleReport?.state { true } else { false } }
+    /// La personne le rallume, sans que le réglage ait changé.
+    func upscaleAgain(_ u: UpscaleSettings?) { play?.setUpscale(u, again: true) }
 
     /// Agrandissement changé dans les réglages : tout de suite dans la partie.
     func setUpscale(_ u: UpscaleSettings?) {
@@ -628,7 +643,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     private(set) var enteringPicture = false
     private var leavingPicture = false
     /// Ancien dessin au-dessus de la vidéo : rien n'y change tout seul (docs/surimpressions-mac.md).
-    var stillOnVideo: Bool { phase == .streaming && painter == nil && isFullScreen && chrome?.isHidden == false && window.map(FullScreenForPicture.waits) == true }
+    var stillOnVideo: Bool { phase == .streaming && !tracing && isFullScreen && chrome?.isHidden == false && window.map { FullScreenForPicture.waits($0, traced: false) } == true }
 
     /// La première image est là : on y entre.
     private func reveal() {
@@ -651,7 +666,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         revealed = true
         phase = .streaming
         steps.picture()
-        KyberLog.app.notice("départ (console) : \(SurfacePainter.says(self.painter != nil), privacy: .public) (\(OverlayLog.place(self.window), privacy: .public))")
+        KyberLog.app.notice("départ (console) : \(SurfacePainter.says(self.tracing), privacy: .public) (\(OverlayLog.place(self.window), privacy: .public))")
         scene.open { [weak self] in self?.play?.snapshot() }
         updateChrome()
         showShortcutsReminder()
@@ -752,7 +767,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
             if text != nil {
                 scene.isHidden = false
                 let last = play?.snapshot()
-                leavingPicture = FullScreenForPicture.leave(revealed ? window : nil, holding: last, under: scene) { [weak self] in
+                leavingPicture = FullScreenForPicture.leave(revealed ? window : nil, holding: last, under: scene, traced: tracing) { [weak self] in
                     guard let self else { return }
                     self.leavingPicture = false
                     guard !self.finished else { return }
@@ -828,12 +843,21 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     /// La barre, les panneaux et les avis, tracés dans l'image au lieu d'une couche par-dessus.
     private(set) var painter: SurfacePainter?
     private var painting: AnyCancellable?
+    private var resized: AnyCancellable?
+    /// Comme pour un ordinateur : d'office sur un écran à cadence variable, de la connexion à la fin.
+    @Published private(set) var tracing = false
+    var pageShown = 0 { didSet { if pageShown != oldValue, tracing { painter?.poke() } } }
     private var chromeVeil: PaintVeil?
 
     private func followPainter() {
         guard let painter, let chrome else { return }
-        // Arrêtée (`stuck`), l'image ne porterait plus rien : la vue se montre.
-        let paints = phase == .streaming && revealed && hasPlay && !stuck
+        if window?.screen != nil || SurfacePainter.asked != nil {
+            let now = SurfacePainter.traces(variable: window?.screen.map(DisplayInfo.variableRefresh) == true)
+            scene.trace(now, scale: streamView.pixelsPerPoint)
+            if now != tracing { tracing = now }
+        }
+        // Le bloc, puis la vidéo. Arrêtée (`stuck`), l'image ne porterait plus rien : la vue se montre.
+        let paints = tracing && (scene.carries || hasPlay && !stuck && streamView.carriesOverlays)
         chromeVeil?.isClear = paints
         chromeVeil?.settle()
         if !paints { painter.clear() } else if !chrome.isHidden || painter.showing { painter.poke() }

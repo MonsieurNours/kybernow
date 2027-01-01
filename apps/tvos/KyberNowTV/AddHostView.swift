@@ -305,8 +305,26 @@ private struct LoginForm: View {
     @State private var checking = false
     @State private var error: String?
     @State private var seen: String?
+    /// L'empreinte vue, à comparer une fois avec Admin : le mot de passe ne part que vers elle.
+    @State private var compare: String?
+    @State private var compared: String?
 
     var body: some View {
+        // Une seule page : passer de la comparaison au formulaire n'est pas la quitter.
+        ZStack(alignment: .topLeading) { if let compare {
+            TVCompare(name: candidate.name, fingerprint: compare, words: Ecran.link("start.checkComputer.lookAtAdminOnThe")) {
+                compared = compare
+                self.compare = nil
+                add()
+            } different: {
+                (password, self.compare) = ("", nil)
+                error = Ecran.link("start.wrongComputer.thisIsntTheComputerYou")
+            }
+        } else { form } }
+        .onDisappear { turn.leave() }
+    }
+
+    private var form: some View {
         VStack(alignment: .leading, spacing: 26) {
             (French.elides(candidate.name) ? Text("Le compte d'\(candidate.name)") : Text("Le compte de \(candidate.name)"))
                 .font(Theme.display(48, 640)).tracking(-48 * 0.03)
@@ -332,9 +350,6 @@ private struct LoginForm: View {
             .background(RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.04)))
             if let error {
                 Text(error).font(Theme.sans(21)).foregroundStyle(Theme.dangerText)
-            } else if let seen, candidate.expected == nil {
-                Text("Empreinte de la Station : \(Fingerprint.short(seen)). Comparez-la à celle de KyberNow Admin, Appareils Link › « Ajouter un appareil ».")
-                    .font(Theme.mono(16)).foregroundStyle(Theme.muted)
             }
             HStack(spacing: 20) {
                 Button(action: add) { checking ? Text("Vérification…") : Text("Ajouter \(candidate.name)") }
@@ -344,7 +359,6 @@ private struct LoginForm: View {
                     .buttonStyle(ChoiceButton(selected: false, height: 72, light: true))
             }
         }
-        .onDisappear { turn.leave() }
         .task {
             seen = await ConsoleClient(host: candidate.address, port: candidate.port, username: "", password: "", fingerprint: nil).probeFingerprint()
         }
@@ -370,18 +384,24 @@ private struct LoginForm: View {
                 error = String(localized: "Le certificat de la Station ne correspond pas à l'annonce : ce n'est peut-être pas votre ordinateur.")
                 return
             }
-            let console = ConsoleClient(host: candidate.address, port: candidate.port, username: username, password: password, fingerprint: seen)
+            guard let compared else {
+                if seen == nil { seen = await ConsoleClient(host: candidate.address, port: candidate.port, username: "", password: "", fingerprint: nil).probeFingerprint() }
+                if let seen, candidate.expected.map({ Fingerprint.same($0, seen) }) ?? true { compare = seen }
+                else { error = Ecran.link(seen == nil ? "start.address.nothingAnswersAtThisAddress" : "start.wrongComputer.thisIsntTheComputerYou") }
+                return
+            }
+            let console = ConsoleClient(host: candidate.address, port: candidate.port, username: username, password: password, fingerprint: compared)
             do {
                 let info = try await console.info()
                 // Page quittée pendant la vérification : rien ne s'ajoute.
                 guard turn.current(mine) else { return }
-                if let known = app.store.same(console.fingerprint ?? seen) {
+                if let known = app.store.same(compared) {
                     // Déjà là : il prend cette adresse et ce compte, et garde ses réglages.
                     _ = app.store.renew(known, address: candidate.address, port: candidate.port, username: username, password: password, byCode: false)
                     app.selected = known.id
                 } else {
                     var host = Host(name: info.hostname ?? candidate.name, address: candidate.address, consolePort: candidate.port, username: username)
-                    host.consoleFingerprint = console.fingerprint ?? seen
+                    host.consoleFingerprint = compared
                     app.store.add(host, password: password)
                     app.selected = host.id
                     app.welcome.paired(host)
@@ -638,7 +658,7 @@ private struct FriendPane: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 28) {
             if let invite {
-                FriendAccountForm(invite: invite, cancel: { self.invite = nil }, announced: true)
+                FriendAccountForm(invite: invite) { self.invite = nil }
             } else {
                 HStack(spacing: 14) {
                     Theme.eyebrow(LendText.withFriendAccount)

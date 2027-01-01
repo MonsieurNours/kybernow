@@ -4,6 +4,7 @@
 import CoreGraphics
 import Foundation
 import Metal
+import QuartzCore
 import simd
 
 #if os(macOS)
@@ -121,6 +122,42 @@ public final class OverlayFade: @unchecked Sendable {
         sheet.context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         return sheet.texture
     }
+}
+
+/// Les mêmes surfaces, posées sur le bloc de cristal au lieu de la vidéo : la connexion, un échec, la
+/// fin. L'app les donne, le fil du bloc les dessine.
+public final class OverlayTop: @unchecked Sendable {
+    private let lock = NSLock()
+    private var pieces: [OverlayPiece] = []
+    private var ratio: CGFloat = 1, drawnAt = 0.0
+    public init() {}
+
+    public func set(_ pieces: [OverlayPiece]) { lock.lock(); self.pieces = pieces; lock.unlock() }
+    /// Pixels par point de l'écran.
+    public var scale: CGFloat {
+        get { lock.lock(); defer { lock.unlock() }; return ratio }
+        set { lock.lock(); ratio = newValue; lock.unlock() }
+    }
+    /// Un geste compte jusqu'à l'image qui le montre fini.
+    public var moving: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return pieces.contains { p in p.gesture.map { !$0.over(drawnAt) } ?? false }
+    }
+    /// L'image du bloc, étirée à la cible, puis les surfaces au pixel près.
+    public func draw(_ block: MTLTexture, _ target: MTLTexture, _ commands: MTLCommandBuffer) {
+        lock.lock()
+        let (pieces, scale, now) = (pieces, ratio, CACurrentMediaTime())
+        drawnAt = now
+        lock.unlock()
+        VideoRenderer.compose(block, pieces, scale: Float(scale), now: now, into: target, commands)
+        #if DEBUG
+        if let shot = shot?(target.width, target.height) { VideoRenderer.compose(block, pieces, scale: Float(scale), now: now, into: shot, commands) }
+        #endif
+    }
+    #if DEBUG
+    /// Essai hors écran : la même image, dans une texture que l'on peut lire. Sur le fil du bloc.
+    public var shot: ((_ width: Int, _ height: Int) -> MTLTexture?)?
+    #endif
 }
 
 /// Le pointeur de l'ordinateur, en mode jeu : peint quand il change de forme, posé où il est.

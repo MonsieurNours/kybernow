@@ -46,12 +46,13 @@ data class PsConsole(
     val settings: String? = null,
     val layout: String? = null,
     val account: String? = null,
+    val keepPicture: Boolean = true,
 ) {
     val ps5 get() = model == "PS5"
 
     fun json(): JSONObject = JSONObject()
         .put("id", id).put("host_id", hostId).put("name", name).put("model", model).put("address", address).put("target", target)
-        .put("hdr", hdr).put("settings", settings ?: JSONObject.NULL).put("layout", layout ?: JSONObject.NULL).put("account", account ?: JSONObject.NULL)
+        .put("hdr", hdr).put("settings", settings ?: JSONObject.NULL).put("layout", layout ?: JSONObject.NULL).put("account", account ?: JSONObject.NULL).put("keep_picture", keepPicture)
 
     companion object {
         private fun JSONObject.str(key: String): String? = if (isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }
@@ -59,7 +60,7 @@ data class PsConsole(
         fun parse(o: JSONObject) = PsConsole(
             id = o.getString("id"), hostId = o.getString("host_id").uppercase(), name = o.optString("name"), model = o.optString("model", "PS5"),
             address = o.optString("address"), target = o.optString("target"), hdr = o.optBoolean("hdr", true),
-            settings = o.str("settings"), layout = o.str("layout"), account = o.str("account"),
+            settings = o.str("settings"), layout = o.str("layout"), account = o.str("account"), keepPicture = o.optBoolean("keep_picture", true),
         )
     }
 }
@@ -216,16 +217,23 @@ class PsStore(context: Context) {
     fun unpair(c: PsConsole, account: String) {
         removeSecret(pairKey(c.hostId, account))
         refreshPairings()
-        if (_pairings.value[c.id].isNullOrEmpty()) saveConsoles(_consoles.value.filter { it.id != c.id })
+        if (_pairings.value[c.id].isNullOrEmpty()) { onPictureGone(c.id); saveConsoles(_consoles.value.filter { it.id != c.id }) }
     }
 
+    /** Une console retirée, ou qui ne garde plus sa dernière image : elle s'efface. */
+    var onPictureGone: (String) -> Unit = {}
+
     fun remove(c: PsConsole) {
+        onPictureGone(c.id)
         for (a in _accounts.value) removeSecret(pairKey(c.hostId, a.id))
         saveConsoles(_consoles.value.filter { it.id != c.id })
         refreshPairings()
     }
 
-    fun update(id: String, f: (PsConsole) -> PsConsole) = saveConsoles(_consoles.value.map { if (it.id == id) f(it) else it })
+    fun update(id: String, f: (PsConsole) -> PsConsole) {
+        saveConsoles(_consoles.value.map { if (it.id == id) f(it) else it })
+        if (console(id)?.keepPicture == false) onPictureGone(id)
+    }
 
     private fun pairKey(hostId: String, account: String) = "${hostId.uppercase()}.$account"
 

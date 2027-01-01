@@ -35,6 +35,29 @@ final class DiveScene: NSView {
         block.setCarrier(nil)
     }
 
+    /// Les textes de la connexion, d'un échec et de la fin, tracés dans l'image du bloc : rien de SwiftUI
+    /// ne change au-dessus d'une couche Metal (docs/surimpressions-mac.md). Le bloc se dessine alors à la définition de l'écran.
+    let top = OverlayTop()
+    private(set) var traces = false
+    /// Le bloc est aux images fixes (pas de Metal) : il ne peut rien porter, la vue se montre.
+    private(set) var fallen = false
+    var onFall: (() -> Void)?
+    /// Le bloc est à l'écran et peut porter des surfaces.
+    var carries: Bool { traces && !fallen && !isHidden }
+
+    func trace(_ on: Bool, scale: CGFloat) {
+        if top.scale != scale { top.scale = scale; if traces, on { block.refresh() } }
+        fadesInVideo = on
+        guard on != traces else { return }
+        traces = on
+        let top = top
+        block.setTop(on ? .init(scale: { top.scale }, moving: { top.moving }, draw: { top.draw($0, $1, $2) }) : nil)
+    }
+    func lay(_ pieces: [OverlayPiece]) {
+        top.set(carries ? pieces : [])
+        if carries { block.refresh() }
+    }
+
     /// La session de cette scène : ses propres Passage et Retour ne se taisent pas pour elle.
     weak var owner: AnyObject?
     private var entering = false
@@ -49,6 +72,7 @@ final class DiveScene: NSView {
         surface.frame = bounds
         surface.autoresizingMask = [.width, .height]
         addSubview(surface)
+        block.onFall = { [weak self] in MainActor.assumeIsolated { self?.fallen = true; self?.onFall?() } }
         block.onPhase = { [weak self] phase in MainActor.assumeIsolated { self?.phaseChanged(phase) } }
     }
 

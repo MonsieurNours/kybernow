@@ -262,8 +262,6 @@ pub trait HostEvents: Send + Sync {
     /// Session d'hôte : la vue du prêt de l'ordinateur (signe de vie), quand
     /// elle change ; `None` : rien à dire.
     fn lend(&self, _lend: Option<&kybernow_core::lend::LendView>) {}
-    /// Les profils où ce PC n'a pas suivi l'agrandissement ont changé : à garder.
-    fn upscale_cuts(&self, _profiles: Vec<String>) {}
     /// Un avis bref du cœur, dans la langue de l'app (« L'ordinateur n'a pas
     /// pu passer en HDR : image en SDR. », une fois par session).
     fn notice(&self, _text: &str) {}
@@ -304,12 +302,12 @@ pub trait HostEvents: Send + Sync {
 }
 
 /// L'agrandissement au départ d'une session : le choix de la personne, le
-/// profil, la netteté, et les profils où ce PC n'a pas suivi (`Prefs::upscale_cuts`).
+/// profil, la netteté, et les profils où ce PC n'a pas suivi (`ui::cuts`).
 pub struct UpscaleStart {
     pub choice: Option<bool>,
     pub profile: String,
     pub sharpness: u8,
-    pub cuts: Vec<String>,
+    pub cuts: Arc<kybernow_core::enlarge::Cuts>,
 }
 
 pub struct HostOptions {
@@ -1157,8 +1155,7 @@ fn run(
     };
     let link = Arc::new(Link::default());
     if let Some(u) = &opts.upscale {
-        let keep = events.clone();
-        link.enlarge.remember(u.cuts.clone(), move |cuts| keep.upscale_cuts(cuts));
+        link.enlarge.remember(u.cuts.clone());
         link.enlarge.set(u.choice, &u.profile, u.sharpness, crate::pc::on_battery());
         let events = events.clone();
         link.enlarge.on_cut(move || events.notice(&kybernow_core::upscale::State::cut_notice(crate::i18n::lang())));

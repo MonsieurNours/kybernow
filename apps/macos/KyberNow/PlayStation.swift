@@ -63,7 +63,14 @@ struct PSSettings: Codable, Equatable {
     var hdr = false
     var fullscreen = true
     /// Image agrandie aux pixels de l'écran (MetalFX), allumée par défaut.
-    var upscale = true
+    var upscale = true {
+        // Seulement quand la personne y touche, jamais à la lecture : son choix gagne toujours.
+        didSet {
+            upscaleChosen = true
+            if upscale { UpscaleRule.forget("console") }
+        }
+    }
+    private(set) var upscaleChosen = false
     /// Netteté après l'agrandissement, de 0 (coupée) à 100.
     var sharpness = PSSettings.defaultSharpness
     /// Intensités de la DualSense, de 0 (coupées, gâchettes libres) à 100 %.
@@ -73,17 +80,25 @@ struct PSSettings: Codable, Equatable {
     static let defaultSharpness = 40
 
     /// Ce que le rendu reçoit (nil : filtre bilinéaire).
-    var upscaleSettings: UpscaleSettings? { upscale ? UpscaleSettings(sharpness: Float(sharpness) / 100, profile: "console") : nil }
+    var upscaleSettings: UpscaleSettings? { upscales ? UpscaleSettings(sharpness: Float(sharpness) / 100, profile: "console", chosen: upscaleChosen) : nil }
+    /// Allumé maintenant, une coupure retenue comprise.
+    var upscales: Bool { UpscaleRule.on(choice: upscaleChoice, profile: "console", base: nil) }
+    /// « Coupé tout seul : … », s'il l'est sans que la personne l'ait choisi.
+    var upscaleHeld: String? { UpscaleRule.held(choice: upscaleChoice, profile: "console", base: nil)?.help }
+    /// Éteint : elle l'a forcément choisi, allumé est la valeur d'office.
+    private var upscaleChoice: Bool? { upscaleChosen || !upscale ? upscale : nil }
 
     private enum CodingKeys: String, CodingKey {
         case resolution, fps, codec, hdr, fullscreen, upscale, sharpness, rumble, triggers
         case bitrateKbps = "bitrate_kbps"
+        case upscaleChosen = "upscale_chosen"
     }
 
     init() {}
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        upscaleChosen = (try? c.decodeIfPresent(Bool.self, forKey: .upscaleChosen)) ?? false
         resolution = (try? c.decodeIfPresent(String.self, forKey: .resolution)) ?? "auto"
         fps = (try? c.decodeIfPresent(Int.self, forKey: .fps)) ?? 60
         bitrateKbps = try? c.decodeIfPresent(Int.self, forKey: .bitrateKbps)
@@ -555,7 +570,14 @@ final class PlayStationStore: ObservableObject {
     /// Feuille de l'association ouverte.
     @Published var pairing: PairTarget?
     /// Parties en cours, une fenêtre chacune.
-    @Published private(set) var sessions: [UUID: PlayStationSession] = [:]
+    @Published private(set) var sessions: [UUID: PlayStationSession] = [:] {
+        didSet {
+            #if os(macOS)
+            // Tant qu'une partie est ouverte, aucune liste ni jaquette ne se télécharge ; l'iPhone et l'Apple TV le disent eux-mêmes.
+            if sessions.isEmpty != oldValue.isEmpty { Titles.pause(!sessions.isEmpty) }
+            #endif
+        }
+    }
     /// La partie dont la fenêtre a le clavier (menu Session).
     var keySession: PlayStationSession? { sessions.values.first { $0.isKey } }
 
