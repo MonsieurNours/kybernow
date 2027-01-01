@@ -75,6 +75,7 @@ agr.non|Affine l’image quand elle est plus petite que cet écran.|Sharpens the
 agr.oui|De {n} aux {m} de cet écran.|From {n} to this screen’s {m}.
 agr.egal|L’image a déjà la taille de cet écran.|The picture already matches this screen.
 agr.coupe|Coupé tout seul : cet appareil n’allait pas assez vite.|Turned itself off: this device was too slow.
+agr.batterie|Éteint sur batterie. Vous pouvez l’allumer.|Off on battery. You can turn it on.
 voir|Voir|Show
 agr.avis|L’agrandissement s’est coupé : cet appareil n’allait pas assez vite.|Upscaling turned itself off: this device was too slow.
 nette|Netteté|Sharpness

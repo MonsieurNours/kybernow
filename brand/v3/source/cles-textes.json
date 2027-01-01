@@ -582,6 +582,7 @@
   "agr.oui": "session:upscaling.fromToThisScreens",
   "agr.egal": "session:upscaling.thePictureAlreadyMatchesThis",
   "agr.coupe": "session:upscaling.turnedItselfOffThisDevice",
+  "agr.batterie": "session:upscaling.offOnBatteryYouCanTurn",
   "voir": "session:common.show",
   "agr.avis": "session:upscaling.upscalingTurnedItselfOffThis",
   "nette": "session:common.sharpness",
