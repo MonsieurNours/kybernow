@@ -190,7 +190,7 @@ fn station_banner(app: &App, h: &Host) -> Option<Banner> {
     let later = command("plustard", tx("link.home.update.later"), false);
     let b = |kind: &'static str, title: String, text: String, acts: Vec<Command>| Some(Banner { kind, title, text, acts });
     match app.home_banner(&h.id) {
-        Some(HomeBanner::Update(v)) => b("dispo", t("kybernowStationIsAvailable", &[("v", &v)]), t("aboutAMinute", &[]), vec![command("majstation", tx("link.home.update.action"), true), later]),
+        Some(HomeBanner::Update(v)) => b("dispo", t("kybernowStationIsAvailable", &[("v", &v)]), if app.live.get(&h.id).is_some_and(|l| l.online == Online::Away) { tr("Il sera injoignable quelques minutes, le temps de l'installer.", "It will be unreachable for a few minutes while it installs.").into() } else { t("aboutAMinute", &[]) }, vec![command("majstation", tx("link.home.update.action"), true), later]),
         Some(HomeBanner::Setup(v)) => b("inst", t("kybernowStationIsAvailable", &[("v", &v)]), t("itInstallsOnTheComputer", &[]), vec![later]),
         Some(HomeBanner::Away(v)) => b("loin", t("kybernowStationIsAvailable", &[("v", &v)]), t("itCantBeInstalledWhile", &[]), vec![later]),
         Some(HomeBanner::Busy) => b("cours", t("updatingTheStation", &[]), t("willBeBackInAbout", &[("n", &h.name)]), Vec::new()),
@@ -205,7 +205,8 @@ fn host(app: &App, h: &Host) -> Machine {
     let online = live.map(|l| l.online).unwrap_or_default();
     let error = live.and_then(|l| l.error);
     let lent = live.and_then(|l| l.lend_view.as_ref()).filter(|v| v.lent());
-    let session = app.session_of_host(&h.id);
+    // Celle qui se ferme ne se montre plus : « Se connecter » attend qu'elle ait fini.
+    let session = app.session_of_host(&h.id).filter(|s| s.phase != Phase::Ending);
     let updating = app.home_banner(&h.id) == Some(HomeBanner::Busy);
     let state = match (lent, online) {
         (Some(v), _) => {
@@ -489,8 +490,12 @@ impl Crystal {
     }
 
     fn follow(&mut self, app: &App, s: &SessionUi) {
+        // Finie d'ailleurs : tant que l'on ne sait pas si l'ordinateur est prêté, rien ne change à l'écran, et rien ne se demande.
+        let waits = s.lend_wait.is_some_and(|t| Instant::now() < t);
+        self.ui.suspend(waits);
+        if waits { return }
         // Quitter se voit tout de suite : le bloc se referme pendant que l'ordinateur rend ses écrans.
-        if let Phase::Ending = s.phase {
+        if s.phase == Phase::Ending {
             if self.session.take_if(|id| *id == s.id).is_some() { self.leave() }
             return;
         }
@@ -499,7 +504,7 @@ impl Crystal {
                 self.told = Some(e.clone());
                 self.session = Some(s.id);
                 let (v, f) = failure(app, s, e);
-                self.ui.failed(v, f);
+                self.ui.failed(v, f, s.idle_end.is_none() && !s.elsewhere);
             }
             return;
         }
@@ -551,10 +556,11 @@ impl Crystal {
     }
 
     fn home(&mut self, app: &App) {
+        self.ui.suspend(false);
         self.told = None;
         if self.session.take().is_some() {
             self.leave();
-        } else if self.ui.mode == Mode::Connecting && !self.asked {
+        } else if self.ui.mode == Mode::Connecting && !self.asked && app.opening.is_none() {
             self.ui.go_home();
         }
         if let Some(id) = app.store.selected.as_deref() {
@@ -763,7 +769,10 @@ fn obey(app: &mut App, session: Option<SessionId>, o: Order) -> Vec<Action> {
             app.title_wanted = title.and_then(|t| app.titles.get(&machine)?.iter().find(|r| r.id == t).cloned()).map(|t| (machine, t));
             app.activate(Target::Connect)
         }
-        Order::Cancel => session.map(|id| vec![Action::CancelConnect(id)]).unwrap_or_default(),
+        Order::Cancel => {
+            app.opening = None;
+            session.map(|id| vec![Action::CancelConnect(id)]).unwrap_or_default()
+        }
         Order::Wake { machine } => {
             select(app, &machine);
             app.activate(Target::Wake)
@@ -1048,7 +1057,10 @@ pub(crate) mod tests {
         // La fin se voit dès la demande, et ne se rejoue pas quand la session finit ; se reconnecter attend jusque-là.
         t.app.session_by_mut(id).unwrap().phase = Phase::Ending;
         t.run(100.0);
-        assert!(t.c.ui.mode == Mode::Ended && owns(&t.app, t.app.session()));
+        assert!(t.c.ui.mode == Mode::Home && owns(&t.app, t.app.session()));
+        // Un appui parti dans la session n'y revient pas.
+        assert!(t.choose("[data-a=connecter]").is_empty() && t.c.ui.mode == Mode::Home);
+        t.run(500.0);
         assert!(t.choose("[data-a=connecter]").is_empty());
         t.run(100.0);
         assert_eq!(t.c.ui.mode, Mode::Connecting);
@@ -1187,7 +1199,7 @@ pub(crate) mod tests {
         t.run(400.0);
         assert!(t.app.welcome.away.is_none() && !t.has(".q-dia"), "Échap vaut « Pas maintenant »");
         t.app.confirm = Some(crate::app::Confirm::Force { host: "a".into(), kind: crate::app::StationKind::Update, device: "Tablette".into() });
-        t.run(50.0);
+        t.run(600.0);
         assert!(t.text().contains("Tablette est connecté"));
         t.choose("[data-a=majforce]");
         t.run(400.0);

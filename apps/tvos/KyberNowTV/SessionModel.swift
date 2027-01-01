@@ -68,6 +68,7 @@ class SessionModel: ObservableObject {
     var openedTitle: GameTitle?
     /// Le dernier avis du titre : retiré quand il est ouvert.
     private var titleNotice: String?
+    private var titleSteps = TitleSteps()
     /// La capsule ouvre le panneau du partage (une demande pour rejoindre),
     /// celui du prêt (une demande d'emprunt), ou porte « Ouvrir les Réglages »
     /// (caméra ou micro refusés). Au toucher seulement (pas à la télécommande).
@@ -140,7 +141,9 @@ class SessionModel: ObservableObject {
     let borrowSource: BorrowSource?
     var isBorrower: Bool { borrowSource != nil }
     /// Un visiteur (invité, ami) : rien n'est gardé ni changé chez l'hôte.
-    var isVisitor: Bool { isGuest || isBorrower }
+    var isVisitor: Bool { isGuest || isBorrower || near != nil }
+    /// Cet appareil est un écran de plus de l'ordinateur (docs/ecran-en-plus.md).
+    let near: NearOpened?
     /// L'emprunt en cours, jusqu'à l'accord (« En attente de {hôte}… »).
     let borrowFlow: BorrowFlow?
     var borrowWatch: AnyCancellable?
@@ -187,12 +190,14 @@ class SessionModel: ObservableObject {
         case guest(ShareFound)
         case watch(Host)
         case borrow(BorrowSource)
+        case display(NearOpened, Host)
     }
 
     init(_ kind: Kind, host computer: Host? = nil, store: HostStore, streamView: StreamView) {
         self.store = store
         self.streamView = streamView
         let first: Host
+        if case let .display(opened, _) = kind { near = opened } else { near = nil }
         switch kind {
         case .computer:
             first = computer ?? Host(name: "", address: "", consolePort: 0, username: "")
@@ -221,6 +226,14 @@ class SessionModel: ObservableObject {
             watchHost = nil
             borrowSource = source
             borrowFlow = BorrowFlow(source: source)
+        case let .display(_, computer):
+            var own = computer
+            (own.settings.mouse, own.settings.display) = (.desktop, .match)
+            first = own
+            guest = nil
+            watchHost = nil
+            borrowSource = nil
+            borrowFlow = nil
         }
         host = first
         if case .computer = kind {
@@ -362,7 +375,7 @@ class SessionModel: ObservableObject {
     /// Puis `launch(password)`, la session du cœur.
     func begin(shareScreen: @autoclosure () -> ShareScreen, lendScreen: @autoclosure () -> LendScreen, launch: @escaping (String) -> Void) {
         // Un invité n'a pas de compte : le code a suffi (un ami : le prêt).
-        guard let password = isVisitor ? "" : store.password(for: host) else {
+        guard let password = isVisitor && near == nil ? "" : store.password(for: host) else {
             fail(String(localized: "mot de passe introuvable dans le Trousseau"))
             return
         }
@@ -499,6 +512,7 @@ class SessionModel: ObservableObject {
             )
             params.relay = host.sessionRelay
             params.account = store.sessionAccount(for: host)
+            params.near = near
         }
         // Par le relais, une fin faute de joindre l'ordinateur le dit avec son
         // nom (l'ordinateur du partage pour un invité).
@@ -510,18 +524,28 @@ class SessionModel: ObservableObject {
         return params
     }
 
-    /// Où en est le titre choisi : un avis par étape, gardé tant qu'il est en
-    /// route ; ouvert, on le voit, l'avis part.
+    /// Où en est le titre choisi : un avis de cinq secondes par étape ; ouvert,
+    /// on le voit, l'avis part. Avant l'image, la dernière étape attend.
     private func titleProgress(_ p: TitleProgress) {
         guard let title = openedTitle else { return }
         let said = p.said(title: title.name, computer: host.name)
-        guard !said.text.isEmpty else {
+        titleSteps.now(said.text.isEmpty ? nil : .init(text: said.text, problem: said.problem))
+        if said.text.isEmpty {
             if let titleNotice, notice == titleNotice { notice = nil; noticeIcon = nil }
             titleNotice = nil
+        } else { showTitle() }
+    }
+
+    /// Derrière un autre avis, il attend son tour.
+    private func showTitle() {
+        guard revealedAt != nil, isLive, titleSteps.waiting != nil else { return }
+        if shortcutsReminder != nil || notice != nil && notice != titleNotice {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.showTitle() }
             return
         }
-        titleNotice = said.text
-        show(notice: said.text, for: said.waiting ? 600 : said.problem ? 8 : 4, icon: said.problem ? "exclamationmark.triangle.fill" : nil)
+        guard let step = titleSteps.take(picture: true) else { return }
+        titleNotice = step.text
+        show(notice: step.text, for: 5, icon: step.problem ? "exclamationmark.triangle.fill" : nil)
     }
 
     // MARK: - États du cœur
@@ -595,6 +619,7 @@ class SessionModel: ObservableObject {
         padsUnavailableNotice()
         // Une fois le passage ouvert.
         showShortcutsReminder(after: revealDuration)
+        DispatchQueue.main.asyncAfter(deadline: .now() + revealDuration + 0.2) { [weak self] in self?.showTitle() }
     }
 
     /// « Manettes indisponibles sur cet ordinateur. » (docs/link-ui.md) : une
@@ -827,7 +852,9 @@ class SessionModel: ObservableObject {
 
     /// « Revenir » (carte de fin) : le même emprunt, dans une nouvelle session.
     func comeBack() {
-        guard let borrowSource else { return }
+        guard var borrowSource else { return }
+        // Si le code ne sert plus, c'est que le prêt a fini.
+        borrowSource.returning = loan != nil
         let reopen = onComeBack
         finish()
         reopen?(borrowSource)
@@ -1021,7 +1048,8 @@ class SessionModel: ObservableObject {
     /// visiteur, qui ne laisse rien sur cet appareil), et sa dernière image.
     func recordEnd(last: CGImage?, hdr: Bool) {
         guard !isVisitor else { return }
-        if let last { store.imagery.saveLast(last, for: host) }
+        // Retiré pendant sa session : sa dernière image ne revient pas.
+        if let last, store.host(host.id) != nil { store.imagery.saveLast(last, for: host) }
         guard let revealedAt else { return }
         let m = streamMode, latency = engine?.sessionLatency, codec = engineSettings.codec, route = path.transport
         let mbps = host.settings.bitrate(width: m.width, height: m.height, refresh: m.refresh)

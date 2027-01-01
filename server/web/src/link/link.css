@@ -307,6 +307,18 @@ body {
   padding: 10px 0;
   border-top: 1px solid var(--kn-line);
 }
+.kn .set > .custom {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 150px));
+  gap: 12px;
+  margin-top: 4px;
+}
+.kn .set > .custom > div {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
 .kn .set:has(> .choice, > .range, > .pick) {
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;

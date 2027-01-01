@@ -1,5 +1,7 @@
 package fr.leslignesclaires.kybernow.session.bar
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.horizontalDrag
@@ -67,17 +69,19 @@ internal val LocalLow = staticCompositionLocalOf { false }
 internal val LocalTight = staticCompositionLocalOf { false }
 
 internal object Glass {
+    /** L'appareil demande un contraste élevé : ni texte ni trait en demi-teinte. */
+    var contrast by mutableStateOf(false)
     /** Les maquettes floutent l'image derrière ; Android ne sait pas flouter une vidéo sans la recopier. La même densité, sans le flou. */
     val pane = Color(0xE0090D12)
-    val line = Color(0x26E3EDF0)
-    val thin = Color(0x17E3EDF0)
+    val line get() = if (contrast) Color(0x99E3EDF0) else Color(0x26E3EDF0)
+    val thin get() = if (contrast) Color(0x99E3EDF0) else Color(0x17E3EDF0)
     val light = Color(0x13E3EDF0)
     val middle = Color(0x24E3EDF0)
     val marker = Color(0x2BE3EDF0)
     val well = Color(0x57000000)
-    val soft = Color(0xFFAEBCC4)
+    val soft get() = if (contrast) text else Color(0xFFAEBCC4)
     val text = Color(0xFFE3EDF0)
-    val second = Color(0xFFB4C2C9)
+    val second get() = if (contrast) text else Color(0xFFB4C2C9)
     val leave = Color(0xFFFF9A9A)
     val leaveFill = Color(0x21FF6B6B)
     /** Le focus d'une télé : un seul élément clair. */

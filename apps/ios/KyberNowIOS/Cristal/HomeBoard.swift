@@ -65,7 +65,13 @@ struct HomeBoard {
         default: return nil
         }
     }
-    var shelf: TitleStore.Shelf? { HomeRules.showsTitles(available: Available.titles, lent: lent != nil) ? host.flatMap { app.titles.shelves[$0.id] } : nil }
+    var shelf: TitleStore.Shelf? {
+        guard let host, let shelf = app.titles.shelves[host.id] else { return nil }
+        let some = if case let .titles(all) = shelf { !all.isEmpty } else { false }
+        return HomeRules.showsTitles(available: Available.titles, page: lent != nil, lent: lentOut, some: some) ? shelf : nil
+    }
+    /// Son ordinateur, prêté à quelqu'un en ce moment.
+    var lentOut: Bool { host.map { app.store.lends[$0.id]?.isLent == true } ?? false }
     var off: Bool { host.map { app.store.status[$0.id]?.online == false } ?? false }
     /// Hors de chez soi : la connexion passera par le relais.
     var away: Bool { host.map { app.store.status[$0.id]?.away == true } ?? false }
@@ -175,7 +181,7 @@ struct HomeBoard {
             return out
         case let .borrowed(c):
             let s = app.borrowed.states[c.id] ?? .checking
-            return [HomeAction(id: "borrow", title: LendText.borrow, enabled: s.canBorrow && free) { app.borrow(c) },
+            return [HomeAction(id: "borrow", title: LendText.borrow, enabled: s.answersBorrow(c, changed: app.borrowed.changed.contains(c.id)) && free) { app.borrow(c) },
                     HomeAction(id: "remove", title: LendText.removeComputer) { app.removing = .borrowed(c) }]
         case let .console(c):
             let settings = HomeAction(id: "settings", title: LinkText.settingsTitle(c.name)) { app.openSettings(c) }, remove = HomeAction(id: "remove", title: String(localized: "Retirer")) { app.removing = .console(c) }

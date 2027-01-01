@@ -33,5 +33,5 @@ internal fun lendTimeText(ui: SessionUi): String {
             value = System.currentTimeMillis() / 1000
         }
     }
-    return stringResource(R.string.lend_left, duration(Lend.roundUpToMinute(Lend.left(at, now))))
+    return stringResource(R.string.lend_left, duration(Lend.roundUpToMinute((notice?.takeIf { it.at > 0 }?.let { Lend.noticeLeft(at, now) } ?: Lend.left(at, now)))))
 }

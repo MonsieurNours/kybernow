@@ -192,6 +192,7 @@ fn main() {
             capabilities: Some(caps),
             account: None,
             title: None,
+            direct: false,
         },
         Arc::new(Shared(app.clone())),
     );

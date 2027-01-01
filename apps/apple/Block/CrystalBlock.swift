@@ -233,6 +233,10 @@ final class CrystalBlock: @unchecked Sendable {
             try? $0.engine?.library.prepare($0.look, live: false)
         }
     }
+    /// Un écran en plus (docs/ecran-en-plus.md) : à cheval sur le bord gauche (`right` : droit) par où l'image
+    /// entre. S'y rendre par `move(to:ms:)` en `edgeMove`, puis `open()` et `close(to:)` comme à une connexion.
+    static func edge(right: Bool, in size: CGSize) -> Place { kn_block_edge_place(right, size.width, size.height) }
+    static let edgeMove = KN_BLOCK_EDGE_MOVE
     #if DEBUG
     /// Vitrine : l'horloge avance jusqu'à cet instant, puis s'arrête. Avant la première image.
     func hold(at ms: Double) { change { $0.held = ms } }
@@ -312,8 +316,24 @@ final class CrystalBlock: @unchecked Sendable {
 
     fileprivate func tick(_ link: CADisplayLink) {
         beat = CACurrentMediaTime()
+        #if DEBUG
+        if let hand { return step(hand / 1000, draws: true) }
+        #endif
         step(link.targetTimestamp, draws: true)
     }
+
+    #if DEBUG
+    /// L'heure tenue à la main, en ms : un film image par image, exact même quand la machine est chargée (vitrine).
+    private var hand: Double?
+    /// Avance jusqu'à `ms` comme le ferait une horloge à 120 Hz, puis dessine cet instant.
+    func scrub(to ms: Double) {
+        change { b in
+            var f = KnBlockFrame(), t = b.hand ?? 0
+            while t + 8 < ms { t += 8; kn_block_tick(b.state, t, &f) }
+            b.hand = ms
+        }
+    }
+    #endif
 
     private func step(_ time: CFTimeInterval, draws: Bool) {
         var f = KnBlockFrame()

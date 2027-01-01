@@ -11,6 +11,7 @@
   import FriendForm from './FriendForm.svelte'
   import { friendLine, loanLine } from './look'
   import { go, href } from './nav.svelte'
+  import Prints from './Prints.svelte'
   import Qr from './Qr.svelte'
   import { a } from './text'
   import Title from './Title.svelte'
@@ -19,6 +20,7 @@
   let { step }: { step: string } = $props()
 
   watch(['friends', 'loans'], 10_000)
+  watch(['pairing'], 60_000)
   let settings = $state<LendSettings | null>(null)
   let busy = $state(false)
   api.lendSettings().then((s) => (settings = s), () => {})
@@ -98,6 +100,7 @@
         <Qr text={invite.link} label={t('lend.friends.inviteQr', { name: friend.name })} />
         <p><Rich text={a('friends.scansThisQrCodeWith', { personne: friend.name, identifiant: friend.login })} /></p>
         <p class="kn-code-text w-adr">{invite.web.replace(/^https?:\/\//, '')}</p>
+        <Prints who={friend.name} />
       {/if}
       <div class="act"><Button kind="primary" icon="lien" disabled={!invite} onclick={copy}>{a(copied ? 'common.linkCopied' : 'common.copyTheLink')}</Button><Button kind="bare" href={href(`acces/pret/${friend.id}`)}>{a('common.back')}</Button></div>
     </section>

@@ -218,6 +218,10 @@ public final class SessionEngine: @unchecked Sendable {
         public var virtualDisplay: Bool
         public var settings: Settings
         public var autoReconnect = true
+        /// « Connexion directe hors de chez vous » de cet ordinateur
+        /// (docs/connexion-directe.md) : éteinte au départ, sans effet pour un
+        /// invité, un ami, ni sur le réseau de l'ordinateur.
+        public var direct = false
         public var gamepadAsXbox360 = true
         public var clipboard = true
         /// Sans image en 4 s : débit ramené à ce plafond, puis 4:2:0 (cette session seulement).
@@ -250,6 +254,10 @@ public final class SessionEngine: @unchecked Sendable {
         /// prêt. Par le relais si l'emprunt y est passé (la route voyage avec
         /// le prêt).
         public var borrower: LendLoan?
+        /// Cet appareil est devenu un écran de l'ordinateur
+        /// (docs/ecran-en-plus.md) : les autres champs sont ceux d'une session
+        /// ordinaire ; le cœur coupe le son, le presse-papiers et le HDR.
+        public var near: NearOpened?
         /// Hors de chez soi (docs/relais.md) : la route de l'ordinateur par son
         /// relais (`Relay.route`). La session passe d'abord par le réseau (Admin
         /// répond-il en 1,5 s ?), sinon par le relais ; une empreinte changée ne
@@ -482,6 +490,11 @@ public final class SessionEngine: @unchecked Sendable {
     /// invité, quand il change ; l'avis bref de link-ui à montrer (nil :
     /// rien à dire). Une Station qui n'enregistre pas ne l'appelle jamais.
     public var onRecording: ((RecordingState, String?) -> Void)?
+    /// La connexion directe hors de chez soi, à chaque changement ; jamais sur
+    /// le réseau, ni face à une Station d'avant.
+    public var onDirect: ((DirectPath) -> Void)?
+    /// L'avis bref du changement de chemin, une fois par session chacun.
+    public var onDirectNotice: ((String) -> Void)?
     /// Ce que devient le titre choisi (docs/titres.md), à chaque changement.
     public var onTitle: ((TitleProgress) -> Void)?
     /// Le micro de l'appareil (docs/micro.md) : à chaque changement d'état,
@@ -602,7 +615,7 @@ public final class SessionEngine: @unchecked Sendable {
             "device": ConsoleClient.thisDevice,
             "audio_channels": p.audioChannels, "virtual_display": p.virtualDisplay,
             "settings": p.settings.json,
-            "auto_reconnect": p.autoReconnect, "gamepad_xbox360": p.gamepadAsXbox360, "clipboard": p.clipboard,
+            "auto_reconnect": p.autoReconnect, "direct": p.direct, "gamepad_xbox360": p.gamepadAsXbox360, "clipboard": p.clipboard,
             "screen_hdr": p.screenHDR,
             "capabilities": Self.capabilitiesJSON(.current),
         ]
@@ -638,7 +651,7 @@ public final class SessionEngine: @unchecked Sendable {
                 json.removeValue(forKey: "relay")
             }
         }
-        if let title = p.title, p.guest == nil, p.borrower == nil { json["title"] = title }
+        if let near = p.near { json["near"] = try? JSONSerialization.jsonObject(with: Data(near.json.utf8)) } else if let title = p.title, p.guest == nil, p.borrower == nil { json["title"] = title }
         if let screens = p.screens { json["screens"] = screens.json }
         if let luminance = p.screenLuminance { json["screen_luminance"] = luminance.json }
         // HDR au départ : ce que l'app dit au cœur (le cœur décide avec la Station).
@@ -767,6 +780,16 @@ public final class SessionEngine: @unchecked Sendable {
             let text = notice.map { String(cString: $0) }
             let me = SessionEngine.from(ud)
             DispatchQueue.main.async { me.onRecording?(state, text) }
+        }
+        platform.on_direct = { ud, state, text in
+            let path = DirectPath(state: DirectPath.State(rawValue: Int(state)) ?? .off, text: text.map { String(cString: $0) } ?? "")
+            let me = SessionEngine.from(ud)
+            DispatchQueue.main.async { me.onDirect?(path) }
+        }
+        platform.on_direct_notice = { ud, text in
+            guard let line = text.map({ String(cString: $0) }) else { return }
+            let me = SessionEngine.from(ud)
+            DispatchQueue.main.async { me.onDirectNotice?(line) }
         }
         platform.on_title = { ud, json in
             guard let json else { return }
@@ -1148,6 +1171,15 @@ public final class SessionEngine: @unchecked Sendable {
     /// Station pour tous les écrans de la session qui sont HDR, puis relance
     /// l'image (étape « Premières images »). Le choix reste à l'app
     /// (réglages de l'ordinateur).
+    /// « Connexion directe » allumée ou éteinte pendant la session : tout de
+    /// suite, sans arrêter l'image ; `onDirect` suit.
+    public func setDirect(_ on: Bool) {
+        lock.lock()
+        params?.direct = on
+        lock.unlock()
+        if let s = live { kn_session_set_direct(s, on) }
+    }
+
     public func setHDR(_ on: Bool) {
         lock.lock()
         params?.settings.hdr = on
@@ -1192,6 +1224,12 @@ public final class SessionEngine: @unchecked Sendable {
     /// clavier physique est branché.
     public func setAutoKeyboard(_ on: Bool) {
         if let s = live { kn_session_set_auto_keyboard(s, on) }
+    }
+
+    /// L'écran en plus de l'ordinateur (docs/ecran-en-plus.md) : son numéro
+    /// chez Kyber (`NearExtra.display`), nul quand il n'y en a pas.
+    public func setExtraDisplay(_ display: UInt32?) {
+        if let s = live { kn_session_set_extra_display(s, display ?? 0) }
     }
 
     /// « Rester », et toute action que l'ordinateur ne reçoit pas : barre et

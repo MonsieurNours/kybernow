@@ -20,15 +20,20 @@ final class StageDirector: ObservableObject {
     var entry: CrystalBlock.Place?
 
     private var scene = BlockScene()
-    private var home = CrystalBlock.Place(x: 195, y: 200, side: 196)
+    private(set) var home = CrystalBlock.Place(x: 195, y: 200, side: 196)
     /// La place voulue par une page de connexion ou d'échec ; nil : celle de l'accueil.
     private var page: CrystalBlock.Place?
     private var holder: UUID?
     private var left: (() -> Void)?
     /// Une page d'échec est à l'écran.
     private var failed = false
+    /// Cet appareil est un écran de plus : le côté où il est posé, par où l'image entre et sort.
+    private var side: NearPlace?
+    private var size = CGSize.zero
     /// Le lancement : l'image fixe du système s'anime ; nil : c'est fait.
     private var launch: CrystalBlock.Place?
+    /// L'accueil arrive : 640 ms en tout, apparition comprise.
+    @Published private var arriving = false
     private var launched = false
 
     init() {
@@ -56,6 +61,7 @@ final class StageDirector: ObservableObject {
     /// Une page prend le bloc à côté de son texte ; nil : il revient à l'accueil.
     /// `owner` : la page suivante arrive avant que la précédente ne parte, qui ne doit plus rien lui prendre.
     func pagePlace(_ p: CrystalBlock.Place?, owner: UUID, moving: Bool = true) {
+        if side != nil { return }
         if p == nil, holder != owner { return }
         holder = p == nil ? nil : owner
         let old = page
@@ -77,6 +83,8 @@ final class StageDirector: ObservableObject {
         launched = true
         guard !still, !calm, !inside else { return }
         launch = place
+        arriving = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.64) { [weak self] in self?.arriving = false }
         homeShown = false
         var off = scene
         (off.alive, off.beam, off.opening) = (false, 0, 0)
@@ -96,16 +104,34 @@ final class StageDirector: ObservableObject {
         }
     }
 
+    /// L'animation de départ se joue encore : rien ne se choisit dessous.
+    var launching: Bool { arriving && !inside && page == nil && left == nil && !failed }
+
+    /// Un appui pendant le départ : l'accueil est là tout de suite. L'appui n'agit sur rien d'autre.
+    func skip() {
+        guard launching else { return }
+        (arriving, launch) = (false, nil)
+        driver.show(scene, at: home, animated: false)
+        var now = Transaction(); now.disablesAnimations = true
+        withTransaction(now) { homeShown = true }
+    }
+
     // MARK: Entrer, sortir
 
     func sessionBegins() {
         gate.begins()
-        (left, failed) = (nil, false)
+        (left, failed, side, arriving) = (nil, false, nil, false)
         if launch != nil {
             launch = nil
             driver.show(scene, at: page ?? home, animated: false, glide: true)
         }
         withAnimation(.linear(duration: 0.18)) { homeShown = false }
+    }
+
+    /// L'écran en plus : le bloc va se tenir au bord d'où vient l'image.
+    func byEdge(_ s: NearPlace, in size: CGSize) {
+        (side, self.size) = (s, size)
+        driver.block.move(to: NearEdge.place(s, in: size), ms: still ? 0 : NearEdge.slide)
     }
 
     /// La première image est là, sous le bloc : on y entre.
@@ -133,7 +159,7 @@ final class StageDirector: ObservableObject {
         // L'accueil se remet en place d'abord : après une rotation, celle du bloc a changé.
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            self.driver.block.close(to: self.home)
+            self.driver.block.close(to: self.side.map { NearEdge.place($0, in: self.size) } ?? self.home)
         }
         // Une vue cachée ne joue pas ses animations : la fin ne l'attend pas plus de 1,5 s.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
@@ -145,7 +171,7 @@ final class StageDirector: ObservableObject {
     /// Annulée ou échouée avant l'image : le trait s'éteint, l'accueil revient.
     func cancel() {
         gate.out()
-        failed = false
+        (failed, side) = (false, nil)
         // L'image d'une session finie ne reste pas dans le cristal : celle de l'accueil y revient.
         driver.block.setPicture(scene.picture)
         driver.block.close(to: page ?? home)
@@ -156,10 +182,11 @@ final class StageDirector: ObservableObject {
     }
 
     /// Un échec : le bloc fait place au message, à demi éteint.
-    func trouble() {
+    func trouble(quiet: Bool = false) {
         gate.out()
         failed = true
-        UISounds.shared.playOwn(.snag)
+        side = nil
+        if !quiet { UISounds.shared.playOwn(.snag) }
         driver.block.close(to: page ?? home)
     }
 
@@ -174,7 +201,13 @@ final class StageDirector: ObservableObject {
         // Tombée au moment d'entrer : sa page garde la place.
         case .gone: if left == nil, !failed { gate.entered() }
         // Les moitiés sont jointes : l'accueil prend la suite pendant que le trait s'éteint.
-        case .dimming, .rest: if left != nil { back() }
+        case .dimming, .rest:
+            if left != nil { back() }
+            // Refermé au bord, il retourne à l'accueil.
+            if side != nil, phase == .rest || phase == .dimming {
+                side = nil
+                driver.show(scene, at: home, animated: false, glide: !still)
+            }
         default: break
         }
     }
@@ -211,8 +244,8 @@ struct RootStage: View {
     var body: some View {
         // Mesurée dans la zone sûre, la scène prend tout l'écran : ses vues savent où sont l'encoche et la barre d'accueil.
         GeometryReader { geo in
-            let i = geo.safeAreaInsets
-            let full = turned(CGSize(width: geo.size.width + i.leading + i.trailing, height: geo.size.height + i.top + i.bottom))
+            let i = safe(geo.safeAreaInsets)
+            let full = turned(CGSize(width: geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom))
             let layout = TouchLayout(size: full, insets: i.filled(full), textScale: type.knScale)
             ZStack(alignment: .topLeading) {
                 KN.Colors.background.color
@@ -234,9 +267,10 @@ struct RootStage: View {
             // Sa taille est celle de l'écran, quoi qu'elle contienne.
             .frame(width: full.width, height: full.height, alignment: .topLeading)
             .environment(\.knUnit, layout.unit)
+            .environment(\.knButtonWraps, layout.isPhone)
             .coordinateSpace(.named(KNStage.space))
             #if DEBUG
-            .modifier(VitrineTurned(on: app.vitrineTurned, size: full))
+            .modifier(VitrineTurned(on: app.vitrineTurned && TouchVitrine.size == nil, size: full))
             #endif
             .ignoresSafeArea()
         }
@@ -265,9 +299,18 @@ struct RootStage: View {
 
     private var dark: Bool { scheme == .dark }
 
+    /// Vitrine : un écran plus petit, sans encoche, dans le coin de celui-ci.
+    private func safe(_ i: EdgeInsets) -> EdgeInsets {
+        #if DEBUG
+        if let s = TouchVitrine.size { return s.width > s.height ? EdgeInsets() : EdgeInsets(top: 20, leading: 0, bottom: 0, trailing: 0) }
+        #endif
+        return i
+    }
+
     /// Vitrine : un simulateur qui refuse de se coucher montre la vue couchée quand même.
     private func turned(_ s: CGSize) -> CGSize {
         #if DEBUG
+        if let small = TouchVitrine.size { return small }
         if app.vitrineTurned { return CGSize(width: s.height, height: s.width) }
         #endif
         return s
@@ -320,10 +363,16 @@ struct TouchPages: View {
             home(board)
                 .opacity(stage.homeShown && !app.journeying ? 1 : 0)
                 .allowsHitTesting(stage.homeShown && !settling && !app.journeying)
-                .environment(\.knDefaultKeys, stage.homeShown && !settling && !app.windowOpen)
+                .environment(\.knDefaultKeys, stage.homeShown && !stage.launching && !settling && !app.windowOpen)
                 .onChange(of: board.current?.id) { _, id in
                     guard let id, id != app.selected else { return }
                     app.selected = id
+                    settling = true
+                    Task { try? await Task.sleep(for: .milliseconds(500)); settling = false }
+                }
+                // Le même ordinateur, mais son bouton a changé (il s'éteint, il est rendu, il est prêté) : pareil.
+                .onChange(of: Offer(board)) { old, new in
+                    guard old.id == new.id, old.titles != new.titles else { return }
                     settling = true
                     Task { try? await Task.sleep(for: .milliseconds(500)); settling = false }
                 }
@@ -338,7 +387,10 @@ struct TouchPages: View {
             HomeMenus(app: app, layout: layout).knTheme(board.tint)
             if !app.inSession { HomeDialogs(app: app, found: found).environment(\.touchLayout, layout).knTheme(board.tint) }
             PanelLayer(app: app, layout: layout).knTheme(board.tint)
+            NearSheets(near: app.near, app: app, layout: layout).knTheme(board.tint)
             NoticeLayer(app: app, layout: layout).knTheme(board.tint)
+            // Le départ : un appui le passe, sans rien choisir dessous.
+            if stage.launching { Color.clear.contentShape(Rectangle()).onTapGesture { stage.skip() }.accessibilityHidden(true) }
         }
         .onChange(of: scene, initial: true) { _, s in stage.show(s) }
         // Une partie commencée depuis la bienvenue : elle est vue.
@@ -374,7 +426,7 @@ struct TouchPages: View {
                 else if layout.form == .lying { HomeLying(board: board, app: app, titles: app.titles, layout: layout, stage: stage) }
                 else { HomeTablet(board: board, app: app, titles: app.titles, layout: layout, stage: stage) }
             }
-            .background { HomeKeys(app: app, board: board) }
+            .background { HomeKeys(app: app, board: board, stage: stage) }
         }
     }
 
@@ -413,10 +465,17 @@ struct TouchPages: View {
     }
 }
 
+/// Ce que l'accueil propose de toucher, et pour qui.
+@MainActor private struct Offer: Equatable {
+    let id: UUID?, titles: [String]
+    init(_ b: HomeBoard) { id = b.current?.id; titles = (b.lent?.actions ?? b.hero?.actions ?? []).map(\.title) }
+}
+
 /// Clavier de l'iPad : ⌘, les réglages, ⌘N l'ajout, les flèches d'un ordinateur à l'autre.
 private struct HomeKeys: View {
     let app: AppModel
     let board: HomeBoard
+    @ObservedObject var stage: StageDirector
     var body: some View {
         ZStack {
             Button("Réglages") { if let h = board.host { app.openSettings(h) } else { app.openSettings() } }.keyboardShortcut(",", modifiers: .command)
@@ -427,7 +486,7 @@ private struct HomeKeys: View {
         .opacity(0)
         .frame(width: 0, height: 0)
         .accessibilityHidden(true)
-        .disabled(app.inSession || app.windowOpen)
+        .disabled(app.inSession || app.windowOpen || !stage.homeShown || stage.launching)
     }
 
     private func move(_ step: Int) {

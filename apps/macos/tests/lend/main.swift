@@ -31,9 +31,6 @@ import Foundation
         check("comparée, elle vaut aussi par le relais", routed.json.contains("\"admin_fp\":\"BB\"") && routed.fingerprint == "BB")
         check("comparée, elle est la bonne", await store.proof(of: store.computer(given.id)!.invite) == .sure && store.computer(given.id)?.invite.fingerprint == "AA")
         store.remove(given)
-        let scanned = try! store.keep(LendInvite(host: "10.0.0.1", port: 9443, fingerprint: "AA", login: "sam"), scanned: true)
-        check("un QR code lu dans l'app garde son chemin", store.computer(scanned.id)?.invite.fingerprint == "AA")
-        store.remove(scanned)
         s.passwords = []
         let i = LendInvite(host: "10.0.0.1", port: 9443, fingerprint: "AA", login: "sam")
         let c = try! await store.add(invite: i, password: "bon", remember: true)
@@ -49,6 +46,7 @@ import Foundation
         check("une autre empreinte à la même adresse ne reçoit jamais le mot de passe", s.passwords == ["bon"])
         if case .refused? = store.states[c.id] { check("et la carte le dit", true) } else { check("et la carte le dit", false) }
         check("ce n'est pas un mot de passe à retaper, mais un ordinateur à retirer", !store.needsPassword.contains(c.id) && store.changed.contains(c.id))
+        check("« Emprunter » n'est plus proposé dans son menu", !store.states[c.id]!.answersBorrow(c, changed: store.changed.contains(c.id)))
 
         let link = LendInvite(host: "10.0.0.1", port: 9443, fingerprint: "ZZ", login: "sam")
         do { _ = try store.keep(link); check("un lien ne change pas une empreinte connue", false) } catch { check("un lien ne change pas une empreinte connue", error as? LendError == .certificateChanged) }
@@ -89,6 +87,8 @@ import Foundation
         s.password = "neuf"
         await store.refresh(c)
         check("mot de passe refusé : il sera redemandé", store.needsPassword.contains(c.id))
+        check("« Emprunter » répond encore, pour le redonner", store.states[c.id]!.answersBorrow(c, changed: store.changed.contains(c.id)))
+        check("pas encore de réponse, empreinte connue : il attend", !BorrowedState.checking.answersBorrow(c, changed: false))
         await store.refresh(c); await store.refresh(c)
         check("l'ancien ne repart pas à chaque relecture", s.passwords == ["bon", "bon"])
         let why = await store.check("faux", login: "sam", remember: true, for: c)

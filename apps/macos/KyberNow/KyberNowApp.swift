@@ -31,6 +31,8 @@ final class AppModel: ObservableObject {
     let autoTest: AutoTestModel
     /// Accueil au premier lancement et incitation au compte KyberNow (Welcome.swift).
     let welcome: WelcomeStore
+    /// Les appareils proches : devenir un écran, en ajouter un (Near.swift).
+    let near: NearDesk
     @Published var route: Route = .home
     /// Ordinateur mis en avant sur l'accueil (le plus récent par défaut).
     @Published var selectedID: UUID?
@@ -70,6 +72,8 @@ final class AppModel: ObservableObject {
     var demoHomeList: String?
     /// Le menu ouvert d'emblée : `account` ou `add`.
     var demoMenu: String?
+    /// La session tourne sur cet autre appareil, en direct sur la carte.
+    var demoLive: String?
     /// Vitrine : ce que cherche « Tout voir ».
     var demoSearch = TitleSearch()
     #endif
@@ -134,6 +138,7 @@ final class AppModel: ObservableObject {
         autoTest = AutoTestModel(store: store)
         defaults = Self.demo ? (UserDefaults(suiteName: AppSpace.demoSuite) ?? .standard) : .standard
         welcome = WelcomeStore(accounts: accounts, defaults: defaults, demo: Self.demo)
+        near = NearDesk(store: store, defaults: defaults)
         firstRun = FirstRun(defaults: defaults, demo: Self.demo)
         appearance = defaults.string(forKey: Self.appearanceKey).flatMap(KNAppearance.init(rawValue:)) ?? .dark
         // Les consoles passent hors de chez soi par une Station qui les voit (docs/relais.md).
@@ -183,13 +188,14 @@ final class AppModel: ObservableObject {
         #if DEBUG
         if Self.demo {
             // La vitrine pose ses propres données (Cristal/Vitrine.swift).
-            if Vitrine.on { return }
+            if Vitrine.on { near.demo = true; return }
             // Rien vers iCloud : les ordinateurs de démonstration restent sur ce Mac.
             store.loadDemo()
             applyDemoArguments()
             return
         }
         #endif
+        near.attach(self)
         store.didSave = { [cloud] in cloud.publish($0) }
         store.passwordChanged = { [cloud] in cloud.passwordChanged($0) }
         cloud.publish(store.hosts)
@@ -329,7 +335,7 @@ final class AppModel: ObservableObject {
             return
         }
         openBorrowSession(BorrowSource(target: target, credentials: .account(login: computer.login, password: password),
-                                       name: GuestName.proposed, hostHint: computer.hostName, computer: computer.id, title: title?.id))
+                                       name: GuestName.proposed, hostHint: computer.hostName, computer: computer.id, title: title?.id), title: title)
     }
 
     /// « Retirer cet ordinateur » : l'ordinateur d'un ami, retiré de cet appareil
@@ -348,13 +354,15 @@ final class AppModel: ObservableObject {
     /// La session d'un ami qui emprunte, dans sa fenêtre comme toute session
     /// (comptée parmi les quatre) : elle emprunte d'abord (« Préparation de
     /// l'ordinateur », « En attente de {hôte}… »), puis se connecte.
-    func openBorrowSession(_ source: BorrowSource) {
+    func openBorrowSession(_ source: BorrowSource, title: GameTitle? = nil) {
         DispatchQueue.main.async { [self] in
             guard !sessions.isFull else { return }
             let first = sessions.isEmpty
             let opening: SessionController.Opening = first ? .first(home: homeWindow) : .next(anchor: sessions.anchorWindow)
             let session = SessionController(borrow: source, store: store, opening: opening) { [weak self] in self?.sessionFinished($0) }
             session.onWindowClosed = { [weak self] in self?.sessionWindowClosed($0) }
+            // Son nom : pour dire que l'app choisie ne s'ouvre pas.
+            session.wantedTitle = title
             session.onEnded = { [weak self] in
                 self?.sessionEnded($0)
                 // La carte de l'accueil dit de nouveau l'état de l'ordinateur.
@@ -543,7 +551,7 @@ final class AppModel: ObservableObject {
 
     /// La première session a pris la place de l'accueil : il se cache
     /// derrière elle, la dernière session le ramènera.
-    private func hideHomeForFirstSession(_ first: Bool) {
+    func hideHomeForFirstSession(_ first: Bool) {
         guard first, let home = homeWindow, home.isVisible, !home.styleMask.contains(.fullScreen) else { return }
         home.orderOut(nil)
         sessions.homeHidden = true

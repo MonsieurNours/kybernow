@@ -21,6 +21,7 @@ import tarfile
 import zipfile
 
 PROBLEMES = []
+APP_WEBOS = "fr.leslignesclaires.kybernow"
 
 
 def non(msg):
@@ -76,6 +77,27 @@ def control_version(path):
                     if line.startswith("Version:"):
                         return line.split(":", 1)[1].strip()
     return None
+
+
+def ipk_a_part(path):
+    """Ce qui fait de ce paquet webOS autre chose que l'app publiée (build.sh --essai) ; None : c'est bien elle."""
+    data = tar_membres(ar_membres(open(path, "rb").read()))
+    info = next((json.loads(v) for n, v in data.items() if n.endswith("/appinfo.json")), None)
+    if info is None:
+        return "appinfo.json absent"
+    if info.get("id") != APP_WEBOS or info.get("title") != "KyberNow Link":
+        return f"paquet de « {info.get('title')} » ({info.get('id')}), pas de KyberNow Link"
+    binaire = next((v for n, v in data.items() if n == f"usr/palm/applications/{APP_WEBOS}/{info.get('main')}"), None)
+    if binaire is None:
+        return "programme absent"
+    if f"{APP_WEBOS}.essai".encode() in binaire:
+        return "programme de l'app d'essai (build.sh --essai)"
+    return None
+
+
+def tar_membres(ar):
+    with tarfile.open(fileobj=io.BytesIO(next(v for k, v in ar.items() if k.startswith("data.tar")))) as t:
+        return {m.name.lstrip("./"): t.extractfile(m).read() for m in t.getmembers() if m.isfile()}
 
 
 def utf16_contient(path, version):
@@ -139,10 +161,13 @@ def cmd_fichiers(dossier, version, noms):
             continue
         try:
             lue = version_dedans(nom, p, version)
+            a_part = ipk_a_part(p) if nom.endswith(".ipk") else None
         except Exception as e:  # archive illisible
             non(f"{nom} : illisible ({e})")
             continue
-        if lue is None:
+        if a_part:
+            non(f"{nom} : {a_part}")
+        elif lue is None:
             ok(f"{nom} ({taille // 1024} Kio)")
         elif lue == version:
             ok(f"{nom} ({taille // 1024} Kio, version {version})")

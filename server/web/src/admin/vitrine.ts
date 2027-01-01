@@ -42,6 +42,9 @@ export async function prepare(q: URLSearchParams): Promise<() => Promise<void>> 
     return new Response(JSON.stringify(Array.isArray(answer) ? answer : body), { status: __status || 200, headers: { 'content-type': 'application/json' } })
   }
   window.open = () => null
+  // Les maquettes n'ont pas encore les quatre groupes à lire à l'ami (Prints.svelte) : la photo les cache, un essai vérifie
+  // qu'ils sont là (tests/comportement.mjs). À retirer quand les maquettes les montreront.
+  document.head.insertAdjacentHTML('beforeend', '<style id="sans-groupes">.prints { display: none !important }</style>')
   location.hash = `/${scene?.path ?? ''}`
   const settle = () => new Promise<void>((r) => setTimeout(r, 40))
   const tools: Tools = {
@@ -70,6 +73,8 @@ export async function prepare(q: URLSearchParams): Promise<() => Promise<void>> 
     await settle()
     await Promise.all([...document.images].map((i) => i.decode().catch(() => {})))
     if (!scene?.focus) (document.activeElement as HTMLElement | null)?.blur()
+    // La maquette montre la question avec l'anneau sur l'action ; elle s'ouvre sur « Annuler » (Confirm.svelte), un Maj + Tab y mène.
+    else document.querySelector<HTMLElement>('[role=group] .act button')?.focus({ preventScroll: true })
     if (id.endsWith('.bas') && document.documentElement.scrollHeight > innerHeight + 7) scrollTo(0, document.documentElement.scrollHeight)
     if (scene) document.documentElement.dataset.vitrine = 'prete'
   }

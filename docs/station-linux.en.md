@@ -16,7 +16,7 @@ A computer running Linux becomes a Station like a Windows PC or a Mac: same feat
 | Distributions | Ubuntu 24.04, Debian 13, Fedora 42 and later. Immutable systems (Bazzite, SteamOS) later |
 | Packages | A `.deb` and a `.rpm` from the same assembly, with the udev rule and signed updates. No Flatpak (uinput, services and unsandboxed capture do not fit there) |
 | Architectures | x86_64 and arm64 |
-| Cards and encoders | NVENC (NVIDIA), VA-API (AMD, Intel), x264 as a fallback, picked from the card at installation; frames to the encoder without copies (DMA-BUF); PyroWave in Vulkan |
+| Cards and encoders | NVENC (NVIDIA), VA-API (AMD, Intel), x264 as a fallback, picked from the card at installation; with VA-API on an Intel card, on GNOME and KDE, frames that skip main memory when the desktop allows it (linear DMA-BUF, Linux patch 0105); through memory otherwise, and on other cards; PyroWave in Vulkan |
 | Input | uinput (X11 and Wayland), not libei; Xbox controllers through uinput, DualSense through uhid |
 | Locking | As on Mac: the session's lock screen is streamed; after a restart, the session must open on its own (automatic login) |
 | Services | Kyber, Admin and the tray icon as systemd user services, in the user's graphical session; a separate root service to apply updates |
@@ -47,6 +47,7 @@ GNOME lets no program read the screen directly: everything goes through Mutter, 
 The agent picks its desktop at startup: GNOME if Mutter is on the session bus, otherwise KDE if KWin gives it its capture protocol (`KYBERNOW_DESKTOP=gnome|kde|sway|hyprland` to force; Sway and Hyprland come first, from `SWAYSOCK`, `HYPRLAND_INSTANCE_SIGNATURE` or `XDG_CURRENT_DESKTOP`). On KDE (`kde.rs`):
 
 - **Virtual displays**: KWin's Wayland protocol `zkde_screencast_unstable_v1` (version 2 and later, Plasma 5.25 and later), `stream_virtual_output`: KWin creates the display “KyberNow-1” (“KyberNow-2”…; Plasma 6 calls it “Virtual-KyberNow-1”) at the given size (in points, with the scale: 2 from 2,048 pixels wide) and its PipeWire stream comes with the `created` event. KWin sets the size at creation: a resolution change during the session remakes the display.
+- **Refresh rate**: KWin creates every virtual display at 60 Hz, and its stream keeps as its limit the rate the display had when it was opened. Above 60 Hz, the agent adds the mode with `kscreen-doctor` (`addCustomMode`), then opens a second stream, the only one Kyber reads; the first one stays open, otherwise KWin removes the display. KWin keeps added modes: the earlier ones are removed (`removeCustomMode`), one is left per Station display. If KWin refuses, the display stays at 60 Hz and the agent says so in the log. When KWin closes one of the two streams, the agent closes the other.
 - **The computer's displays**: `stream_output` on their `wl_output` (named by version 4 of `wl_output`), without the portal's dialog.
 - **Right to the protocol**: KWin only gives it to a program declared in a `.desktop` file whose `Exec` is the agent and which names the interface (`X-KDE-Wayland-Interfaces=zkde_screencast_unstable_v1`). The package installs `/usr/share/applications/fr.leslignesclaires.kybernow.station.display.desktop`; the test Station, its copy in `~/.local/share/applications`. Without it, the agent says so in Admin's log.
 - **Layout**: `kscreen-doctor` (enable, place, scale, priority; displays left out of the layout are disabled); places in points. The list is read from its text output (`-o`, one line per display on Plasma 5.27, one line per property on Plasma 6; a Plasma 6 virtual display says neither “enabled” nor “disabled”): `kscreen-doctor -j` crashes on Plasma 5.27.
@@ -217,6 +218,16 @@ Kept in `server/linux/kyber-patches`, applied after the common patches by `serve
 | `0014-kynput-molette-linux` | Wheel in high resolution and in classic notches, like the kernel: without it, nothing scrolls with libinput 1.30 and later (Fedora 45); smooth touchpad |
 | `0015-kynput-ordre-des-entrees` | Keyboard, mouse and pen in a single queue; on Wayland, keys and clicks through the same device: a click no longer overtakes its position or Ctrl |
 | `0016-kynput-dualsense-linux` | The whole DualSense: sensors, touchpad, battery; adaptive triggers and light sent back ([dualsense.en.md](dualsense.en.md)) |
+| `0017-kynput-curseur-xwayland` | Cursor state read as soon as a client connects, no change lost under Xwayland: the client captures the mouse when joining a game that is already running |
+| `0105-kymedia-dmabuf-vaapi-linux` | PipeWire capture and VA-API, Intel cards only: linear DMA-BUF asked for first, memory next; `hwmap` or `hwupload` depending on the first frame; line length read from the buffer; back to memory if the card refuses (below); HEVC at the fastest level (`compression_level`); a fourth buffer asked from KWin |
+| `0107-kymedia-fin-du-son-pulse` | End of the sound capture: PulseAudio's callbacks go before the stream; the video server could crash |
+
+**Back to memory** (0105). Frames that do not come through DMA-BUF do not stop the sessions: after a failure, or two starts in a row without a picture, the next streams go through memory. It is kept in `$XDG_RUNTIME_DIR/kybernow-dmabuf`, forgotten when the computer restarts and at every Station update; the log says so. To do without it altogether, in `kyber_config.toml`:
+
+```toml
+[kyavserver]
+dmabuf = false
+```
 
 ## Building
 

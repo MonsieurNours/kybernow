@@ -38,7 +38,7 @@ final class RemoteNavigationTests: XCTestCase {
         XCTAssertEqual(focused(app).label, "Se connecter", "le bouton principal a le focus à l'arrivée")
         XCTAssertTrue(reach("Votre ordinateur", by: .right, limit: 2, in: app), focused(app).label)
         remote.press(.select)
-        XCTAssertTrue(app.staticTexts["Statistiques"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["Mise à jour"].waitForExistence(timeout: 3))
     }
 
     /// L'accueil avec ses titres (`-demoTitles YES`) : le focus descend de
@@ -209,6 +209,50 @@ final class RemoteNavigationTests: XCTestCase {
         sleep(3)
         XCTAssertTrue(app.buttons["Tout"].exists, "la fenêtre est toujours là")
         XCTAssertTrue(focused(app).label.hasPrefix("Valrouge"), focused(app).label)
+    }
+
+    /// « Tout voir » a le focus, et l'ordinateur est prêté : le focus passe au titre d'à côté, rien ne s'ouvre, et il y reste quand l'ordinateur revient.
+    func testLoanWhileAllTitlesHasFocus() {
+        let app = launch(["-demoTitles", "YES", "-demoLentAfter", "25", "-demoLentUntil", "50"])
+        XCTAssertTrue(app.buttons["Se connecter"].waitForExistence(timeout: 8))
+        sleep(1)
+        XCTAssertTrue(reach("Reprendre, Valrouge", by: .down, limit: 3, in: app))
+        XCTAssertTrue(reach("Tout voir", by: .right, limit: 12, in: app))
+        XCTAssertTrue(app.buttons["Tout voir"].waitForNonExistence(timeout: 30), "prêté : « Tout voir » s'en va")
+        sleep(3)
+        let near = focused(app).label
+        XCTAssertTrue(near.hasPrefix("La Veilleuse"), near)
+        remote.press(.select)
+        remote.press(.select, forDuration: 1.2)
+        sleep(1)
+        XCTAssertEqual(focused(app).label, near, "ni session, ni favori")
+        remote.press(.up)
+        sleep(1)
+        XCTAssertTrue(focused(app).exists, "focus perdu vers le haut")
+        XCTAssertFalse(focused(app).label == near)
+        remote.press(.down)
+        sleep(1)
+        XCTAssertEqual(focused(app).label, near, "la rangée rend le titre laissé")
+        XCTAssertTrue(app.buttons["Tout voir"].waitForExistence(timeout: 30), "rendu : « Tout voir » revient")
+        sleep(1)
+        XCTAssertEqual(focused(app).label, near, "le titre garde le focus")
+    }
+
+    /// Prêté pendant que « Tout voir » est ouvert : il se ferme, et ne revient pas tout seul.
+    func testLoanClosesAllTitles() {
+        let app = launch(["-demoTitles", "YES", "-demoLentAfter", "25", "-demoLentUntil", "40"])
+        XCTAssertTrue(app.buttons["Se connecter"].waitForExistence(timeout: 8))
+        sleep(1)
+        XCTAssertTrue(reach("Reprendre, Valrouge", by: .down, limit: 3, in: app))
+        XCTAssertTrue(reach("Tout voir", by: .right, limit: 12, in: app))
+        remote.press(.select)
+        XCTAssertTrue(app.buttons["Tout"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Tout"].waitForNonExistence(timeout: 30), "prêté : la fenêtre se ferme")
+        sleep(4)
+        XCTAssertTrue(focused(app).exists, "le focus revient à l'accueil")
+        XCTAssertTrue(app.buttons["Tout voir"].waitForExistence(timeout: 30))
+        sleep(1)
+        XCTAssertFalse(app.buttons["Tout"].exists, "rendu : elle ne se rouvre pas")
     }
 
     /// Une Station réinstallée : le focus reste sur « Ne pas me connecter » pendant qu'on lit.
@@ -578,7 +622,7 @@ final class RemoteNavigationTests: XCTestCase {
     }
 
     /// Test Auto, choisi depuis l'accueil : « Réglages proposés » remplace les étapes pendant qu'on appuie.
-    func testAutoTestHoldsEverything() { holdsEverything([], from: "Auto", moves: [.down, .right, .right, .right], window: "Annuler") }
+    func testAutoTestHoldsEverything() { holdsEverything([], from: "Auto", moves: [.down, .right, .right, .right], window: "Profil Auto") }
     /// « {appareil} est connecté », après « Mettre à jour » du bandeau.
     func testUpdateQuestionHoldsEverything() {
         holdsEverything(["-demoStation", "update", "-stationInSession", "YES"], from: "Mettre à jour", moves: [.down, .down], window: "Mettre à jour quand même")
@@ -644,53 +688,6 @@ final class RemoteNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Votre ordinateur"].waitForExistence(timeout: 5))
         sleep(1)
         XCTAssertEqual(focused(app).label, "Se connecter")
-    }
-
-    /// Réglages de l'ordinateur : de chaque rubrique, du bas de la liste
-    /// (Station, Statistiques) comme du haut, la droite entre dans le panneau
-    /// par sa première ligne, même si ses lignes sont plus haut ; la gauche,
-    /// puis Retour, ramènent à la même rubrique.
-    func testBottomSectionsReachTheirPanel() {
-        let cases = [
-            ("station", "Station", "Redémarrer la Station"), ("statistics", "Statistiques", "Système"),
-            ("network", "Réseau", "Rapide"), ("controls", "Commandes", "Télécommande en souris"),
-            ("sound", "Son", "Auto"), ("picture", "Image", "Comme cet écran"),
-        ]
-        for (section, title, row) in cases {
-            let app = launch(["-screen", "settings", "-section", section])
-            XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch.waitForExistence(timeout: 5))
-            sleep(1)
-            XCTAssertTrue(focused(app).label.hasPrefix(title), "focus de départ sur la rubrique \(title) : \(focused(app).label)")
-            remote.press(.right)
-            sleep(1)
-            XCTAssertTrue(focused(app).label.hasPrefix(row), "\(title), droite : le focus doit entrer dans le panneau (\(focused(app).label))")
-            remote.press(.left)
-            sleep(1)
-            XCTAssertTrue(focused(app).label.hasPrefix(title), "\(title), gauche : retour à la rubrique (\(focused(app).label))")
-            remote.press(.right)
-            sleep(1)
-            remote.press(.menu)
-            sleep(1)
-            XCTAssertTrue(focused(app).label.hasPrefix(title), "\(title), Retour depuis le panneau : retour à la rubrique (\(focused(app).label))")
-            app.terminate()
-        }
-    }
-
-    /// Réglages de l'app : la droite ne quitte pas la liste (la carte « Cette
-    /// Apple TV » n'a rien à choisir), et Retour ramène à l'accueil.
-    func testAppSettingsKeepFocusInTheList() {
-        let app = launch(["-screen", "app"])
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Synchroniser avec iCloud")).firstMatch.waitForExistence(timeout: 5))
-        sleep(1)
-        XCTAssertTrue(focused(app).label.hasPrefix("Synchroniser avec iCloud"), focused(app).label)
-        for _ in 0..<2 { remote.press(.down) }
-        sleep(1)
-        XCTAssertTrue(focused(app).label.hasPrefix("Tester les manettes"), focused(app).label)
-        remote.press(.right)
-        sleep(1)
-        XCTAssertTrue(focused(app).label.hasPrefix("Tester les manettes"), focused(app).label)
-        remote.press(.menu)
-        XCTAssertTrue(app.buttons["Réglages de l’app"].waitForExistence(timeout: 3))
     }
 
     /// « Rejoindre avec un code » sur un code d'invitation (`-demoInvite YES`,

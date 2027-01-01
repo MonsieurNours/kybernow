@@ -6,6 +6,7 @@
   import { t } from '../lib/i18n/index.svelte'
   import { app, errorText, notify, refreshStatus, setShare } from '../lib/store.svelte'
   import { session } from './live.svelte'
+  import { places } from './places'
   import Qr from './Qr.svelte'
   import { relayed } from './relayed.svelte'
   import { a } from './text'
@@ -15,7 +16,8 @@
   const live = $derived(app.status?.activity.live ?? null)
   const reason = $derived(app.status?.share_enabled === false ? t('cristal.share.off') : live && !share ? t('share.inSession', { name: live.name }) : '')
   const guests = $derived(joinedGuests(share))
-  const requests = $derived(shareRequests(share))
+  const queue = places<ShareGuest>(() => 0)
+  const requests = $derived(queue.of(shareRequests(share)))
   const relay = relayed(() => share)
   let displays = $state<LocalDisplay[] | null>(null)
   let busy = $state(false)
@@ -87,7 +89,7 @@
         <h2>{t('share.requests')}</h2>
         <ul class="w-liste">
           {#each requests as g (g.id)}
-            <li><Icon name={appIcon(g.app)} /><div><b>{t('share.asks', { name: g.name })}</b><small>{appName(g.app)} · {t('share.away')}</small></div><Button size="small" disabled={busy} onclick={() => run(() => localShare.accept(g.id))}>{t('share.accept')}</Button><Button size="small" kind="bare" disabled={busy} onclick={() => run(() => localShare.refuse(g.id))}>{t('share.refuse')}</Button></li>
+            <li><Icon name={appIcon(g.app)} /><div><b>{t('share.asks', { name: g.name })}</b><small>{appName(g.app)} · {t('share.away')}</small></div><Button size="small" disabled={busy} onclick={() => queue.steady() && run(() => localShare.accept(g.id))}>{t('share.accept')}</Button><Button size="small" kind="bare" disabled={busy} onclick={() => queue.steady() && run(() => localShare.refuse(g.id))}>{t('share.refuse')}</Button></li>
           {/each}
         </ul>
       {/if}

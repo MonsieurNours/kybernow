@@ -6,15 +6,16 @@ import KyberKit
 import SwiftUI
 
 enum RgAppSection: String, CaseIterable {
-    case comptes, general, appareil, raccourcis, playstation, majapp, apropos
+    case comptes, general, appareil, manettes, raccourcis, playstation, majapp, apropos
     var icon: KN.Icon {
-        switch self { case .comptes: .accounts; case .general: .reglages; case .appareil: .laptop; case .raccourcis: .clavier; case .playstation: .pad; case .majapp: .update; case .apropos: .info }
+        switch self { case .comptes: .accounts; case .general: .reglages; case .appareil: .laptop; case .manettes: .sticks; case .raccourcis: .clavier; case .playstation: .pad; case .majapp: .update; case .apropos: .info }
     }
     var lines: [String] {
         switch self {
         case .comptes: ["icloud"]
         case .general: ["langue", "apparence", "sons", "ouverture", "accueil"]
         case .appareil: ["hdrcal", "quelmicro", "echo", "testpad"]
+        case .manettes: []
         case .raccourcis: ["rappel"]
         case .playstation: ["psn", "consoles"]
         case .majapp: ["versionapp", "canalapp"]
@@ -72,10 +73,13 @@ struct AppDesk {
     var searching = false
     var beta = false
     var journalBusy = false
+    /// « Toujours accepter » : ceux dont les demandes passent sans question (docs/ecran-en-plus.md).
+    struct Accepted: Identifiable { var id: String, name: String, detail: String, icon: KN.Icon = .laptop }
+    var accepted: [Accepted] = []
 
     var set: (_ id: String, _ value: Int) -> Void = { _, _ in }
     var act: (Act) -> Void = { _ in }
-    enum Act { case manage(String), signOut(String), signIn(String), welcome, calibrate, shortcuts, update, journal, licences, addPSN, pair(String), console(String), send, loginSettings }
+    enum Act { case manage(String), dropAccepted(String), signOut(String), signIn(String), welcome, calibrate, shortcuts, update, journal, licences, addPSN, pair(String), console(String), send, loginSettings }
 
     func t(_ key: String, _ more: [String: String] = [:]) -> String { rg(key, ["moi": here, "lemoi": hereInline].merging(more) { $1 }) }
 
@@ -83,6 +87,7 @@ struct AppDesk {
         switch id {
         case "ouverture", "quelmicro": return mac || !Available.everything && id == "quelmicro"
         case "hdrcal": return hdr != nil
+        case "testpad": return !mac
         case "versionapp", "canalapp": return updates
         default: return true
         }
@@ -106,7 +111,7 @@ struct RgAppPage: View {
     let section: RgAppSection
     var start = Start()
     /// L'état d'ouverture des détails (vitrine).
-    struct Start { var relay: AppDesk.Relay?, signOut: String?, pad = false }
+    struct Start { var relay: AppDesk.Relay?, signOut: String?, pads: PadsShot? }
     @StateObject private var probe = AccountRelayModel()
     @State private var other = false
     @State private var leaving: String?
@@ -122,13 +127,14 @@ struct RgAppPage: View {
             case .comptes: accounts
             case .general: RgList(rows: general)
             case .appareil: device
+            case .manettes: RgPads(still: start.pads)
             case .raccourcis: shortcuts
             case .playstation: RgList(rows: playstation)
             case .majapp: RgList(rows: updates)
             case .apropos: about
             }
         }
-        .onAppear { leaving = start.signOut; other = start.relay != nil; trying = start.pad }
+        .onAppear { leaving = start.signOut; other = start.relay != nil }
     }
 
     // MARK: Lignes
@@ -296,9 +302,36 @@ struct RgAppPage: View {
         which.stack = long
         if desk.shows("quelmicro") { all.append(which) }
         all.append(toggle("echo", desk.echo))
-        all.append(row("testpad", KNButton(rg("button.testpad.label"), size: .small) { trying.toggle() }.disabled(desk.pad == nil),
-                       help: desk.pad.map { rg("setting.testpad.help", ["manette": $0]) } ?? String(localized: "Aucune manette branchée") + ".", below: trying ? AnyView(RgPadTry()) : nil))
+        if desk.shows("testpad") {
+            all.append(row("testpad", KNButton(rg("button.testpad.label"), size: .small) { trying.toggle() }.disabled(desk.pad == nil),
+                           help: desk.pad.map { rg("setting.testpad.help", ["manette": $0]) } ?? String(localized: "Aucune manette branchée") + ".", below: trying ? AnyView(RgPadTry()) : nil))
+        }
+        if !desk.accepted.isEmpty {
+            var a = RgRow(id: "acceptes", title: Near.word("accepted"), help: Near.word("accepted_help"), control: AnyView(VStack(spacing: 0) { ForEach(desk.accepted) { acceptedLine($0) } }.padding(.top, 8 * u)))
+            a.stack = true
+            all.append(a)
+        }
         return all + desk.more(.appareil)
+    }
+
+    private func acceptedLine(_ a: AppDesk.Accepted) -> some View {
+        HStack(spacing: 14 * u) {
+            KNIcon(a.icon, side: KNIcon.side(for: 20) * u, color: kn.muted)
+            if phone {
+                VStack(alignment: .leading, spacing: 2 * u) {
+                    KNText(a.name, .strong())
+                    KNText(a.detail, .custom(15), color: kn.muted)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 9 * u)
+            } else {
+                KNText(a.name, .strong(), maxLines: 1).frame(width: 190 * u, alignment: .leading)
+                KNText(a.detail, .custom(15), color: kn.muted, maxLines: 1).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            KNButton(Near.word("accepted_drop"), size: .small) { desk.act(.dropAccepted(a.id)) }
+                .accessibilityLabel(Text(verbatim: "\(Near.word("accepted_drop")), \(a.name)"))
+        }
+        .frame(minHeight: 55 * u).padding(.top, 1).overlay(alignment: .top) { kn.line.frame(height: 1) }
+        .accessibilityElement(children: .contain)
     }
 
     // MARK: Raccourcis
@@ -391,7 +424,7 @@ struct RgAppPage: View {
     }
 }
 
-/// Chaque bouton s'allume quand on l'appuie.
+/// iPhone et iPad, en attendant leur page « Manettes » : chaque bouton s'allume quand on l'appuie.
 private struct RgPadTry: View {
     @State private var held: Set<String> = []
     @Environment(\.kn) private var kn

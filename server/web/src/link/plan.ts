@@ -6,6 +6,7 @@ import type { CodecSupport, StreamSettings } from './engine'
 import { hasWebTransport, isFirefox, isTouch, isWebKit, type Mode } from './device'
 import { engineInputs } from './inputs'
 import type { Prefs } from './prefs'
+import { h264Mode } from './size'
 import { plan as pyrowavePlan, warning as pyrowaveWarning, type PyroWavePlan, type Warning } from './pyrowave/rules'
 
 /** Pourquoi l'image passe par WebSocket dans ce navigateur. */
@@ -63,6 +64,8 @@ function baseMbps(p: Prefs): number {
 }
 
 export interface Plan extends StreamSettings {
+  /** L'écran à demander à l'ordinateur : ramené pour l'H.264 ou PyroWave s'il le faut. */
+  mode: Mode
   /** Débit en Mbit/s (affiché). */
   mbps: number
   /** Le profil voulait le 4:4:4 mais ce navigateur ne le décode pas. */
@@ -105,6 +108,7 @@ export function choose(
   if (p.codec === 'pyrowave' && pyro?.usable) {
     const pw = pyrowavePlan(mode, want444, pyro.stationMax, p.bitrate)
     return {
+      mode: pw.mode,
       protocol,
       codec: 'pyrowave',
       fallbackCodec: codec,
@@ -119,6 +123,7 @@ export function choose(
     }
   }
 
+  if (codec === 'h264') mode = h264Mode(mode)
   let mbps = baseMbps(p)
   if (want444 && !yuv444) mbps += Math.round(mbps / 3)
   if (codec === 'h264') mbps += Math.round(mbps / 2)
@@ -128,6 +133,7 @@ export function choose(
   mbps = Math.min(Math.max(mbps, MIN_MBPS), MAX_MBPS)
 
   return {
+    mode,
     protocol,
     codec,
     yuv444,

@@ -276,7 +276,18 @@ final class SessionController: NSObject, ObservableObject {
     let borrowSource: BorrowSource?
     var isBorrower: Bool { borrowSource != nil }
     /// Un invité ou un ami qui emprunte : ni profil, ni réglages, ni dernière image.
-    var isVisitor: Bool { isGuest || isBorrower }
+    var isVisitor: Bool { isGuest || isBorrower || near != nil }
+    /// Ce Mac est un écran de plus de l'ordinateur (docs/ecran-en-plus.md).
+    let near: NearOpened?
+    /// Chaque geste sur l'image fait revenir « Arrêter ».
+    @Published var stirred = 0
+    var lastStir = 0.0
+    /// « Ajouter un écran » a pris la place du panneau de l'ordinateur.
+    @Published var addingDisplay = false
+    @Published var addPlace = NearPlace.right
+    @Published private(set) var withdrawing = false
+    /// Une demande est partie d'ici : son échec se dit.
+    @Published var asking = false
     /// L'emprunt avant la session : « Préparation de l'ordinateur », « En attente de {hôte}… ».
     let borrowFlow: BorrowFlow?
     /// Les vues lisent `borrowFlow.state` à travers la session : chaque
@@ -805,10 +816,26 @@ final class SessionController: NSObject, ObservableObject {
     func togglePanel(_ part: SessionBarPart) { panel == part ? closePanel() : openPanel(part) }
 
     func closePanel() {
+        if addingDisplay { setAddingDisplay(false) }
         guard panel != nil else { return }
         panel = nil
         panelRect = .zero
         window?.makeFirstResponder(streamView)
+    }
+
+    /// Une session commence sur l'ordinateur dont ce Mac est un écran : le mot se
+    /// lit, puis l'image se referme. La Station attend une seconde et demie.
+    func withdraw() {
+        guard near != nil, !withdrawing else { return }
+        withdrawing = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { [weak self] in self?.end() }
+    }
+
+    /// L'ordinateur a un écran de plus, ou n'en a plus (Near.swift) : le pointeur
+    /// y passe par le bord de ce côté, en plein écran.
+    func extraDisplayChanged(_ extra: NearExtra?) {
+        engine?.setExtraDisplay(extra?.display)
+        streamView.extraSide = extra?.place
     }
 
     /// Un réglage changé depuis un panneau : gardé, et donné au cœur.
@@ -954,8 +981,27 @@ final class SessionController: NSObject, ObservableObject {
         watchHost = nil
         borrowSource = nil
         borrowFlow = nil
+        near = nil
         share = ShareHostModel(console: nil) { [store, id = host.id] in ShareHostModel.availability(of: id, in: store) }
         lend = LendHostModel(console: nil) { [store, id = host.id] in store.lendAvailability(of: id) }
+    }
+
+    /// Ce Mac devient un écran de `host` : la Station vient de faire l'écran.
+    init(near opened: NearOpened, host: Host, store: HostStore, opening: Opening, onFinish: @escaping (SessionController) -> Void) {
+        var own = host
+        own.settings.mouse = .desktop
+        own.settings.display = .match
+        self.host = own
+        self.store = store
+        self.opening = opening
+        self.onFinish = onFinish
+        guest = nil
+        watchHost = nil
+        borrowSource = nil
+        borrowFlow = nil
+        near = opened
+        share = ShareHostModel(console: nil) { .available }
+        lend = LendHostModel(console: nil) { .available }
     }
 
     /// Une session d'invité : un invité d'une Station qui a accepté un code (`Share.join`).
@@ -968,6 +1014,7 @@ final class SessionController: NSObject, ObservableObject {
         watchHost = nil
         borrowSource = nil
         borrowFlow = nil
+        near = nil
         shareRole = found.role
         shareQuality = found.quality
         share = ShareHostModel(console: nil) { .available }
@@ -985,6 +1032,7 @@ final class SessionController: NSObject, ObservableObject {
         watchHost = computer
         borrowSource = nil
         borrowFlow = nil
+        near = nil
         shareQuality = GuestQuality.proposed
         share = ShareHostModel(console: nil) { .available }
         lend = LendHostModel(console: nil) { .available }
@@ -1001,6 +1049,7 @@ final class SessionController: NSObject, ObservableObject {
         watchHost = nil
         borrowSource = source
         borrowFlow = BorrowFlow(source: source)
+        near = nil
         stageKind = .lend
         share = ShareHostModel(console: nil) { .available }
         lend = LendHostModel(console: nil) { .available }
@@ -1099,6 +1148,7 @@ final class SessionController: NSObject, ObservableObject {
             self.updateCompositing()
         }
         scene.prepare(BlockScene(id: host.id, tint: host.crystal, dark: stageDark, picture: picture), kind: stageKind)
+        if let near { DispatchQueue.main.async { [weak scene] in scene?.slide(to: near.place) } }
         let chrome = ChromeHostingView(rootView: SessionChrome(session: self))
         chrome.session = self
         chrome.frame = container.bounds
@@ -1797,11 +1847,13 @@ final class SessionController: NSObject, ObservableObject {
         let settings = host.settings
         // Face à une Station Mac, ⌘ part comme ⌘ (réglage ni montré ni appliqué).
         view.commandAsControl = host.commandAsControl
-        view.mouseMode = settings.mouse.streamMode
+        // Un écran en plus : la Station refuse les mouvements sans position (docs/ecran-en-plus.md).
+        view.mouseMode = near == nil ? settings.mouse.streamMode : .desktop
         view.pcGameFullscreen = pcGame
         view.tracksInActiveApp = multiScreen && focusActive
         view.onPointerMoved = { [weak self, weak surface] spot in
             guard let self, let surface else { return }
+            if self.near != nil { return self.stir() }
             self.pointerMoved(spot, on: surface)
         }
         view.onPenNear = { [weak self] in self?.penNear() }
@@ -2537,7 +2589,7 @@ final class SessionController: NSObject, ObservableObject {
             }
         }
         // Un invité n'a pas de compte : le code a suffi (un ami : le prêt).
-        let password = isVisitor ? "" : store.password(for: host)
+        let password = isVisitor && near == nil ? "" : store.password(for: host)
         guard let password else {
             fail(String(localized: "mot de passe introuvable dans le Trousseau"))
             return
@@ -2755,10 +2807,11 @@ final class SessionController: NSObject, ObservableObject {
             params.relay = host.sessionRelay
             // Un ordinateur d'un compte KyberNow : le compte et sa Station, sans compte Kyber.
             params.account = store.sessionAccount(for: host)
+            params.near = near
         }
         // Par le relais, une fin faute de joindre l'ordinateur le dit avec son nom (l'ordinateur du partage pour un invité).
         params.computerName = host.name
-        params.title = wantedTitle?.id
+        params.title = isBorrower ? nil : wantedTitle?.id
         params.autoReconnect = settings.autoReconnect
         params.gamepadAsXbox360 = settings.gamepad == .xbox360
         params.padView = startPadView.rawValue
@@ -2786,6 +2839,7 @@ final class SessionController: NSObject, ObservableObject {
         KyberLog.app.notice("session : \(mode.width)×\(mode.height) à \(mode.refresh) Hz, son \(settings.audio.channels) canaux, \(settings.consoleProfile, privacy: .public)")
         do {
             try engine.start(params)
+            if !isVisitor { extraDisplayChanged(AppModel.shared.near.center.extras[host.id.uuidString]) }
             // PyroWave : le débit du lien, juste après le démarrage (définition ramenée).
             followLink()
             followWindow()
@@ -3283,6 +3337,9 @@ final class SessionController: NSObject, ObservableObject {
         showHint(.request(request), after: 0, for: 14)
     }
 
+    /// Un mot bref des appareils proches (Cristal/SessionNear.swift).
+    func nearHint(_ text: String) { showHint(.notice(text, .laptop), after: 0, for: 4) }
+
     func showHint(_ which: Hint, after delay: TimeInterval = 1.6, for duration: TimeInterval = 3.4) {
         // Chaque rappel a son numéro : le même rappel reposé reste sa durée
         // entière, la minuterie du précédent ne l'efface plus (MAC-24).
@@ -3649,7 +3706,7 @@ final class SessionController: NSObject, ObservableObject {
     /// Choix de la barre ou de ⌃⌥⌘M, gardé pour cet ordinateur.
     func setMouse(_ choice: MouseChoice) {
         // Un invité sans le clavier et la souris n'a pas de souris à régler.
-        guard hasKeyboardAndMouse else { return }
+        guard hasKeyboardAndMouse, near == nil else { return }
         commit { $0.settings.mouse = choice }
         // Tous les écrans de la session, pas seulement le principal (MAC-12).
         for view in allViews { view.mouseMode = choice.streamMode }

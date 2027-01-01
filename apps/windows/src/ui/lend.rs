@@ -323,6 +323,9 @@ pub fn lend_add(app: AppHandle, link: Option<String>, candidate: Option<Candidat
         }
         f.fingerprint = compared;
     }
+    if link.is_none() && f.fingerprint.as_deref().is_none_or(|f| f.trim().is_empty()) {
+        return Err(t("errors.no_certificate", &[]));
+    }
     if f.fingerprint.is_none() {
         f.fingerprint = state.discovery.get().and_then(|d| d.list().into_iter().find(|x| x.host.eq_ignore_ascii_case(&f.host) && x.port == f.port)).and_then(|x| x.fingerprint);
     }
@@ -754,6 +757,7 @@ pub fn lend_connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> {
             pen: Default::default(),
             pad_view: Default::default(),
             follow_window: false,
+            upscale: None,
             // L'avis des raccourcis à la première image, comme pour l'hôte.
             layout,
         },

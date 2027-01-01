@@ -259,6 +259,10 @@ pub struct Info {
     /// rien à montrer à cet appareil. À donner à [`crate::titles::Store::sync`].
     #[serde(default, deserialize_with = "crate::titles::lenient")]
     pub titles: Option<crate::titles::TitlesInfo>,
+    /// Connexion directe hors de chez soi (docs/connexion-directe.md) ;
+    /// `None` : une Station d'avant, le réglage dit de la mettre à jour.
+    #[serde(default)]
+    pub direct: Option<crate::direct::DirectInfo>,
     /// Écran en plus, envoi d'une session (docs/ecran-en-plus.md) ; `None` :
     /// cette Station ne sait pas, l'app ne montre rien.
     #[serde(default)]
@@ -402,6 +406,9 @@ pub struct StationConsole {
 struct ConsoleList {
     #[serde(default)]
     consoles: Vec<StationConsole>,
+    /// Connexion directe : ce qu'Admin en permet (par le relais).
+    #[serde(default)]
+    direct: Option<crate::direct::DirectInfo>,
 }
 
 /// Adresse d'Admin à ouvrir dans le navigateur ou à mettre dans un QR code
@@ -485,6 +492,14 @@ impl StationError {
             Self::Unsupported => tr(lang, "station.unsupported", &[]),
             Self::Other(e) => e.text(lang),
         }
+    }
+
+    /// Coupé une fois la demande partie (jusqu'à cinq minutes pour une mise à
+    /// jour) : Admin a pu la recevoir et s'y mettre. L'app suit alors la
+    /// version annoncée au lieu de dire un échec. Le tunnel, le jeton ou la
+    /// connexion jamais ouverts : rien n'est parti.
+    pub fn may_have_started(&self) -> bool {
+        matches!(self, Self::Other(ConsoleError::Network(e)) if ![ureq::ErrorKind::ConnectionFailed, ureq::ErrorKind::Dns].iter().any(|k| e.contains(&k.to_string())))
     }
 
     /// Nom stable du refus, pour les ponts des apps : `in_session`,
@@ -734,6 +749,8 @@ pub struct Prepared {
     pub resize: ResizeAbility,
     /// Les tailles que l'écran prend sans être refait ([`ResizeAbility::OnRequest`]).
     pub sizes: Vec<(u32, u32)>,
+    /// Connexion directe (docs/connexion-directe.md) ; `None` : Station d'avant.
+    pub direct: Option<crate::direct::DirectInfo>,
     /// Les écrans de l'ordinateur sont encore allumés : celui de la session est
     /// en (0, 0), à la taille d'`applied`.
     pub displays_on: bool,
@@ -799,6 +816,8 @@ struct PreparedWire {
     #[serde(default)]
     sizes: Vec<(u32, u32)>,
     #[serde(default)]
+    direct: Option<crate::direct::DirectInfo>,
+    #[serde(default)]
     displays_on: bool,
 }
 
@@ -842,6 +861,7 @@ impl PreparedWire {
             title: self.title,
             resize: if self.virtual_display { self.resize } else { ResizeAbility::None },
             sizes: self.sizes,
+            direct: self.direct,
             displays_on: self.displays_on,
         }
     }
@@ -874,6 +894,9 @@ pub struct HeartbeatReply {
     /// La console demande la fin de la session.
     #[serde(default)]
     pub end: bool,
+    /// Connexion directe : ce qu'Admin en permet en ce moment (par le relais).
+    #[serde(default)]
+    pub direct: Option<crate::direct::DirectInfo>,
     pub mode: Option<Mode>,
     pub displays: Option<u32>,
     pub mode_policy: Option<String>,
@@ -1535,10 +1558,10 @@ impl Console {
 
     /// `POST /api/consoles/beat` : par le relais, ce client joint les consoles
     /// de la Station 30 s de plus (état, réveil, partie) ; rend la liste de
-    /// [`Self::consoles`].
-    pub fn consoles_beat(&self) -> Result<Vec<StationConsole>> {
+    /// [`Self::consoles`], et si la connexion directe est permise.
+    pub fn consoles_beat(&self) -> Result<(Vec<StationConsole>, crate::direct::Allowed)> {
         let r = self.request("POST", "api/consoles/beat", Duration::from_secs(6)).send_json(serde_json::json!({}));
-        self.read::<ConsoleList>(r).map(|l| l.consoles)
+        self.read::<ConsoleList>(r).map(|l| (l.consoles, l.direct.unwrap_or_default().allowed()))
     }
 
     pub fn foreground(&self) -> Result<Foreground> {
@@ -2284,6 +2307,16 @@ pub(crate) mod tests {
         // Champs absents : valeurs par défaut.
         let partial: Info = serde_json::from_str(r#"{"station":{"version":"0.5.0"}}"#).unwrap();
         assert_eq!(partial.station.unwrap().update, StationUpdate::default());
+    }
+
+    /// Coupée en route, une mise à jour a pu commencer ; jamais partie, ou refusée, non.
+    #[test]
+    fn mise_a_jour_coupee_en_route() {
+        let off = Console::new("127.0.0.1", 1, "mac", "x", None).station_update(None, false).unwrap_err();
+        assert!(!off.may_have_started(), "{off:?}");
+        let cut = |e| StationError::Other(e).may_have_started();
+        assert!(cut(ConsoleError::Network(format!("https://127.0.0.1/: {}: timed out reading response", ureq::ErrorKind::Io))));
+        assert!(!cut(ConsoleError::Relay(crate::relay::RelayError::StationOffline)) && !cut(ConsoleError::Http { status: 502, message: "non".into() }));
     }
 
     #[test]

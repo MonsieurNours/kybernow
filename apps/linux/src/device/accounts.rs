@@ -537,6 +537,8 @@ pub fn before_session(app: &App, tx: &Sender<Event>, host: &str, profile: Profil
 /// La session qui attendait part : avec le profil de l'ordinateur tel qu'il est maintenant (reçu, peut-être).
 fn connect_now(app: &App, host: String, profile: Profile, actions: &mut Vec<crate::app::Action>) {
     set_remove(&WAITING, &host);
+    // Annulée pendant l'attente : rien ne s'ouvre.
+    if app.opening.as_deref() != Some(host.as_str()) { return }
     set_insert(&READY, &host);
     let profile = app.store.host(&host).map_or(profile, |h| h.settings.profile);
     actions.push(crate::app::Action::Connect { host, profile });

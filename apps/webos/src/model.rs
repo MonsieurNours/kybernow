@@ -685,6 +685,10 @@ pub struct StationMemory {
     /// Dernière vérification demandée à la Station : la version de l'app d'alors, et quand.
     pub checked_app_version: Option<String>,
     pub checked_at: u64,
+    /// Dernière lecture hors de chez soi, de même ; refusée, pas avant cette heure.
+    pub away_app_version: Option<String>,
+    pub away_at: u64,
+    pub away_not_before: u64,
 }
 
 impl Store {
@@ -697,14 +701,14 @@ impl Store {
     pub fn dir() -> PathBuf {
         static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
         DIR.get_or_init(|| {
-            let tmp = PathBuf::from("/tmp/kybernow");
+            let tmp = PathBuf::from(crate::FOLDERS[2]);
             let mut candidates = Vec::new();
             if let Some(home) = std::env::var_os("HOME") {
-                candidates.push(PathBuf::from(home).join("conf"));
+                candidates.push(PathBuf::from(home).join(crate::FOLDERS[0]));
             }
             // Le mode développeur seulement : la version du store n'y a pas accès.
             if !cfg!(feature = "store") {
-                candidates.push(PathBuf::from("/media/developer/temp/kybernow"));
+                candidates.push(PathBuf::from(crate::FOLDERS[1]));
             }
             candidates.push(tmp.clone());
             let d = candidates.into_iter().find(|d| writable(d)).unwrap_or_else(|| tmp.clone());

@@ -616,7 +616,8 @@ mod tests {
             // Une autre empreinte que celle du lien arrête tout.
             t.app.friend_probed("192.0.2.40".into(), 9443, Some("CC:66".into()));
             t.run(100.0);
-            assert!(t.app.add.step == AddStep::Friend && t.app.friend.message.is_some() && !t.app.friend.busy);
+            assert!(t.app.add.differs && t.app.friend.password.is_empty() && t.app.activate(Target::VerifyOk).is_empty());
+            (t.app.add.step, t.app.add.differs) = (AddStep::Friend, false);
             // Injoignable, sans relais : rien à comparer, rien ne part.
             t.app.friend.fill("sam", "secret");
             assert_eq!(t.app.activate(Target::FriendGo), probe);
@@ -637,7 +638,16 @@ mod tests {
             t.run(900.0);
             assert!(view(&t) == Some(View::Invitation) && shown(&t.app));
             write(&mut t, "mdp", "ab12-cd34-ef56");
-            assert!(matches!(&t.choose("[data-a=invok]")[..], [Action::RedeemInvite { password, .. }] if password == "ab12-cd34-ef56"));
+            assert!(matches!(&t.choose("[data-a=invok]")[..], [Action::InviteLook { .. }]), "l'empreinte avant le mot de passe");
+            let typed = (t.app.invitation.clone(), t.app.add.step.clone());
+            // Une autre que celle attendue : rien ne part, le mot de passe s'oublie.
+            t.app.invitation_looked(t.app.invitation.attempt, crate::app::InviteSeen::Wrong);
+            assert!(t.app.add.differs && t.app.invitation.password.is_empty() && t.app.activate(Target::VerifyOk).is_empty());
+            (t.app.invitation, t.app.add.step, t.app.add.differs) = (typed.0, typed.1, false);
+            t.app.invitation_looked(t.app.invitation.attempt, crate::app::InviteSeen::Compare("AA:40".into()));
+            t.run(900.0);
+            assert!(t.text().contains("Demandez à la personne qui vous invite"), "{}", t.text());
+            assert!(matches!(&t.choose("[data-v=a8]")[..], [Action::RedeemInvite { password, compared, .. }] if password == "ab12-cd34-ef56" && compared == "AA:40"));
             let attempt = t.app.invitation.attempt;
             t.app.invitation_failed(attempt, core_text("invite.no_invite", &[]));
             t.run(100.0);
@@ -700,6 +710,7 @@ mod tests {
             (s.streamed, s.phase) = (true, Phase::Ended { error: Some("réseau perdu".into()) });
             t.run(500.0);
             assert!(view(&t) == Some(View::Dropped) && t.text().contains("15:00"), "{}", t.text());
+            t.run(600.0);
             assert!(matches!(&t.choose("[data-a=revenir]")[..], [Action::ComeBack(_)]));
             t.run(500.0);
             assert_eq!(view(&t), Some(View::Preparing));
@@ -959,6 +970,7 @@ mod tests {
         let mut t = friend(LendState::Free);
         dropped(&mut t, true);
         t.run(500.0);
+        t.run(600.0);
         let acts = t.choose("[data-a=revenir]");
         let Some(Action::ComeBack(source)) = acts.first().cloned() else { panic!("{acts:?}") };
         t.app.borrow_failed(&source, core_text("lend.no_code", &[]));
@@ -975,6 +987,7 @@ mod tests {
         dropped(&mut t, false);
         t.run(500.0);
         t.app.borrowed_seen("lend:1", LendLive::default(), Some("secret".into()));
+        t.run(600.0);
         assert!(!t.choose("[data-a=revenir]").iter().any(|a| matches!(a, Action::ComeBack(_))));
         t.run(500.0);
         assert_eq!(view(&t), Some(View::Password));

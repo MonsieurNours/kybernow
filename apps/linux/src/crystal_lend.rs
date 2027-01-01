@@ -606,8 +606,12 @@ mod tests {
             t.choose("[data-a=station][data-v=\"1\"]");
             write(&mut t, "id", "sam");
             write(&mut t, "mdp", "secret");
-            let acts = t.choose("[data-a=ajoute]");
+            assert_eq!(t.choose("[data-a=ajoute]"), vec![Action::FriendProbe { address: "192.0.2.41".into(), port: 9443 }], "trouvé sur le réseau : on compare une fois");
+            t.app.friend_probed("192.0.2.41".into(), 9443, Some("AA:41".into()));
+            t.run(900.0);
+            let acts = t.choose("[data-v=a8]");
             assert!(matches!(&acts[..], [Action::FriendAdd { address, login, remember: true, editing: None, .. }] if address == "192.0.2.41" && login == "sam"), "{acts:?}");
+            t.run(500.0);
             t.app.friend_failed("Identifiant ou mot de passe refusé.".into());
             t.run(100.0);
             // Une adresse que personne n'a annoncée : l'empreinte d'abord, le mot de passe ne part pas.
@@ -641,7 +645,11 @@ mod tests {
             t.run(900.0);
             assert!(view(&t) == Some(View::Invitation) && shown(&t.app, None));
             write(&mut t, "mdp", "ab12-cd34-ef56");
-            assert!(matches!(&t.choose("[data-a=invok]")[..], [Action::RedeemInvite { password, .. }] if password == "ab12-cd34-ef56"));
+            assert!(matches!(&t.choose("[data-a=invok]")[..], [Action::InviteLook { .. }]), "l'empreinte avant le mot de passe");
+            t.app.invitation_looked(t.app.invitation.attempt, crate::app::InviteSeen::Compare("AA:40".into()));
+            t.run(900.0);
+            assert!(t.text().contains("Demandez à la personne qui vous invite"), "{}", t.text());
+            assert!(matches!(&t.choose("[data-v=a8]")[..], [Action::RedeemInvite { password, compared, .. }] if password == "ab12-cd34-ef56" && compared == "AA:40"));
             let attempt = t.app.invitation.attempt;
             t.app.invitation_failed(attempt, core_text("invite.no_invite", &[]));
             t.run(100.0);
@@ -704,6 +712,7 @@ mod tests {
             (s.opened_at, s.phase) = (Some(Instant::now()), Phase::Ended { error: Some("réseau perdu".into()) });
             t.run(500.0);
             assert!(view(&t) == Some(View::Dropped) && t.text().contains("15:00"), "{}", t.text());
+            t.run(600.0);
             assert!(matches!(&t.choose("[data-a=revenir]")[..], [Action::ComeBack(_)]));
             t.run(500.0);
             assert_eq!(view(&t), Some(View::Preparing));
@@ -959,6 +968,7 @@ mod tests {
         let mut t = friend(Layout::Desktop, LendState::Free);
         dropped(&mut t, true);
         t.run(500.0);
+        t.run(600.0);
         let acts = t.choose("[data-a=revenir]");
         let Some(Action::ComeBack(source)) = acts.first().cloned() else { panic!("{acts:?}") };
         t.app.borrow_failed(&source, core_text("lend.no_code", &[]));
@@ -975,6 +985,7 @@ mod tests {
         dropped(&mut t, false);
         t.run(500.0);
         t.app.borrowed_seen("lend:1", LendLive::default(), Some("secret".into()));
+        t.run(600.0);
         assert!(!t.choose("[data-a=revenir]").iter().any(|a| matches!(a, Action::ComeBack(_))));
         t.run(500.0);
         assert_eq!(view(&t), Some(View::Password));

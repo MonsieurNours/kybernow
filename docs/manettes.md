@@ -2,7 +2,7 @@
 
 [English](manettes.en.md) · Français
 
-Fonction de la 0.90 : la page « Manettes » montre un stick qui dérive et le corrige, sans rien demander d'autre que de le lâcher. **Le calcul, la mesure et la garde par manette sont dans le cœur ([`pad_zone.rs`](../apps/core/src/input/pad_zone.rs)). La page est écrite pour Android TV, Linux et LG ; les autres apps suivent. Sur une app qui ne l'a pas, rien ne change.** Dessin validé par l'auteur, dans les maquettes : scène « Manettes », à la télé. Voir aussi [latence-manettes.md](latence-manettes.md) et [dualsense.md](dualsense.md).
+Fonction de la 0.90 : la page « Manettes » montre un stick qui dérive et le corrige, sans rien demander d'autre que de le lâcher. **Le calcul, la mesure et la garde par manette sont dans le cœur ([`pad_zone.rs`](../apps/core/src/input/pad_zone.rs)). La page est écrite pour Android (télé, téléphone et tablette), Mac, Linux, LG et Apple TV ; les autres apps suivent. Sur une app qui ne l'a pas, rien ne change.** Dessin validé par l'auteur, dans les maquettes : scène « Manettes » à la télé, « Manettes » dans les réglages de l'app au bureau et au téléphone. Voir aussi [latence-manettes.md](latence-manettes.md) et [dualsense.md](dualsense.md).
 
 ## Ce que la personne vit
 
@@ -94,17 +94,17 @@ La zone suit la manette quand on la rebranche, en USB comme en Bluetooth si le n
 | Dessous, stick droit | « Personne n'y touche, et il n'est pas au centre. Dans un jeu, la vue peut tourner sans vous. » | “Nobody is touching it, and it isn't centred. In a game, the view may turn without you.” |
 | Gâchette | « La gâchette {L2} reste un peu enfoncée. » | “The {L2} trigger stays slightly pressed.” |
 | Bouton | « Corriger ce stick » ; « Corriger cette gâchette » | “Fix this stick” ; “Fix this trigger” |
-| Mesure | « Lâchez les sticks » ; « Posez la manette. Encore une seconde. » ; « Annuler » | “Let go of the sticks” ; “Put the controller down. One more second.” ; “Cancel” |
+| Mesure | « Lâchez les sticks » ; « N'y touchez plus. Encore une seconde. » ; « Annuler » | “Let go of the sticks” ; “Don't touch them. One more second.” ; “Cancel” |
 | Réussie | « Le stick gauche est corrigé » ; « Ce qui bouge dans le cercle ne compte plus. Au-delà, le stick garde toute sa course. » | “The left stick is fixed” ; “Whatever moves inside the circle no longer counts. Beyond it, the stick keeps its full range.” |
 | Barre | « Taille du cercle » ; « ou « zone morte » » ; « {18} % » | “Circle size” ; “or “dead zone”” ; “{18}%” |
 | Conseil | « Essayez : bougez le stick, lâchez-le. Le point doit revenir au centre. » | “Try it: move the stick, then let go. The dot should come back to the centre.” |
 | Agrandie | « Il s'est posé un peu plus loin : le cercle a grandi. » | “It settled a little further out: the circle has grown.” |
 | Boutons | « Terminé » ; « Refaire la mesure » ; « Mesurer quand même » ; « Remettre comme avant » | “Done” ; “Measure again” ; “Measure anyway” ; “Put it back as it was” |
 | Stick sain | « Il revient bien au centre. Rien à corriger. » | “It comes back to the centre. Nothing to fix.” |
-| Tenu | « Le stick a bougé pendant la mesure » ; « Posez la manette, sans toucher aux sticks. La mesure reprend toute seule. » | “The stick moved while measuring” ; “Put the controller down without touching the sticks. Measuring starts again by itself.” |
+| Tenu | « Le stick a bougé pendant la mesure » ; « Lâchez les sticks. La mesure reprend toute seule. » | “The stick moved while measuring” ; “Let go of the sticks. Measuring starts again by itself.” |
 | Usé | « Ce stick est usé » ; « Au repos, il s'arrête trop loin du centre pour qu'un réglage suffise. Il faut réparer la manette, ou en changer. » | “This stick is worn out” ; “At rest, it stops too far from the centre for a setting to be enough. The controller needs repairing, or replacing.” |
 | Portée, avec numéro | « Gardé pour cette manette, sur {cette télé, ce Mac, cet iPhone…}. » | “Kept for this controller, on {this TV, this Mac, this iPhone…}.” |
-| Portée, sans numéro | « Vaut pour toutes vos {DualSense} sur {cet iPhone}. » | “Applies to all your {DualSense} controllers on {this iPhone}.” |
+| Portée, sans numéro | « Vaut pour toutes vos manettes « {DualSense} » sur {cet iPhone}. » | “Applies to all your “{DualSense}” controllers on {this iPhone}.” |
 
 « Remettre comme avant » agit tout de suite, sans demander : la mesure se refait en deux secondes.
 
@@ -122,7 +122,10 @@ La zone suit la manette quand on la rebranche, en USB comme en Bluetooth si le n
 3. Donner au cœur la valeur **brute** de la manette, sans autre zone sur un stick qui a la nôtre.
 4. Menus de l'app et manette en souris : `stick(id, …)` donne la valeur corrigée. À vérifier dans chaque app qui calcule la souris elle-même : Android (`PadMouse`), Linux et LG (`mouse_input`, qui lit aujourd'hui la valeur de la manette).
 5. La page : `Gamepads::page_open(id)`, puis `page_tick(position brute)` à chaque image, même quand rien ne bouge, mais jamais avant la première position reçue de cette manette : un zéro supposé se mesurerait comme un stick sain. Une position par manette : une autre qui bouge n'efface pas la sienne. Le cœur propose, mesure, pose la zone et l'agrandit ; `Shown` dit quoi montrer (`packed()` pour les ponts), et `changed` quand garder `json()`. `page_adjust` dit quel stick se règle ; `page_measure`, `page_cancel`, `set_zone` pour les boutons et la barre, `page_close` en partant.
-6. Le réglage reste sur l'appareil : ni compte, ni transfert vers un autre.
+6. L'app n'est plus devant (autre app, volet, fenêtre en arrière-plan) : annuler la mesure et oublier la position, puis attendre un nouveau mouvement. Le système n'envoie plus rien, et un stick penché passerait pour un stick immobile et décalé.
+7. Le réglage reste sur l'appareil : ni compte, ni transfert vers un autre.
+
+Mac : `KyberKit/PadSticks.swift` et `Cristal/ReglagesManettes.swift`, par le pont Apple ([coeur-apple.md](coeur-apple.md)). Hors session, le lecteur du cœur tourne tant que la page est ouverte, et relit la position des sticks : SDL ne dit pas celle d'un stick décalé auquel personne n'a touché.
 
 Android : `model/StickZones.kt` et `ui/gamepads/StickPage.kt`. Une manette dont le numéro change d'une liaison à l'autre se mesure de nouveau ; elle ne prend jamais la zone d'une autre.
 
@@ -133,6 +136,8 @@ Android : `model/StickZones.kt` et `ui/gamepads/StickPage.kt`. Une manette dont 
 Écrits, sur Android : proposer, mesurer, régler et remettre à la télécommande ; mesure annulée ; réglage gardé, relu, la manette à une autre place ; manette à l'écran ignorée ; une seule zone pour la manette en souris.
 
 Linux et LG : la page et son parcours dans `apps/ui-common` (`vues/manettes.rs`, `appli/manettes.rs`), le lien avec le cœur dans `sticks.rs`, le même pour les deux. SDL tait un stick qui ne bouge pas : sa position se demande (`Pads::position`), et rien n'est mesuré avant la première. App de côté ou appareil en veille, SDL ne suit plus les sticks : la mesure s'arrête, et attend au retour que le stick ait bougé. Les menus et la manette en souris reçoivent la valeur corrigée (`Pads::corrected`), sans la zone fixe du pointeur ; le jeu reçoit la valeur brute, que le cœur corrige une fois. Le réglage est écrit une seconde après le dernier pas de la barre. Essayé à la télécommande, sans vraie manette.
+
+Apple TV : `Cristal/SticksTV.swift`. tvOS déplace lui-même le focus avec le stick ; pendant le réglage, les autres boutons ne le prennent pas tant que le stick est poussé. Un coup très bref peut encore changer de bouton : à voir avec une vraie manette.
 
 Restent, avec les autres pages : les menus et la souris de chaque app.
 

@@ -70,6 +70,7 @@ pub enum Event {
     /// Mise à jour des Stations : la vérification demandée à la Station est faite (`Console::station_check`) ; ce
     /// qu'elle annonce (`None` : Station d'avant la 0.11.3, ou pas de réponse).
     StationChecked { id: String, station: Option<crate::app::StationLive> },
+    StationAway { id: String, found: kybernow_core::station_offer::Away },
     Preview { id: String, jpeg: Vec<u8>, image: tiny_skia::Pixmap },
     Found(Vec<Found>),
     /// Comptes KyberNow : un code, une connexion, les ordinateurs d'un compte (`accounts.rs`).
@@ -84,6 +85,8 @@ pub enum Event {
     /// Invitations : la réponse au mot de passe (numéro de l'essai) : l'ordinateur à garder, ou le texte du refus
     /// (`InviteError::text`).
     Invited { attempt: u32, result: Result<crate::model::Host, String> },
+    /// Invitations : l'empreinte d'Admin, avant le mot de passe.
+    InviteLooked { attempt: u32, seen: crate::app::InviteSeen },
     PairFailed(crate::app::PairEnd),
     Status(Status),
     /// Mode de l'écran de la session (pour la dernière session).
@@ -482,7 +485,7 @@ pub fn run(args: &[String]) {
                         p.stop();
                     }
                     if let Some(s) = app.session.as_mut() {
-                        s.menu = false;
+                        (s.menu, s.quit) = (false, true);
                         s.phase = Phase::Ending;
                     }
                 }
@@ -1157,6 +1160,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
         }
         Event::Station { id, op, result } => app.station_answer(&id, op, result),
         Event::StationChecked { id, station } => offer::checked(app, &id, station),
+        Event::StationAway { id, found } => offer::looked(app, &id, found),
         Event::Titles { id } => titles::show(app, &id),
         Event::Title(text) => app.toast(text),
         Event::Preview { id, jpeg, image } => {
@@ -1176,7 +1180,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
             }
         }
         Event::Found(list) => {
-            app.found = list;
+            app.set_found(list);
             // Un ordinateur d'un compte annoncé sur le réseau (même empreinte d'Admin) y prend son adresse.
             accounts::locate(app);
             // Ajout par code en cours : l'ordinateur choisi vient de reparaître.
@@ -1204,6 +1208,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
         Event::PairFailed(end) => app.pair_failed(end),
         Event::Status(st) => {
             let Some(s) = app.session.as_mut() else { return };
+            if s.deaf_to(matches!(st, Status::Ending), matches!(st, Status::Ended { .. })) { return }
             let mut console_shown = false;
             s.restarted |= matches!(st, Status::StationRestarting);
             s.phase = match st {
@@ -1417,6 +1422,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
             }
         },
         // Invitations : l'ordinateur est ajouté (gardé, choisi sur l'accueil), ou le refus va sous le champ.
+        Event::InviteLooked { attempt, seen } => actions.extend(app.invitation_looked(attempt, seen)),
         Event::Invited { attempt, result } => match result {
             Ok(host) => actions.extend(app.invitation_added(attempt, host)),
             Err(e) => app.invitation_failed(attempt, e),
@@ -1839,7 +1845,8 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
                 l.handle.session.give_back();
             }
         }
-        Action::RedeemInvite { attempt, password } => jobs::invite_redeem(attempt, password, device_info(&app.store, &app.tv), tx.clone()),
+        Action::InviteLook { attempt, hosts } => jobs::invite_look(attempt, hosts, tx.clone()),
+        Action::RedeemInvite { attempt, compared, password } => jobs::invite_redeem(attempt, compared, password, device_info(&app.store, &app.tv), tx.clone()),
         Action::FriendAdd { address, port, fingerprint, relay, sid, login, password, remember, editing } => jobs::friend_add(address, port, fingerprint, relay, sid, login, password, remember, editing, tx.clone()),
         Action::Lend(op) => {
             let host = live.as_ref().and_then(|_| app.session.as_ref()).and_then(|s| app.store.host(&s.host)).cloned();
@@ -1870,7 +1877,7 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
         Action::Station { host, op, force } => {
             if let Some(h) = app.store.host(&host) {
                 log::info!("station : {} demandé à {}{}", if op == StationOp::Restart { "redémarrage" } else { "mise à jour" }, h.name, if force { " (quand même)" } else { "" });
-                jobs::station(h.clone(), op, force, app.store.device_id.clone(), tx.clone());
+                jobs::station(h.clone(), op, force, app.live.get(&host).is_some_and(|l| l.online == Online::Away), app.store.device_id.clone(), tx.clone());
             }
         }
         // « Réveil de l'ordinateur… » sur l'accueil (`App::waking`), le temps que

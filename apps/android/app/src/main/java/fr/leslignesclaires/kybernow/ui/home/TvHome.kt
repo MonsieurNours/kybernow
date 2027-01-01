@@ -116,7 +116,11 @@ fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, 
     val second = remember { FocusRequester() }
     val target = remember { FocusRequester() }
     val up = { if (runCatching { above?.requestFocus() }.getOrDefault(false) != true) runCatching { main.requestFocus() } }
-    BackHandler(low) { up() }
+    // Retour mène d'abord à « Se connecter » ; de là, il quitte l'app.
+    val able = item.primary?.enabled != false
+    var inside by remember { mutableStateOf(false) }
+    var atStart by remember { mutableStateOf(false) }
+    BackHandler(low || inside && !atStart) { if (low) up() else if (runCatching { main.requestFocus() }.getOrDefault(false) != true) runCatching { second.requestFocus() } }
     // « Jouer » d'une console éteinte est grisé : le focus va au bouton d'à côté, jamais nulle part.
     ArrivalFocus(if (focus == TvFocus.Connect) main else target, item.id, focus, focusAt, or = second.takeIf { focus == TvFocus.Connect })
     val shift by animateFloatAsState(if (low) -330f else 0f, if (still) snap() else tween(340, easing = KnTokens.Curves.out), label = "page")
@@ -130,7 +134,7 @@ fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, 
     block?.nameStart = if (roomy) 830f else 706f
     fun mark(want: TvFocus, i: Int = 0) = if (focus == want && focusAt == i) Modifier.focusRequester(target) else Modifier
 
-    Box(modifier.fillMaxSize()) {
+    Box(modifier.fillMaxSize().onFocusChanged { inside = it.hasFocus }) {
         Box(Modifier.fillMaxSize().graphicsLayer { translationY = shift * density }) {
             Row(Modifier.align(Alignment.TopEnd).padding(top = 46.dp, end = 86.dp).stopsAtEdges(), Arrangement.spacedBy(6.dp)) {
                 TvButton(t.link("tv.home.add"), a.add, mark(TvFocus.Top, 0).command("ajout"), TvLook.Action, Icons.plus)
@@ -149,8 +153,8 @@ fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, 
                 KText(item.name, KnStyle.title(84f, 1f, -0.032f), Modifier.padding(top = 14.dp).offset(x = (-2.5).dp), wrap = Wrap.Balance, maxLines = 2, title = true)
                 TvWake(item)
                 Row(Modifier.padding(top = if (silent) 20.dp else 34.dp).focusGroup(), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
-                    item.primary?.let { TvButton(it.title, it.go, Modifier.focusRequester(main).command("connecter"), if (it.plain) TvLook.Outline else TvLook.Primary, it.icon, enabled = it.enabled, onFocus = { f -> onMain = f && !it.plain }) }
-                    item.second?.let { TvButton(it.title, it.go, mark(TvFocus.Computer).focusRequester(second).command("ordinateur"), icon = it.icon, enabled = it.enabled) }
+                    item.primary?.let { TvButton(it.title, it.go, Modifier.focusRequester(main).command("connecter"), if (it.plain) TvLook.Outline else TvLook.Primary, it.icon, enabled = it.enabled, onFocus = { f -> onMain = f && !it.plain; atStart = f }) }
+                    item.second?.let { TvButton(it.title, it.go, mark(TvFocus.Computer).focusRequester(second).command("ordinateur"), icon = it.icon, enabled = it.enabled, onFocus = { f -> if (!able) atStart = f }) }
                 }
                 if (item.wake == null && item.profile != null) Row(Modifier.padding(top = 20.dp).offset(x = (-4).dp).focusGroup().semantics { contentDescription = t.link("home.profileLabel") }, Arrangement.spacedBy(4.dp)) {
                     profiles(item.profile).forEach { (i, name) -> TvButton(name, { a.profile(i) }, mark(TvFocus.Profile, i), TvLook.Choice, active = i == item.profile) }
@@ -182,7 +186,7 @@ fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, 
                 ) {
                     var n = 0
                     // Une rangée plus longue que l'écran avance avec le focus : 260 points par ordinateur, 18 entre deux.
-                    items.forEachIndexed { i, x -> if (i != at) { val rank = n++; TvComputer(x, { a.go(i) }, mark(TvFocus.Others, rank)) { f -> if (f) slide = max(0f, rank * 278f + 260 - 1700) } } }
+                    items.forEachIndexed { i, x -> key(x.id) { if (i != at) { val rank = n++; TvComputer(x, { a.go(i) }, mark(TvFocus.Others, rank)) { f -> if (f) slide = max(0f, rank * 278f + 260 - 1700) } } } }
                 }
             }
         }

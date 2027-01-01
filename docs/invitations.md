@@ -22,7 +22,7 @@ Ce document est le contrat commun d'Admin, du cœur Rust, de toutes les apps Lin
 ### Dans les apps Link
 
 1. **« Rejoindre avec un code »**, comme pour un partage : on tape les six chiffres (ou on ouvre le lien, on scanne le QR code).
-2. La Station répond que c'est une invitation : l'app montre **« Ajouter {ordinateur} »**, avec le champ **« Mot de passe »**.
+2. La Station répond que c'est une invitation : l'app montre les quatre groupes de son empreinte, à comparer avec la personne qui invite, puis **« Ajouter {ordinateur} »**, avec le champ **« Mot de passe »**.
 3. Bon mot de passe : l'ordinateur apparaît sur l'accueil, comme un ordinateur appairé ; l'app le sélectionne et dit « {ordinateur} est ajouté. ». Il s'ouvre ensuite par « Se connecter », sur le réseau ou par le relais.
 4. Le même ordinateur déjà sur l'accueil (même empreinte d'Admin) n'est pas ajouté deux fois : il prend le nouvel accès.
 5. Une invitation n'ouvre pas de session : elle passe même quand une app tient déjà quatre sessions ([plusieurs-ordinateurs.md](plusieurs-ordinateurs.md)), la limite ne vaut que pour « Se connecter ».
@@ -34,7 +34,7 @@ Le client web est servi par l'ordinateur lui-même : un code d'invitation y dit 
 - **Le code seul ne donne rien** : il trouve la Station (sur le réseau, ou chez le relais) ; seul le mot de passe ajoute l'appareil.
 - **Mot de passe** : douze signes de `abcdefghjkmnpqrstuvwxyz23456789` (59 bits), tirés par Admin ; gardé en empreinte Argon2 (`invites.json`, dossier de données réservé à SYSTEM et aux Administrateurs). Majuscules, espaces et tirets ne comptent pas : tapé à la télécommande, il passe pareil.
 - **Essais** : cinq mots de passe faux depuis une même adresse (un /64 en IPv6) en 10 minutes la bloquent 10 minutes ; cinquante en tout bloquent toutes les invitations 10 minutes (une ligne dans le fil). 0,8 s d'attente après chaque mot de passe faux.
-- **Confiance** : par un code tapé, c'est le relais qui donne l'empreinte d'Admin, comme pour un partage ([relais.md](relais.md), « Confiance ») ; un relais menteur pourrait s'interposer et lire le mot de passe. Le lien et le QR code portent l'empreinte venue de la Station : à préférer quand on peut les transmettre.
+- **Confiance** : l'empreinte d'Admin se compare avant que le mot de passe parte, quel que soit le chemin (code tapé, lien ou QR code, réseau ou relais) : l'app montre quatre groupes, que la personne qui invite lit dans Admin, sur l'invitation ([link-ui.md](link-ui.md)). Différents, tout s'arrête. Un ordinateur déjà sur l'appareil, à la même empreinte, ne se compare pas de nouveau.
 - **Échéance** : à la fin, l'invitation est supprimée avec les appareils qu'elle a ajoutés (comptes Kyber supprimés, session en cours terminée).
 
 ## Admin

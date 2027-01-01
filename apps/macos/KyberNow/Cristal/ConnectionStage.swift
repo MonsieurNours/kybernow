@@ -244,6 +244,8 @@ struct StepList: View {
     var text: CGFloat = 18
     var row: CGFloat = 2.85
     var width: CGFloat = 25
+    /// La place manque : un nom d'étape passe à la ligne, et sa ligne grandit.
+    var grows = false
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -257,14 +259,14 @@ struct StepList: View {
                         .frame(width: 1.3 * t * u, alignment: .leading)
                     VStack(alignment: .leading, spacing: 0) {
                         KNText(steps.label(row, restarting: moment.restarting && row.id == moment.current),
-                               .custom(t, weight: row.state == .now ? 660 : 480, leading: 1.35), color: KNStepMark.ink(row, kn), maxLines: 1)
+                               .custom(t, weight: row.state == .now ? 660 : 480, leading: 1.35), color: KNStepMark.ink(row, kn), maxLines: grows ? nil : 1)
                         if row.noteAlpha > 0, !steps.patient {
-                            KNText(Ecran.named(row.noteKey), .custom(0.87 * t, leading: 1.3), color: KN.color(kn.dark ? KN.StepMark.doneDark : KN.StepMark.doneLight), maxLines: self.row > 3 ? 2 : 1)
+                            KNText(Ecran.named(row.noteKey), .custom(0.87 * t, leading: 1.3), color: KN.color(kn.dark ? KN.StepMark.doneDark : KN.StepMark.doneLight), maxLines: grows ? nil : self.row > 3 ? 2 : 1)
                                 .opacity(row.noteAlpha)
                         }
                     }
                 }
-                .frame(height: self.row * t * u, alignment: .top)
+                .frame(minHeight: self.row * t * u, maxHeight: grows ? nil : self.row * t * u, alignment: .top)
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(row.state == .now ? [.isSelected, .updatesFrequently] : [])
             }
