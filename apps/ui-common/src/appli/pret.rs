@@ -134,6 +134,7 @@ impl Ui {
     pub fn leave_loan(&mut self) {
         let Some(p) = self.loan.take() else { return };
         if self.mode != Mode::Lend { return }
+        self.loan_held = false;
         if p.view.over_video() { self.mode = Mode::Session } else { self.go_home() }
     }
 
@@ -146,7 +147,7 @@ impl Ui {
     fn lend(&mut self, a: LoanAsk) {
         self.orders.push(Order::Lend(a));
     }
-    fn change(&mut self, v: View) {
+    fn show_moment(&mut self, v: View) {
         let Some(mut l) = self.loan.as_ref().map(|p| p.loan.clone()) else { return };
         (l.wrong, l.reveal, l.told) = (false, false, None);
         self.show_loan(v, l);
@@ -174,7 +175,7 @@ impl Ui {
             "duree" => { l.duration = i; self.sound("notch") }
             "steam" => { l.steam = i; self.sound("notch") }
             // L'ami
-            "emprunter" if l.password.is_empty() || !l.remember => self.change(View::Password),
+            "emprunter" if l.password.is_empty() || !l.remember => self.show_moment(View::Password),
             "emprunter" | "mdpok" => {
                 l.busy = true;
                 let a = LoanAsk::Borrow { login: l.login.trim().into(), password: l.password.clone(), remember: l.remember };
@@ -213,15 +214,15 @@ impl Ui {
             "journal" => self.lend(LoanAsk::Log),
             "revenir" => { l.busy = true; self.lend(LoanAsk::ComeBack) }
             // L'hôte
-            "preter" => { self.lend(LoanAsk::Prepare); self.change(View::NewCode) }
+            "preter" => { self.lend(LoanAsk::Prepare); self.show_moment(View::NewCode) }
             "creer" => { l.busy = true; let a = LoanAsk::Create { duration: l.duration, own_steam: l.steam == 1 }; self.lend(a) }
-            "annulercode" => { self.lend(LoanAsk::CancelCode); self.change(View::Home) }
+            "annulercode" => { self.lend(LoanAsk::CancelCode); self.show_moment(View::Home) }
             "copier" => { l.copied = true; self.sound("notch"); self.lend(LoanAsk::CopyLink) }
             "accepter" => { self.sound("key"); self.lend(LoanAsk::Accept) }
             "refuser" => { self.sound("back"); self.lend(LoanAsk::Decline) }
             "compris" => {
                 self.lend(if v == View::NoticeCancelled { LoanAsk::Close } else { LoanAsk::SlotSeen });
-                if v.over_video() { self.leave_loan() } else { self.change(View::Home) }
+                if v.over_video() { self.leave_loan() } else { self.show_moment(View::Home) }
             }
             "pasfois" => { self.sound("back"); self.lend(LoanAsk::NotThisTime) }
             "reprendre" => { self.sound("knock"); self.lend(LoanAsk::TakeBack) }
@@ -231,8 +232,8 @@ impl Ui {
             "fermer" => {
                 self.lend(LoanAsk::Close);
                 match v {
-                    View::Password | View::Declined | View::Silent | View::Cancelled => self.change(View::Free),
-                    View::NewCode | View::HasCode | View::Request | View::Slot => self.change(View::Home),
+                    View::Password | View::Declined | View::Silent | View::Cancelled => self.show_moment(View::Free),
+                    View::NewCode | View::HasCode | View::Request | View::Slot => self.show_moment(View::Home),
                     _ => self.leave_loan(),
                 }
             }
@@ -271,7 +272,8 @@ impl Ui {
         if p.loan.sure {
             let l = win.all(".h-dia .bt", 0);
             let i = l.iter().position(|n| *n == here).unwrap_or(0);
-            if let Some(n) = l.get((i + 1) % l.len().max(1)) { win.set_focus(*n, true) }
+            // D'un bouton à l'autre, sans tourner en rond.
+            if let Some(n) = l.get(i.saturating_add_signed((dx + dy) as isize).min(l.len().saturating_sub(1))).filter(|n| **n != here) { win.set_focus(*n, true) } else { return true }
         } else if dy > 0 {
             let n = win.find(".h-lan footer .bt");
             if n != NONE { win.set_focus(n, true) }
@@ -319,7 +321,8 @@ impl Ui {
     pub(super) fn loan_body(&self) -> Html {
         self.loan_shown().map_or(Html::default(), |(s, l)| vue::inner(s, l))
     }
-    pub(super) fn loan_stage(&self, open: bool, body: Html) -> Html {
-        self.loan_shown().map_or(Html::default(), |(s, _)| vue::stage(s, self.dark, self.size, if self.desk() { bloc::margin(self.place, self.size) } else { (0.0, 0.0) }, open, body, self.typing_html()))
+    /// `over` : les commandes de la session, quand la vue est posée sur elle.
+    pub(super) fn loan_stage(&self, open: bool, body: Html, over: Option<Html>) -> Html {
+        self.loan_shown().map_or(Html::default(), |(s, _)| vue::stage(s, self.dark, self.size, if self.desk() { bloc::margin(self.place, self.size) } else { (0.0, 0.0) }, open, body, over.or_else(|| self.typing_html())))
     }
 }

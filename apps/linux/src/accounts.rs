@@ -817,6 +817,16 @@ impl App {
         self.account_start(relay, true)
     }
 
+    /// L'adresse d'un relais tapée dans les réglages : sa page la vérifie, puis « Continuer ».
+    pub fn account_relay_typed(&mut self, relay: &str) -> Vec<Action> {
+        let from = self.screen;
+        self.accounts.flow = AccountFlow { attempt: self.accounts.flow.attempt + 1, back_to: Some(from), ..AccountFlow::default() };
+        let acts = self.other_relay();
+        self.accounts.flow.field = relay.trim().chars().take(RELAY_MAX).collect();
+        self.relay_edited();
+        acts
+    }
+
     /// « Un autre relais… » : le champ, vide ; un code en attente est abandonné.
     fn other_relay(&mut self) -> Vec<Action> {
         let waiting = self.accounts.flow.step == AccountStep::Code;
