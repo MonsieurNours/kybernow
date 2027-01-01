@@ -34,7 +34,10 @@ pub fn tours(only: &str) -> Vec<String> {
             if !tv || k.starts_with("telephone") || matches!(&*id, "console.telepartie" | "linkos.petite") || id.starts_with("linkos.carte") || file == "demarrage" || !id.contains(only) { continue }
             let deck = file == "deck";
             let t = Task { tour: true, id: id.clone(), english: false, dark: true, instant: None, size: if deck { (1280.0, 800.0) } else { (1920.0, 1080.0) }, k: 1.0, out: PathBuf::new() };
-            match play(&t, &bench, &data["fr"], &mut gl, &mut views) {
+            let began = std::time::Instant::now();
+            let played = play(&t, &bench, &data["fr"], &mut gl, &mut views);
+            if began.elapsed().as_secs() >= 20 { eprintln!("{id} : {} s", began.elapsed().as_secs()) }
+            match played {
                 Ok(()) => if EMPTY.take() { none.push(id) } else { n += 1 },
                 Err(e) if e.contains("pas encore") || e.contains("inconnu") => {}
                 Err(e) => bad.push(format!("{id} : {e}")),
