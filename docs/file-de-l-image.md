@@ -179,6 +179,8 @@ Sur une ligne trop petite, le prix du retard supprimé est un accroc bref et plu
 - **x264 sur un écran qui s'arrête** : il peut laisser quelques bandes de l'image d'avant, faute de débit au moment du grand changement. Vu deux fois sur huit avec l'ancien contrôleur, quatre sur douze avec le nouveau, y compris en Bureau où rien ne se perd : cela vient de l'encodeur.
 - Une ligne partagée avec un gros envoi de fichiers reste difficile : l'aller-retour s'allonge de toute la file de la box, que la Station ne peut pas vider à la place du voisin.
 - La file cachée n'est mesurée qu'en simulation pour l'instant ; le banc a ses cas (`file-box`, `file-ici`), pas encore joués sur le vrai transport.
+- **Un arrêt du réseau sur une ligne presque pleine** : la file qui s'y forme arrive d'un coup, et peut passer pour un chemin plus long. Ligne à 24 Mbit/s, arrêts de 300 ms : le retard reste sous celui d'avant (248 ms contre 299), mais le débit demandé descend à 9 Mbit/s au lieu de 12, et l'image reste figée 3,7 s par minute au lieu de 2,8.
+- **Une ligne à 300 Mbit/s presque pleine, avec de grosses images clés** : 233 à 244 Mbit/s demandés sur 250. Avant, 250 si la file était sur l'ordinateur, 163 à 192 si elle était dans la box.
 - Un débit réglé à la main bien au-dessus de la ligne, « Débit adaptatif » coupé : l'image reste à l'heure, mais saccade.
 - Le repli du client web en WebSocket (TCP) n'a pas de datagrammes : il garde sa propre file.
 

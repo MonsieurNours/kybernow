@@ -4,11 +4,13 @@
 # iproute2 ; ne touche à aucune interface de la machine, efface ce qu'il crée.
 #
 #   sudo ./banc.sh <programme avant> <programme après> [cas…]
+#   CROISE=1 : en plus, la Station d'après face à l'app d'avant (« croisé »),
+#   puis l'inverse.
 #
 # Chaîne : station — r1 (pertes, délai) — r2 (ligne) — app. La première sortie
 # découpe les envois groupés (GSO) : sinon une perte emporterait dix paquets.
 set -euo pipefail
-[ $# -ge 2 ] || { sed -n '2,9p' "$0"; exit 64; }
+[ $# -ge 2 ] || { sed -n '2,11p' "$0"; exit 64; }
 AVANT=$1 APRES=$2; shift 2
 FILTRE=("$@")
 DUREE=${DUREE:-40}
@@ -82,7 +84,34 @@ pendant() {
         net r2 tc qdisc change dev vers-app root tbf rate 1kbit burst 4000 limit 40mb
         attends "$(awk "BEGIN { print $ARRET / 1000 }")"
         net r2 tc qdisc change dev vers-app root tbf rate "${LIGNE}mbit" burst 4000 limit 40mb
+        net r2 ping -c 1 -W 1 10.71.3.2 >/dev/null || true # la file repart, même si rien n'arrive
     done
+}
+
+# L'arrêt dure-t-il ce qu'on croit ? Un petit paquet toutes les 5 ms, sans Kyber.
+mesure_arret() {
+    net app timeout 8 python3 -c "
+import socket, time
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(('10.71.3.2', 7200)); s.settimeout(3)
+trous = []; avant = None; n = 0
+try:
+    while True:
+        d = s.recv(64); t = time.monotonic(); n += 1
+        if avant and t - avant > 0.05: trous.append((t - avant) * 1000)
+        avant = t
+        if d == b'fin': break
+except TimeoutError: trous.append(-1)
+print('       arrêts mesurés :', ', '.join(f'{x:.0f} ms' for x in trous) or 'aucun', f'({n} paquets reçus)', flush=True)" &
+    local lecteur=$!
+    pendant 2>/dev/null &
+    local change=$!
+    net station python3 -c "
+import socket, time
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+for i in range(1300): s.sendto(b'x' * 60, ('10.71.3.2', 7200)); time.sleep(0.005)
+s.sendto(b'fin', ('10.71.3.2', 7200))"
+    wait "$lecteur" 2>/dev/null || true
+    kill "$change" 2>/dev/null || true
 }
 
 # Témoin : la machine entière se fige parfois (machine virtuelle). Une ligne
@@ -126,17 +155,23 @@ cas() { # nom, aller-retour, pertes, ligne, voisin, réglages de l'app…
         [ $garde = 1 ] || return 0
     fi
     echo "-- $nom : aller-retour $rtt ms, pertes « ${pertes:-aucune} », ligne $ligne Mbit/s ; $*"
-    local v prog
-    for v in avant après; do
+    local v station app
+    [ "${ligne#*!}" = "$ligne" ] || { reseau "$rtt" "$pertes" "$ligne"; mesure_arret; }
+    for v in avant après ${CROISE:+croisé inverse}; do
         reseau "$rtt" "$pertes" "$ligne"
-        [ $v = avant ] && prog=$AVANT || prog=$APRES
-        net station "$prog" station 10.71.1.1:7000 2>/dev/null &
+        case $v in
+            avant) station=$AVANT app=$AVANT ;;
+            après) station=$APRES app=$APRES ;;
+            croisé) station=$APRES app=$AVANT ;;
+            inverse) station=$AVANT app=$APRES ;;
+        esac
+        net station "$station" station 10.71.1.1:7000 2>/dev/null &
         [ "$fichiers" = 0 ] || voisin 2>/dev/null
         sleep 1
         temoin
         pendant 2>/dev/null &
         local change=$!
-        net app timeout $((DUREE + 30)) "$prog" app 10.71.1.1:7000 nom=$v duree="$DUREE" "$@" || echo "$v    échec"
+        net app timeout $((DUREE + 30)) "$app" app 10.71.1.1:7000 nom=$v duree="$DUREE" "$@" || echo "$v    échec"
         kill "$change" "$TEMOIN" 2>/dev/null || true
         wait "$TEMOIN" 2>/dev/null || true
         for n in station app; do ip netns pids "$NS-$n" | xargs -r kill 2>/dev/null || true; done
@@ -168,5 +203,9 @@ cas file-ici-50    4  "" 50@ 0 mbit=80
 cas allonge-90     "14>90"  "" 0 0
 cas allonge-130    "14>130" "" 0 0
 cas allonge-180    "14>180" "" 0 0
+cas allonge-retour "130>14" "" 0 0
+cas pause-24       30 "" '24!300' 0
+cas presque-300    4  "" 300 0 mbit=250 cle=8 invalide=0
+cas bureau-arret   48 "" 15 0 fiable=1 calme=4
 cas pause-200      4 "" '200!200' 0 mbit=40
 cas pause-300      4 "" '200!300' 0 mbit=40

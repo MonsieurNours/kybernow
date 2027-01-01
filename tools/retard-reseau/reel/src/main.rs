@@ -59,6 +59,7 @@ reel app <adresse:port> [clé=valeur…]
   duree=40 auto=1 nom=…
   mbit=20 ips=60 cle=1 invalide=1 tout=0   comme la simulation
   fiable=0                                 1 : le transport du profil Bureau
+  calme=0                                  l'écran bouge N secondes, puis s'arrête autant
 Les réglages de la Station lui viennent de l'app : elle sert une session après l'autre.";
 
 /// Contrôle de la Station vers l'app ; de l'app vers la Station : le débit, une
@@ -93,17 +94,19 @@ struct Plan {
     all_alone: bool,
     /// Le transport du profil Bureau (flux retransmis).
     reliable: bool,
+    /// L'écran bouge, puis s'arrête, N secondes chacun (0 : il bouge toujours).
+    calm: f64,
 }
 
 impl Plan {
     fn to_bytes(self) -> Bytes {
         let flags = f64::from(u8::from(self.invalidates) + 2 * u8::from(self.all_alone) + 4 * u8::from(self.reliable));
-        [self.mbit, self.fps, self.key_weight, flags].iter().flat_map(|v| v.to_be_bytes()).collect::<Vec<_>>().into()
+        [self.mbit, self.fps, self.key_weight, flags, self.calm].iter().flat_map(|v| v.to_be_bytes()).collect::<Vec<_>>().into()
     }
     fn from_bytes(b: &[u8]) -> Self {
         let v = |i: usize| f64::from_be_bytes(b[i * 8..i * 8 + 8].try_into().unwrap());
         let flags = v(3) as u8;
-        Self { mbit: v(0), fps: v(1), key_weight: v(2), invalidates: flags & 1 != 0, all_alone: flags & 2 != 0, reliable: flags & 4 != 0 }
+        Self { mbit: v(0), fps: v(1), key_weight: v(2), invalidates: flags & 1 != 0, all_alone: flags & 2 != 0, reliable: flags & 4 != 0, calm: v(4) }
     }
 }
 
@@ -226,11 +229,15 @@ async fn serve(conn: kyproto::Connection) {
         let mut every = tokio::time::interval(Duration::from_secs_f64(1.0 / plan.fps));
         every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         let mut random = 0x9e37_79b9_u32;
+        let start = Instant::now();
         for id in 0u64.. {
             every.tick().await;
             random = random.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             let (frame, weight) =
                 encoder.lock().unwrap().next(Instant::now(), id, f64::from(random) / f64::from(u32::MAX));
+            // Arrêté, l'encodeur ne donne presque rien, sauf s'il répare.
+            let still = plan.calm > 0.0 && start.elapsed().as_secs_f64() % (2.0 * plan.calm) >= plan.calm;
+            let weight = if still && frame == Frame::Next { weight * 0.02 } else { weight };
             let size = f64::from(bitrate.load(Relaxed)) / 8.0 / plan.fps * weight;
             let payload = picture(id, frame, size as usize);
             if video.send(media(id, frame == Frame::Key, payload)).await.is_err() {
@@ -314,6 +321,7 @@ async fn app(addr: SocketAddr, args: &[String]) {
         invalidates: get("invalide", 1.0) > 0.0,
         all_alone: get("tout", 0.0) > 0.0,
         reliable: get("fiable", 0.0) > 0.0,
+        calm: get("calme", 0.0),
     };
     let (seconds, auto) = (get("duree", 40.0), get("auto", 1.0) > 0.0 && !plan.all_alone);
 

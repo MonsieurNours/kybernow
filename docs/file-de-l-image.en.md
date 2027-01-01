@@ -179,6 +179,8 @@ On a line that is too small, the price of the delay removed is a brief, more fre
 - **x264 on a screen that stops**: it can leave a few bands of the image before, for lack of bitrate when everything changes. Seen twice in eight with the old controller, four times in twelve with the new one, including with the Desktop profile where nothing is lost: it comes from the encoder.
 - A line shared with a large file transfer remains difficult: the round trip grows by the whole queue of the router, which the Station cannot empty for the neighbour.
 - The hidden queue is only measured in simulation for now; the bench has its cases (`file-box`, `file-ici`), not yet run on the real transport.
+- **A stop of the network on an almost full line**: the queue it makes comes all at once, and can be taken for a longer path. 24 Mbit/s line, 300 ms stops: the delay stays under the former one (248 ms against 299), but the bitrate asked for goes down to 9 Mbit/s instead of 12, and the picture is frozen 3.7 s per minute instead of 2.8.
+- **A 300 Mbit/s line almost full, with large keyframes**: 233 to 244 Mbit/s asked for out of 250. Before, 250 with the queue on the computer, 163 to 192 with it in the router.
 - A bitrate set by hand well above the line, with “Adaptive bitrate” off: the picture stays on time, but stutters.
 - The web client's WebSocket fallback (TCP) has no datagrams: it keeps its own queue.
 
