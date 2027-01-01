@@ -107,6 +107,8 @@ The table in [manettes.md](manettes.md#textes) gives both languages.
 5. The page: `Gamepads::page_open(id)`, then `page_tick(raw position)` on every frame, even when nothing moves, but never before the first position received from that controller: an assumed zero would measure as a healthy stick. One position per controller: another one moving does not erase it. The core offers, measures, sets the zone and grows it; `Shown` says what to show (`packed()` for the bridges), and `changed` when to store `json()`. `page_adjust` says which stick is being adjusted; `page_measure`, `page_cancel`, `set_zone` for the buttons and the bar, `page_close` when leaving.
 6. The setting stays on the device: neither the account, nor a transfer to another one.
 
+Windows: page `Gamepads.svelte`, rule `src/sticks.rs`, thread `src/ui/sticks.rs`. When the app goes behind another one, the measurement is dropped and the position is read again on return.
+
 Android: `model/StickZones.kt` and `ui/gamepads/StickPage.kt`. A controller whose number changes from one connection to the other is measured again; it never takes another one's zone.
 
 ## Tests

@@ -1339,3 +1339,23 @@ export const codeToUsage: Record<string, number> = (() => {
   })
   return m
 })()
+
+/** Événement `sticks` : les manettes de ce PC, page « Manettes » ouverte (docs/manettes.md). Positions de -1 à 1, zones en pour cent. */
+export type SticksView = {
+  /** Change quand une mesure en cours a été oubliée. */
+  round: number
+  /** `link` (« USB ») : les maquettes seulement, Windows ne le dit pas. */
+  pads: { id: number; name: string; sony: boolean; battery: number | null; link?: string }[]
+  pad: number | null
+  ready: boolean
+  sticks: [number, number, number, number]
+  triggers: [number, number]
+  down: string[]
+  one: boolean
+  drifts: 'left' | 'right' | null
+  grew: 'left' | 'right' | null
+  measure: 'going' | 'zone' | 'worn' | null
+  done: number
+  held: boolean
+  zones: [number, number]
+}

@@ -9,6 +9,7 @@
   import { sounds } from '../lib/sounds'
   import { setLang, t } from '../lib/i18n/index.svelte'
   import Accounts from './Accounts.svelte'
+  import Gamepads from './Gamepads.svelte'
   import { page } from './page.svelte'
   import Row from './Row.svelte'
   import { ABSENT, APP } from './rubrics'
@@ -139,6 +140,8 @@
       </ul>
     {:else if at === 'appareil'}
       <ThisPcPage {thisPc} {battery} {onbattery} onsaved={() => saved++} />
+    {:else if at === 'manettes'}
+      <Gamepads />
     {:else if at === 'raccourcis'}
       <p class="rg-tenez">{page.mock ? T('app.avecT') : t('settings.hold_keys')}</p>
       <ul class="rg-touches">{#each main as r (r.keys)}<li><kbd>{r.key}</kbd><span>{r.action}{#if r.when}<small>{r.when}</small>{/if}</span></li>{/each}</ul>

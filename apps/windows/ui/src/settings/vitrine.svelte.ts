@@ -7,7 +7,7 @@ import computers from '../../../../../tests/maquettes/catalogue/computer.json'
 import apps from '../../../../../tests/maquettes/catalogue/settings.json'
 import moves from '../../../../../tests/maquettes/mouvements.json'
 import { available } from '../cristal/available.svelte'
-import type { Computer, Settings } from '../lib/api'
+import type { Computer, Settings, SticksView } from '../lib/api'
 
 type Screen = { depuis?: string; etapes?: string[]; repos?: number }
 const SCREENS: Record<string, Record<string, Screen>> = { computer: computers.ecrans as never, settings: apps.ecrans as never }
@@ -63,7 +63,7 @@ export async function showSettings(id: string, q: URLSearchParams, all: { fr: Da
   root.lang = fr ? 'fr' : 'en'
   setAppearance(q.get('theme') === 'clair' ? 'light' : 'dark')
   for (const k of Object.keys(available) as (keyof typeof available)[]) available[k] = true
-  await load(['link', 'settings', 'session'], fr ? 'fr' : 'en')
+  await load(['link', 'settings', 'session', 'games'], fr ? 'fr' : 'en')
   localStorage.clear()
   localStorage.setItem('kybernow.appearance', q.get('theme') === 'clair' ? 'light' : 'dark')
   localStorage.setItem('kybernow.tints', JSON.stringify(Object.fromEntries(d.ordinateurs.map((o) => [o.id, o.teinte]))))
@@ -210,7 +210,12 @@ export async function showSettings(id: string, q: URLSearchParams, all: { fr: Da
       ],
     }
   }
+  // La page « Manettes » : une DualSense dont le stick gauche tire à côté, et une Xbox.
+  const g = (k: string) => tx('games', `controllers.${k}`)
+  const gamepads = (more: Partial<SticksView> = {}) =>
+    say('sticks', { round: 1, pads: [{ id: 0, name: fr ? 'DualSense de Camille' : "Camille's DualSense", sony: true, battery: 82, link: g('usb') }, { id: 1, name: fr ? 'Manette Xbox' : 'Xbox controller', sony: false, battery: 47, link: g('bluetooth') }], pad: 0, ready: true, sticks: [0.01, 0.01, 0.01, 0.01], triggers: [0, 0], down: [], one: true, drifts: null, grew: null, measure: null, done: 0, held: false, zones: [0, 0], ...more } satisfies SticksView)
   const answers: Record<string, (a: any) => unknown> = {
+    sticks_open: () => gamepads(),
     common_values: () => ({ manual_mbps: { min: 5, step: 5, max: 500, max_pyrowave: 2500, lg_tv_max: 100 }, hevc_after_pyrowave_mbps: 80, max_sessions: 4, max_guests: 4, default_relay: 'share.kybernow.app' }),
     computer_wired: () => link === 'cable',
     mic_settings: () => ({ devices: [{ id: 'a', name: 'MacBook Pro' }, { id: 'b', name: 'Shure MV7' }], device: null, voice: true }),
@@ -302,7 +307,7 @@ export async function showSettings(id: string, q: URLSearchParams, all: { fr: Da
   const RUBS: Record<string, number> = {}
   const rubric = (r: string) => {
     if (r === 'fiche') return press('.rg-id')
-    const order = scene === 'computer' ? ['image', 'son', 'commandes', 'connexion', 'ecrans', 'veille', 'apps', 'invites', 'pret', 'videos', 'maj'] : ['comptes', 'general', 'appareil', 'raccourcis', 'playstation', 'majapp', 'apropos']
+    const order = scene === 'computer' ? ['image', 'son', 'commandes', 'connexion', 'ecrans', 'veille', 'apps', 'invites', 'pret', 'videos', 'maj'] : ['comptes', 'general', 'appareil', 'manettes', 'raccourcis', 'playstation', 'majapp', 'apropos']
     press('.rg-rail nav li button', RUBS[r] ?? order.indexOf(r))
   }
   const type = (el: HTMLInputElement, text: string) => ((el.value = text), el.dispatchEvent(new Event('input', { bubbles: true })))
@@ -311,6 +316,14 @@ export async function showSettings(id: string, q: URLSearchParams, all: { fr: Da
     const v = (k: string) => new RegExp(`${k}[=:]"?([^\\]"]+)`).exec(step)?.[1]
     const pick = /data-v="([\w]+)\|(\d+)"/.exec(step)
     if (step.startsWith('defile:')) return void (view().scrollTop = +step.split('=')[1])
+    if (step.startsWith('js:MANETTES')) {
+      const off: [number, number, number, number] = [0.14, -0.075, 0.01, 0.01]
+      if (/derive:/.test(step)) return gamepads({ drifts: 'left', sticks: off })
+      if (/z:/.test(step)) return gamepads({ zones: [18, 0], sticks: off })
+      press('[data-side=left] .acts button')
+      if (/use:/.test(step)) return gamepads({ measure: 'worn', sticks: [0.47, -0.16, 0.01, 0.01] })
+      return /tenu:/.test(step) ? gamepads({ measure: 'going', held: true, sticks: [0.3, 0.22, 0.01, 0.01] }) : gamepads({ measure: 'going', done: 0.62, sticks: off })
+    }
     if (step.startsWith('js:PARC')) return void (at = /liste/.test(step) ? 'montage' : ['main', 'studio', 'attic'][+/maison=(\d)/.exec(step)![1]])
     if (step.startsWith('js:const p')) {
       const l = document.querySelector(`[data-l=${/data-l=(\w+)/.exec(step)![1]}]`)!
@@ -359,7 +372,6 @@ export async function showSettings(id: string, q: URLSearchParams, all: { fr: Da
     if (step.includes('data-a=montrer')) return press('.rg-titres .oe')
     if (step.includes('.rg-vids')) return press('.rg-vids [aria-label]', 1)
     if (step.includes('data-v="version') || step.includes('versionapp')) return row(step.includes('versionapp') ? 'versionapp' : 'version')
-    if (step.includes('testpad')) return row('testpad')
     if (step.includes('data-v=pc')) return press('.rg-ret button')
     if (step.includes('data-a=teinte')) return press('.rg-teintes button', 1)
     if (step.includes('data-a=badge')) return press('.o-conf button')

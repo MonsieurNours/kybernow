@@ -106,6 +106,7 @@ mod desk;
 // Les sons joués pendant une session (docs/sons.md).
 #[path = "ui/sounds.rs"]
 mod sounds;
+mod sticks;
 
 #[derive(Debug, Clone, Default)]
 struct Live {
@@ -5058,6 +5059,14 @@ pub fn run(args: Vec<String>) {
             shortcuts::shortcuts_list_key,
             shortcuts::set_shortcuts_reminder,
             sounds::set_interface_sounds,
+            sticks::sticks_open,
+            sticks::sticks_close,
+            sticks::sticks_pick,
+            sticks::sticks_measure,
+            sticks::sticks_cancel,
+            sticks::sticks_adjust,
+            sticks::sticks_set,
+            sticks::sticks_shake,
             desk::bar_ready,
             desk::bar_shape,
             desk::bar_signs,
@@ -5214,6 +5223,7 @@ pub fn run(args: Vec<String>) {
         })
         .setup(move |app| {
             let handle = app.handle().clone();
+            sticks::load();
             // Langue connue de l'interface dès son premier affichage (ensuite : l'événement `lang`).
             let lang_script = format!("window.__KN_LANG = '{}';", i18n::lang().code());
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))

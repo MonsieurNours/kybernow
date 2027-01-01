@@ -124,6 +124,8 @@ La zone suit la manette quand on la rebranche, en USB comme en Bluetooth si le n
 5. La page : `Gamepads::page_open(id)`, puis `page_tick(position brute)` à chaque image, même quand rien ne bouge, mais jamais avant la première position reçue de cette manette : un zéro supposé se mesurerait comme un stick sain. Une position par manette : une autre qui bouge n'efface pas la sienne. Le cœur propose, mesure, pose la zone et l'agrandit ; `Shown` dit quoi montrer (`packed()` pour les ponts), et `changed` quand garder `json()`. `page_adjust` dit quel stick se règle ; `page_measure`, `page_cancel`, `set_zone` pour les boutons et la barre, `page_close` en partant.
 6. Le réglage reste sur l'appareil : ni compte, ni transfert vers un autre.
 
+Windows : page `Gamepads.svelte`, règle `src/sticks.rs`, fil `src/ui/sticks.rs`. L'app passée derrière, la mesure est oubliée et la position relue au retour.
+
 Android : `model/StickZones.kt` et `ui/gamepads/StickPage.kt`. Une manette dont le numéro change d'une liaison à l'autre se mesure de nouveau ; elle ne prend jamais la zone d'une autre.
 
 ## Essais
