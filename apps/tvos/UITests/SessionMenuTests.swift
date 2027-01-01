@@ -106,6 +106,7 @@ final class SessionMenuTests: XCTestCase {
         press(.select)
         usleep(700_000)
         var seen: [String] = []
+        var rows: Set<String> = []
         for _ in 0 ..< 26 where inPanel(app) { press(.up); seen.append(check(app, label)); if seen.count > 2, seen.suffix(2).allSatisfy({ $0 == seen.last }) { break } }
         for _ in 0 ..< 30 where inPanel(app) {
             seen.append(check(app, label))
@@ -118,10 +119,11 @@ final class SessionMenuTests: XCTestCase {
                     seen.append(check(app, label))
                 }
             }
-            let was = focused(app).frame
             press(.down)
-            // Bloqué sur une rangée : inutile d'insister, l'essai le dit.
-            if inPanel(app), focused(app).frame == was { press(.down); if focused(app).frame == was { break } }
+            // Deux colonnes : bas, depuis la plus courte, mène dans la plus longue. Revenu sur une rangée
+            // déjà parcourue, on descend tout droit.
+            let here = focused(app).frame
+            if inPanel(app), !rows.insert("\(Int(here.minX)),\(Int(here.minY))").inserted { press(.down, 6); break }
         }
         // Les espaces fines des catalogues comptent comme les autres.
         func plain(_ s: String) -> String { String(s.unicodeScalars.map { $0.properties.isWhitespace ? " " : Character($0) }) }

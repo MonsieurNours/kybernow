@@ -255,11 +255,6 @@ struct PanelScroll<Content: View>: View {
     }
 }
 
-/// La dernière rangée d'un panneau, à la télé : bas ramène à sa commande, même quand elle n'est pas juste dessous.
-struct PanelLast: ViewModifier {
-    func body(content: Content) -> some View { content.environment(\.knLast, true) }
-}
-
 extension EnvironmentValues {
     @Entry var panelAtEnd = false
     @Entry var panelStill = false

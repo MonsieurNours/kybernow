@@ -581,7 +581,6 @@ struct ControlsPanel: View {
                 }
                 .padding(.top, 15 * u)
                 .knRow()
-                .modifier(PanelLast())
             }
         }
         .knRow()
