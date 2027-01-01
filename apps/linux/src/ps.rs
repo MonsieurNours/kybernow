@@ -714,6 +714,8 @@ impl App {
         if existed {
             self.toast(tr("Ce compte est déjà là.", "This account is already here."));
         }
+        // Partis ailleurs pendant la lecture : le compte est gardé, l'écran ne change pas.
+        if self.screen != Screen::Add || !self.sessions.is_empty() { return vec![Action::Save] }
         match console {
             Some(c) => self.ps_open_step(PsStep::Code { console: c, account: id }),
             None => self.ps_open_step(PsStep::Tab),
@@ -729,10 +731,11 @@ impl App {
                 let host_id = console.host_id.to_ascii_uppercase();
                 let name = console.name.clone();
                 self.store.put_pairing(console, account, registered);
-                self.store.selected = Some(format!("{SELECTED}{host_id}"));
+                let awaited = self.screen == Screen::Add && self.sessions.is_empty();
+                if awaited { self.store.selected = Some(format!("{SELECTED}{host_id}")) }
                 self.ps.live.entry(host_id).or_default();
                 self.toast(format!("{name} {}", tr("est associée", "is paired")));
-                self.go(Screen::Home);
+                if awaited { self.go(Screen::Home) }
                 vec![Action::Save]
             }
             Err(code) => {

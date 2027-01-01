@@ -52,12 +52,14 @@ pub fn start() -> Sounds {
     Sounds::new(open)
 }
 
-/// Un tour de la boucle : où en est l'app, puis ce qu'il y a à jouer. `chime` : l'allumage de KyberNow Link OS sonne encore.
-pub fn turn(sounds: &mut Sounds, app: &App, chime: bool, said: Vec<&'static str>) {
+/// Un tour de la boucle : où en est l'app, puis ce qu'il y a à jouer. `chime` : l'allumage de KyberNow Link OS sonne encore ;
+/// `sounding` : une session a encore la sortie.
+pub fn turn(sounds: &mut Sounds, app: &App, chime: bool, sounding: bool, said: Vec<&'static str>) {
     let image = app.sessions.iter().any(|s| matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. }));
     let microphone = app.sessions.iter().any(|s| s.mic.as_ref().is_some_and(|m| m.on));
     // Sans serveur de son (ALSA seul), une sortie ne se partage pas : elle est à la session, ou à l'allumage.
-    let taken = (chime || !app.sessions.is_empty()) && !shared();
+    let opening = app.sessions.iter().any(|s| !matches!(s.phase, Phase::Ending | Phase::Ended { .. }));
+    let taken = (chime || opening || sounding) && !shared();
     sounds.around(Around { on: app.store.app.sounds, session: image, microphone, taken });
     if !chime { said.into_iter().for_each(|s| sounds.say(s)) }
 }
