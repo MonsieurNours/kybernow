@@ -1131,7 +1131,7 @@ final class SessionController: SessionModel {
     override func closedElsewhere() {
         let taken = Ecran.session("openElsewhere.anotherDeviceTookOverOr")
         guard !askingLoan else { return }
-        guard store.status[host.id]?.info?.lend?.available != false, let console = store.demo ? nil : store.console(for: host) else { return demoLoan() ? end() : fail(taken) }
+        guard !isVisitor, store.status[host.id]?.info?.lend?.available != false, let console = store.demo ? nil : store.console(for: host) else { return demoLoan() ? end() : fail(taken) }
         let expected = LendRules.expected(lend.view, accepted: lendAccepted)
         lendAccepted = false
         askingLoan = true

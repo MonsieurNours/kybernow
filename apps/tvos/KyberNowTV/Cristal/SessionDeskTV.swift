@@ -153,8 +153,8 @@ extension SessionController {
     }
 
     private func answer(_ g: ShareGuest, _ yes: Bool) { Task { await share.answer(g, accept: yes) } }
-    private func answer(_ q: LendRequest, _ yes: Bool) { answerLend(q, yes) }
-    func answerLend(_ q: LendRequest, _ yes: Bool) {
+    private func answer(_ q: LendRequest, _ yes: Bool) { answerLoan(q, yes) }
+    func answerLoan(_ q: LendRequest, _ yes: Bool) {
         lendAccepted = yes
         Task { if await lend.answer(q, accept: yes) != nil { lendAccepted = false } }
     }
