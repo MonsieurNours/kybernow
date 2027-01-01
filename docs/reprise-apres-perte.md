@@ -98,10 +98,19 @@ refait pour une reprise, et une image écartée n'est jamais montrée.
 | Téléviseurs LG | NDL (`apps/webos/src/device/media.rs`) |
 
 Le client web répare par une image clé. Un navigateur peut décoder une image
-dont la référence manque sans rien signaler : il lit donc le numéro des
-images (HEVC, H.264), et redemande une image clé dès qu'il en manque une,
-puis chaque seconde jusqu'à ce qu'elle arrive (0112). Il continue de décoder
-en attendant : l'image est abîmée un instant, jamais figée.
+dont la référence manque sans rien signaler. Le moteur web l'apprend donc
+deux fois (0112) : par son transport, qui lui dit à quel endroit il a renoncé
+à une image (tous les formats, toutes les Stations, même celles qui ne
+numérotent pas leurs images, comme celle de Linux), et par le numéro des
+images (HEVC, H.264). Il redemande alors une image clé, puis chaque seconde
+jusqu'à ce qu'elle arrive ; 300 ms au moins séparent deux demandes pour deux
+pertes différentes, pour ne pas charger une ligne déjà juste. Il continue de
+décoder en attendant : l'image est abîmée un instant, jamais figée.
+
+Limite : sur un écran immobile, une perte ne se voit qu'à l'image suivante.
+Face à la Station Linux (moteur libavconv), l'image clé attend elle aussi
+l'image d'après : jusqu'à deux secondes sous GNOME, qui en donne une par
+seconde.
 
 Une Station sans le correctif répond 404 à `/recover` : l'app demande alors
 une image clé, comme avant, et ne redemande plus `/recover` à cette Station.

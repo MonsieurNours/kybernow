@@ -97,10 +97,18 @@ decoder is never rebuilt for a repair, and a dropped picture is never shown.
 | LG TVs | NDL (`apps/webos/src/device/media.rs`) |
 
 The web client repairs with a keyframe. A browser may decode a picture whose
-reference is missing without reporting anything: so it reads the pictures'
-numbers (HEVC, H.264), and asks for a keyframe as soon as one is missing,
-then every second until it arrives (0112). It goes on decoding meanwhile: the
-picture is damaged for a moment, never frozen.
+reference is missing without reporting anything. So the web engine learns it
+twice (0112): from its transport, which tells where it gave up on a picture
+(every format, every Station, even one that does not number its pictures,
+like the Linux one), and from the pictures' numbers (HEVC, H.264). It then
+asks for a keyframe, and again every second until it arrives; two requests
+for two different losses are at least 300 ms apart, so as not to load a line
+that is already tight. It goes on decoding meanwhile: the picture is damaged
+for a moment, never frozen.
+
+Limit: on a still screen, a loss only shows with the next picture. With the
+Linux Station (libavconv engine), the keyframe also waits for the picture
+after that: up to two seconds under GNOME, which gives one per second.
 
 A Station without the patch answers 404 to `/recover`: the app then asks for
 a keyframe, as before, and no longer asks that Station for `/recover`. Its
