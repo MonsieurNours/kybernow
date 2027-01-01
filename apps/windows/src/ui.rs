@@ -1889,6 +1889,10 @@ fn parse_link(link: String) -> Result<Candidate, String> {
 /// Vérifie le compte auprès de la console (et son certificat), puis retient
 /// l'ordinateur et son mot de passe.
 fn add(app: &AppHandle, candidate: &Candidate, user: &str, password: &str, by_code: bool) -> Result<String, String> {
+    // Par mot de passe, il ne part que vers l'ordinateur comparé.
+    if !by_code && candidate.fingerprint.as_deref().is_none_or(|f| f.trim().is_empty()) {
+        return Err(t("errors.no_certificate", &[]));
+    }
     let console = Console::new(&candidate.host, candidate.port, user, password, candidate.fingerprint.clone());
     let info = console.info().map_err(|e| e.to_string())?;
     let fingerprint = candidate.fingerprint.clone().or_else(|| console.fingerprint_seen());
