@@ -1186,6 +1186,7 @@ dependencies = [
  "hyper-util",
  "image",
  "jpeg-encoder",
+ "kybernow-gamepad-usb",
  "kybernow-tunnel",
  "libc",
  "mdns-sd",
@@ -1219,6 +1220,10 @@ dependencies = [
  "zbus",
  "zip",
 ]
+
+[[package]]
+name = "kybernow-gamepad-usb"
+version = "0.1.0"
 
 [[package]]
 name = "kybernow-tunnel"

@@ -1,0 +1,9 @@
+[package]
+name = "kybernow-gamepad-usb"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+description = "KyberNow : une DualSense entière, son compris, présentée en USB par le protocole USB/IP (docs/dualsense.md)"
+
+# Aucune dépendance : ce programme tourne en root sous Linux.
+[dependencies]

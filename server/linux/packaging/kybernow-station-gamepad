@@ -1,0 +1,37 @@
+#!/bin/bash
+# KyberNow Station pour Linux : allume ou éteint la DualSense complète
+# (docs/dualsense.md, « Station Linux, la manette entière »). Éteinte d'office :
+# elle charge un module du noyau, vhci_hcd, livré avec la distribution.
+#
+#   kybernow-station-gamepad on      le module maintenant et à chaque démarrage, et l'aide root
+#   kybernow-station-gamepad off     rend tout ; les manettes redeviennent celles d'uhid, sans le son
+#   kybernow-station-gamepad state   on, off, ou missing (le noyau n'a pas ce module)
+#
+# « on » et « off » en administrateur : sudo, ou pkexec depuis une fenêtre.
+set -euo pipefail
+ROOT="${KYBERNOW_SETUP_ROOT:-}"
+CONF="$ROOT/etc/modules-load.d/kybernow-station-gamepad.conf"
+SOCKET=kybernow-station-gamepad.socket
+
+have_module() { [ -d "$ROOT/sys/devices/platform/vhci_hcd.0" ] || modinfo vhci_hcd >/dev/null 2>&1; }
+
+case "${1:-}" in
+    state)
+        if [ -f "$CONF" ]; then echo on; elif have_module; then echo off; else echo missing; fi ;;
+    on)
+        have_module || {
+            echo "Le noyau de cet ordinateur n'a pas le module vhci_hcd (Ubuntu : paquet linux-modules-extra-$(uname -r)). Les manettes PlayStation restent sans le son." >&2
+            exit 3
+        }
+        modprobe vhci_hcd
+        mkdir -p "${CONF%/*}"
+        printf '%s\n' "# DualSense complète de KyberNow Station (kybernow-station-gamepad off pour la retirer)" vhci_hcd > "$CONF"
+        systemctl enable --now "$SOCKET" ;;
+    off)
+        rm -f "$CONF"
+        systemctl disable --now "$SOCKET" 2>/dev/null || true
+        systemctl stop 'kybernow-station-gamepad@*.service' 2>/dev/null || true
+        # Gardé si un autre programme s'en sert.
+        modprobe -r vhci_hcd 2>/dev/null || true ;;
+    *) sed -n '2,11s/^# \{0,1\}//p' "$0" >&2; exit 64 ;;
+esac
