@@ -599,8 +599,12 @@ mod tests {
             t.choose("[data-a=station][data-v=\"1\"]");
             write(&mut t, "id", "sam");
             write(&mut t, "mdp", "secret");
-            let acts = t.choose("[data-a=ajoute]");
+            assert_eq!(t.choose("[data-a=ajoute]"), vec![Action::FriendProbe { address: "192.0.2.41".into(), port: 9443 }], "trouvé sur le réseau : on compare une fois");
+            t.app.friend_probed("192.0.2.41".into(), 9443, Some("AA:41".into()));
+            t.run(900.0);
+            let acts = t.choose("[data-v=a8]");
             assert!(matches!(&acts[..], [Action::FriendAdd { address, login, remember: true, editing: None, .. }] if address == "192.0.2.41" && login == "sam"), "{acts:?}");
+            t.run(500.0);
             t.app.friend_failed("Identifiant ou mot de passe refusé.".into());
             t.run(100.0);
             // Une adresse que personne n'a annoncée : l'empreinte d'abord, le mot de passe ne part pas.
