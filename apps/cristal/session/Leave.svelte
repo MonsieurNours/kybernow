@@ -11,7 +11,7 @@
 
 {#if facts.friend !== undefined}
   <Head title={s('leave.giveTheComputerBackTo', { n: facts.friend })} {onclose} />
-  <div class="ks-corps">
+  <div class="ks-corps" data-ends>
     <p class="ks-intro">{s('leave.disconnectingClosesTheSessionYou')} {s('leave.givingItBackEndsThe')}</p>
     <div class="ks-pied"><Btn icon="cle" label={s('leave.giveBackTheComputer')} onclick={() => ask({ do: 'give-back' })} /><Btn class="pr" label={s('common.disconnect')} onclick={() => ask({ do: 'leave' })} /></div>
   </div>

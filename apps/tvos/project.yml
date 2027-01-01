@@ -90,6 +90,7 @@ targets:
       - path: ../macos/KyberNow/Model.swift
       # Le choix « Manette vue par les jeux », gardé avec les réglages de l'ordinateur.
       - path: ../macos/KyberNow/Cristal/ManetteRegles.swift
+      - path: ../macos/KyberNow/Cristal/ConsoleManette.swift
       # Jeux et apps d'un ordinateur (docs/titres.md).
       - path: ../macos/KyberNow/Cristal/Titles.swift
       - path: ../macos/KyberNow/Discovery.swift
@@ -160,6 +161,13 @@ targets:
       - path: ../macos/KyberNow/Cristal/SessionSharing.swift
       - path: ../macos/KyberNow/Cristal/SessionStates.swift
       - path: ../macos/KyberNow/Cristal/VitrineSession.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesDesk.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesImage.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesRegles.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesSchemas.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesTitres.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesVrai.swift
+      - path: ../macos/KyberNow/Cristal/VitrineReglages.swift
       - path: ../macos/KyberNow/Cristal/TitleRow.swift
       - path: ../macos/KyberNow/Cristal/Vitrine.swift
       - path: ../ios/KyberNowIOS/Cristal/HomeBoard.swift

@@ -83,7 +83,9 @@ enum VitrineReglages {
         let key = id.hasPrefix("mac.") ? "studio" : id.hasPrefix("studio.") || id.hasPrefix("image.av1") ? "montage" : id.hasPrefix("eteint.") || id.hasPrefix("grenier.") ? "attic" : "main"
         var k = base(key, d), section = RgSection.image, scroll = RgScroll.by(0), query = ""
         k.settings.hdr = key != "montage"
+        #if !os(tvOS)
         if phone { asPhone(&k) }
+        #endif
         let now = { (k: ComputerDesk) in k.picture.mbps }
         switch id {
         case "image", "mac.image", "studio.image", "grenier.image": break
@@ -193,6 +195,7 @@ enum VitrineReglages {
         return Pose(desk: k, section: section, scroll: scroll, query: query)
     }
 
+    #if !os(tvOS)
     private static func asPhone(_ k: inout ComputerDesk) {
         (k.device, k.here, k.hereInline) = (.phone, rg("thisPhone"), rg("thisPhoneInline"))
         k.screen = .init(width: 2622, height: 1206, hz: 120)
@@ -200,6 +203,7 @@ enum VitrineReglages {
         k.chosenDevice = "phone"
         k.first = [k.toggle("clavauto", true) { _ in }]
     }
+    #endif
 
     private static let places: [String: CGFloat] = [
         "commandes.manette": 279, "image.30": 1299, "image.agrandir": 778, "image.cable": 98, "image.fenetre": 679, "image.fiable": 414, "image.relais": 160,
@@ -218,6 +222,7 @@ enum VitrineReglages {
     }
     #endif
 
+    #if !os(tvOS)
     /// Le test du profil Auto, à une étape ou à sa proposition.
     static func testFacts(_ id: String, _ d: VitrineData, phone: Bool = false) -> AutoTestFacts {
         let cable = id.contains("cable") || id == "grenier.test", old = id == "grenier.test", key = old ? "attic" : "main"
@@ -243,6 +248,7 @@ enum VitrineReglages {
         }
         return f
     }
+    #endif
 
     #if os(macOS)
     private struct ShowComputer: View {
