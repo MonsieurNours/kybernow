@@ -303,6 +303,8 @@ struct ConsolePairView: View {
     @State private var account: PSNAccount?
     @State private var already = false
     @State private var code = ""
+    /// La page quittée, la réponse qui arrive ne compte plus.
+    @State private var turn = AskTurn()
     @State private var busy = false
     @State private var error: String?
     @FocusState private var focus: Target?
@@ -388,7 +390,7 @@ struct ConsolePairView: View {
             #endif
             start()
         }
-        .onDisappear { handoff.stop() }
+        .onDisappear { handoff.stop(); turn.leave() }
         // Des comptes arrivent d'un autre appareil pendant l'étape Compte : la suite.
         .onChange(of: playstation.accounts.count) { _, _ in
             guard step == .account, !byHand, handoff.received != nil else { return }
@@ -534,12 +536,16 @@ struct ConsolePairView: View {
         guard code.count == 8, !busy, let found, let account, let id = playstation.accountID(account), let pin = UInt32(code) else { return }
         busy = true
         error = nil
+        let mine = turn.ask()
         Task {
             let result = await Task.detached { PlayStation.regist(address: found.address, target: found.target, account: id, pin: pin) }.value
             busy = false
             switch result {
             case let .success(registered):
+                // La console a accepté : l'association reste, même si la page a été quittée.
                 let console = playstation.paired(found, registered: registered, account: account.id)
+                // L'accueil, lui, ne change pas tout seul.
+                guard turn.current(mine) else { return }
                 app.selected = console.id
                 app.screen = .home
             case let .failure(e):

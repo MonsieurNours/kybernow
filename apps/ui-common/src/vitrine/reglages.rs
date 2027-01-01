@@ -545,7 +545,7 @@ pub(super) fn pads(s: &mut Show, k: &str) {
     let mut l = vec![pad(pick("DualSense de Camille", "Camille’s DualSense"), Model::Ps, true, 82, true), pad(tx("linkos.controller.xboxController").into(), Model::Xbox, false, 47, true)];
     if k == "g-quatre" { l.extend([pad(pick("DualSense de Léo", "Léo’s DualSense"), Model::Ps, false, 100, true), pad(pick("Manette 8BitDo", "8BitDo controller"), Model::Xbox, false, 64, false)]) }
     if k == "g-aucune" { l.clear() }
-    let sheet = match k { "g-essai" => Sheet::Try, "g-h1" => Sheet::Light(1), "g-h2" => Sheet::Light(2), "g-h3" => Sheet::Light(3), "g-h4" => Sheet::Light(4), "g-hf" => Sheet::Light(5), "g-autoe" => Sheet::Failed, _ => Sheet::List };
+    let sheet = match k { "g-essai" => Sheet::Try, "g-h1" => Sheet::Light(1), "g-h2" => Sheet::Light(2), "g-h3" => Sheet::Light(3), "g-h4" => Sheet::Light(4), "g-hf" => Sheet::Light(5), "g-autoe" => Sheet::Failed, "g-mesure" | "g-muet" | "g-tenu" => Sheet::Measure, "g-corrige" | "g-grandi" | "g-sain" | "g-usee" => Sheet::Adjust, _ => Sheet::List };
     s.ui.open_pads(sheet, l);
     let b = s.ui.pads().unwrap();
     b.simulated = true;
@@ -553,7 +553,15 @@ pub(super) fn pads(s: &mut Show, k: &str) {
         "g-quatre" => b.waiting = Some(tx("games.controllers.switchProController").into()),
         "g-xbox" => b.on = 1,
         "g-hf" => b.lights = [60, 52, 42, 48],
-        "g-usee" => b.drift = Some(14),
+        "g-derive" | "g-mesure" | "g-muet" | "g-tenu" | "g-corrige" | "g-grandi" | "g-sain" | "g-usee" => {
+            let s = &mut b.stick;
+            let rest = match k { "g-muet" => [0.0, 0.0], "g-tenu" => [0.3, 0.22], "g-sain" => [0.01, 0.01], "g-usee" => [0.47, -0.16], _ => [0.14, -0.075] };
+            (s.heard, s.held, s.choice, s.worn, s.grew) = (k != "g-muet", k == "g-tenu", k == "g-sain", k == "g-usee", k == "g-grandi");
+            s.told.raw = [rest[0], rest[1], 0.0, 0.0];
+            s.told.zones = [match k { "g-corrige" => 18, "g-grandi" => 22, _ => 0 }, 0];
+            s.told.done = if k == "g-mesure" { 0.62 } else { 0.0 };
+            s.told.drifts = (k == "g-derive").then_some(0);
+        }
         _ => {}
     }
     // La maquette fait tourner le stick gauche tant qu'aucune manette n'est là ; voici l'instant qu'elle photographie.
@@ -563,7 +571,6 @@ pub(super) fn pads(s: &mut Show, k: &str) {
             s.ui.touched(Touch { sticks: [t.sin() * 0.92, t.cos() * 0.92, 0.0, 0.0], ..Touch::default() });
         }
     }
-    if k == "g-usee" { s.ui.touched(Touch { sticks: [0.135, -0.05, 0.0, 0.0], ..Touch::default() }) }
     if matches!(k, "g-auto" | "g-autos") {
         let skips = k == "g-autos";
         auto_step(s, 0, skips);
