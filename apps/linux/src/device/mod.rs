@@ -932,6 +932,9 @@ pub fn run(args: &[String]) {
     unsafe {
         std::env::set_var("SDL_VIDEO_X11_WMCLASS", crate::APP_ID);
         std::env::set_var("SDL_VIDEO_WAYLAND_WMCLASS", crate::APP_ID);
+        // `sdl2-compat` (Flatpak) cache l'échelle du bureau tant qu'on ne lui dit pas que l'app la suit. Il ne le lit que
+        // dans l'environnement : `SDL_SetHint` n'y change rien.
+        std::env::set_var("SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY", "0");
     }
     sdl::hint("SDL_APP_NAME", "KyberNow Link");
     sdl::hint("SDL_VIDEO_X11_WMCLASS", crate::APP_ID);
@@ -968,10 +971,8 @@ pub fn run(args: &[String]) {
             p.outputs.iter().map(|o| format!("({}, {}) {}", o.x, o.y, hdr_wl::describe(&o.desc))).collect::<Vec<_>>().join(" ; ")
         );
     }
-    // `sdl2-compat` (Flatpak) cache l'échelle du bureau tant qu'on ne lui dit pas que l'app la suit.
-    sdl::hint("SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY", "0");
     if let Some(p) = &probe {
-        log::info!("échelle du bureau : {}", p.outputs.iter().map(|o| format!("({}, {}) {} × {} à {} %", o.x, o.y, o.pixels.0, o.pixels.1, o.scale * 100)).collect::<Vec<_>>().join(" ; "));
+        log::info!("échelle du bureau : {}", p.outputs.iter().map(|o| format!("({}, {}) {} × {}, {} arrondie", o.x, o.y, o.pixels.0, o.pixels.1, o.scale)).collect::<Vec<_>>().join(" ; "));
     }
     if !hdr_wayland && probe.as_ref().is_some_and(|p| crate::echelle::want_wayland(p, video_env.as_deref(), system::gamescope(), os::is_os())) {
         log::info!("échelle du bureau : SDL sur Wayland");
