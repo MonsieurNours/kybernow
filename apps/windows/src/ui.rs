@@ -103,6 +103,9 @@ mod computer;
 mod shortcuts;
 #[path = "ui/desk.rs"]
 mod desk;
+// Les sons joués pendant une session (docs/sons.md).
+#[path = "ui/sounds.rs"]
+mod sounds;
 
 #[derive(Debug, Clone, Default)]
 struct Live {
@@ -602,6 +605,9 @@ pub struct Prefs {
     /// raccourcis à la première image ; absent : allumé.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shortcuts_reminder: Option<bool>,
+    /// « Sons de l'interface » (docs/sons.md), pour ce PC ; absent : allumés.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub interface_sounds: Option<bool>,
     /// Le relais du dernier compte connecté sur ce PC, sous sa forme normale
     /// (docs/relais-prive-et-sso.md, 5 « Dernier relais ») : noté à chaque
     /// connexion réussie, quel que soit le relais ; jamais synchronisé, aucun
@@ -1115,6 +1121,8 @@ struct AppInfo {
     sync_settings_help: String,
     /// « Rappel à chaque session » (rubrique « Raccourcis »).
     shortcuts_reminder: bool,
+    /// « Sons de l'interface ».
+    interface_sounds: bool,
 }
 
 #[tauri::command(async)]
@@ -1133,6 +1141,7 @@ fn app_info(state: tauri::State<'_, UiState>) -> AppInfo {
         sync_settings_title: sync_title.clone(),
         sync_settings_help: sync_help.clone(),
         shortcuts_reminder: prefs.shortcuts_reminder.unwrap_or(true),
+        interface_sounds: sounds::allowed(&state),
     }
 }
 
@@ -2235,8 +2244,16 @@ fn wake_with(app: &AppHandle, id: String, ask: impl FnOnce(&[kybernow_core::wake
 }
 
 #[tauri::command(async)]
-fn save_settings(app: AppHandle, id: String, settings: Settings) -> Result<(), String> {
+fn save_settings(app: AppHandle, id: String, change: serde_json::Map<String, serde_json::Value>) -> Result<(), String> {
     let state = app.state::<UiState>();
+    // Lus et gardés sous le même verrou : deux pages qui changent chacune un réglage ne se défont pas.
+    let (before, settings) = state.with_store(|s| {
+        let c = s.get_mut(&id).ok_or_else(|| t("errors.unknown_computer", &[]))?;
+        let after = c.settings.with(change).map_err(|e| e.to_string())?;
+        let before = std::mem::replace(&mut c.settings, after.clone());
+        s.save();
+        Ok::<_, String>((before, after))
+    })?;
     // « Garder la dernière image » coupé : effacée tout de suite.
     if !settings.keep_last_image {
         snapshot::forget(&id);
@@ -2251,12 +2268,7 @@ fn save_settings(app: AppHandle, id: String, settings: Settings) -> Result<(), S
     let hdr = settings.hdr_on();
     let microphone = settings.microphone;
     let pen_mode = settings.pen_mode();
-    let before = state.with_store(|s| {
-        let c = s.get_mut(&id).ok_or_else(|| t("errors.unknown_computer", &[]))?;
-        let before = std::mem::replace(&mut c.settings, settings);
-        s.save();
-        Ok::<_, String>(before)
-    })?;
+    let pad_view = settings.pad_view();
     let hdr_before = before.hdr_on();
     // Réglages synchronisés : les clés changées partent au relais du compte.
     synced::changed(&app, &id, &before);
@@ -2271,6 +2283,10 @@ fn save_settings(app: AppHandle, id: String, settings: Settings) -> Result<(), S
     // « Stylet » de la rubrique Commandes pendant sa session : tout de suite.
     if pen_mode != before.pen_mode() && state.in_session(&id) {
         let _ = pen::apply(&app, &id, pen_mode);
+    }
+    // « Manette vue par les jeux » : tout de suite aussi.
+    if pad_view != before.pad_view() {
+        state.with_session(&id, |r| r.host.set_pad_view(pad_view));
     }
     // « Ctrl agit comme ⌘ » changé pendant sa session : tout de suite.
     let on = kybernow_core::input::keymap::control_as_command(ctrl_command, &computer_os(&state, &id));
@@ -2393,6 +2409,8 @@ struct UiEvents {
     /// Le micro de la session : choix, état du cœur, allumage à annoncer.
     mic: Mutex<kybernow_core::micro::MicUi>,
     /// Le titre choisi à l'accueil (docs/titres.md), et ce qu'il reste à en dire.
+    /// « Comme la fenêtre » : ce qui attend une réponse, pour la page qui s'ouvre après.
+    follow: Mutex<Option<serde_json::Value>>,
     title: Mutex<Option<String>>,
     title_text: Mutex<Option<titles::Said>>,
 }
@@ -2490,6 +2508,8 @@ struct StatsEvent<'a> {
     id: &'a str,
     /// Le débit reste loin de celui voulu : l'état et le témoin de la barre le disent.
     slow: bool,
+    /// Les manettes branchées : la page relit ce que les jeux en voient quand la liste change.
+    pads: Vec<u32>,
     #[serde(flatten)]
     stats: &'a Stats,
 }
@@ -2594,7 +2614,7 @@ impl HostEvents for UiEvents {
             sent.mode.height = s.height;
         }
         let slow = self.watch_network(s);
-        let _ = self.app.emit_to("bar", "stats", StatsEvent { id: &self.id, slow, stats: s });
+        let _ = self.app.emit_to("bar", "stats", StatsEvent { id: &self.id, slow, pads: kybernow_core::gamepads::pads().iter().map(|p| p.id).collect(), stats: s });
         *self.stats.locked() = Some(s.clone());
         self.tell_pads_off();
         self.tell_pyrowave(s);
@@ -2786,6 +2806,25 @@ impl HostEvents for UiEvents {
     fn computers(&self, hwnd: isize) {
         let (app, id) = (self.app.clone(), self.id.clone());
         let _ = self.app.run_on_main_thread(move || show_bar_notice(&app, &id, hwnd, None, Some("computer"), None));
+    }
+
+    fn follow(&self, notice: &kybernow_core::session::FollowNotice) {
+        use kybernow_core::session::FollowNotice as N;
+        let lang = i18n::lang();
+        let kind = match notice {
+            N::Offer { .. } => "offer",
+            N::Question { .. } => "question",
+            N::Cleared => "cleared",
+            N::Failed { .. } => "failed",
+        };
+        log::info!("[{}] écran comme la fenêtre : {kind}", self.connexion.name);
+        let told = serde_json::json!({ "kind": kind, "title": notice.title(lang), "text": notice.text(lang), "buttons": notice.buttons(lang), "command": kybernow_core::i18n::tr(lang, "follow.adapt", &[]) });
+        *self.follow.locked() = matches!(notice, N::Offer { .. } | N::Question { .. }).then(|| told.clone());
+        if kind == "cleared" {
+            let _ = self.app.emit_to("bar", "share-request", desk::Told { id: &self.id, text: &told.to_string(), panel: "follow" });
+        } else {
+            desk::tell(&self.app, &self.id, "follow", told.to_string());
+        }
     }
 
     /// La session à l'écran : la question au centre de l'image. Une autre de l'app à l'écran : la même question
@@ -3480,7 +3519,7 @@ fn session_plan(
         yuv444: s.yuv444,
         mbps: s.mbps,
         reliable: s.reliable,
-        max_4k: s.max_4k && s.custom.is_none(),
+        max_4k: s.max_4k && s.custom.is_none() && !s.window,
         size: window.or_else(|| custom_mode(s)),
         lighten,
         auto: c.auto.clone(),
@@ -3497,7 +3536,7 @@ fn session_plan(
 
 /// La définition sur mesure choisie, si elle est utilisable.
 fn custom_mode(s: &Settings) -> Option<kybernow_core::console::Mode> {
-    s.custom.filter(|m| m.width >= 640 && m.height >= 360 && m.refresh >= 24)
+    s.custom.filter(|_| !s.window).filter(|m| m.width >= 640 && m.height >= 360 && m.refresh >= 24)
 }
 
 /// Ce qui décide du nombre d'écrans d'une session, d'après les réglages de
@@ -3508,8 +3547,9 @@ fn custom_mode(s: &Settings) -> Option<kybernow_core::console::Mode> {
 fn displays_spec(s: &Settings, info: Option<&Info>, lighten: bool, pc: &ThisPc) -> Spec {
     Spec {
         setting: DisplaysSetting::parse(&s.displays).unwrap_or_default(),
-        limit_4k: s.max_4k && s.custom.is_none(),
-        custom_resolution: custom_mode(s).is_some(),
+        limit_4k: s.max_4k && s.custom.is_none() && !s.window,
+        // « Comme la fenêtre » : un seul écran, à sa taille.
+        custom_resolution: s.window || custom_mode(s).is_some(),
         max_screens: displays::max_screens(info.map_or(1, |i| i.virtual_display.max_screens())),
         lighten,
         virtual_display_available: info.is_none_or(|i| i.virtual_display.available),
@@ -3827,7 +3867,7 @@ fn home_to_primary(app: &AppHandle, monitors: &[displays::Monitor]) -> Option<ta
     Some(pos)
 }
 
-/// La fenêtre d'une session suivante (plusieurs ordinateurs) : le mode de
+/// La fenêtre d'une session qui ne s'ouvre pas en plein écran (« Comme la fenêtre », ou plusieurs ordinateurs) : le mode de
 /// l'écran de l'ordinateur, la zone cliente (pixels), le coin haut gauche du
 /// cadre et l'écran de ce PC où elle s'ouvre.
 struct Follow {
@@ -3845,13 +3885,34 @@ struct Follow {
 fn follow_layout(state: &UiState, spec: Spec) -> (Layout, Follow) {
     let fallback = state.active_id().and_then(|a| state.with_session(&a, |r| r.host.bar_window())).unwrap_or(0);
     let layout = Layout { monitors: displays::enumerate(), spec, this_screen: system::active_monitor_key(fallback), extra_session: true };
+    let follow = centered(&layout);
+    (layout, follow)
+}
+
+/// La fenêtre centrée aux deux tiers de « Cet écran » (`extra_session_window`).
+fn centered(layout: &Layout) -> Follow {
     let screens = layout.screens();
     let w = screens::extra_session_window(&screens.list[screens.current()]);
     // Les écrans de ce PC sont donnés au cœur en pixels : cadre et mode aussi.
     let client = (w.mode.width as i32, w.mode.height as i32);
     let at = system::frame_origin((w.x.round() as i32, w.y.round() as i32), client);
     let monitor = layout.monitors.get(screens.current()).map(|m| m.key.clone()).unwrap_or_default();
-    (layout, Follow { mode: w.mode, client, at, monitor })
+    Follow { mode: w.mode, client, at, monitor }
+}
+
+/// « Comme la fenêtre » : la session s'ouvre exactement là où est l'accueil, et l'ordinateur prend cette taille. Accueil
+/// réduit dans la barre des tâches : une fenêtre centrée.
+fn home_place(app: &AppHandle, layout: &Layout) -> Follow {
+    let place = || {
+        let home = app.get_webview_window("main").filter(|w| !w.is_minimized().unwrap_or(true))?;
+        let (at, size) = (home.inner_position().ok()?, home.inner_size().ok()?);
+        let (client, at) = system::session_in((at.x, at.y), (size.width as i32, size.height as i32))?;
+        let screens = layout.screens();
+        let refresh = screens.list[screens.current()].refresh;
+        let monitor = layout.monitors.get(screens.current()).map(|m| m.key.clone()).unwrap_or_default();
+        Some(Follow { mode: kybernow_core::console::Mode { width: client.0 as u32, height: client.1 as u32, refresh }, client, at, monitor })
+    };
+    place().unwrap_or_else(|| centered(layout))
 }
 
 /// Une connexion qui se lance : sa place (une des quatre) est rendue en
@@ -3992,7 +4053,10 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
     // les deux règles du cœur (`screens_for_extra_session`, dans
     // `Layout::screens`, et `extra_session_window`).
     let (layout, follow) = if first {
-        (Layout::now(spec), None)
+        // « Comme la fenêtre » : la première session prend la place de l'accueil, sans plein écran.
+        let layout = Layout::now(spec);
+        let place = s.window.then(|| home_place(&app, &layout));
+        (layout, place)
     } else {
         let (layout, follow) = follow_layout(&state, spec);
         (layout, Some(follow))
@@ -4035,6 +4099,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
         capabilities: None,
         account: access,
         title: title.clone(),
+        direct: false,
     };
     let mouse = match s.mouse.as_str() {
         "jeu" => Some(true),
@@ -4086,7 +4151,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
     let share_state = Arc::new(Mutex::new(None));
     let lend_state = Arc::new(Mutex::new(None));
     let route = Arc::new(Mutex::new(None));
-    if let Some(f) = &follow {
+    if let Some(f) = follow.as_ref().filter(|_| !first) {
         log::info!("session suivante : fenêtre de {}×{} sur {} (plusieurs ordinateurs)", f.client.0, f.client.1, f.monitor);
         open_connexion(&app, &connexion, f.at, (f.client.0 as u32, f.client.1 as u32), &c.name);
     }
@@ -4120,6 +4185,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
         auto_check,
         auto_told: std::sync::atomic::AtomicBool::new(false),
         recording: Mutex::new(None),
+        follow: Mutex::default(),
         title: Mutex::new(title),
         title_text: Mutex::new(None),
         mic: Mutex::new(kybernow_core::micro::MicUi::new(s.microphone)),
@@ -4134,7 +4200,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
         HostOptions {
             vsync: s.vsync,
             hardware: true,
-            fullscreen: first,
+            fullscreen: first && follow.is_none(),
             mouse,
             window_size: match &follow {
                 Some(f) => f.client,
@@ -4149,6 +4215,9 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
             button_at: c.button_at,
             microphone: s.microphone,
             pen: s.pen_mode(),
+            pad_view: s.pad_view(),
+            // Une session de plus garde sa taille.
+            follow_window: s.window && first,
         },
         events.clone(),
     ) {
@@ -4989,6 +5058,7 @@ pub fn run(args: Vec<String>) {
             shortcuts::shortcuts_reminder,
             shortcuts::shortcuts_list_key,
             shortcuts::set_shortcuts_reminder,
+            sounds::set_interface_sounds,
             desk::bar_ready,
             desk::bar_shape,
             desk::bar_signs,
@@ -4996,6 +5066,8 @@ pub fn run(args: Vec<String>) {
             desk::bar_button,
             desk::bar_closed,
             desk::bar_tell,
+            desk::follow_answer,
+            desk::pad_choice,
             desk::idle_shown,
             desk::session_stay,
             desk::bar_info,
@@ -5046,6 +5118,7 @@ pub fn run(args: Vec<String>) {
             share::share_join,
             share::share_wait,
             share::share_cancel,
+            share::share_return,
             share::share_connect,
             share::share_open,
             share::share_code,
@@ -5065,6 +5138,7 @@ pub fn run(args: Vec<String>) {
             share::copy_text,
             lend::lend_friends,
             lend::lend_invite,
+            lend::lend_look,
             lend::lend_add,
             lend::lend_remove,
             lend::lend_borrow,

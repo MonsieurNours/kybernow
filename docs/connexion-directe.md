@@ -2,7 +2,7 @@
 
 [English](connexion-directe.en.md) · Français
 
-**Plan du 29/12/2026, révisé après deux relectures (sécurité, réseau).** Un premier jet du code existe en brouillon ; il sera repris d'après ce plan. Rien ne se voit et aucune app ne s'en sert.
+**Écrit** (29/12/2026) : le relais, la Station et le tunnel (`server/relay/tunnel/src/direct`), le cœur (`apps/core/src/direct.rs`) et Admin. Les apps ont leurs ponts ; leur interrupteur vient ensuite, Link pour Mac d'abord. **Essayé** dans des réseaux Linux simulés, avec le vrai transport de Kyber ([Mesuré le 29/12/2026](#mesuré-le-29122026)). **Pas encore essayé** avec une vraie Station, de vraies box ni un réseau mobile : tant que ce n'est pas fait, le réglage reste éteint d'office.
 
 Hors du réseau de l'ordinateur, l'image passe par le relais ([relais.md](relais.md)). La connexion directe la fait passer d'un appareil à l'autre quand leurs réseaux le permettent. Le relais reste là, prêt à reprendre.
 
@@ -97,20 +97,20 @@ Mesuré en simulation le 29 décembre 2026, avec les versions de quinn de Kyber,
 3. **Le passage.** Chaque bout envoie désormais sur le direct et marque la fin sur le relais. L'autre garde les premiers paquets directs jusqu'à cette marque, puis les rend dans l'ordre, étalés sur 20 à 52 ms : cette file a toujours une fin, sinon une grosse image y resterait en retard pour toute la session. L'attente suit l'écart mesuré entre les deux chemins, avec moitié en plus et 60 ms, bornée en temps (300 ms) et en mémoire (2 Mio).
 4. **À l'essai**, les cinq premières secondes d'image qui bouge : la moindre perte, ou un aller-retour qui s'allonge de 10 ms (ou du quart de ce que le direct fait gagner, si c'est plus) sans que celui du relais en fasse autant, et le relais reprend. Si les deux s'allongent, c'est l'appareil ou la ligne qu'ils partagent : revenir n'arrangerait rien.
 
-Quand la connexion directe est permise, le tunnel limite les paquets de Kyber à 1350 octets dès l'ouverture de la session. **Un paquet qui ne tient plus fait quitter le direct en entier** : jamais une image partagée entre les deux chemins.
+Face à une Station qui connaît la connexion directe, le tunnel limite les paquets de Kyber à 1350 octets dès l'ouverture de la session, **même quand elle est éteinte** : elle peut s'allumer en cours de session, et Kyber ne cherche sa taille qu'au début. Le relais porte alors jusqu'à 6 % de paquets en plus pour la même image ; de 20 à 300 Mbit/s, sur la boucle locale, tout arrive et le retard ne change pas de façon mesurable (`banc_direct tailles`). **Un paquet qui ne tient plus fait quitter le direct en entier** : jamais une image partagée entre les deux chemins.
 
 ### Vers le relais
 
 Sa connexion reste ouverte pendant toute la session.
 
 - **Voulu** : réglage coupé, PyroWave, relais meilleur de 10 ms pendant 2 secondes. L'image attend le temps d'écart entre les deux chemins : 47 à 71 ms mesurés pour un relais à 45 ms. C'est court, ce n'est pas « sans arrêt ».
-- **Il perd** : trois paquets perdus en dix secondes, sauf si le relais en perdait autant juste avant. Un paquet est perdu après 60 ms passées à en recevoir d'autres : si l'appareil se fige, ce qu'il n'a pas encore lu ne l'est pas.
+- **Il perd** : trois paquets perdus en dix secondes, sauf si le relais en perdait autant juste avant. Un paquet est perdu après 60 ms passées à en recevoir d'autres, 32 au moins : si l'appareil se fige, ce qu'il n'a pas encore lu ne l'est pas.
 - **Il se tait** : un battement attendu reste sans réponse un aller-retour et 100 ms, **alors que le relais répond**. Le silence seul ne dit rien : sur un écran immobile, les battements sont espacés d'une seconde. De même, un seul battement perdu n'est pas un silence : écran immobile, il est refait tout de suite, et c'est le second qui conclut. Tout passe alors aussitôt au relais, et le canal se ferme : l'app en cherchera un autre. Ce qui s'est perdu n'est pas renvoyé : les dernières images s'appuient sur d'autres, perdues aussi, et Kyber répare.
 - **Les deux se taisent** (pause du Wi-Fi d'un téléphone) : ce n'est pas une chute. Rien ne change et rien n'est compté.
 
 Après un retour, le débit automatique est prévenu que le chemin a changé (`new_path()`), pour ne pas prendre l'aller-retour plus long pour un réseau chargé.
 
-Pour revenir au direct, tout est à prouver de nouveau. Après trois chutes en dix minutes, la session reste sur le relais.
+Pour revenir au direct, tout est à prouver de nouveau. Quitté pendant ses premières secondes, il n'est pas retenté avant 2 minutes, puis 10 : un chemin trop étroit le serait encore. Après trois chutes en dix minutes, la session reste sur le relais.
 
 **Ce que coûte une chute**, à partir de la dernière image reçue. Réseau simulé, relais à 24 ms à l'aller, image à 12 Mbit/s, trois essais : 150 à 151 ms d'arrêt, 7 images perdues, puis Kyber répare. Avant, les trois dernières images étaient renvoyées ; dans la VM, avec le vrai transport de Kyber, cela ne changeait rien à ce qui se voit :
 
@@ -125,9 +125,9 @@ Faire mieux demanderait d'envoyer l'image en double en permanence, ce qui est ex
 
 ### Le relais s'arrête
 
-- **Il redémarre** : l'image continue par le direct, alors qu'elle s'arrête aujourd'hui. Seul le signe de vie de l'app passe par `kn-direct/1` jusqu'à son retour.
+- **Il redémarre** : l'image continue par le direct, alors qu'elle s'arrête aujourd'hui. Seul le signe de vie de l'app passe par `kn-direct/1` jusqu'à son retour. À une app déjà en direct, la Station ne répond pas `relay`, et l'app qui le lirait quand même reste en direct : le quitter la ramènerait à un relais absent. `off`, `lent` et `guest` coupent toujours.
 - **Un appareil de la Station** (compte Kyber) : elle seule en décide, la session continue.
-- **Un compte KyberNow** : seul le relais renouvelle son jeton. La session s'arrête à l'échéance exacte du dernier, sans tolérance : 2 minutes au plus. L'autorisation est raccourcie dès que le relais manque.
+- **Un compte KyberNow** : seul le relais renouvelle son jeton. La session s'arrête à l'échéance exacte du dernier, sans tolérance : 2 minutes au plus. L'autorisation d'un appareil en direct est raccourcie dès que le relais manque ; par le relais, après 25 secondes seulement, pour qu'une courte coupure ne coûte rien.
 - **Une partie sur une console** : elle finit si le relais manque plus de 30 secondes, comme aujourd'hui.
 - Un flux retiré ne survit pas pour autant : il tombe avec son autorisation.
 
@@ -169,7 +169,7 @@ Un relais hébergé chez quelqu'un sait le faire dès sa mise à jour, sur le m�
 
 - **Chiffrement** : l'image reste chiffrée par Kyber de bout en bout, comme aujourd'hui. `kn-direct/1` ajoute TLS 1.3, ses rôles et son ALPN fixés, sans reprise de session.
 - **Qui y a droit** : une demande venue par `admin_tls`, du client dont la session (ou la partie sur console) est en cours, avec son compte, et jamais un invité, l'ami d'un prêt ni un navigateur. Le critère est vérifié à la demande et à chaque signe de vie.
-- **Seuls y passent** les flux de la session d'un appareil et ceux des consoles. Un invité, qui joue ou qui regarde, l'emprunteur d'un prêt, un navigateur, un écran en plus et un envoi entre appareils gardent leur chemin habituel, même à côté d'une session en direct. La Station le dit flux par flux, et jette ce qui arriverait autrement.
+- **Seuls y passent** les flux de la session d'un appareil et ceux des consoles. Un invité, qui joue ou qui regarde, l'emprunteur d'un prêt, un navigateur, un écran en plus et un envoi entre appareils gardent leur chemin habituel, même à côté d'une session en direct. La Station le dit flux par flux, et jette ce qui arriverait autrement. Si un relais ne passe pas ce qu'elle dit, l'app ne cherche pas ; et un flux pas permis qui lui arrive en direct la ramène au relais : l'image ne se fige pas.
 - **Un canal appartient à une autorisation**, et tombe avec elle : il se ferme dès qu'il ne reste ni session d'appareil, ni console. Une seule fonction coupe tout ce qu'un accès tenait ouvert : appareil retiré ou bloqué, droit perdu, compte supprimé, invitation échue, session finie, début d'un prêt, « Accès hors de chez vous » coupé, relais changé, Station détachée. En moins d'une seconde.
 - **Un prêt qui commence** ferme tous les canaux directs, et aucun ne s'ouvre pendant le prêt. Une partie sur une console n'est pas à l'ordinateur prêté : elle continue par le relais, sans s'arrêter.
 - **Une invitation** : son échéance ferme le canal à l'heure juste. Un appareil qu'elle a ajouté ne joint aucune console, par aucun chemin.

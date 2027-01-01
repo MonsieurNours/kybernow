@@ -256,6 +256,36 @@ pub fn lend_invite(link: String) -> Result<InviteView, String> {
     Ok(InviteView { login: invite.login.clone(), host: lending::invite_name(&invite), relay: invite.relay_route().is_some() })
 }
 
+/// Avant d'ajouter l'ordinateur d'un lien : l'empreinte vue d'ici, à comparer à l'œil (`known` : déjà connu, rien à
+/// comparer). Une autre que celle du lien, ou que celle déjà connue, arrête tout ; aucun mot de passe n'est parti.
+#[derive(Serialize)]
+pub struct LinkLook {
+    /// `known`, `compare` ou `wrong`.
+    kind: &'static str,
+    fingerprint: Option<String>,
+    computer: Option<String>,
+}
+
+#[tauri::command(async)]
+pub fn lend_look(app: AppHandle, link: String) -> Result<LinkLook, String> {
+    let state = app.state::<UiState>();
+    let f = Friend::from_invite(store::new_id(), &lend::parse_invite(&link).ok_or_else(|| t("errors.lend_link", &[]))?);
+    if let Some(name) = state.lend.with_friends(|l| lending::other_computer(l, &f)) {
+        log::warn!("prêt : le lien donne une autre empreinte que celle connue, refusé");
+        return Err(t("errors.lend_changed", &[("host", &name)]));
+    }
+    let known = state.lend.with_friends(|l| lending::known_fingerprint(l, &f));
+    let seen = if known.is_some() { None } else { super::probe_address(f.host.clone(), f.port).ok() };
+    let print = seen.as_ref().and_then(|c| c.fingerprint.as_deref());
+    let (kind, fingerprint) = match lending::check_link(known.as_deref(), f.fingerprint.as_deref(), print, f.route().is_some()) {
+        lending::LinkCheck::Known(k) => ("known", Some(k)),
+        lending::LinkCheck::Compare(k) => ("compare", Some(k)),
+        lending::LinkCheck::Wrong => ("wrong", None),
+        lending::LinkCheck::Silent => return Err(lend::LendError::Other(kybernow_core::console::ConsoleError::Network(String::new())).text(lang(), "")),
+    };
+    Ok(LinkLook { kind, fingerprint, computer: seen.and_then(|c| c.name) })
+}
+
 /// « Ajouter » : l'ordinateur d'un ami, par son lien d'invitation (`link`) ou
 /// trouvé par « Ajouter un ordinateur » (`candidate` : réseau, lien d'Admin,
 /// adresse), avec l'identifiant et le mot de passe de son compte d'ami, vérifiés
@@ -263,7 +293,7 @@ pub fn lend_invite(link: String) -> Result<InviteView, String> {
 /// s'ajoute sans mot de passe : il se demande au premier emprunt. Rend son
 /// identifiant dans l'app.
 #[tauri::command(async)]
-pub fn lend_add(app: AppHandle, link: Option<String>, candidate: Option<Candidate>, login: String, password: String, remember: bool) -> Result<String, String> {
+pub fn lend_add(app: AppHandle, link: Option<String>, candidate: Option<Candidate>, compared: Option<String>, login: String, password: String, remember: bool) -> Result<String, String> {
     let state = app.state::<UiState>();
     let login = login.trim().to_string();
     let mut f = match (link.as_deref().map(str::trim).filter(|l| !l.is_empty()), candidate) {
@@ -285,7 +315,14 @@ pub fn lend_add(app: AppHandle, link: Option<String>, candidate: Option<Candidat
     if !login.is_empty() {
         f.login = login;
     }
-    // L'empreinte : celle du lien ou comparée à l'œil, sinon l'annonce du réseau. Un lien ne change jamais une empreinte connue.
+    // L'empreinte : comparée à l'œil, sinon l'annonce du réseau. Un lien ne prouve rien et ne change jamais une empreinte
+    // connue : sans elle ni comparaison, il ne s'ajoute pas.
+    if link.is_some() && state.lend.with_friends(|l| lending::known_fingerprint(l, &f)).is_none() {
+        if compared.is_none() || f.fingerprint.as_deref().zip(compared.as_deref()).is_some_and(|(said, seen)| !said.eq_ignore_ascii_case(seen)) {
+            return Err(t("errors.no_certificate", &[]));
+        }
+        f.fingerprint = compared;
+    }
     if f.fingerprint.is_none() {
         f.fingerprint = state.discovery.get().and_then(|d| d.list().into_iter().find(|x| x.host.eq_ignore_ascii_case(&f.host) && x.port == f.port)).and_then(|x| x.fingerprint);
     }
@@ -393,7 +430,7 @@ pub fn lend_borrow(app: AppHandle, friend: Option<String>, ticket: Option<u64>, 
         (Some(id), _) => {
             let mut f = state.lend.friend(&id).ok_or_else(|| t("errors.unknown_computer", &[]))?;
             if f.fingerprint.is_none() {
-                return Err(t("errors.lend_link", &[]));
+                return Err(t("errors.lend_reopen", &[("host", f.owner_name())]));
             }
             who = Some(f.id.clone());
             let given = password.filter(|p| !p.is_empty());
@@ -682,6 +719,7 @@ pub fn lend_connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> {
         idle_told: std::sync::atomic::AtomicU64::new(0),
         auto_check: None,
         auto_told: AtomicBool::new(false),
+        follow: Mutex::default(),
         title: Mutex::new(None),
         title_text: Mutex::new(None),
         recording: Mutex::new(None),
@@ -714,6 +752,8 @@ pub fn lend_connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> {
             microphone: false,
             // « Pression » au départ, choix gardé le temps de la session.
             pen: Default::default(),
+            pad_view: Default::default(),
+            follow_window: false,
             // L'avis des raccourcis à la première image, comme pour l'hôte.
             layout,
         },

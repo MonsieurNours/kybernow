@@ -8,8 +8,10 @@
   import { BlockThumb } from '$cristal/thumb'
   import { tx } from '$cristal/texts'
   import { invoke, type Friend, type LendSheetKind, type LendWaitOutcome, type LoanReady } from '../lib/api'
+  import { sounds } from '../lib/sounds'
   import { t } from '../lib/i18n/index.svelte'
   import Entry from './Entry.svelte'
+  import Groups from './Groups.svelte'
   import Loan, { type LoanFacts } from '../cristal/Loan.svelte'
   import LoanEnd from './LoanEnd.svelte'
   import { show } from './look.svelte'
@@ -27,6 +29,7 @@
   const s = untrack(() => sheet)
   const L = (k: string, v = {}) => tx('settings', `lend.${k}`, v)
   const f = (k: string) => tx('link', `start.common.${k}`)
+  const A = (k: string, v = {}) => tx('link', `start.${k}`, v)
 
   let open = $state(true)
   function leave() {
@@ -41,6 +44,21 @@
   let remember = $state(s.kind === 'password' ? s.friend.remember : true)
   let working = $state(false)
   let error = $state<string | null>(s.kind === 'password' ? (s.refused ?? null) : null)
+  /** Un lien se vérifie comme les autres : l'empreinte vue d'ici, comparée à l'œil, avant de garder l'ordinateur. */
+  let seen = $state<{ fingerprint: string; computer: string | null } | null>(null)
+  let wrong = $state(false)
+  async function add(compared: string | null) {
+    if (s.kind !== 'invite') return
+    working = true
+    error = null
+    try {
+      onadded(await invoke<string>('lend_add', { link: s.link, candidate: null, compared, login, password, remember }))
+    } catch (x) {
+      error = String(x)
+    } finally {
+      working = false
+    }
+  }
   async function submit(e: SubmitEvent) {
     e.preventDefault()
     if (working || (!password && s.kind !== 'invite')) return
@@ -49,7 +67,10 @@
     working = true
     error = null
     try {
-      onadded(await invoke<string>('lend_add', { link: s.link, candidate: null, login, password, remember }))
+      const r = await invoke<{ kind: 'known' | 'compare' | 'wrong'; fingerprint: string | null; computer: string | null }>('lend_look', { link: s.link })
+      if (r.kind === 'known') await add(null)
+      else if (r.kind === 'wrong') wrong = true
+      else seen = { fingerprint: r.fingerprint!, computer: r.computer }
     } catch (x) {
       error = String(x)
     } finally {
@@ -71,14 +92,17 @@
         if (wait !== id) return
         if (r.kind === 'waiting') continue
         wait = null
-        if (r.kind === 'ready') onready(r)
-        else onclose()
+        if (r.kind === 'ready') {
+          void sounds.play('key')
+          onready(r)
+        } else onclose()
         return
       }
     } catch (x) {
       if (wait === id) {
         wait = null
         error = String(x)
+        void sounds.play('snag')
       }
     } finally {
       clearInterval(timer)
@@ -119,13 +143,34 @@
   </Surface>
 {/snippet}
 
-{#if s.kind === 'invite'}
+{#if wrong}
+  <Surface {open} onclose={leave} place="dialog" class="borrow" labelledby="borrow-t">
+    <h2 id="borrow-t">{A('wrongComputer.dontGoAnyFurther')}</h2>
+    <p>{A('wrongComputer.thisIsntTheComputerYou')}</p>
+    <div class="acts"><Button kind="primary" size="large" onclick={leave}>{f('backToHome')}</Button></div>
+  </Surface>
+{:else if seen}
+  <Surface {open} onclose={leave} place="dialog" class="borrow" labelledby="borrow-t">
+    <h2 id="borrow-t">{A('checkComputer.isThisReally', { n: seen.computer ?? theirs })}</h2>
+    <p>{A('checkComputer.lookAtAdminOnThe')}</p>
+    <div class="print"><Groups fingerprint={seen.fingerprint} /><p class="hint">{t('add.compare_admin')}</p></div>
+    {#if error}<p class="no" role="alert">{error}</p>{/if}
+    <div class="acts"><Button kind="primary" size="large" disabled={working} onclick={() => add(seen!.fingerprint)}>{A('checkComputer.theyMatch')}</Button><Button size="large" disabled={working} onclick={() => (wrong = true)}>{A('checkComputer.theyreDifferent')}</Button></div>
+  </Surface>
+{:else if s.kind === 'invite'}
   {@render account(host ? L('isLendingYouTheirComputer', { h: host }) : L('withAFriendAccount'), L('itsAddedToYourHome', { identifiant: s.invite.login }), L('add'))}
 {:else if s.kind === 'password'}
   {@render account(L('borrowFrom', { h: host }), L('withTheAccountGaveYou', { h: host }), L('borrow'))}
 {:else if loan}<Loan facts={loan} />{:else if s.kind === 'end'}<LoanEnd end={s.end} at={ends - 120_000} {onclose} {oncomeback} />{/if}
 
 <style>
+  .print {
+    margin-top: 18px;
+  }
+  .hint {
+    margin-top: 10px;
+    color: var(--kn-muted);
+  }
   :global(.at-dialog > .surface.borrow) {
     width: min(480px, 100% - 40px);
     padding: 32px 34px 28px;

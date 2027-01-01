@@ -181,7 +181,7 @@ impl Ui {
         let Some(i) = id.strip_prefix('o').and_then(|i| i.parse::<usize>().ok()) else { return };
         let _ = section;
         let Some(r) = self.tele_row(&row) else { return };
-        if r.why_not(i).is_some() { return self.sound("snag") }
+        if r.why_not(i).is_some() { return }
         if row == "profil" && self.tele_view(|v| v.set.picture.profiles[i.min(3)].is_none()).unwrap_or(false) {
             // Auto se teste d'abord ; il s'applique à la fin.
             self.tele.as_mut().unwrap().on.test = Some(0);
@@ -209,7 +209,7 @@ impl Ui {
     }
     fn choose_row(&mut self, id: &str) {
         let dead = self.tele_view(|v| v.row(id).is_none_or(|r| v.dead(r))).unwrap_or(true);
-        if dead { return self.sound("snag") }
+        if dead { return }
         let Some(r) = self.tele_row(id) else { return };
         match r.control.clone() {
             Control::Switch(on) => {
@@ -276,7 +276,6 @@ impl Ui {
     pub fn test_done(&mut self) {
         let Some(p) = self.tele.as_mut().filter(|p| p.on.test.is_some()) else { return };
         p.on.test = None;
-        self.sound("lamp");
         self.step_to(true, 1, Some("profil".into()));
         self.notice(tx("settings.tv.chosenByTheTestJust"));
     }
@@ -291,7 +290,6 @@ impl Ui {
             return;
         }
         if level == 0 { return self.close_settings() }
-        self.sound("back");
         self.step_to(true, level - 1, Some(if level == 2 { row } else { section }));
     }
 
@@ -301,7 +299,8 @@ impl Ui {
         let (key, v) = (p.on.row.clone(), p.on.slider);
         let max = self.tele_view(|v| match v.row(&key).map(|r| &r.control) { Some(Control::Slider { max, .. }) => *max, _ => 100 }).unwrap_or(100);
         let to = if key == "debit" {
-            if up { STOPS.iter().find(|s| **s > v && **s <= max).copied() } else { STOPS.iter().rev().find(|s| **s < v).copied() }.unwrap_or(v)
+            // Le plus haut de l'appareil, même entre deux arrêts.
+            if up { STOPS.iter().find(|s| **s > v && **s <= max).copied().or((v < max).then_some(max)) } else { STOPS.iter().rev().find(|s| **s < v).copied() }.unwrap_or(v)
         } else if up { (v + 5).min(100) } else { v.saturating_sub(5) };
         self.tele.as_mut().unwrap().on.slider = to;
         self.sound("notch");

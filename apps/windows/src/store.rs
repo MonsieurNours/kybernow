@@ -12,6 +12,7 @@
 //! Clé de cet appareil (relais à appareils approuvés, docs/relais-prive-et-sso.md,
 //! 3) : sa graine dans le même gestionnaire, sous `KyberNowAppareil`.
 
+use kybernow_core::input::PadView;
 use std::path::PathBuf;
 
 use kybernow_core::account::{Account, AccountComputer};
@@ -40,6 +41,8 @@ pub struct Settings {
     /// couper ne rend pas « Personnalisé »).
     pub adaptive: bool,
     pub max_4k: bool,
+    /// « Comme la fenêtre » (docs/ecran-fenetre.md) : l'écran de l'ordinateur prend la taille de la fenêtre.
+    pub window: bool,
     /// Écran virtuel sur mesure (définition et fréquence) ; sinon comme cet écran.
     pub custom: Option<kybernow_core::console::Mode>,
     /// Multi-écrans, réglage « Écrans » : `auto`, `this` (Cet écran) ou `all`
@@ -51,6 +54,10 @@ pub struct Settings {
     pub mouse: String,
     /// `xbox360` ou `fidele`.
     pub gamepad: String,
+    /// « Manette vue par les jeux » (docs/dualsense.md) : `auto`, `dualsense`, `xbox`, `asis` ; absent avant la 0.90,
+    /// repris de `gamepad`, encore écrit pour les versions d'avant ([`Settings::pad_view`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pad_view: Option<PadView>,
     pub clipboard: bool,
     /// « Définition de la caméra » (docs/webcam.md) : 1080p, sinon 720p ;
     /// hors profil (comme le HDR).
@@ -92,9 +99,24 @@ pub struct Settings {
 }
 
 impl Settings {
+    /// Ces réglages, et ceux de `change` à la place des leurs. Une page n'envoie que ce que la personne vient de changer :
+    /// le micro ou la souris, choisis ailleurs depuis qu'elle s'est ouverte, restent.
+    pub fn with(&self, change: serde_json::Map<String, serde_json::Value>) -> serde_json::Result<Settings> {
+        let mut all = serde_json::to_value(self)?;
+        if let Some(all) = all.as_object_mut() {
+            all.extend(change);
+        }
+        serde_json::from_value(all)
+    }
+
     /// Le choix « HDR » (allumé tant qu'il n'a pas été changé).
     pub fn hdr_on(&self) -> bool {
         self.hdr.unwrap_or(true)
+    }
+
+    /// « Manette vue par les jeux », l'ancien réglage repris s'il n'y en a pas d'autre.
+    pub fn pad_view(&self) -> PadView {
+        crate::pads::chosen(self.pad_view, &self.gamepad)
     }
 
     /// Le choix « Stylet » (« Pression » tant qu'il n'a pas été changé).
@@ -113,11 +135,13 @@ impl Default for Settings {
             reliable: None,
             adaptive: true,
             max_4k: false,
+            window: false,
             custom: None,
             displays: "auto".into(),
             vsync: true,
             mouse: "auto".into(),
             gamepad: "xbox360".into(),
+            pad_view: None,
             clipboard: true,
             camera_1080: false,
             ctrl_command: None,
@@ -333,6 +357,11 @@ impl Store {
     pub fn put(&mut self, mut c: Computer, at: Option<usize>) -> String {
         let id = if let Some(old) = at.and_then(|i| self.computers.get_mut(i)) {
             c.id = old.id.clone();
+            // L'accès repris ne change ni le nom choisi ici ni ce que ce PC a mesuré.
+            c.name = std::mem::take(&mut old.name);
+            c.auto = old.auto.take();
+            c.encoder_max = old.encoder_max;
+            c.camera_offered = old.camera_offered;
             c.settings = old.settings.clone();
             c.last = old.last.take();
             // Une Station plus ancienne ne donne pas ses cartes : on garde les connues.
@@ -604,7 +633,20 @@ pub fn delete_device_seed() -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::Computer;
+    use super::{Computer, Settings};
+
+    /// Barre ouverte, micro allumé d'ailleurs, puis « Son » changé dans la barre : le micro reste allumé.
+    #[test]
+    fn un_reglage_change_seul() {
+        let change = |v: serde_json::Value| v.as_object().unwrap().clone();
+        let kept = Settings { codec: Some("av1".into()), microphone: true, pen: "mouse".into(), ..Settings::default() };
+        let after = kept.with(change(serde_json::json!({ "audio": "6" }))).unwrap();
+        assert_eq!((after.audio.as_str(), after.microphone, after.pen.as_str(), after.codec.as_deref()), ("6", true, "mouse", Some("av1")));
+        // Rendu au profil : `null` efface.
+        assert_eq!(after.with(change(serde_json::json!({ "codec": null }))).unwrap().codec, None);
+        // Illisible : refusé, rien n'est gardé.
+        assert!(kept.with(change(serde_json::json!({ "microphone": "oui" }))).is_err());
+    }
 
     #[test]
     fn plafond_de_l_encodeur_dans_computers_json() {

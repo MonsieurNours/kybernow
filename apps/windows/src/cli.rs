@@ -382,6 +382,7 @@ pub fn main() -> i32 {
         capabilities: None,
         account: None,
         title: None,
+        direct: false,
     };
     let (tx, rx) = mpsc::channel();
     let _host = SessionHost::start(
@@ -403,6 +404,8 @@ pub fn main() -> i32 {
             button_at: None,
             microphone: false,
             pen: Default::default(),
+            pad_view: Default::default(),
+            follow_window: false,
             // Pas de barre ni de liste en ligne de commande : pas d'avis.
             layout,
         },

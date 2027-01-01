@@ -18,9 +18,11 @@ enum class RouteTransport(val id: String) {
     /** Par le relais, en QUIC. */
     RELAY("relay"),
     /** Par le relais, repli TCP (l'UDP ne passe pas) : bon pour regarder, moins bon pour jouer. */
-    RELAY_TCP("relay_tcp");
+    RELAY_TCP("relay_tcp"),
+    /** Hors de chez soi, d'un appareil à l'autre (docs/connexion-directe.md). */
+    DIRECT_AWAY("direct_away");
 
-    /** Par le relais : la puce « Par le relais ». */
+    /** Hors de chez soi, par le tunnel : le relais, ou en direct à sa place ; le libellé du chemin dit lequel. */
     val viaRelay get() = this != DIRECT
 
     companion object {

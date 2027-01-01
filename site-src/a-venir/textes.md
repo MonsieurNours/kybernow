@@ -1,29 +1,12 @@
 # Textes prêts, pas encore en ligne
 
-Quatre fonctions en cours de développement, puis celles qui n'existent encore que dans certaines apps. Rien de ce qui suit n'est sur le site : les essais refusent leurs mots tant qu'elles ne sont pas fusionnées dans `refonte-0.90` et essayées. Le jour venu : relire les faits, poser le texte à l'endroit indiqué, puis retirer le mot de la liste « Pas encore prêts » de `essais/site.test.mjs`.
+Deux fonctions en cours de développement, puis celles qui n'existent encore que dans certaines apps. À part les deux premières, déjà dans le guide derrière un interrupteur, rien de ce qui suit n'est sur le site : les essais refusent leurs mots tant qu'elles ne sont pas fusionnées dans `refonte-0.90` et essayées. Le jour venu : relire les faits, poser le texte à l'endroit indiqué, puis retirer le mot de la liste « Pas encore prêts » de `essais/site.test.mjs`.
 
-## 1. Connexion directe hors de chez vous
+## 1 et 2. Connexion directe, écran en plus : dans le guide
 
-**Où** : accueil, « Qui peut voir votre écran », question « Hors de chez vous » ; guide, « Retrouver votre ordinateur hors de chez vous », nouvelle partie avant « Ce que voit le relais » ; Technologie, ligne « Hors de chez soi » du tableau.
+Écrits le 01/01/2027 dans `hors-de-chez-vous.md`, `plusieurs-ecrans-et-ordinateurs.md` et `llms.txt`, entre « <!-- si … --> » et « <!-- fin --> ». Pour en retirer un : `false` dans `PRET` (`adresses.mjs`), puis relancer le générateur. Les pages d'accueil n'en parlent pas encore : elles attendent un essai de bout en bout.
 
-| Français | English |
-|---|---|
-| **Une connexion directe, si vous le voulez.** Hors de chez vous, l'image peut aller de l'ordinateur à votre appareil sans passer par le relais. Elle met alors moins de temps à arriver. Vous n'avez aucun port à ouvrir sur votre box. | **A direct connection, if you want one.** Away from home, the picture can go from the computer to your device without passing through the relay, so it arrives sooner. You have no port to open on your router. |
-| Elle est coupée au départ. Allumez-la dans Admin, Réseau. L'autre appareil voit alors l'adresse IP de votre box. Vos invités, eux, passent toujours par le relais. | It is off to begin with. Turn it on in Admin, Network. The other device then sees your router's IP address. Your guests always go through the relay. |
-| Si le réseau ne la permet pas, la connexion reste sur le relais, sans rien vous demander. | If the network doesn't allow it, the connection stays on the relay, without asking you anything. |
-
-À vérifier avant : le gain mesuré (aucun chiffre tant qu'il n'est pas daté), les réseaux où elle échoue, le nom exact du réglage.
-
-## 2. Un appareil comme écran en plus
-
-**Où** : Travailler, « Ce que vous gardez loin du bureau » ; guide, « Plusieurs écrans et plusieurs ordinateurs ».
-
-| Français | English |
-|---|---|
-| **Votre tablette devient un écran de plus.** Posez-la à côté de l'ordinateur et faites-y glisser une fenêtre. Vous choisissez sa place, à gauche ou à droite. | **Your tablet becomes one more display.** Put it next to the computer and drag a window onto it. You choose its place, on the left or on the right. |
-| La tablette accepte la première fois. Quand vous arrêtez, vos fenêtres reviennent sur les écrans de l'ordinateur. | The tablet accepts the first time. When you stop, your windows return to the computer's own displays. |
-
-À vérifier avant : les systèmes de la Station qui le permettent, les appareils acceptés, le nombre d'écrans.
+À vérifier avant la mise en ligne : où se trouvent vraiment les deux réglages dans les apps, et un essai de chaque fonction avec de vrais appareils.
 
 ## 3. Continuer sur un autre appareil
 
@@ -45,18 +28,17 @@ Quatre fonctions en cours de développement, puis celles qui n'existent encore q
 | **Votre DualSense, comme si elle était branchée à l'ordinateur.** Les jeux qui la connaissent retrouvent le gyroscope, le pavé tactile et les gâchettes adaptatives. | **Your DualSense, as if it were plugged into the computer.** Games that support it get the gyroscope, the touchpad and the adaptive triggers. |
 | La Station ajoute un pilote pour cela. Certains jeux en ligne refusent les manettes virtuelles : si un jeu ignore la vôtre, revenez à la manette Xbox dans les réglages. | The Station adds a driver for this. Some online games refuse virtual controllers: if a game ignores yours, go back to the Xbox controller in the settings. |
 
-**Où elle en est le 29/12** ([docs/dualsense.md](../../docs/dualsense.md)) : le code est réuni, pas annoncé. Lue par les apps Mac et Windows seulement ; gâchettes adaptatives avec une Station Linux ou Mac, pas Windows, faute de pilote ; « Manette vue par les jeux » reste caché dans les apps ; jamais essayée avec une vraie manette ni dans un jeu. Le texte ci-dessus, écrit pour Windows, est donc à refaire selon la Station.
+**Où elle en est le 29/12, le soir** ([docs/dualsense.md](../../docs/dualsense.md)) : le réglage « Manette vue par les jeux » est dans les apps, et le guide l'explique. La phrase de l'accueil, « comme si elle était branchée », attend un essai avec une vraie manette dans un jeu. Les gâchettes adaptatives passent avec une Station Linux ou Mac, pas Windows, faute de pilote : le texte ci-dessus est à refaire selon la Station.
 
 À vérifier avant : un essai avec une vraie DualSense, dans un jeu ; les vibrations fines et le haut-parleur, qui ne passent pas ; le pilote de la Station Windows.
 
 ## 5. Ce qui n'est allumé que dans certaines apps
 
-Relevé le 29/12/2026, le soir, dans `available` (Mac : `Cristal/Available.swift` ; Windows : `ui/src/cristal/available.svelte.ts` ; Linux et LG : `ui-common/src/vues/dispo.rs`). Quand une ligne passe à vrai, le guide se complète.
+Relevé le 01/01/2027, PR ouvertes comprises ([la liste](../../docs/sortie-0.90/a-retirer-si-besoin.md)), dans `available` (Mac : `Cristal/Available.swift` ; Windows : `ui/src/cristal/available.svelte.ts` ; Linux et LG : `ui-common/src/vues/dispo.rs`). Quand une ligne passe à vrai, le guide se complète.
 
 | Fonction | Allumée | Où l'écrire ensuite |
 |---|---|---|
-| Jeux et apps à l'accueil | Windows, iPhone, iPad | article de l'app ; « Puis-je lancer un jeu directement… » dans `faq.md` |
-| Recherche ⌘K, Ctrl+K | Windows | article de l'app |
-| Avis « Vous êtes toujours là ? » | Windows, iPhone, iPad, navigateur | article de l'app ; « Une session oubliée… » dans `faq.md` |
-| « Comme la fenêtre » | Mac | `profils-et-qualite.md`, « La définition » : « Sur le Mac » devient « Sur un ordinateur » quand Windows et Linux l'ont aussi |
-| Sons de l'interface | Mac | article de l'app, comme dans `link-mac.md` |
+| Recherche ⌘K, Ctrl+K | Windows, Linux | `link-mac.md` |
+| Agrandir l'image d'un ordinateur | Mac, éteint d'office | `profils-et-qualite.md`, « La définition » |
+| Corriger un stick qui bouge tout seul | Android TV | `clavier-et-raccourcis.md`, « Un stick qui bouge tout seul » |
+| Sons de l'interface | toutes, sauf Apple TV | `apple-tv.md` |

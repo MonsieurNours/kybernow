@@ -2,7 +2,7 @@
 
 [English](sons.en.md) · Français
 
-> **L'auteur a choisi la famille « Atelier » le 29/12/2026, et des sons actifs d'office.** Joués par Link pour Mac, iPhone, iPad et Android et par le client web, et « Toc toc » seul par Admin et l'icône de la Station ; les autres apps suivent.
+> **L'auteur a choisi la famille « Atelier » le 29/12/2026, et des sons actifs d'office.** Joués par Link pour Mac, Windows, iPhone, iPad, Android, Linux et LG et par le client web, et « Toc toc » seul par Admin et l'icône de la Station ; les autres apps suivent.
 
 Huit sons courts, d'une seule famille : un bloc de cristal posé dans du plâtre. Ils partent de gestes sur de vraies matières (verre épais, plâtre, bois, laiton, un souffle d'air), coupés, accordés et dosés par [`brand/v3/sons/sons.py`](../brand/v3/sons/sons.py). Leur provenance, le modèle qui les a produits et sa licence : [`RECETTE.md`](../brand/v3/sons/prises/RECETTE.md). Le contact est en plâtre ou en bois, la lumière en cristal, avec une pointe de laiton.
 
@@ -30,7 +30,7 @@ Un son accompagne toujours quelque chose d'écrit à l'écran. Il n'est jamais l
 3. **Micro allumé : aucun son**, Toc toc et Clap compris ; un son déjà parti s'arrête, en 8 ms. La demande s'affiche, et vibre si l'appareil le peut.
 4. **Jamais deux à la fois.** Un nouveau son coupe l'ancien par un fondu de 8 ms. Cran ne coupe pas les autres : il se tait. Il ne se répète pas à moins de 60 ms.
 5. **Pas de Cran au toucher, à la souris ni au clavier.** Pas de Cran non plus au bout d'une liste, quand rien ne bouge.
-6. **Le mode silencieux gagne** : interrupteur de l'iPhone, « Ne pas déranger » pour l'icône de la Station, sonnerie coupée sur Android. **Sur Mac** : app au second plan, Toc toc, Lampe et l'Accroc d'un réveil sont confiés à la notification, que macOS fait taire ; app devant, « Ne pas déranger » ne les coupe pas : macOS ne dit ce mode qu'aux apps qui demandent une autorisation de plus, et nous ne la demandons pas.
+6. **Le mode silencieux gagne** : interrupteur de l'iPhone, « Ne pas déranger » pour l'icône de la Station, sonnerie coupée sur Android. **Sur Mac** : app au second plan, Toc toc, Lampe et l'Accroc d'un réveil sont confiés à la notification, que macOS fait taire ; app devant, « Ne pas déranger » ne les coupe pas : macOS ne dit ce mode qu'aux apps qui demandent une autorisation de plus, et nous ne la demandons pas. **Sous Windows**, la même règle : hors de l'app, la notification garde son propre son, que « Ne pas déranger » fait taire, et Toc toc ne se joue pas en plus.
 7. **Rien ne part vers l'ordinateur ni dans un enregistrement.** L'app joue ses sons sur une sortie à elle, jamais dans le moteur audio de la session. La Station, elle, capte tout ce que joue son ordinateur : son icône reste donc muette dès qu'une session est ouverte.
 8. **Rien n'attend un son.** Fichiers lus au lancement, hors du fil de l'interface ; joués en moins de 20 ms, depuis un fil à part. Sortie absente ou occupée : on se tait, sans message ni nouvel essai. Jamais sur le chemin de l'image, du son de la session ou des boutons.
 9. **Mouvement réduit** : les sons restent. Passage part avec le fondu.
@@ -60,9 +60,9 @@ La vibration suit son propre réglage : elle reste quand les sons sont coupés.
 | iPhone, iPad | `AudioServicesPlaySystemSound` | Suit l'interrupteur silencieux et ne touche pas à la session audio, que la session met en `.playback`. Pas de volume : un second fichier de Toc toc et de Clap, plus bas |
 | Apple TV | `AVAudioPlayer` | Le système fait déjà entendre un déplacement : pas de Cran |
 | Windows | Web Audio dans la page d'accueil ; `PlaySoundW` en mémoire pour Toc toc et Clap en session | L'accueil est une page, la session une autre fenêtre |
-| Linux, Steam Deck, Raspberry Pi | Une sortie SDL à part, comme `device/chime.rs` | Tampon de 512 images, 11 ms. L'ouvrir au premier son, la fermer après 5 s de silence |
+| Linux, Steam Deck, Raspberry Pi | Une sortie SDL à part : `device/sounds.rs`, règles et essai dans `apps/ui-common/src/sons.rs` | Écrit, pas encore écouté. Tampon de 512 images, 11 ms. Ouverte au premier son, fermée après 5 s de silence. Sans serveur de son (ALSA seul), la sortie ne se partage pas : rien en session |
 | Android, Android TV | `SoundPool`, usage `ASSISTANCE_SONIFICATION` | Écrit : `model/UiSounds.kt`, règles et essai à part (`SoundRules.kt`, `SoundRulesTest`) ; pas encore écouté sur un appareil. Suit la sonnerie coupée. Sur la télé, couper les sons de déplacement du système dans nos vues, sinon Cran s'entend deux fois. Pendant une session en 5.1, 7.1 ou Dolby à la télé, ni Toc toc ni Clap, tant que l'auteur ne l'a pas écouté sur sa Shield ; en stéréo, ils se jouent |
-| LG | Une sortie SDL, fermée avant la session | Vérifier d'abord que le téléviseur accepte deux sorties ; sinon, ni Toc toc ni Clap en session |
+| LG | Une sortie SDL, rendue dès la connexion : `apps/webos/src/device/sounds.rs`, mêmes règles que Linux | Écrit, pas encore écouté. Ni Toc toc, ni Clap, ni Passage : tout se tait dès la connexion, tant que l'on n'a pas vérifié sur un téléviseur qu'il accepte deux sorties |
 | Navigateur | Web Audio, `latencyHint: 'interactive'`, réveillé au premier clic | Avant ce clic, le navigateur retient le son : se taire |
 | Admin, dans un navigateur | Comme le navigateur | Seulement Toc toc, et aucune session ouverte. Ouvert sur l'ordinateur même, il se tait : l'icône s'en charge |
 | Icône de la Station | Le son de la notification : `UNNotificationSound` sur Mac, `PlaySoundW` et notification muette sous Windows, `sound-file` sous Linux | Seulement Toc toc, et aucune session ouverte. Ses autres avis sont muets. Sous Windows, « Ne pas déranger » n'est reconnu que pour une présentation, un plein écran ou la première heure |

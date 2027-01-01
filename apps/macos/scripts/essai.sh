@@ -62,6 +62,8 @@ cat > "$RIGHTS" <<P
 <key>com.apple.security.device.camera</key><true/>
 </dict></plist>
 P
+# Comme une publication : plus de chemin de ce poste.
+"$MAC/scripts/neutre-app.sh" "$APP" "$DD/symboles/$NUMBER"
 # Du plus profond au paquet : bibliothèques, aides, cadres, app.
 find "$APP/Contents" \( -name "*.dylib" -o -name "*.xpc" -o -name "*.framework" -o -name "*.app" -o -name "Autoupdate" \) -print |
     awk '{ print length, $0 }' | sort -rn | cut -d' ' -f2- | while IFS= read -r item; do
@@ -69,6 +71,16 @@ find "$APP/Contents" \( -name "*.dylib" -o -name "*.xpc" -o -name "*.framework" 
 done
 codesign --force --options runtime --timestamp=none --entitlements "$RIGHTS" -s "$SIGN" "$APP"
 codesign --verify --deep --strict "$APP"
+"$ROOT/scripts/dependances-mac.sh" "$APP"
 [ -z "$(find "$APP" -iname '*vitrine*')" ] || { echo "La vitrine est dans l'app." >&2; exit 1; }
 ditto -c -k --keepParent "$APP" "$PLACE/$NAME.zip"
+# L'essai d'écran, à double cliquer, à côté de l'app (docs/surimpressions-mac.md).
+if [ "${KYBERNOW_ESSAI_SURFACES:-0}" = 1 ]; then
+    mkdir -p "$PLACE/outils"
+    swiftc -O -suppress-warnings -swift-version 5 -target arm64-apple-macos14.0 -o "$PLACE/outils/surimpression" \
+        "$MAC/tests/surimpression/main.swift" "$MAC/KyberNow/Cristal/PaintVeil.swift"
+    codesign --force -s - "$PLACE/outils/surimpression" 2> /dev/null
+    "$PLACE/outils/surimpression" --verifie > /dev/null
+    cp "$MAC/scripts/essai-ecran/"*.command "$PLACE/"
+fi
 echo "$APP (essai $NUMBER)"

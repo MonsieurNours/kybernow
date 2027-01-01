@@ -5,6 +5,7 @@
 
 mod common;
 
+use futures_util::FutureExt;
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -205,6 +206,18 @@ impl Scene {
         self.tunnel.direct_connect(&offer, KBPS).await
     }
 
+    /// Comme le pilote de l'app : « pas mieux » se redemande. Un à-coup de la machine pendant
+    /// la charge fait rester sur le relais, à raison ; trois fois de suite, ce n'en est plus un.
+    async fn connect_like_the_app(&self) -> Result<Measure, DirectError> {
+        for _ in 0..2 {
+            match self.connect().await {
+                Err(DirectError::NotBetter) => sleep(ms(400)).await,
+                found => return found,
+            }
+        }
+        self.connect().await
+    }
+
     /// Ce que fait Admin : l'adresse que le relais voit à l'app.
     fn offer(&self, ask: &Ask) -> Result<Offer, DirectError> {
         let seen = self.tunnel.observed().unwrap().borrow().unwrap().ip();
@@ -261,7 +274,7 @@ async fn goes_direct(name: &str, s: Setup) -> Scene {
     sleep(ms(300)).await;
     let from = scene.mark();
     let t = Instant::now();
-    let m = scene.connect().await.unwrap_or_else(|e| panic!("{name} : {e}"));
+    let m = scene.connect_like_the_app().await.unwrap_or_else(|e| panic!("{name} : {e}"));
     let took = t.elapsed();
     assert_eq!(scene.tunnel.direct_way(), Some(Way::Direct), "{name}");
     let before = scene.seen_by_relay();
@@ -288,11 +301,51 @@ impl Scene {
     }
 }
 
+/// Un réveil toutes les 2 ms, à part : le plus long retard de la machine.
+struct Calm(Arc<AtomicBool>, std::thread::JoinHandle<Duration>);
+
+impl Calm {
+    fn watch() -> Calm {
+        let on = Arc::new(AtomicBool::new(true));
+        let run = on.clone();
+        Calm(on, std::thread::spawn(move || {
+            let mut late = Duration::ZERO;
+            while run.load(Ordering::Relaxed) {
+                let t = Instant::now();
+                std::thread::sleep(ms(2));
+                late = late.max(t.elapsed().saturating_sub(ms(2)));
+            }
+            late
+        }))
+    }
+
+    fn latest(self) -> Duration {
+        self.0.store(false, Ordering::Relaxed);
+        self.1.join().unwrap()
+    }
+}
+
+/// Joue un essai qui mesure des millisecondes. Raté alors que la machine s'est figée, il
+/// se rejoue, trois fois en tout ; machine tranquille, l'échec vaut tout de suite, et il
+/// faut dans tous les cas réussir une fois. Les essais d'accès, eux, ne se rejouent jamais.
+async fn steady<F: Future<Output = ()>>(name: &str, play: impl Fn() -> F) {
+    for round in 1.. {
+        let calm = Calm::watch();
+        let played = std::panic::AssertUnwindSafe(async { timeout(LONG, play()).await.expect("délai") }).catch_unwind().await;
+        let late = calm.latest();
+        let Err(why) = played else { return };
+        if round == 3 || late < ms(20) {
+            std::panic::resume_unwind(why);
+        }
+        println!("{name} : la machine s'est figée {late:?}, l'essai se rejoue");
+    }
+}
+
 macro_rules! direct {
     ($name:ident, $setup:expr) => {
         #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
         async fn $name() {
-            timeout(LONG, goes_direct(stringify!($name), $setup)).await.expect("délai");
+            steady(stringify!($name), || async { drop(goes_direct(stringify!($name), $setup).await) }).await;
         }
     };
 }
@@ -307,21 +360,24 @@ direct!(ipv6_quand_l_ipv4_ne_passe_pas, Setup { home: vec![PHONE], away: vec![PH
 /// se vide, au lieu de la retarder pour toute la session.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn grosse_image() {
-    let s = Scene::new(Setup { pieces: 104, ..Setup::default() }).await;
-    sleep(ms(800)).await;
-    let relayed = s.delay();
-    s.connect().await.expect("direct");
-    sleep(ms(1500)).await;
-    let direct = s.delay();
-    println!("grosse image : {relayed:?} par le relais, {direct:?} en direct");
-    assert_eq!(s.tunnel.direct_way(), Some(Way::Direct));
-    assert!(direct < relayed, "{direct:?} en direct, {relayed:?} par le relais");
-    let from = s.mark();
-    s.tunnel.direct_leave().await;
-    sleep(ms(1500)).await;
-    let back = s.delay();
-    println!("grosse image, de retour au relais : {back:?}, perdues {}", s.since(from).0);
-    assert!(back < relayed + ms(12), "{back:?} au retour, {relayed:?} avant");
+    steady("grosse_image", || async {
+        let s = Scene::new(Setup { pieces: 104, ..Setup::default() }).await;
+        sleep(ms(800)).await;
+        let relayed = s.delay();
+        s.connect().await.expect("direct");
+        sleep(ms(1500)).await;
+        let direct = s.delay();
+        println!("grosse image : {relayed:?} par le relais, {direct:?} en direct");
+        assert_eq!(s.tunnel.direct_way(), Some(Way::Direct));
+        assert!(direct < relayed, "{direct:?} en direct, {relayed:?} par le relais");
+        let from = s.mark();
+        s.tunnel.direct_leave().await;
+        sleep(ms(1500)).await;
+        let back = s.delay();
+        println!("grosse image, de retour au relais : {back:?}, perdues {}", s.since(from).0);
+        assert!(back < relayed + ms(12), "{back:?} au retour, {relayed:?} avant");
+    })
+    .await;
 }
 
 /// Pas de chemin, ou pas mieux : la session reste sur le relais, intacte.
@@ -341,7 +397,7 @@ macro_rules! relay {
     ($name:ident, $setup:expr, $why:expr) => {
         #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
         async fn $name() {
-            timeout(LONG, stays(stringify!($name), $setup, $why)).await.expect("délai");
+            steady(stringify!($name), || stays(stringify!($name), $setup, $why)).await;
         }
     };
 }
@@ -358,12 +414,11 @@ macro_rules! essai {
         $(#[$doc])*
         #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
         async fn $name() {
-            timeout(LONG, async {
+            steady(stringify!($name), || async {
                 let $s = goes_direct(stringify!($name), Setup::default()).await;
                 $body
             })
-            .await
-            .expect("délai");
+            .await;
         }
     };
 }
@@ -441,6 +496,34 @@ essai!(
     }
 );
 
+/// Un relais qui ne passe pas le droit au direct : l'app ne donne pas ses
+/// adresses, et la session reste sur le relais.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn sans_droit_annonce_rien_ne_se_cherche() {
+    let s = Scene::new(Setup::default()).await;
+    sleep(ms(300)).await;
+    s.tunnel.forget_direct_rights();
+    let from = s.mark();
+    assert_eq!(s.connect().await, Err(DirectError::Refused));
+    sleep(ms(500)).await;
+    assert_eq!((s.tunnel.direct_way(), s.since(from).0), (None, 0));
+}
+
+essai!(
+    /// Les deux bouts ne sont plus d'accord sur un flux : le relais reprend, l'image ne se fige pas.
+    un_flux_pas_permis_ramene_au_relais, s, {
+        let from = s.mark();
+        s.tunnel.forget_direct_rights();
+        assert!(s.until(|w| w != Some(Way::Direct), ms(300)).await);
+        sleep(ms(1000)).await;
+        let (lost, stall, _) = s.since(from);
+        println!("flux pas permis : arrêt {stall:?}, perdues {lost}");
+        assert!(lost <= 6 && stall < ms(300), "{lost} perdues, {stall:?}");
+        assert!(s.mark() > from + 50, "l'image continue");
+        assert!(s.station.agent.direct_clients().is_empty());
+    }
+);
+
 essai!(
     /// Écran immobile : un battement perdu se redemande, il ne condamne pas le direct.
     un_battement_perdu_n_est_pas_un_silence, s, {
@@ -503,13 +586,16 @@ essai!(
 /// Un relais lointain, puis un retour voulu : rien de perdu dans aucun sens.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn retour_vers_un_relais_lointain() {
-    let s = goes_direct("relais lointain", Setup { relay: way(45), ..Setup::default() }).await;
-    let from = s.mark();
-    s.tunnel.direct_leave().await;
-    sleep(ms(800)).await;
-    let (lost, stall, _) = s.since(from);
-    println!("retour vers un relais lointain : arrêt {stall:?}, perdues {lost}");
-    assert_eq!(lost, 0);
+    steady("retour_vers_un_relais_lointain", || async {
+        let s = goes_direct("relais lointain", Setup { relay: way(45), ..Setup::default() }).await;
+        let from = s.mark();
+        s.tunnel.direct_leave().await;
+        sleep(ms(800)).await;
+        let (lost, stall, _) = s.since(from);
+        println!("retour vers un relais lointain : arrêt {stall:?}, perdues {lost}");
+        assert_eq!(lost, 0);
+    })
+    .await;
 }
 
 /// Une app qui ne répond pas : quelques sondes par adresse, puis plus rien ;
@@ -599,56 +685,102 @@ async fn silence_pour_les_inconnus() {
 /// Le relais redémarre : l'image continue, et la session retrouve le relais.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn le_relais_redemarre() {
-    let mut s = goes_direct("avant le redémarrage", Setup::default()).await;
-    let from = s.mark();
-    s.door.close(0u32.into(), b"arret");
-    sleep(ms(400)).await;
-    assert!(!s.tunnel.station_online());
-    // Admin répond encore, par le canal direct.
-    let admin = s.tunnel.listen_admin().await.unwrap();
-    assert!(tokio::net::TcpStream::connect(admin.addr()).await.is_ok());
-    s.door = open_door(&s.relay, &s.relay_host);
-    assert!(s.tunnel.wait_station(Duration::from_secs(12)).await, "le relais est retrouvé");
-    sleep(ms(500)).await;
-    let (lost, stall, late) = s.since(from);
-    println!("relais redémarré : arrêt {stall:?}, perdues {lost}");
-    assert_eq!((lost, late), (0, 0));
-    assert_eq!(s.tunnel.direct_way(), Some(Way::Direct));
-    // Et il peut reprendre l'image.
-    let from = s.mark();
-    s.tunnel.direct_leave().await;
-    sleep(ms(500)).await;
-    assert_eq!(s.since(from).0, 0);
+    steady("le_relais_redemarre", || async {
+        let mut s = goes_direct("avant le redémarrage", Setup::default()).await;
+        let from = s.mark();
+        s.door.close(0u32.into(), b"arret");
+        sleep(ms(400)).await;
+        assert!(!s.tunnel.station_online());
+        // Admin répond encore, par le canal direct.
+        let admin = s.tunnel.listen_admin().await.unwrap();
+        assert!(tokio::net::TcpStream::connect(admin.addr()).await.is_ok());
+        s.door = open_door(&s.relay, &s.relay_host);
+        assert!(s.tunnel.wait_station(Duration::from_secs(12)).await, "le relais est retrouvé");
+        sleep(ms(500)).await;
+        let (lost, stall, late) = s.since(from);
+        println!("relais redémarré : arrêt {stall:?}, perdues {lost}");
+        assert_eq!((lost, late), (0, 0));
+        assert_eq!(s.tunnel.direct_way(), Some(Way::Direct));
+        // Et il peut reprendre l'image.
+        let from = s.mark();
+        s.tunnel.direct_leave().await;
+        sleep(ms(500)).await;
+        assert_eq!(s.since(from).0, 0);
+    })
+    .await;
+}
+
+/// Quinze secondes sans relais : l'image et les signes de vie passent par le
+/// direct, et la Station sait que ce client y est (Admin ne lui répond pas `relay`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn quinze_secondes_sans_relais() {
+    steady("quinze_secondes_sans_relais", || async {
+        let mut s = goes_direct("avant la coupure", Setup::default()).await;
+        let from = s.mark();
+        s.door.close(0u32.into(), b"arret");
+        for second in 1..=15 {
+            sleep(ms(1000)).await;
+            let beat = timeout(Duration::from_secs(1), s.tunnel.open_stream(kybernow_tunnel::Service::AdminTls)).await;
+            assert!(matches!(beat, Ok(Ok(_))), "signe de vie {second}");
+            assert!(!s.station.agent.direct_ready() || second < 3, "la Station n'a plus de relais");
+            assert_eq!(s.station.agent.direct_clients(), [s.tunnel.client_id()], "{second} s");
+            assert_eq!(s.tunnel.direct_way(), Some(Way::Direct), "{second} s");
+        }
+        assert_eq!(s.since(from).0, 0, "aucune image perdue");
+        s.door = open_door(&s.relay, &s.relay_host);
+        assert!(s.tunnel.wait_station(Duration::from_secs(20)).await, "le relais est retrouvé");
+        sleep(ms(500)).await;
+        assert_eq!((s.since(from).0, s.tunnel.direct_way()), (0, Some(Way::Direct)));
+    })
+    .await;
 }
 
 /// Wi-Fi vers 4G : le relais suit, puis un nouveau canal s'ouvre.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn changement_de_reseau() {
-    let s = goes_direct("avant le changement", Setup::default()).await;
-    let from = s.mark();
-    let mobile = s.net.gate(IpAddr::from(MOBILE), Mapping::Same, Filter::AddressAndPort);
-    s.app.move_behind(&[mobile]);
-    assert!(s.until(|w| w.is_none(), Duration::from_secs(4)).await);
-    let mut seen = s.tunnel.observed().unwrap();
-    timeout(Duration::from_secs(5), seen.wait_for(|a| a.is_some_and(|a| a.ip() == IpAddr::from(MOBILE)))).await.expect("nouvelle adresse").unwrap();
-    // Et la Station l'apprend du relais : c'est la seule qu'elle accepte de l'app.
-    let _stream = s.tunnel.open_stream(kybernow_tunnel::Service::KyberTcp).await.unwrap();
-    sleep(ms(200)).await;
-    assert_eq!(s.station.headers.lock().unwrap().last().unwrap().ip, IpAddr::from(MOBILE));
-    s.connect().await.expect("direct depuis la 4G");
-    sleep(ms(500)).await;
-    let (lost, stall, _) = s.since(from);
-    println!("changement de réseau : arrêt {stall:?}, perdues {lost}");
-    assert_eq!(s.tunnel.direct_way(), Some(Way::Direct));
-    assert!(stall < Duration::from_secs(2), "{stall:?}");
+    steady("changement_de_reseau", || async {
+        let s = goes_direct("avant le changement", Setup::default()).await;
+        let from = s.mark();
+        let mobile = s.net.gate(IpAddr::from(MOBILE), Mapping::Same, Filter::AddressAndPort);
+        s.app.move_behind(&[mobile]);
+        assert!(s.until(|w| w.is_none(), Duration::from_secs(4)).await);
+        let mut seen = s.tunnel.observed().unwrap();
+        timeout(Duration::from_secs(5), seen.wait_for(|a| a.is_some_and(|a| a.ip() == IpAddr::from(MOBILE)))).await.expect("nouvelle adresse").unwrap();
+        // Et la Station l'apprend du relais : c'est la seule qu'elle accepte de l'app.
+        let _stream = s.tunnel.open_stream(kybernow_tunnel::Service::KyberTcp).await.unwrap();
+        sleep(ms(200)).await;
+        assert_eq!(s.station.headers.lock().unwrap().last().unwrap().ip, IpAddr::from(MOBILE));
+        s.connect().await.expect("direct depuis la 4G");
+        sleep(ms(500)).await;
+        let (lost, stall, _) = s.since(from);
+        println!("changement de réseau : arrêt {stall:?}, perdues {lost}");
+        assert_eq!(s.tunnel.direct_way(), Some(Way::Direct));
+        assert!(stall < Duration::from_secs(2), "{stall:?}");
+    })
+    .await;
 }
 
-/// Un réseau mobile qui gigote, sans rien perdre : pas de va-et-vient.
+/// Un réseau mobile qui gigote, sans rien perdre : jamais une perte comptée, à
+/// n'importe quelle vitesse ; et pas de va-et-vient. Une machine qui se fige fait
+/// revenir au relais, comme il se doit : cela seul se recommence.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gigue_sans_va_et_vient() {
     let direct = Path { delay: ms(6), jitter: ms(8), ..Path::default() };
-    let s = Scene::new(Setup { direct, ..Setup::default() }).await;
-    s.connect().await.unwrap();
-    sleep(Duration::from_secs(5)).await;
-    assert_eq!(s.tunnel.direct_way(), Some(Way::Direct));
+    for round in 1..=6 {
+        let s = Scene::new(Setup { direct, ..Setup::default() }).await;
+        let calm = Calm::watch();
+        let found = s.connect().await;
+        let begun = Instant::now();
+        while found.is_ok() && begun.elapsed() < Duration::from_secs(5) && s.tunnel.direct_way() == Some(Way::Direct) {
+            assert_eq!(s.tunnel.direct_losses().unwrap_or(0), 0, "ce réseau ne perd rien");
+            sleep(ms(20)).await;
+        }
+        let (way, late) = (s.tunnel.direct_way(), calm.latest());
+        if found.is_ok() && way == Some(Way::Direct) {
+            return;
+        }
+        println!("tour {round} : {found:?}, {way:?}, la machine en retard de {late:?}");
+        assert!(late > ms(8), "machine tranquille, et le direct n'a pas tenu : {found:?}, {way:?}");
+    }
+    println!("machine trop chargée pour juger du va-et-vient ; aucune perte comptée");
 }

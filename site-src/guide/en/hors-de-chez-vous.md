@@ -44,6 +44,16 @@ The relay adds a detour, from 5 to 20 ms in France depending on the distance. T
 
 On a mobile plan, one hour at 20 Mbit/s uses about 9 GB.
 
+<!-- si connexionDirecte -->
+## The direct connection
+
+Away from home, the picture can go from the computer to your device without passing through the relay, so it arrives sooner. You have no port to open on your router.
+
+It is off to begin with. From a trusted device, turn on “Direct connection away from home” in the computer's settings, “Connection”. In exchange, this device and the computer see each other's IP address.
+
+The session always opens through the relay, then takes the direct path if it is faster. If the network doesn't allow it, the session stays on the relay, without asking you anything. Your guests, the friends you lend the computer to, the browser and PyroWave always go through the relay.
+<!-- fin -->
+
 ## What the relay sees
 
 The picture, the sound and your keystrokes cross it encrypted, and it can’t read them. It sees the IP addresses, the time and the amount of data.

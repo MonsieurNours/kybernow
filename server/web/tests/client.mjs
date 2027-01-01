@@ -310,8 +310,8 @@ const essais = {
     await jusqua(() => window.__stub?.log.some((x) => x.kind === 'start-streaming'), 'moteur')
     await js(() => __stub.cb('reconnecting', { attempt: 1, maxAttempts: 5 }))
     await texte('La connexion est coupée')
-    // La question se pose en glissant.
-    await pause(400)
+    // La question se pose en glissant, et ne prend rien pendant une demi-seconde.
+    await pause(700)
     await clique('Réessayer')
     await tant(() => recus('/api/ecran/prepare').length === 2, 'écran préparé de nouveau')
     await image()
@@ -506,6 +506,40 @@ const essais = {
     await clique('Réessayer')
     for (let i = 0; i < 100 && etat.log.filter((x) => x === 'POST /api/stream/prepare').length === relances; i++) await pause(100)
     assert.equal(etat.log.filter((x) => x === 'POST /api/stream/prepare').length, relances + 1)
+  },
+  'connexion coupée : l’appui déjà parti ne choisit rien': async () => {
+    await session()
+    const avant = etat.log.filter((x) => x === 'POST /api/stream/prepare').length
+    // Dans la même page, sans aller-retour : l'appui tombe à coup sûr dans la première demi-seconde.
+    const tot = await js(async () => {
+      __stub.cb('reconnecting', { attempt: 1, maxAttempts: 5 })
+      const debut = performance.now()
+      while (!document.querySelector('.ks-carte .ks-bt.pr')) await new Promise((r) => requestAnimationFrame(r))
+      document.querySelector('.ks-carte .ks-bt.pr').click()
+      return performance.now() - debut
+    })
+    await pause(700)
+    assert.ok(await js(() => !!document.querySelector('.ks-carte')), `fermée par un appui à ${tot} ms`)
+    assert.equal(etat.log.filter((x) => x === 'POST /api/stream/prepare').length, avant)
+    await clique('Réessayer')
+    for (let i = 0; i < 100 && etat.log.filter((x) => x === 'POST /api/stream/prepare').length === avant; i++) await pause(100)
+    assert.equal(etat.log.filter((x) => x === 'POST /api/stream/prepare').length, avant + 1)
+  },
+  'depuis le relais : « Quitter » pendant qu’une place se demande n’ouvre rien': async () => {
+    await relais({ droits: ['share'] })
+    await texte('Aucun partage n’est ouvert')
+    etat.partage = true
+    await jusqua(() => [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Rejoindre' && !b.disabled), 'Rejoindre', 15_000)
+    // La place arrive une seconde après le départ.
+    await js(() => { const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o); if (String(u?.url ?? u).includes('/api/ecran/join')) await new Promise((ok) => setTimeout(ok, 1500)); return r } })
+    await clique('Rejoindre')
+    await tant(() => recus('/api/ecran/join').length === 1, 'place demandée')
+    await clique('Quitter')
+    await texte('Session terminée')
+    await pause(2200)
+    await texte('Session terminée')
+    assert.equal(await js(() => !!document.querySelector('.kn.room.gone')), false)
+    await tant(() => etat.log.includes('POST /api/share/leave'), 'place rendue')
   },
   'manette : elle ouvre, parcourt et ferme la barre ; le jeu la voit au repos': async () => {
     await session()

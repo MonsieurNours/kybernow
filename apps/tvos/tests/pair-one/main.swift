@@ -87,6 +87,22 @@ Task { @MainActor in
     p = fresh(); p.asks = false; p.ask(pc(1)); await settle()
     check(Fake.asked.isEmpty && p.step == .waiting, "démonstration : personne n'est interrogé")
 
+    // Choisi, puis Retour pendant la recherche de son adresse : trouvée après, elle ne demande rien.
+    p = fresh()
+    p.choose("PC 1") { try? await Task.sleep(for: .milliseconds(20)); return pc(1) }
+    check(p.resolving == "PC 1", "la recherche se voit")
+    p.back()
+    check(p.resolving == nil && p.step == .choosing, "Retour arrête la recherche, sur la liste")
+    await settle(); await settle()
+    check(Fake.asked.isEmpty && p.step == .choosing, "l'adresse trouvée trop tard ne demande rien : \(Fake.asked)")
+    // Un autre choix pendant la recherche : lui seul est interrogé. Introuvable : on reste sur la liste.
+    p.choose("PC 1") { try? await Task.sleep(for: .milliseconds(20)); return pc(1) }
+    p.choose("PC 2") { pc(2) }
+    await settle(); await settle()
+    check(Fake.asked == ["192.0.2.2"] && p.resolving == nil, "un autre choix : \(Fake.asked)")
+    p = fresh(); p.choose("PC 3") { nil }; await settle()
+    check(p.resolving == nil && p.step == .choosing && Fake.asked.isEmpty, "adresse introuvable")
+
     print(bad == 0 ? "pair-one : tout passe" : "\(bad) échec(s)")
     exit(bad == 0 ? 0 : 1)
 }

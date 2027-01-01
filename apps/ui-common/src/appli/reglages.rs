@@ -322,7 +322,6 @@ impl Ui {
         let now = self.now;
         let Some(t) = self.pages.as_mut().and_then(|p| p.on.test.as_mut()).filter(|t| !t.closing) else { return };
         (t.at, t.offer, t.turned) = (5, offer, Some(now));
-        self.sound("lamp");
         self.want = Some(".rg-test .bt.pr".into());
     }
     /// Le test s'est arrêté sans résultat : la phrase dit pourquoi, et rien n'a changé.
@@ -426,7 +425,7 @@ impl Ui {
             "ajapp" => { let l = self.mine().map_or(Vec::new(), |s| s.loan.more.clone()); self.open_menu("ajapp", l, None, on, win) }
             "pris" => self.taken_from_menu(value.parse().unwrap_or(0)),
             "conf" => p.on.confirm = (!value.is_empty()).then(|| value.to_string()),
-            "retire" | "sortir" | "efface" => { p.on.confirm = None; self.ask(name, value); if name == "efface" { self.sound("snag") } }
+            "retire" | "sortir" | "efface" => { p.on.confirm = None; self.ask(name, value); }
             "teinte" => self.put("teinte", Value::Text(value.into())),
             "relais" => {
                 p.on.relay_open = !p.on.relay_open;
@@ -1029,6 +1028,89 @@ mod tests {
         assert_eq!(t.ui.pads().unwrap().sheet, Sheet::Try);
         t.wait(800.0);
         assert_eq!(t.ui.pads().unwrap().sheet, Sheet::List);
+    }
+
+    /// Un stick qui bouge tout seul : proposé, mesuré, réglé, remis ; à la télécommande.
+    #[test]
+    fn un_stick_se_corrige_a_la_telecommande() {
+        use crate::vues::manettes::{Pad, Sheet, StickAsk, Told};
+        let mut t = Try::new(Device::Tv);
+        t.wait(800.0);
+        t.ui.open_pads(Sheet::List, vec![Some(Pad { name: "Manette".into(), rumble: true, ..Pad::default() })]);
+        t.ui.sticks_of(true);
+        t.ui.pads().unwrap().calibrates = true;
+        t.wait(700.0);
+        let asks = |t: &mut Try| std::mem::take(&mut t.ui.pads().unwrap().stick.asks);
+        assert!(t.at() == "j0" && t.ui.follows_sticks() == Some(0) && !t.ui.holds_sticks());
+        // Le choix est sur un bouton qui s'en va : il passe au principal, et un appui déjà parti n'y fait rien.
+        for _ in 0..3 { t.key(Key::Right); }
+        assert_eq!(t.at(), "hdr");
+        let rest = Told { raw: [0.14, -0.075, 0.0, 0.0], sent: [0.14, -0.075, 0.0, 0.0], ..Told::default() };
+        t.ui.sticks_told(true, Told { drifts: Some(0), ..rest });
+        t.wait(100.0);
+        assert!(!t.at().is_empty() && t.at() != "hdr", "{}", t.at());
+        t.ui.pads_act("mesurer");
+        assert_eq!(t.ui.pads().unwrap().sheet, Sheet::List, "trop tôt");
+        t.wait(600.0);
+        t.choose("[data-id=mesurer]");
+        assert!(asks(&mut t) == [StickAsk::Measure(0)] && t.ui.holds_sticks() && t.ui.next() == 0.0);
+        // Retour l'arrête.
+        t.key(Key::Escape);
+        assert!(asks(&mut t) == [StickAsk::Cancel] && t.ui.pads().unwrap().sheet == Sheet::List);
+        t.wait(300.0);
+        t.choose("[data-id=mesurer]");
+        t.ui.sticks_told(true, Told { done: 0.3, held: true, ..rest });
+        assert!(t.ui.pads().unwrap().stick.held);
+        let fixed = Told { zones: [18, 0], sent: [0.0; 4], ..rest };
+        t.ui.sticks_told(true, Told { measured: Some(false), done: 1.0, ..fixed });
+        t.wait(100.0);
+        assert!(t.ui.pads().unwrap().sheet == Sheet::Adjust && t.at() == "finiz", "{}", t.at());
+        t.key(Key::Enter);
+        assert_eq!(t.ui.pads().unwrap().sheet, Sheet::Adjust, "un appui déjà parti ne ferme pas la page");
+        // La barre non plus ne le prend pas : ni à la croix, ni au clic.
+        asks(&mut t);
+        t.key(Key::Up);
+        t.key(Key::Right);
+        let r = t.win.rect(t.win.find("[data-id=cercle]")).unwrap();
+        let (x, y) = (r[0] + r[2] * 0.9, r[1] + r[3] / 2.0);
+        // Peint, pour que le pointeur sache ce qu'il y a dessous.
+        t.ui.frame(&mut t.win, t.now);
+        t.win.point(Some((x, y)));
+        assert_eq!(t.win.hovered(), t.win.find("[data-id=cercle]"));
+        for e in [Event::Move(x, y), Event::Down(x, y), Event::Up(x, y)] { t.ui.event(e, &mut t.win, t.now) }
+        assert!(asks(&mut t).is_empty());
+        t.key(Key::Down);
+        t.wait(600.0);
+        asks(&mut t);
+        // La barre, un pour cent à la fois.
+        t.key(Key::Up);
+        assert_eq!(t.at(), "cercle");
+        t.key(Key::Right);
+        t.key(Key::Left);
+        t.key(Key::Left);
+        assert_eq!(asks(&mut t), [StickAsk::Zone(0, 19), StickAsk::Zone(0, 18), StickAsk::Zone(0, 17)]);
+        // Peint, pour que le pointeur sache ce qu'il y a dessous.
+        t.ui.frame(&mut t.win, t.now);
+        t.win.point(Some((x, y)));
+        assert_eq!(t.win.hovered(), t.win.find("[data-id=cercle]"));
+        for e in [Event::Move(x, y), Event::Down(x, y), Event::Up(x, y)] { t.ui.event(e, &mut t.win, t.now) }
+        let l = asks(&mut t);
+        assert!(matches!(l[..], [StickAsk::Zone(0, 35..=37)]), "{l:?}");
+        t.key(Key::Down);
+        assert_eq!(t.at(), "finiz");
+        t.choose("[data-id=avantz]");
+        assert!(asks(&mut t) == [StickAsk::Zone(0, 0)] && t.ui.pads().unwrap().sheet == Sheet::List);
+        // « Régler les sticks » : celui qui est corrigé d'abord ; l'autre est à côté.
+        t.ui.sticks_told(true, Told { zones: [0, 12], ..Told::default() });
+        t.wait(600.0);
+        t.choose("[data-id=sticks]");
+        t.wait(200.0);
+        assert!(t.ui.pads().unwrap().stick.side == 1 && t.at() == "finiz");
+        t.choose("[data-id=stickg]");
+        assert!(t.ui.pads().unwrap().stick.side == 0 && t.win.find("[data-id=avantz]") == NONE);
+        // Une autre manette : retour à la liste, rien de l'ancienne.
+        t.ui.sticks_of(false);
+        assert!(t.ui.pads().unwrap().sheet == Sheet::List && !t.ui.pads().unwrap().stick.heard);
     }
 
     #[test]

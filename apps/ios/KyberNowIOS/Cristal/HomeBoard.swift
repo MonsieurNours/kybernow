@@ -175,7 +175,7 @@ struct HomeBoard {
             return out
         case let .borrowed(c):
             let s = app.borrowed.states[c.id] ?? .checking
-            return [HomeAction(id: "borrow", title: LendText.borrow, enabled: s.canBorrow && free) { app.borrow(c) },
+            return [HomeAction(id: "borrow", title: LendText.borrow, enabled: s.answersBorrow(c, changed: app.borrowed.changed.contains(c.id)) && free) { app.borrow(c) },
                     HomeAction(id: "remove", title: LendText.removeComputer) { app.removing = .borrowed(c) }]
         case let .console(c):
             let settings = HomeAction(id: "settings", title: LinkText.settingsTitle(c.name)) { app.openSettings(c) }, remove = HomeAction(id: "remove", title: String(localized: "Retirer")) { app.removing = .console(c) }

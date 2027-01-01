@@ -468,6 +468,29 @@ if [ "$(uname)" = Darwin ]; then
     install_name_tool -add_rpath /Users/quelquun/lib "$D/libtrois.dylib" 2> /dev/null
     "$ROOT/scripts/dependances-mac.sh" "$T/Essai.app" 2> "$T/msg" && R=0 || R=$?
     MSG="dossier de recherche personnel refusé" vrai test "$R" = 1 -a "$(grep -c 'libtrois.dylib cherche ses bibliothèques dans /Users/quelquun/lib' "$T/msg")" = 1
+    rm "$D/libtrois.dylib"
+    printf 'const char *ou(void) { return "panique dans %s/src/un.rs:12"; }\n' "$HOME" > "$T/ou.c"
+    clang -dynamiclib -install_name @rpath/libou.dylib -o "$D/libou.dylib" "$T/ou.c"
+    "$ROOT/scripts/dependances-mac.sh" "$T/Essai.app" 2> "$T/msg" && R=0 || R=$?
+    MSG="dossier personnel dans un message : refusé" vrai test "$R" = 1 -a "$(grep -c 'libou.dylib nomme le dossier personnel' "$T/msg")" = 1
+    "$ROOT/scripts/chemins-neutres.py" "$T/Essai.app" > /dev/null; codesign -f -s - "$D/libou.dylib" 2> /dev/null
+    MSG="masqué puis signé : accepté" vrai "$ROOT/scripts/dependances-mac.sh" "$T/Essai.app"
+    MSG="le message dit encore quel fichier" vrai grep -q -- '-/src/un.rs:12' "$D/libou.dylib"
+    # Les symboles de l'app Mac (apps/macos/scripts/neutre-app.sh) : gardés, jamais vides.
+    N="$T/Neutre.app/Contents"; K="$N/Frameworks/KyberKit.framework/Versions/A"; mkdir -p "$N/MacOS" "$K"
+    printf '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>Neutre</string></dict></plist>' > "$N/Info.plist"
+    echo 'int main(void) { return 0; }' > "$T/main.c"
+    relie() { clang -g -c "$T/main.c" -o "$T/main.o"; clang -g "$T/main.o" -o "$N/MacOS/Neutre"; clang -g -c "$T/un.c" -o "$T/un.o"; clang -dynamiclib "$T/un.o" -o "$K/KyberKit"; }
+    neutre() { "$ROOT/apps/macos/scripts/neutre-app.sh" "$T/Neutre.app" "$T/symboles" > /dev/null 2> "$T/msg"; }
+    a_symboles() { otool -l "$T/symboles/Neutre.dSYM/Contents/Resources/DWARF/Neutre" 2> /dev/null | grep -q __debug_info; }
+    relie
+    MSG="symboles gardés à côté de l'app" vrai neutre
+    MSG="l'app n'a plus de table de débogage" faux sh -c "nm -ap '$N/MacOS/Neutre' | grep -q ' OSO '"
+    MSG="pas reliée, repassée : acceptée" vrai neutre
+    MSG="et ses symboles sont toujours pleins" vrai a_symboles
+    rm -rf "$T/symboles"
+    MSG="table déjà partie, aucun symbole gardé : refusé" faux neutre
+    MSG="et rien de vide n'est laissé" faux test -e "$T/symboles/Neutre.dSYM" -o -e "$T/symboles/neuf"
     MSG="dossier vide : une erreur, pas un accord" faux "$ROOT/scripts/dependances-mac.sh" "$T/ailleurs/rien"
 fi
 

@@ -1240,7 +1240,7 @@ async fn stream_info(State(s): State<AppState>, headers: HeaderMap, via: Option<
         "relay": s.relay.info(&s),
         // Connexion directe hors de chez soi (docs/connexion-directe.md) :
         // `reason` dit pourquoi elle n'est pas permise.
-        "direct": crate::direct::info(&s, watcher),
+        "direct": crate::direct::info(&s, watcher, via.as_ref().map(|v| v.client.as_str())),
         // Prêt de l'ordinateur (docs/pret.md).
         "lend": lend_api::info(&s),
         // HDR (docs/hdr.md) : `reason` dit pourquoi il n'est pas proposé.
@@ -1788,7 +1788,7 @@ async fn prepare_for(
             s.relay.dated(&via.client, crate::accounts::token_left(s, &headers));
             answer["holder"] = json!(s.relay.device_holder(via, id));
             // Lu avant de donner ses adresses (docs/connexion-directe.md).
-            answer["direct"] = crate::direct::info(s, false);
+            answer["direct"] = crate::direct::info(s, false, Some(&via.client));
         }
     };
 
@@ -2179,7 +2179,7 @@ async fn stream_heartbeat(
     if let Some(client) = client {
         s.relay.dated(&client, crate::accounts::token_left(&s, &headers));
         // Admin l'autorise ou la coupe en cours de session : l'app le sait avant de demander.
-        answer["direct"] = crate::direct::info(&s, false);
+        answer["direct"] = crate::direct::info(&s, false, Some(&client));
     }
     // Le prêt (code, demandes, prêt en cours), absent quand il n'y a rien à
     // dire, ou pour un appareil qui ne fait pas l'hôte du prêt.

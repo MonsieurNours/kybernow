@@ -396,8 +396,10 @@ pub struct ComputerSettings {
     /// Admin permet la connexion directe hors de chez soi.
     pub direct_allowed: bool,
     pub last: Option<Last>,
-    /// Le pilote de manette est là : les jeux peuvent voir une DualSense.
-    pub pad_driver: bool,
+    /// Le pilote de manette est là : les jeux peuvent voir une DualSense. `None` : l'ordinateur ne l'a pas dit.
+    pub pad_driver: Option<bool>,
+    /// Sans lui, il s'installe depuis Admin (Windows).
+    pub pad_driver_installs: bool,
     /// Il peut réveiller un voisin qui dort ; ou il dort, et un voisin peut l'appeler.
     pub neighbour: Option<Wake>,
     pub asleep: Option<Wake>,

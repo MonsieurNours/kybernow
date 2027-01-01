@@ -89,10 +89,10 @@
 </ul>
 {#if update?.installable && can?.update && room.computer.offer?.away_text}<p class="d2 rg-pied">{room.computer.offer.away_text}</p>{/if}
 {#if room.relayed && can && !(can.restart && can.update)}<p class="d2 rg-pied">{t('station.via_relay')}</p>{/if}
-<Surface open={!!ask} onclose={() => (ask = null)} role="alertdialog" place="dialog" labelledby="rg-coupe" describedby="rg-coupe-t" from={() => last && el[last.kind]}>
+<Surface open={!!ask} onclose={() => (ask = null)} role="alertdialog" place="dialog" labelledby="rg-coupe" describedby="rg-coupe-t" focus="[data-no]" from={() => last && el[last.kind]}>
   {#if last}
     <h2 id="rg-coupe">{last.device ? t('station.in_session_title', { device: last.device }) : t('station.in_session_anonymous')}</h2>
     <p id="rg-coupe-t">{t(last.kind === 'restart' ? 'station.in_session_restart' : 'station.in_session_update')}</p>
-    <div class="rg-bts"><Button kind="primary" onclick={() => last && run(last.kind, true)}>{t(last.kind === 'restart' ? 'station.restart_anyway' : 'station.update_anyway')}</Button><Button onclick={() => (ask = null)}>{t('common.cancel')}</Button></div>
+    <div class="rg-bts"><Button kind="primary" onclick={() => last && run(last.kind, true)}>{t(last.kind === 'restart' ? 'station.restart_anyway' : 'station.update_anyway')}</Button><Button data-no onclick={() => (ask = null)}>{t('common.cancel')}</Button></div>
   {/if}
 </Surface>

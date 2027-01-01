@@ -86,6 +86,17 @@ enum SessionRules {
     }
 }
 
+/// Les crans du débit : ronds, et de plus en plus larges.
+enum BitrateSteps {
+    static func next(from now: Int, by n: Int, in range: ClosedRange<Int>) -> Int {
+        // En descendant, le cran est celui d'en dessous : 100 donne 95, pas 90.
+        let at = n < 0 ? now - 1 : now
+        let step = at < 20 ? 1 : at < 100 ? 5 : at < 300 ? 10 : 50
+        let next = n < 0 ? (now - 1) / step * step : now / step * step + step
+        return min(max(next, range.lowerBound), range.upperBound)
+    }
+}
+
 /// Ce que l'app fait d'une session qui se termine. Le cœur annonce la fin deux
 /// fois : « fin en cours », avec sa raison, puis « terminée ». La première décide.
 enum SessionFate: Equatable {
