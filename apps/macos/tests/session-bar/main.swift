@@ -327,6 +327,35 @@ import SwiftUI
             let r = s.hintRect
             expect(r.width > 0 && r.minX >= 0 && r.maxX <= width, "avis du réseau, fenêtre de \(Int(width)) : de \(Int(r.minX)) à \(Int(r.maxX))")
         }
+        // Partir : la question d'abord, et l'accueil qui revient (il reste caché quand on ferme la fenêtre).
+        func sharing() -> SessionController {
+            let q = SessionController(host: app.store.ordered.first!, store: app.store, opening: .first(home: nil)) { _ in }
+            q.demoHeadless()
+            q.setBar(false)
+            q.share.demoAddGuest(name: "Nadia", app: "ios")
+            return q
+        }
+        var q = sharing()
+        q.trialRedButton()
+        expect(q.panel == .end && q.isLive, "bouton rouge, un invité là : la question d'abord")
+        q.closePanel()
+        q.askToLeave()
+        expect(q.panel == .end && q.keyMode && q.barVisible, "puis ⌃⌥⌘D : la question, à laquelle on répond au clavier")
+        q.answerLeave(true)
+        expect(q.phase == .ending && !q.closedByWindow, "parti par là : l'accueil revient, le bouton rouge est oublié")
+        q = sharing()
+        q.trialRedButton()
+        q.setBar(false)
+        q.end()
+        expect(!q.closedByWindow, "barre refermée, puis « Se déconnecter » : l'accueil revient")
+        q = sharing()
+        q.trialRedButton()
+        q.answerLeave(true)
+        expect(q.phase == .ending && q.closedByWindow, "bouton rouge puis « Se déconnecter » : la fenêtre se ferme")
+        q = sharing()
+        q.trialRedButton()
+        q.trialRedButton()
+        expect(q.phase == .ending && q.closedByWindow, "deux fois le bouton rouge : on part")
         // La pastille rejoint le bord le plus proche, un coin s'il est à moins de 84 points.
         let room = CGSize(width: 1000, height: 600)
         expect(FloatingMenuButton.settled(CGPoint(x: 40, y: 300), in: room) == CGPoint(x: 0, y: 0.5), "pastille : au bord gauche")
