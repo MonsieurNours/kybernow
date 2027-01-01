@@ -24,10 +24,10 @@ Two settings, specific to the device and kept per computer: “Upscale the pictu
 
 - “Custom, based on Game” stays off: changing the bitrate by hand turns nothing on. With no known starting profile, off too: when in doubt, nothing is added.
 - Changing profile in a session applies the new profile's starting value. The picture is redrawn in place, letters don't move.
-- **On battery, off as long as the person has chosen nothing**: the delay and the battery life come first. The setting says “Off on battery. You can turn it on.” Plugged back in, it returns. Consoles don't look at the battery.
+- **On battery, off as long as the person has chosen nothing**: the delay and the battery life come first. The setting says “Off on battery. You can turn it on.” Plugged back in, it returns. Consoles follow the same rule.
 - **The person's choice always wins**, in every profile, on battery and after an automatic cut, as soon as they touch the switch. It is kept for that computer. From the session's panel or from Settings, the current picture follows right away.
 - A guest, a friend or a viewer doesn't have this setting: they follow the Game profile, so it is off.
-- A console has no profile. It keeps its own setting, on from the start.
+- A console has no profile. It keeps its own setting, on from the start, except on battery.
 
 ### On Mac, for now
 

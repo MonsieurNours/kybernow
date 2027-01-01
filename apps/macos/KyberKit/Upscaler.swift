@@ -148,10 +148,10 @@ public final class UpscaleRule: @unchecked Sendable {
     /// Allumé pour cet ordinateur ? `choice` : ce que la personne a choisi, et qui
     /// gagne toujours ; nil tant qu'elle n'a rien touché. D'office, éteint en
     /// profil Jeu, sur batterie, et là où cet appareil n'a pas suivi. `base` : le
-    /// profil dont part « Personnalisé » ; inconnu, éteint. Une console
-    /// (« console ») ne regarde pas la batterie.
+    /// profil dont part « Personnalisé » ; inconnu, éteint. « console » :
+    /// allumé d'office, sous les mêmes conditions.
     public static func on(choice: Bool?, profile: String?, base: String?) -> Bool {
-        kn_upscale_on(choice.map { $0 ? 1 : 0 } ?? -1, profile, base, profile != "console" && onBattery(), isCut(profile ?? base ?? ""))
+        kn_upscale_on(choice.map { $0 ? 1 : 0 } ?? -1, profile, base, onBattery(), isCut(profile ?? base ?? ""))
     }
 
     /// Pourquoi il est éteint sans que la personne l'ait choisi, pour les
@@ -159,7 +159,7 @@ public final class UpscaleRule: @unchecked Sendable {
     public static func held(choice: Bool?, profile: String?, base: String?) -> (help: String, cut: Bool)? {
         guard choice == nil else { return nil }
         let cut = isCut(profile ?? base ?? "")
-        guard let t = kn_upscale_held(-1, profile, base, profile != "console" && onBattery(), cut) else { return nil }
+        guard let t = kn_upscale_held(-1, profile, base, onBattery(), cut) else { return nil }
         defer { kn_string_free(t) }
         return (String(cString: t), cut)
     }
