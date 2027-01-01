@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -61,6 +62,7 @@ import fr.leslignesclaires.kybernow.ui.cristal.KText
 import fr.leslignesclaires.kybernow.ui.cristal.KnStyle
 import fr.leslignesclaires.kybernow.ui.cristal.LocalCristal
 import fr.leslignesclaires.kybernow.ui.cristal.LocalReduced
+import fr.leslignesclaires.kybernow.ui.cristal.LocalTv
 import fr.leslignesclaires.kybernow.ui.cristal.TvButton
 import fr.leslignesclaires.kybernow.ui.cristal.TvLook
 import fr.leslignesclaires.kybernow.ui.cristal.TvPressable
@@ -72,6 +74,32 @@ import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import fr.leslignesclaires.kybernow.ui.cristal.covered
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalInputModeManager
+import fr.leslignesclaires.kybernow.model.Gamepad
+import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
+import fr.leslignesclaires.kybernow.ui.cristal.KButton
+import fr.leslignesclaires.kybernow.ui.cristal.Kind
+import fr.leslignesclaires.kybernow.ui.cristal.focusRing
 
 /*
  * Un stick qui bouge tout seul (docs/manettes.md) : la page le montre, le mesure en deux secondes, et pose un cercle où il ne
@@ -126,6 +154,8 @@ class StickFlow(private val desk: StickDesk?) {
 
     /** La manette a donné une position ; avant, on ne sait rien de ses sticks. */
     var heard by mutableStateOf(false)
+    /** « Plus tard » : Retour a quitté la proposition ; elle revient quand le stick se pose de nouveau de travers. */
+    var later by mutableStateOf(false)
     /** Gardé pour cette manette ; sinon pour toutes celles de son modèle. */
     var onePad by mutableStateOf(true)
     /** Le stick dit au cœur comme étant en réglage. */
@@ -145,11 +175,26 @@ class StickFlow(private val desk: StickDesk?) {
         heard = false
         leave()
         adjusting = null
+        later = false
         desk.open(at)
         onePad = desk.onePad(at)
     }
 
     fun close() { slot = -1; desk?.close() }
+
+    /** L'app n'est plus devant : Android n'envoie plus rien, et la dernière position passerait pour un stick immobile. Rien ne se mesure ; la suite attend un nouveau mouvement. */
+    fun away() {
+        if (desk == null || slot < 0) return
+        val at = slot
+        val stays = step == StickStep.ADJUST && !worn
+        val (side, both) = right to choice
+        val kept = bits and 0xFFFF0000.toInt()
+        open(at)
+        bits = kept
+        raw = PadAxes.REST
+        sent = PadAxes.REST
+        if (stays) { right = side; choice = both; step = StickStep.ADJUST }
+    }
 
     fun tick(a: PadAxes) {
         if (desk == null) return
@@ -162,6 +207,7 @@ class StickFlow(private val desk: StickDesk?) {
         raw = a
         sent = desk.corrected(slot, a)
         bits = s.bits
+        if (s.drifts == null) later = false
         if (step == StickStep.MEASURE) {
             if (s.held) held = true
             if (s.measured || s.worn) { worn = s.worn; step = StickStep.ADJUST }
@@ -211,6 +257,11 @@ internal fun Following(flow: StickFlow, slot: Int, live: () -> PadLive?) {
         if (slot >= 0) flow.open(slot)
         onDispose { if (slot >= 0) flow.close() }
     }
+    val window = LocalWindowInfo.current
+    val away = { PadMonitor.forget(); flow.away() }
+    // Le volet des notifications prend la fenêtre sans arrêter l'app.
+    LaunchedEffect(flow, window) { var front = false; snapshotFlow { window.isWindowFocused }.collect { if (front && !it) away(); front = it } }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { away() }
     LaunchedEffect(flow, slot) { while (slot >= 0) { live()?.takeIf { it.heard }?.let { flow.tick(it.axes) }; delay(16) } }
     // On essaie le stick : il ne fait plus passer d'un bouton à l'autre, la croix et la télécommande si.
     DisposableEffect(flow.step) {
@@ -230,6 +281,7 @@ private const val WANDER = "M-8 4C10-22 34-8 22 14S52 34 30 22"
 internal fun Dial(flow: StickFlow, modifier: Modifier, right: Boolean = flow.right, zone: Int = flow.shown.zone(right), warn: Boolean = false, wander: Boolean = false, ring: (() -> Float)? = null) {
     val t = texts()
     val p = LocalCristal.current
+    val tv = LocalTv.current
     val path = remember { PathParser().parsePathString(WANDER).toPath() }
     fun at(a: PadAxes) = if (right) Offset(a.rx / 32767f, a.ry / 32767f) else Offset(a.lx / 32767f, a.ly / 32767f)
     Spacer(modifier.aspectRatio(1f).semantics { contentDescription = said(t, at(flow.raw), right) }.drawBehind {
@@ -237,7 +289,7 @@ internal fun Dial(flow: StickFlow, modifier: Modifier, right: Boolean = flow.rig
         translate(center.x, center.y) { scale(size.width / 212f, size.width / 212f, Offset.Zero) {
             val raw = at(flow.raw) * 100f
             val sent = at(flow.sent) * 100f
-            drawCircle(p.surface, 100f, Offset.Zero)
+            drawCircle(if (tv) p.surface else p.band, 100f, Offset.Zero)
             drawCircle(p.lineStrong, 100f, Offset.Zero, style = Stroke(1.4f))
             drawLine(p.lineStrong, Offset(-100f, 0f), Offset(100f, 0f), 0.8f)
             drawLine(p.lineStrong, Offset(0f, -100f), Offset(0f, 100f), 0.8f)
@@ -338,11 +390,12 @@ private fun CircleSize(flow: StickFlow, zone: Int) {
     val t = texts()
     val p = LocalCristal.current
     val said = if (t.french) "$zone\u00a0%" else "$zone%"
+    val hold = covered()
     // Le contour du focus déborde de 14 de chaque côté : la barre, elle, s'aligne sur le texte.
     Row(Modifier.padding(top = 14.dp).wrapContentWidth(Alignment.Start, unbounded = true).offset(x = (-14).dp).width(948.dp), Arrangement.spacedBy(26.dp), Alignment.CenterVertically) {
         TvPressable({}, Modifier.weight(1f).onPreviewKeyEvent { e ->
             if (e.key != Key.DirectionLeft && e.key != Key.DirectionRight) return@onPreviewKeyEvent false
-            if (e.type == KeyEventType.KeyDown) flow.set(zone + if (e.key == Key.DirectionRight) 1 else -1)
+            if (e.type == KeyEventType.KeyDown && !hold()) flow.set(zone + if (e.key == Key.DirectionRight) 1 else -1)
             true
         }.semantics {
             stateDescription = said
@@ -360,5 +413,127 @@ private fun CircleSize(flow: StickFlow, zone: Int) {
             }
         }
         KText(said, KnStyle.mono(27.52f, 500), Modifier.width(88.dp), align = 1, spoken = "")
+    }
+}
+
+// Au téléphone et à la tablette : un écran à la fois, sous le cadran.
+
+@Composable
+internal fun StickHand(flow: StickFlow, pad: Gamepad, back: () -> Unit, tryIt: () -> Unit) {
+    val t = texts()
+    fun z(k: String, vararg v: Pair<String, String>) = t.games("stickFix.$k", *v)
+    val p = LocalCristal.current
+    val calm = LocalReduced.current
+    val drift = flow.shown.drifts.takeIf { flow.step == StickStep.LIST }
+    val side = drift ?: flow.right
+    val zone = flow.zone
+    val stick = t.games(if (side) "controllers.rightStick" else "controllers.leftStick")
+    val ring: (() -> Float)? = if (flow.step == StickStep.MEASURE) ({ flow.shown.done.let { if (calm) (it * 4).toInt() / 4f else it } }) else null
+    val dial = @Composable { m: Modifier -> Dial(flow, m, side, if (flow.step == StickStep.ADJUST && !flow.worn) zone else 0, warn = drift != null || flow.worn, wander = flow.step == StickStep.MEASURE && flow.held, ring = ring) }
+    // Couché, manette accrochée : le cadran d'un côté, de quoi agir de l'autre, sans rien faire défiler.
+    val words = @Composable { flat: Boolean ->
+        val lean = if (flat) -1 else 0
+        Column(Modifier.widthIn(max = 420.dp).fillMaxWidth(), horizontalAlignment = if (flat) Alignment.Start else Alignment.CenterHorizontally) {
+            val (title, text) = when {
+                drift != null -> z(if (drift) "drifting.theRightStickMovesOn" else "drifting.theLeftStickMovesOn") to z(if (drift) "driftingHelp.nobodyIsTouchingItAndIt" else "driftingHelp.nobodyIsTouchingItAnd")
+                flow.step == StickStep.MEASURE && !flow.heard -> z("moveTheStickThenLet") to z("thisControllerHasntSentAnything")
+                flow.step == StickStep.MEASURE && flow.held -> z("theStickMovedWhileMeasuring") to z("putTheControllerDownWithout")
+                flow.step == StickStep.MEASURE -> z("letGoOfTheSticks") to z("putTheControllerDownOne")
+                flow.worn -> z("thisStickIsWornOut") to z("atRestItStopsToo")
+                zone > 0 -> z(if (side) "fixed.theRightStickIsFixed" else "fixed.theLeftStickIsFixed") to z("whateverMovesInsideTheCircle")
+                else -> stick to z(if (flow.heard) "itComesBackToThe" else "thisControllerHasntSentAnything")
+            }
+            Column(Modifier.semantics(mergeDescendants = true) { liveRegion = if (flow.step == StickStep.MEASURE) LiveRegionMode.Assertive else LiveRegionMode.Polite }, horizontalAlignment = if (flat) Alignment.Start else Alignment.CenterHorizontally) {
+                KText(title, KnStyle.title(27f, 1.1f), wrap = Wrap.Balance, title = true, align = lean)
+                KText(text, KnStyle.body(16.5f, leading = 1.42f), Modifier.padding(top = 12.dp), p.textSecond, align = lean)
+            }
+            val wide = Modifier.padding(top = 12.dp).fillMaxWidth()
+            val first = Modifier.padding(top = 26.dp).fillMaxWidth()
+            @Composable fun big(title: String, go: () -> Unit, kind: Kind = Kind.Outline) = KButton(title, go, if (kind == Kind.Primary) first else wide, kind, height = 54.dp, text = 17f, ink = if (kind == Kind.Bare) p.accent else Color.Unspecified)
+            when {
+                drift != null -> { big(z("fixThisStick"), { flow.fix(drift) }, Kind.Primary); big(t.games("controllers.tryEveryButton"), tryIt) }
+                flow.step == StickStep.MEASURE -> big(t.games("common.cancel"), flow::leave, Kind.Bare)
+                flow.worn -> { big(z("measureAgain"), flow::measure, Kind.Primary); big(z("done"), flow::leave) }
+                else -> {
+                    if (flow.choice) big(t.games(if (side) "controllers.leftStick" else "controllers.rightStick"), { flow.side(!side) }, Kind.Bare)
+                    Row(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 4.dp), Arrangement.SpaceBetween) {
+                        KText(z("circleSize"), KnStyle.body(16f, 620)); KText(z("orDeadZone"), KnStyle.body(16f), color = p.muted)
+                    }
+                    CircleTouch(flow, zone)
+                    big(z("done"), flow::leave, Kind.Primary)
+                    if (zone > 0) big(z("putItBackAsIt"), flow::reset, Kind.Bare) else big(z("measureAnyway"), flow::measure)
+                }
+            }
+            val here = z(if (androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600) "thisTablet" else "thisPhone")
+            val foot = when {
+                drift != null -> pad.name
+                flow.step != StickStep.ADJUST || flow.worn || zone == 0 -> ""
+                else -> (if (flow.grew) z("itSettledALittleFurther") + "\n" else "") + if (flow.onePad) z("keptForThisControllerOn", "a" to here) else z("appliesToAllYourControllers", "n" to pad.name, "a" to here)
+            }
+            if (foot.isNotEmpty()) KText(foot, KnStyle.body(14.5f), Modifier.padding(top = 10.dp).semantics { liveRegion = LiveRegionMode.Polite }, p.muted, align = lean)
+        }
+    }
+    val leave = @Composable { KButton(t.games("controllers.controllers"), back, Modifier.offset(x = (-16).dp), kind = Kind.Bare, icon = Icons.retour, iconText = 13.8f) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val high = maxHeight
+        if (maxWidth > high && high < 520.dp) Row(Modifier.fillMaxSize().padding(horizontal = 24.dp), Arrangement.spacedBy(32.dp)) {
+            Column(Modifier.fillMaxHeight().padding(top = 8.dp, bottom = 12.dp)) {
+                leave()
+                Box(Modifier.weight(1f).width(minOf(236.dp, high - 76.dp)), Alignment.Center) { dial(Modifier.fillMaxWidth()) }
+            }
+            Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) { Box(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) { words(true) } }
+        } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 40.dp)) {
+            leave()
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                dial(Modifier.padding(top = 26.dp, bottom = 30.dp).size(236.dp))
+                words(false)
+            }
+        }
+    }
+}
+
+/** La barre au doigt : glisser de côté, ou toucher sans bouger ; un doigt qui fait défiler la page ne règle rien. Au clavier, les flèches. */
+@Composable
+private fun CircleTouch(flow: StickFlow, zone: Int) {
+    val t = texts()
+    val p = LocalCristal.current
+    val said = if (t.french) "$zone\u00a0%" else "$zone%"
+    val name = t.games("stickFix.circleSize")
+    val i = remember { MutableInteractionSource() }
+    val focused by i.collectIsFocusedAsState()
+    // Elle lit le doigt elle-même : à elle de ne rien prendre quand la page vient de changer dessous.
+    val hold by rememberUpdatedState(covered())
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        Spacer(
+            Modifier.weight(1f).height(48.dp).focusRing(focused && LocalInputModeManager.current.inputMode == InputMode.Keyboard, p.accent, 8.dp, 2.dp)
+                .onKeyEvent { e ->
+                    val d = when (e.key) { Key.DirectionLeft, Key.Minus -> -1; Key.DirectionRight, Key.Plus -> 1; else -> return@onKeyEvent false }
+                    if (e.type == KeyEventType.KeyDown && !hold()) flow.set(flow.zone + d)
+                    true
+                }
+                .focusable(interactionSource = i)
+                .semantics { contentDescription = name; stateDescription = said; progressBarRangeInfo = ProgressBarRangeInfo(zone.toFloat(), 0f..StickZones.MOST.toFloat(), StickZones.MOST - 1); setProgress { flow.set(it.roundToInt()); true } }
+                .pointerInput(flow) {
+                    awaitEachGesture {
+                        val d = awaitFirstDown()
+                        if (hold()) return@awaitEachGesture
+                        val w = 26.dp.toPx()
+                        fun at(x: Float) = flow.set((((x - w / 2) / (size.width - w)).coerceIn(0f, 1f) * StickZones.MOST).roundToInt())
+                        val slide = awaitHorizontalTouchSlopOrCancellation(d.id) { c, _ -> at(c.position.x); c.consume() }
+                        if (slide != null) horizontalDrag(slide.id) { at(it.position.x); it.consume() }
+                        else currentEvent.changes.firstOrNull { it.id == d.id }?.let { if (it.changedToUp()) { at(it.position.x); it.consume() } }
+                    }
+                }.drawBehind {
+                    val w = 26.dp.toPx()
+                    val h = 6.dp.toPx()
+                    val x = w / 2 + (size.width - w) * zone / StickZones.MOST
+                    val y = (size.height - h) / 2
+                    drawRoundRect(p.line, Offset(0f, y), Size(size.width, h), CornerRadius(h / 2))
+                    drawRoundRect(p.fill, Offset(0f, y), Size(x, h), CornerRadius(h / 2))
+                    drawCircle(p.accent, w / 2 + 2.dp.toPx(), Offset(x, center.y))
+                    drawCircle(p.surface, w / 2, Offset(x, center.y))
+                },
+        )
+        KText(said, KnStyle.mono(14f, 500), Modifier.width(44.dp), align = 1, spoken = "")
     }
 }
