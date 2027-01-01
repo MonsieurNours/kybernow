@@ -82,6 +82,13 @@ struct Screen: View {
             return (off / 4, least)
         }
 
+        let d = UserDefaults.standard, asked = ["YES": true, "NO": false, "1": true]
+        expect(!SurfacePainter.asked, "le nouveau dessin est éteint d'office")
+        for (text, on) in asked {
+            d.setVolatileDomain(["surfacesPeintes": text], forName: UserDefaults.argumentDomain)
+            expect(SurfacePainter.asked == on, "-surfacesPeintes \(text) au lancement : \(on ? "allumé" : "éteint")")
+        }
+        d.setVolatileDomain([:], forName: UserDefaults.argumentDomain)
         await wait(0.5)
         expect(veil.alphaValue == 0 && host.alphaValue == 1, "l'enveloppe est transparente, la vue reste entière")
         await change { m.bar = true }
@@ -108,11 +115,29 @@ struct Screen: View {
             if compare().off > 6 { wrong += 1 }
         }
         expect(wrong == 0, "trente changements au hasard : \(wrong) peinture(s) fausse(s)")
+        // L'écran de la barre bloqué, pas celui de la pastille : elle reste dans l'image.
+        await change { m.bar = true; m.notice = "Reste." }
+        let badge = NSHostingView(rootView: Circle().fill(.white).frame(width: 48, height: 48))
+        badge.frame = CGRect(x: 0, y: 0, width: 48, height: 48)
+        box.addSubview(badge)
+        p.wanted = { [.init(id: "barre", frame: m.barFrame, shown: m.bar), .init(id: "pastille", frame: CGRect(x: 12, y: 12, width: 48, height: 48), shown: true, view: badge, home: true)] }
+        var home: [OverlayPiece] = []
+        p.push = { a, b in (shown, home) = (a, b) }
+        await change {}
+        expect(shown.count == 2 && home.count == 1, "la barre, l'avis, et la pastille sur l'écran principal (\(shown.count), \(home.count))")
+        await change { p.here = false }
+        expect(shown.isEmpty && home.count == 1, "écran de la barre bloqué : la pastille reste (\(shown.count), \(home.count))")
+        await change { p.here = true }
+        expect(shown.count == 2 && home.count == 1, "et tout revient (\(shown.count), \(home.count))")
+        p.wanted = { [.init(id: "barre", frame: m.barFrame, shown: m.bar), .init(id: "pastille", frame: CGRect(x: 12, y: 12, width: 48, height: 48), shown: false, view: badge, home: true)] }
         await change { m.bar = false; m.notice = nil; m.card = false }
         await wait(0.5)
-        expect(shown.isEmpty && !p.showing, "tout est parti")
+        expect(shown.isEmpty && home.isEmpty && !p.showing, "tout est parti")
         print(String(format: "plus long tour : %.1f ms de fil principal", longest))
         print(failures == 0 ? "Peintre : tout est juste." : "Peintre : \(failures) échec(s).")
+        expect(veil.isDetached, "macOS ne reçoit rien de la vue, du début à la fin")
+        veil.isClear = false
+        expect(host.layer?.superlayer === veil.layer, "rendue, elle revient dans la fenêtre")
         withExtendedLifetime(window) {}
         exit(failures == 0 ? 0 : 1)
     }

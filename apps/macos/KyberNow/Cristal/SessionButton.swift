@@ -127,7 +127,7 @@ final class FloatingMenuButton: NSView {
     private let placeKey: String, formerKey: String
     private let face: NSHostingView<AnyView>
     private let badge: NSHostingView<AnyView>
-    private let cover = NSView()
+    private let cover: PaintVeil
     private var tracking: NSTrackingArea?
     /// L'appui en cours : où il a commencé (fenêtre) et l'origine de la pastille.
     private var press: (start: NSPoint, origin: NSPoint)?
@@ -144,7 +144,7 @@ final class FloatingMenuButton: NSView {
     var isPainted = false {
         didSet {
             guard isPainted != oldValue else { return }
-            cover.alphaValue = isPainted ? 0 : 1
+            cover.isClear = isPainted
             refresh()
         }
     }
@@ -152,12 +152,13 @@ final class FloatingMenuButton: NSView {
     var onRedraw: (() -> Void)?
     /// La pastille et ses signes, pour la passe de la vidéo.
     var painted: [SurfacePainter.Wanted] {
-        let r = rectFromTop, on = !isHidden && superview != nil
+        let r = rectFromTop, on = !isHidden && superview != nil && isPainted
         let b = CGRect(x: r.minX + badge.frame.minX, y: r.minY + (r.height - badge.frame.maxY), width: badge.frame.width, height: badge.frame.height)
         return [.init(id: "pastille", frame: r, shown: on, view: face, home: true), .init(id: "signes", frame: b, shown: on && !badge.isHidden, view: badge, home: true)]
     }
     override func setFrameOrigin(_ p: NSPoint) {
         super.setFrameOrigin(p)
+        cover.settle()
         onRedraw?()
     }
 
@@ -167,16 +168,18 @@ final class FloatingMenuButton: NSView {
         self.tint = tint
         face = NSHostingView(rootView: AnyView(EmptyView()))
         badge = NSHostingView(rootView: AnyView(EmptyView()))
+        let both = NSView(frame: NSRect(x: 0, y: 0, width: Self.size, height: Self.size))
+        both.wantsLayer = true
+        both.clipsToBounds = false
+        cover = PaintVeil(both)
         super.init(frame: NSRect(x: 0, y: 0, width: Self.size, height: Self.size))
         wantsLayer = true
         clipsToBounds = false
         face.frame = bounds
         // Une enveloppe, pas les vues : transparentes elles-mêmes, elles ne se peindraient pas.
-        cover.wantsLayer = true
         cover.clipsToBounds = false
-        cover.frame = bounds
-        cover.addSubview(face)
-        cover.addSubview(badge)
+        both.addSubview(face)
+        both.addSubview(badge)
         addSubview(cover)
         setAccessibilityElement(true)
         setAccessibilityRole(.button)

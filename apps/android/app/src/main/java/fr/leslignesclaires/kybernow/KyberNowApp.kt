@@ -17,6 +17,9 @@ import fr.leslignesclaires.kybernow.model.Decoders
 import fr.leslignesclaires.kybernow.model.Discovery
 import fr.leslignesclaires.kybernow.model.Gamepads
 import fr.leslignesclaires.kybernow.model.HostStore
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 /** La première langue de l'appareil que l'app connaît, comme Android pour ses textes : un appareil en espagnol puis français parle français. */
 internal fun spokenHere(system: LocaleList): String = if (system.getFirstMatch(arrayOf("fr", "en"))?.language == "fr") "fr" else "en"
@@ -57,6 +60,11 @@ open class KyberNowApp : Application() {
 
     /** Les sessions ouvertes (ordinateur, PlayStation) : ce qui peut attendre leur fin leur laisse le réseau. */
     val sessions = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+    /** Tant qu'une session est ouverte, aucune liste ni jaquette ne se télécharge ; d'après leur nombre : la suivante s'ouvre avant que la précédente ne soit partie. */
+    private fun restTitles() = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+        sessions.map { it > 0 }.distinctUntilChanged().collect { fr.leslignesclaires.kybernow.core.Titles.pause(it) }
+    }
 
     /** Décodeurs matériels, vérifiés une fois au lancement. */
     val decoders: Decoders by lazy { Decoders.detect() }
@@ -161,6 +169,7 @@ open class KyberNowApp : Application() {
         accounts.installDeviceKey()
         welcome = fr.leslignesclaires.kybernow.model.WelcomeStore(this)
         ps = fr.leslignesclaires.kybernow.playstation.PlayStations(this, fr.leslignesclaires.kybernow.playstation.PsStore(this), hosts)
+        restTitles()
         updates = fr.leslignesclaires.kybernow.update.Updates(this).also { it.start() }
         // PyroWave : la sonde du lancement (device Vulkan, image de test), hors du fil principal.
         Thread({ fr.leslignesclaires.kybernow.model.PyroWave.probe() }, "kybernow-pyrowave").start()

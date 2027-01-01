@@ -449,7 +449,7 @@ extension SessionController {
         case .copyLend: copy(lend.linkToCopy)
         case let .answer(id, yes):
             if sharingTab == .share, let g = share.requests.first(where: { $0.id == id }) { Task { await share.answer(g, accept: yes) } }
-            if sharingTab == .lend, let q = lend.requests.first(where: { $0.id == id }) { Task { await lend.answer(q, accept: yes) } }
+            if sharingTab == .lend, let q = lend.requests.first(where: { $0.id == id }) { answerLoan(q, yes) }
         case let .right(id, pads, on): if let g = share.guests.first(where: { $0.id == id }) { Task { await share.setRight(pads ? .pads : .keyboardAndMouse, on: on, of: g) } }
         case let .remove(id): if let g = share.guests.first(where: { $0.id == id }) { Task { await share.kick(g) } }
         case let .speak(on): Task { await share.setGuestsSpeak(on) }

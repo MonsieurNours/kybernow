@@ -9,6 +9,7 @@ import fr.leslignesclaires.kybernow.core.Pad
 import fr.leslignesclaires.kybernow.model.Gamepads
 import fr.leslignesclaires.kybernow.model.PadAxes
 import fr.leslignesclaires.kybernow.model.PadExtras
+import fr.leslignesclaires.kybernow.model.StickZones
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -90,12 +91,29 @@ enum class Shortcut(val keys: IntArray) {
 fun stickyKeys(mac: Boolean): List<Pair<Int, String>> =
     if (mac) listOf(Sc.CTRL to "⌃", Sc.ALT to "⌥", Sc.WIN to "⌘") else listOf(Sc.CTRL to "Ctrl", Sc.ALT to "Alt", Sc.WIN to "⊞")
 
+/** Où vont les commandes d'une manette : le cœur, ou ce que les essais mettent à sa place. */
+interface GameOut {
+    fun button(h: Long, pad: Int, button: Int, pressed: Boolean)
+    fun axis(h: Long, pad: Int, axis: Int, value: Int)
+    /** La manette au repos chez l'ordinateur : touches tenues relâchées, sticks et gâchettes au centre. */
+    fun rest(h: Long, pad: Int)
+    /** Clavier et souris. */
+    fun releaseAll(h: Long)
+}
+
+object NativeOut : GameOut {
+    override fun button(h: Long, pad: Int, button: Int, pressed: Boolean) = Native.padButton(h, pad, button, pressed)
+    override fun axis(h: Long, pad: Int, axis: Int, value: Int) = Native.padAxis(h, pad, axis, value)
+    override fun rest(h: Long, pad: Int) = Native.padAxesRest(h, pad)
+    override fun releaseAll(h: Long) = Native.inputReleaseAll(h)
+}
+
 /**
  * Les manettes vers l'ordinateur : chaque manette a sa place (J1 à J4) ; les
  * touches et les axes partent au cœur (axes filtrés et regroupés par 4 ms
  * là-bas). Le menu prend les manettes : plus rien ne part au jeu.
  */
-class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads) {
+class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads, private val out: GameOut = NativeOut) {
     /** Le menu est ouvert : les manettes pilotent l'app. */
     @Volatile var captured = false
     /** Bouton Guide : `game`, `long` (Start tenu 600 ms), `system`. */
@@ -119,7 +137,7 @@ class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads) 
     private val longGuide = Runnable {
         guideFromStart = true
         val slot = startSlot
-        if (slot >= 0) Native.padButton(handle(), slot, Pad.GUIDE, true)
+        if (slot >= 0) out.button(handle(), slot, Pad.GUIDE, true)
     }
     private var startSlot = -1
     val mouse = PadMouse(handle)
@@ -132,13 +150,15 @@ class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads) 
         val h = handle()
         val down = e.action == KeyEvent.ACTION_DOWN
         if (captured) return false
+        // Une flèche tirée d'un stick, commencée quand le menu était ouvert : jamais au jeu.
+        if (Gamepads.madeUp(e)) return true
         if (e.keyCode == KeyEvent.KEYCODE_BUTTON_MODE && guide == "system") return false
         val s = slot(e.deviceId)
         if (s < 0) return true
         if (asMouse) return mouse.key(e)
         val trigger = Gamepads.digitalTrigger(e.keyCode)
         if (trigger >= 0) {
-            Native.padAxis(h, s, trigger, if (down) 32767 else 0)
+            out.axis(h, s, trigger, if (down) 32767 else 0)
             return true
         }
         val b = Gamepads.button(e.keyCode)
@@ -152,15 +172,15 @@ class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads) 
             } else {
                 main.removeCallbacks(longGuide)
                 if (guideFromStart) {
-                    Native.padButton(h, s, Pad.GUIDE, false)
+                    out.button(h, s, Pad.GUIDE, false)
                 } else {
-                    Native.padButton(h, s, Pad.START, true)
-                    main.postDelayed({ Native.padButton(handle(), s, Pad.START, false) }, 50)
+                    out.button(h, s, Pad.START, true)
+                    main.postDelayed({ out.button(handle(), s, Pad.START, false) }, 50)
                 }
             }
             return true
         }
-        Native.padButton(h, s, b, down)
+        out.button(h, s, b, down)
         return true
     }
 
@@ -170,30 +190,31 @@ class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads) 
         val s = slot(e.deviceId)
         // Un appareil qui n'est pas une manette : son mouvement n'est plus avalé (AND-25).
         if (s < 0) return gamepads.byDevice(e.deviceId) != null
-        val now = PadAxes.read(e)
+        val own = gamepads.zones.own(s)
+        val now = PadAxes.read(e, own)
         val before = last[e.deviceId] ?: PadAxes.REST
         last[e.deviceId] = now
         if (asMouse) {
-            mouse.axes(now)
+            mouse.axes(gamepads.zones.corrected(s, now), own)
             return true
         }
         val h = handle()
         for (axis in Pad.LEFT_X..Pad.R2) {
             val v = now.value(axis)
-            if (v != before.value(axis)) Native.padAxis(h, s, axis, v)
+            if (v != before.value(axis)) out.axis(h, s, axis, v)
         }
         // Croix en chapeau (beaucoup de manettes Bluetooth) : quatre boutons.
         if (now.hatX != before.hatX) {
-            if (before.hatX < 0) Native.padButton(h, s, Pad.LEFT, false)
-            if (before.hatX > 0) Native.padButton(h, s, Pad.RIGHT, false)
-            if (now.hatX < 0) Native.padButton(h, s, Pad.LEFT, true)
-            if (now.hatX > 0) Native.padButton(h, s, Pad.RIGHT, true)
+            if (before.hatX < 0) out.button(h, s, Pad.LEFT, false)
+            if (before.hatX > 0) out.button(h, s, Pad.RIGHT, false)
+            if (now.hatX < 0) out.button(h, s, Pad.LEFT, true)
+            if (now.hatX > 0) out.button(h, s, Pad.RIGHT, true)
         }
         if (now.hatY != before.hatY) {
-            if (before.hatY < 0) Native.padButton(h, s, Pad.UP, false)
-            if (before.hatY > 0) Native.padButton(h, s, Pad.DOWN, false)
-            if (now.hatY < 0) Native.padButton(h, s, Pad.UP, true)
-            if (now.hatY > 0) Native.padButton(h, s, Pad.DOWN, true)
+            if (before.hatY < 0) out.button(h, s, Pad.UP, false)
+            if (before.hatY > 0) out.button(h, s, Pad.DOWN, false)
+            if (now.hatY < 0) out.button(h, s, Pad.UP, true)
+            if (now.hatY > 0) out.button(h, s, Pad.DOWN, true)
         }
         return true
     }
@@ -201,12 +222,15 @@ class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads) 
     /** Le menu prend les manettes : l'ordinateur relâche tout (touches, sticks, gâchettes). */
     fun capture() {
         val h = handle()
+        // Start tenu pour Guide : il ne part plus une fois le menu ouvert.
+        main.removeCallbacks(longGuide)
+        startSlot = -1
         synchronized(sensorLock) {
             captured = true
             if (h != 0L) Native.padExtrasRest(h)
         }
-        gamepads.pads.value.filter { it.slot >= 0 }.forEach { Native.padAxesRest(h, it.slot) }
-        Native.inputReleaseAll(h)
+        gamepads.pads.value.filter { it.slot >= 0 }.forEach { out.rest(h, it.slot) }
+        out.releaseAll(h)
         mouse.stop()
     }
 
@@ -276,7 +300,7 @@ class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads) 
         }
         val added = now.values.filter { plugged[it.slot] == null }
         added.forEach {
-            Native.padPlug(h, it.slot, it.vendorId, it.productId)
+            if (it.onScreen) Native.padPlugOnScreen(h, it.slot) else Native.padPlug(h, it.slot, it.vendorId, it.productId)
             plugged[it.slot] = it.descriptor
             follow(h, it)
         }
@@ -316,6 +340,8 @@ class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads) 
 class PadMouse(private val handle: () -> Long) {
     private val main = Handler(Looper.getMainLooper())
     private var axes = PadAxes.REST
+    /** Les sticks qui ont leur zone ([StickZones]) : celle du pointeur ne s'y ajoute pas. */
+    private var zoned = 0
     private var running = false
     var hostWidth = 1920.0
     /** L'ordinateur est une Station Mac (jamais pour un invité ni un ami qui emprunte). */
@@ -326,13 +352,14 @@ class PadMouse(private val handle: () -> Long) {
     private val tick = object : Runnable {
         override fun run() {
             val h = handle()
-            val (x, y) = curve(axes.lx) to curve(axes.ly)
+            val left = zoned and StickZones.LEFT != 0
+            val (x, y) = curve(axes.lx, left) to curve(axes.ly, left)
             if (x != 0.0 || y != 0.0) {
                 val boost = 1.0 + axes.r2 / 32767.0 * 1.5 - axes.l2 / 32767.0 * 0.7
                 val perTick = hostWidth / (1.5 * 120) * boost
                 Native.pointerMoveBy(h, x * perTick, y * perTick)
             }
-            val wy = curve(axes.ry)
+            val wy = curve(axes.ry, zoned and StickZones.RIGHT != 0)
             if (wy != 0.0) {
                 wheelAcc += wy * 0.25
                 if (abs(wheelAcc) >= 1) {
@@ -347,14 +374,10 @@ class PadMouse(private val handle: () -> Long) {
         }
     }
 
-    private fun curve(v: Int): Double {
-        val n = v / 32767.0
-        if (abs(n) < 0.12) return 0.0
-        return sign(n) * ((abs(n) - 0.12) / 0.88).pow(2.2)
-    }
-
-    fun axes(a: PadAxes) {
+    /** [a] : corrigés ([StickZones.corrected]) ; [own] : les sticks qui ont leur zone. */
+    fun axes(a: PadAxes, own: Int) {
         axes = a
+        zoned = own
         if (!running) {
             running = true
             main.post(tick)
@@ -422,6 +445,14 @@ class PadMouse(private val handle: () -> Long) {
     }
 
     companion object {
+        /** La vitesse du pointeur : 12 % de zone, sauf si le stick a déjà la sienne. */
+        internal fun curve(v: Int, zoned: Boolean): Double {
+            val n = v / 32767.0
+            val z = if (zoned) 0.0 else 0.12
+            if (abs(n) <= z) return 0.0
+            return sign(n) * ((abs(n) - z) / (1 - z)).pow(2.2)
+        }
+
         /** La touche que L1 / R1 tiennent : Alt (Alt + Tab), ⌘ face à un Mac (⌘ ⇥, la touche ⊞ pour Kyber). */
         fun switcherKey(mac: Boolean) = if (mac) Sc.WIN else Sc.ALT
 

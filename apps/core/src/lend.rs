@@ -596,6 +596,9 @@ pub struct LendBeat {
     pub end: Option<LendEnd>,
     #[serde(default, skip_serializing, deserialize_with = "crate::idle::lenient")]
     pub(crate) idle: Option<crate::idle::IdleReply>,
+    /// L'app choisie avant d'arriver ([`BorrowRequest::title`]) ne s'est pas ouverte.
+    #[serde(default, skip_serializing, deserialize_with = "crate::titles::progress")]
+    pub(crate) title: Option<crate::titles::Progress>,
 }
 
 impl std::fmt::Debug for LendBeat {
