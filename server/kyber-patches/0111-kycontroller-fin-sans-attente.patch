@@ -1,0 +1,549 @@
+diff --git a/kycontroller/src/controller.rs b/kycontroller/src/controller.rs
+--- a/kycontroller/src/controller.rs
++++ b/kycontroller/src/controller.rs
+@@ -38,7 +38,7 @@ use crate::config;
+ use crate::error::{Error, Result};
+ use crate::host_events;
+ use crate::input_backend;
+-use crate::kymux_controller::{KymuxBackend, SharedKymuxInfra};
++use crate::kymux_controller::{KymuxBackend, SharedKymux};
+ use crate::session::ClientAuthTokens;
+ use crate::statemachine::{self, StateMachineProxy};
+ use crate::streams;
+@@ -272,8 +272,7 @@ pub struct Controller {
+     pub(crate) state_machine_proxy: StateMachineProxy,
+ 
+     /// Shared Kymux infrastructure (unified server supporting both QUIC and WebTransport on same port)
+-    /// `None` if not running
+-    pub(crate) shared_kymux_infra: AsyncMutex<Option<SharedKymuxInfra>>,
++    pub(crate) shared_kymux_infra: SharedKymux,
+     tray_handle: Mutex<Option<TrayHandle>>,
+     /// Set once the heartbeat task is up; `None` while kyhub is unconfigured.
+     #[cfg(feature = "kyhub")]
+@@ -466,15 +465,9 @@ impl Controller {
+     /// re-read under the infra guard rather than snapshotted by the caller:
+     /// `start_mux` creates/reuses the infra under this same lock.
+     async fn cleanup_removed_session(&self) {
+-        let mut infra_guard = self.shared_kymux_infra.lock().await;
+-
+-        let should_stop = self.sessions.lock().unwrap().is_empty();
+-        if should_stop
+-            && let Some(infra) = infra_guard.take()
+-            && let Err(err) = infra.stop().await
+-        {
+-            warn!("Failed to stop shared Kymux infrastructure: {err:?}");
+-        }
++        self.shared_kymux_infra
++            .stop_if(|| self.sessions.lock().unwrap().is_empty())
++            .await;
+ 
+         self.update_tray_status();
+     }
+diff --git a/kycontroller/src/kymux_controller/linger.rs b/kycontroller/src/kymux_controller/linger.rs
+new file mode 100644
+--- /dev/null
++++ b/kycontroller/src/kymux_controller/linger.rs
+@@ -0,0 +1,394 @@
++// KyberNow (0111): the shared Kymux server, from one session to the next.
++
++use std::sync::Arc;
++use std::time::Duration;
++
++use log::{info, warn};
++use tokio::sync::Mutex;
++use tokio::time::{sleep, timeout};
++
++use super::{MAX_IDLE_TIMEOUT, SharedKymuxInfra};
++use crate::error::Result;
++
++/// The port is given back a moment after its last connection is gone: a
++/// server starting right then tries again.
++const START_TRIES: u32 = 20;
++const START_RETRY: Duration = Duration::from_millis(25);
++
++/// The server shared by every Kymux session, `None` if not running.
++///
++/// Once the last session is gone, the server stays until its connections are
++/// over: a guest on a slow network needs seconds for that, and the port
++/// belongs to it meanwhile. A session that comes back uses it at once instead
++/// of waiting.
++#[derive(Default)]
++pub(crate) struct SharedKymux(Arc<Mutex<State>>);
++
++#[derive(Default)]
++struct State {
++    infra: Option<SharedKymuxInfra>,
++    /// One more at each start: whoever waits to stop the server knows that a
++    /// session came back.
++    starts: u64,
++    /// Someone already waits to stop it.
++    leaving: bool,
++}
++
++impl SharedKymux {
++    /// Run `f` on the server, started with `start` if it is not running.
++    pub(crate) async fn with_running<T>(
++        &self,
++        start: impl Fn() -> Result<SharedKymuxInfra>,
++        f: impl FnOnce(&SharedKymuxInfra) -> T,
++    ) -> Result<T> {
++        let mut state = self.0.lock().await;
++        if state.infra.is_none() {
++            state.infra = Some(Self::start(start).await?);
++        }
++        state.starts += 1;
++        state.leaving = false;
++        Ok(f(state.infra.as_ref().expect("started above")))
++    }
++
++    async fn start(start: impl Fn() -> Result<SharedKymuxInfra>) -> Result<SharedKymuxInfra> {
++        for _ in 1..START_TRIES {
++            match start() {
++                Ok(infra) => return Ok(infra),
++                Err(err) => info!("Kymux server not started yet: {err}"),
++            }
++            sleep(START_RETRY).await;
++        }
++        start()
++    }
++
++    /// Stop the server once its connections are over, unless a session comes
++    /// back meanwhile. `gone` (no session left) is read under the lock that
++    /// [`Self::with_running`] takes. Never waits for a connection.
++    pub(crate) async fn stop_if(&self, gone: impl FnOnce() -> bool) {
++        let mut state = self.0.lock().await;
++        let Some(infra) = &state.infra else { return };
++        if state.leaving || !gone() {
++            return;
++        }
++        let (server, starts) = (infra.server.handle(), state.starts);
++        state.leaving = true;
++        drop(state);
++
++        let shared = self.0.clone();
++        tokio::spawn(async move {
++            // Connections without a session are closed already. One that is
++            // still there after the idle timeout is closed by `stop`.
++            let _ = timeout(MAX_IDLE_TIMEOUT, server.wait_idle()).await;
++            drop(server);
++
++            let mut state = shared.lock().await;
++            if state.starts != starts {
++                return;
++            }
++            state.leaving = false;
++            if let Some(infra) = state.infra.take()
++                && let Err(err) = infra.stop().await
++            {
++                warn!("Failed to stop shared Kymux infrastructure: {err:?}");
++            }
++        });
++    }
++
++    /// Cleanup expired tokens in the router. No-op if not running.
++    pub(crate) async fn cleanup_expired(&self) {
++        if let Some(infra) = &self.0.lock().await.infra {
++            infra.cleanup_expired();
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use std::pin::Pin;
++    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::SeqCst};
++
++    use async_trait::async_trait;
++    use kymux::kynet;
++    use tokio::sync::Notify;
++    use tokio::time::Instant;
++
++    use super::super::{IncomingConnectionRouter, KymuxServer};
++    use super::*;
++    use crate::error::Error;
++
++    /// A server whose connections are over when `free` says so, or a while
++    /// after `close`.
++    #[derive(Default)]
++    struct Net {
++        started: AtomicU32,
++        closed: AtomicU32,
++        slow: AtomicBool,
++        free: Notify,
++    }
++
++    struct FakeServer(Arc<Net>);
++
++    type Accepting = Pin<
++        Box<
++            dyn Future<Output = std::result::Result<kynet::Connection, kynet::ConnectionError>>
++                + Send
++                + Sync,
++        >,
++    >;
++
++    #[async_trait]
++    impl kynet::Server for FakeServer {
++        async fn accept(&self) -> Option<Accepting> {
++            std::future::pending().await
++        }
++
++        fn close(&self, _: u32, _: &str) {
++            self.0.closed.fetch_add(1, SeqCst);
++            self.0.slow.store(false, SeqCst);
++        }
++
++        async fn wait_idle(&self) {
++            while self.0.slow.load(SeqCst) {
++                self.0.free.notified().await;
++            }
++        }
++    }
++
++    impl Net {
++        fn slow() -> Arc<Self> {
++            let net = Self::default();
++            net.slow.store(true, SeqCst);
++            Arc::new(net)
++        }
++
++        fn over(&self) {
++            self.slow.store(false, SeqCst);
++            self.free.notify_waiters();
++        }
++
++        fn start(self: &Arc<Self>) -> Result<SharedKymuxInfra> {
++            self.started.fetch_add(1, SeqCst);
++            let router = Arc::new(std::sync::Mutex::new(IncomingConnectionRouter::new()));
++            Ok(SharedKymuxInfra {
++                server: KymuxServer::new(Box::new(FakeServer(self.clone())), router.clone()),
++                certificate_hash: None,
++                router,
++            })
++        }
++
++        fn counts(&self) -> (u32, u32) {
++            (self.started.load(SeqCst), self.closed.load(SeqCst))
++        }
++    }
++
++    async fn session(shared: &SharedKymux, net: &Arc<Net>) {
++        shared.with_running(|| net.start(), |_| ()).await.unwrap();
++    }
++
++    #[tokio::test(start_paused = true)]
++    async fn a_session_back_does_not_wait_for_a_slow_guest() {
++        let (shared, net) = (SharedKymux::default(), Net::slow());
++        session(&shared, &net).await;
++        let began = Instant::now();
++        shared.stop_if(|| true).await;
++        sleep(Duration::from_millis(1)).await;
++        session(&shared, &net).await;
++        assert!(began.elapsed() < Duration::from_millis(10));
++        assert_eq!(net.counts(), (1, 0), "the same server, never closed");
++
++        // The slow guest is over, then the idle timeout: a session is there.
++        net.over();
++        sleep(MAX_IDLE_TIMEOUT * 2).await;
++        session(&shared, &net).await;
++        assert_eq!(net.counts(), (1, 0));
++    }
++
++    #[tokio::test(start_paused = true)]
++    async fn the_server_stops_when_nobody_comes_back() {
++        let (shared, net) = (SharedKymux::default(), Net::slow());
++        session(&shared, &net).await;
++        shared.stop_if(|| false).await;
++        sleep(MAX_IDLE_TIMEOUT * 2).await;
++        assert_eq!(net.counts(), (1, 0), "another session is still there");
++
++        shared.stop_if(|| true).await;
++        sleep(Duration::from_secs(5)).await;
++        assert_eq!(net.counts(), (1, 0));
++        net.over();
++        sleep(Duration::from_millis(1)).await;
++        assert_eq!(net.counts(), (1, 1));
++        session(&shared, &net).await;
++        assert_eq!(net.counts(), (2, 1));
++    }
++
++    #[tokio::test(start_paused = true)]
++    async fn a_connection_that_never_ends_is_closed() {
++        let (shared, net) = (SharedKymux::default(), Net::slow());
++        session(&shared, &net).await;
++        shared.stop_if(|| true).await;
++        // The expiration check comes by every 30 seconds: no new delay.
++        sleep(MAX_IDLE_TIMEOUT / 2).await;
++        shared.stop_if(|| true).await;
++        assert_eq!(net.counts(), (1, 0));
++        sleep(MAX_IDLE_TIMEOUT / 2 + Duration::from_millis(1)).await;
++        assert_eq!(net.counts(), (1, 1));
++    }
++
++    #[tokio::test(start_paused = true)]
++    async fn only_the_last_departure_counts() {
++        let (shared, net) = (SharedKymux::default(), Net::slow());
++        session(&shared, &net).await;
++        shared.stop_if(|| true).await;
++        sleep(MAX_IDLE_TIMEOUT - Duration::from_secs(1)).await;
++        session(&shared, &net).await;
++        shared.stop_if(|| true).await;
++        // The first wait ends now: the second guest has its own time.
++        sleep(Duration::from_secs(2)).await;
++        assert_eq!(net.counts(), (1, 0));
++        sleep(MAX_IDLE_TIMEOUT).await;
++        assert_eq!(net.counts(), (1, 1));
++    }
++
++    #[tokio::test(start_paused = true)]
++    async fn a_port_just_given_back_is_tried_again() {
++        let (shared, net) = (SharedKymux::default(), Net::slow());
++        let tries = AtomicU32::new(0);
++        let busy = || Error::InvalidConfig {
++            reason: "port in use".to_string(),
++        };
++        let start = || match tries.fetch_add(1, SeqCst) {
++            0..3 => Err(busy()),
++            _ => net.start(),
++        };
++        shared.with_running(start, |_| ()).await.unwrap();
++        assert_eq!((tries.load(SeqCst), net.counts().0), (4, 1));
++
++        let taken = SharedKymux::default();
++        let began = Instant::now();
++        assert!(taken.with_running(|| Err(busy()), |_| ()).await.is_err());
++        assert!(began.elapsed() < Duration::from_secs(1));
++    }
++
++    /// The server itself and its clients, over QUIC on this machine.
++    mod sockets {
++        use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
++
++        use super::super::super::{KEEP_ALIVE_INTERVAL, webtransport};
++        use super::*;
++
++        struct Port {
++            addr: SocketAddr,
++            cert: webtransport::Cert,
++        }
++
++        impl Port {
++            fn new() -> Self {
++                let _ = rustls::crypto::ring::default_provider().install_default();
++                let free = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
++                Self {
++                    addr: free.local_addr().unwrap(),
++                    cert: webtransport::gen_webtransport_cert().unwrap(),
++                }
++            }
++
++            fn serve(&self) -> Result<SharedKymuxInfra> {
++                let options = kynet::common::CommonServerOptions {
++                    keep_alive_interval: Some(KEEP_ALIVE_INTERVAL),
++                    max_idle_timeout: Some(MAX_IDLE_TIMEOUT),
++                    ..Default::default()
++                };
++                let server = kynet::Connection::start_server_on_addr(
++                    self.addr,
++                    vec![self.cert.cert_der.clone()],
++                    self.cert.key_der.clone_key(),
++                    &options,
++                )?;
++                let router = Arc::new(std::sync::Mutex::new(IncomingConnectionRouter::new()));
++                Ok(SharedKymuxInfra {
++                    server: KymuxServer::new(Box::new(server), router.clone()),
++                    certificate_hash: None,
++                    router,
++                })
++            }
++
++            async fn connect(&self) -> kynet::Connection {
++                let options = kynet::quinn::QuinnClientOptions {
++                    certificate_hash: Some(self.cert.cert_digest.clone()),
++                    ..Default::default()
++                };
++                let connect =
++                    kynet::Connection::quinn_connect(self.addr, "localhost", None, &options);
++                timeout(Duration::from_secs(5), connect)
++                    .await
++                    .expect("no answer")
++                    .expect("refused")
++            }
++        }
++
++        #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
++        async fn a_server_starts_right_after_the_last_one_stopped() {
++            let (shared, port) = (SharedKymux::default(), Port::new());
++            for _ in 0..60 {
++                shared.with_running(|| port.serve(), |_| ()).await.unwrap();
++                let client = port.connect().await;
++                shared.stop_if(|| true).await;
++                client.close(0, "over");
++                drop(client);
++                while shared.0.lock().await.infra.is_some() {}
++            }
++        }
++
++        #[tokio::test]
++        async fn a_port_still_held_for_a_moment_is_waited_for() {
++            let (shared, port) = (SharedKymux::default(), Port::new());
++            let held = shared
++                .with_running(|| port.serve(), |infra| infra.server.handle())
++                .await
++                .unwrap();
++            shared.stop_if(|| true).await;
++            while shared.0.lock().await.infra.is_some() {
++                sleep(Duration::from_millis(1)).await;
++            }
++            // A task of the session that is over lets go of the server late.
++            tokio::spawn(async move {
++                sleep(Duration::from_millis(100)).await;
++                drop(held);
++            });
++            let tries = AtomicU32::new(0);
++            let start = || {
++                tries.fetch_add(1, SeqCst);
++                port.serve()
++            };
++            shared.with_running(start, |_| ()).await.unwrap();
++            assert!(tries.load(SeqCst) > 1, "the port was not in use");
++            port.connect().await;
++        }
++
++        #[tokio::test]
++        async fn a_session_back_outlives_the_wait() {
++            let (shared, port) = (SharedKymux::default(), Port::new());
++            shared.with_running(|| port.serve(), |_| ()).await.unwrap();
++            let _guest = port.connect().await;
++            shared.stop_if(|| true).await;
++
++            let no_other = || -> Result<SharedKymuxInfra> { panic!("a second server") };
++            shared.with_running(no_other, |_| ()).await.unwrap();
++            let host = port.connect().await;
++
++            // Past the wait of the departure, one second at a time: the
++            // connections have their own timers.
++            tokio::time::pause();
++            let end = Instant::now() + MAX_IDLE_TIMEOUT * 2;
++            while Instant::now() < end {
++                assert!(
++                    timeout(Duration::from_secs(1), host.closed())
++                        .await
++                        .is_err()
++                );
++            }
++            tokio::time::resume();
++            port.connect().await;
++            shared.with_running(no_other, |_| ()).await.unwrap();
++        }
++    }
++}
+diff --git a/kycontroller/src/kymux_controller/mod.rs b/kycontroller/src/kymux_controller/mod.rs
+--- a/kycontroller/src/kymux_controller/mod.rs
++++ b/kycontroller/src/kymux_controller/mod.rs
+@@ -18,6 +18,7 @@
+ // You should have received a copy of the GNU Affero General Public License
+ // along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ 
++mod linger;
+ mod metrics;
+ pub(crate) mod requests;
+ mod server;
+@@ -39,6 +40,7 @@ use tokio::sync::oneshot;
+ use kyctl_common::kymux::{KymuxConfig, KyrotaChannelError};
+ use kyctl_common::{AudioProtocol, VideoProtocol};
+ 
++pub(crate) use linger::SharedKymux;
+ pub(crate) use server::{IncomingConnectionRouter, KymuxServer};
+ use tokio::sync::SetOnce;
+ 
+@@ -107,7 +109,7 @@ pub(crate) struct SharedKymuxInfra {
+ 
+ impl SharedKymuxInfra {
+     /// Start the infrastructure.
+-    pub(crate) fn start(config: KymuxInfraConfig) -> Result<Self> {
++    pub(crate) fn start(config: &KymuxInfraConfig) -> Result<Self> {
+         let ip_addr = match config.listen_mode {
+             ListenMode::Ipv4 => IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+             // Enable dual-stack: accept both IPv4 and IPv6 on this socket.
+@@ -134,7 +136,11 @@ impl SharedKymuxInfra {
+             (vec![wt_cert.cert_der], wt_cert.key_der, Some(cert_hash))
+         } else {
+             info!("Using TLS certificate from config (must be CA-signed for WebTransport)");
+-            (config.cert_chain, config.private_key, None)
++            (
++                config.cert_chain.clone(),
++                config.private_key.clone_key(),
++                None,
++            )
+         };
+ 
+         let options = kynet::common::CommonServerOptions {
+@@ -343,24 +349,23 @@ async fn start_kymux(
+         private_key: ctrl.tls_config.private_key.clone_key(),
+     };
+ 
+-    let mut shared_kymux_infra = ctrl.shared_kymux_infra.lock().await;
+-
+-    // Start infrastructure if not running
+-    let kymux = match &mut *shared_kymux_infra {
+-        Some(kymux) => kymux,
+-        kymux @ None => kymux.insert(SharedKymuxInfra::start(infra_config)?),
+-    };
+-
+-    // Register session (begin accepting connections)
++    // Start infrastructure if not running, and register session (begin
++    // accepting connections)
+     let connection = Arc::new(SetOnce::new());
+-    kymux.router.lock().unwrap().register_session(
+-        token.clone(),
+-        session_id,
+-        Arc::downgrade(&connection),
+-    );
+-
+-    let certificate_hash = kymux.certificate_hash.clone();
+-    drop(shared_kymux_infra);
++    let certificate_hash = ctrl
++        .shared_kymux_infra
++        .with_running(
++            || SharedKymuxInfra::start(&infra_config),
++            |kymux| {
++                kymux.router.lock().unwrap().register_session(
++                    token.clone(),
++                    session_id,
++                    Arc::downgrade(&connection),
++                );
++                kymux.certificate_hash.clone()
++            },
++        )
++        .await?;
+ 
+     let mut sessions = ctrl.sessions.lock().unwrap();
+     // Error case should not happen, we checked it earlier.
+diff --git a/kycontroller/src/kymux_controller/server.rs b/kycontroller/src/kymux_controller/server.rs
+--- a/kycontroller/src/kymux_controller/server.rs
++++ b/kycontroller/src/kymux_controller/server.rs
+@@ -161,6 +161,11 @@ impl KymuxServer {
+         Self { server, _task }
+     }
+ 
++    /// KyberNow (0111): to wait for its connections without holding it.
++    pub(crate) fn handle(&self) -> Arc<dyn kynet::Server> {
++        self.server.clone()
++    }
++
+     pub(crate) async fn stop(self) -> Result<()> {
+         self.server.close(0, "Server stopping");
+         self.server.wait_idle().await;
+diff --git a/kycontroller/src/session/expiration.rs b/kycontroller/src/session/expiration.rs
+--- a/kycontroller/src/session/expiration.rs
++++ b/kycontroller/src/session/expiration.rs
+@@ -97,7 +97,5 @@ async fn check_expiration(ctrl: &web::Data<Controller>) {
+     .await;
+ 
+     // Cleanup expired pending auth tokens in shared Kymux infrastructure
+-    if let Some(kymux) = &*ctrl.shared_kymux_infra.lock().await {
+-        kymux.cleanup_expired();
+-    }
++    ctrl.shared_kymux_infra.cleanup_expired().await;
+ }

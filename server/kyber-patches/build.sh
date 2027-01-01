@@ -44,6 +44,8 @@
 #         flux, donnée au décodeur du navigateur (Edge supposait 1280 × 720)
 #   0110  x264 : le débit gagné pendant une image ne dépasse pas sa mémoire
 #         (rangées figées, débit effondré sous 60 images par seconde)
+#   0111  kycontroller : rouvrir une session n'attend plus la fin des
+#         connexions de la précédente (invité sur un réseau lent)
 #   0015  moteur web (kyber-web) : position absolue tant que le pointeur n'est
 #         pas capturé
 #   0016  débit par écran (kycontroller) : le débit d'une session à plusieurs
