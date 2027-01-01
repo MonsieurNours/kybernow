@@ -85,4 +85,5 @@ fi
 rsync -a --delete --exclude '*.framework' --exclude '.signed' --exclude '.sources*' "$STAGE/" "$DST/"
 
 # 3. Rien ne doit dépendre de ce poste.
-"$SRCROOT/../../scripts/dependances-mac.sh" "$DST"
+# Seulement ce qui vient de Vendor : KyberKit et le programme se nettoient à la fin (neutre-app.sh).
+"$SRCROOT/../../scripts/dependances-mac.sh" "$DST"/*.dylib "$DST/plugins"
