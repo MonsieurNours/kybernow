@@ -5,6 +5,7 @@ use crate::app::{AddStep, NetInfo, StationLive};
 use crate::computer::Reply;
 use crate::crystal::tests::Test;
 use kybernow_ui::appli::{Event, Key, Mode};
+use serde_json::{Value as Json, json};
 
 /// Tout ce qu'une Station de la 0.90 sait dire.
 fn everything() -> Json {
@@ -146,8 +147,20 @@ fn chaque_reglage_de_cet_appareil_est_garde() {
     let shared = st(&t).clipboard;
     flip_it(&mut t, "presse");
     assert_eq!(st(&t).clipboard, !shared);
-    pick(&mut t, "xbox", 1);
-    assert_ne!(st(&t).xbox360, HostSettings::default().xbox360);
+    // « Manette vue par les jeux » : l'ancien choix se lit, le nouveau vaut aussi pour la session en cours.
+    t.app.store.hosts[0].settings.xbox360 = false;
+    assert_eq!(st(&t).pads_seen(), "asis");
+    for (i, k, former) in [(2, "xbox", true), (1, "dualsense", false), (0, "auto", true)] {
+        pick(&mut t, "manette", i);
+        assert_eq!((st(&t).pads_seen(), st(&t).xbox360), (k, former));
+    }
+    let id = t.app.new_session_id();
+    t.app.open_session(crate::app::SessionUi::new(id, "a", "PC", crate::model::Profile::Jeu, false, false, 1));
+    t.app.choose(crate::app::Setting::Xbox360, 2);
+    assert_eq!((st(&t).pads_seen(), t.app.session_by(id).unwrap().pads_seen), ("xbox", "xbox"));
+    t.app.close_session(id);
+    t.app.open_settings(false, Screen::Home);
+    t.run(900.0);
 
     let mut t = on(Layout::Desktop, "connexion");
     let again = st(&t).reconnect;
@@ -683,4 +696,68 @@ fn la_fleche_droite_ne_lance_rien() {
     let acts = press(&mut t, Key::Right);
     assert!(!acts.iter().any(|a| matches!(a, Action::Station { .. } | Action::Computer { .. })) && at(&t) == "relance", "{acts:?}");
     assert!(press(&mut t, Key::Enter).iter().any(|a| matches!(a, Action::Station { .. })));
+}
+
+/// Les sons de l'interface (docs/sons.md) : allumés d'office, coupés d'ici ; Cran seulement à la manette et à la télécommande.
+#[test]
+fn les_sons_se_coupent_et_cran_suit_la_manette() {
+    let mut t = page(Layout::Desktop);
+    assert!(t.app.store.app.sounds);
+    crate::crystal_app::set(&mut t.app, "sons", &Value::Number(0));
+    assert!(!t.app.store.app.sounds);
+    let mut t = Test::new(Layout::Tv);
+    t.run(900.0);
+    t.c.sounds.clear();
+    t.c.nav(&mut t.app, crate::app::Nav::Down, &mut t.win, t.now);
+    t.run(300.0);
+    assert!(t.c.sounds.contains(&"notch"), "{:?}", t.c.sounds);
+    let mut t = Test::new(Layout::Desktop);
+    t.run(900.0);
+    t.c.sounds.clear();
+    t.c.nav(&mut t.app, crate::app::Nav::Right, &mut t.win, t.now);
+    t.run(300.0);
+    assert!(!t.c.sounds.contains(&"notch"), "au clavier : {:?}", t.c.sounds);
+}
+
+/// Le lien d'Admin remplit l'adresse ; l'empreinte vue d'ici se compare toujours, et une autre que celle du lien arrête tout.
+#[test]
+fn le_lien_d_admin_remplit_sans_faire_foi() {
+    let mut t = Test::new(Layout::Desktop);
+    let link = |fp: &str| crate::app::LinkUi::Admin { address: "192.0.2.50".into(), port: 24811, fingerprint: Some(fp.into()) };
+    let at = |t: &Test| (t.app.screen, t.app.add.step.clone());
+    for (seen, same) in [("AA:01", true), ("BB:02", false)] {
+        t.app.open_link(link("AA:01"));
+        t.run(600.0);
+        assert_eq!(at(&t), (Screen::Add, crate::app::AddStep::Address));
+        assert_eq!(t.app.add.address, "192.0.2.50:24811");
+        t.app.add.busy = true;
+        t.app.probed("192.0.2.50".into(), 24811, Ok(seen.into()));
+        assert_eq!(matches!(t.app.add.step, crate::app::AddStep::Verify { .. }), same, "{:?}", t.app.add.message);
+        assert_eq!(t.app.add.message.is_none(), same);
+    }
+}
+
+/// Une réponse arrivée après être parti garde ce qu'elle apporte, sans changer d'écran.
+#[test]
+fn une_reponse_tardive_ne_change_pas_d_ecran() {
+    let mut t = Test::new(Layout::Desktop);
+    t.app.open_settings(false, Screen::Home);
+    let n = t.app.store.hosts.len();
+    let h = crate::model::Host { id: "neuf".into(), address: "192.0.2.60".into(), fingerprint: Some("CC:03".into()), ..crate::app::tests::host() };
+    t.app.pair_accepted(h);
+    assert!(t.app.screen == Screen::Settings && t.app.store.hosts.len() == n + 1 && t.app.store.selected.as_deref() != Some("neuf"));
+    // A accepté trop tard, alors que l'on attend B : gardé, et la page attend toujours B. Au premier réglage d'un boîtier aussi.
+    for setup in [false, true] {
+        let mut t = Test::new(Layout::Tv);
+        t.app.setup.active = setup;
+        (t.app.screen, t.app.add.step, t.app.add.only) = (Screen::Add, crate::app::AddStep::Code, Some("192.0.2.61".into()));
+        let h = crate::model::Host { id: "neuf".into(), address: "192.0.2.60".into(), fingerprint: Some("CC:03".into()), ..crate::app::tests::host() };
+        let (n, selected) = (t.app.store.hosts.len(), t.app.store.selected.clone());
+        assert!(t.app.asks_another(&h));
+        t.app.pair_accepted(h);
+        assert!(t.app.add.step == crate::app::AddStep::Code && t.app.store.hosts.len() == n + 1 && t.app.store.selected == selected, "réglage : {setup}");
+    }
+    // « Regarder », puis une autre page : la réponse n'ouvre pas de session.
+    t.app.watch_pending = Some("a".into());
+    assert!(!t.app.watch_answered("a") && t.app.watch_pending.is_none());
 }

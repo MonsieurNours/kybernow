@@ -116,9 +116,11 @@ impl<'a> TvView<'a> {
     }
     fn title_of(&self, key: &str) -> String {
         if key == "appareil" { return self.own.device.clone() }
+        if let Some(n) = self.sections().iter().find(|s| s.key == key).and_then(|s| s.name.as_deref()) { return self.say(n, &[]) }
         self.say(maybe(&format!("settings.tv.section.{key}.label")).unwrap_or_else(|| tx(&format!("settings.section.{key}.title"))), &[])
     }
     fn help_of(&self, key: &str) -> String {
+        if let Some(n) = self.sections().iter().find(|s| s.key == key).and_then(|s| s.help.as_deref()) { return self.say(n, &[]) }
         self.say(maybe(&format!("settings.tv.section.{key}.help")).unwrap_or_else(|| tx(&format!("settings.section.{key}.help"))), &[])
     }
     fn label(&self, r: &Row) -> String {

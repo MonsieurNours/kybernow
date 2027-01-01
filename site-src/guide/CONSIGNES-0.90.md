@@ -5,7 +5,7 @@ But : chaque article décrit la version 0.90 telle qu'on la voit à l'écran, en
 ## Où sont les faits
 - **Libellés de la 0.90** : `apps/core/src/i18n/ecrans/*.{fr,en}.json` (admin, link, settings, session, installer, system, relay, games, linkos, guide). Un libellé cité entre « » doit s'y trouver mot pour mot, dans les deux langues. `grep` avant d'écrire.
 - **Règles** : `docs/link-ui.md`, « Version 0.90 (Cristal) » (elle l'emporte sur le reste du document), `docs/refonte-0.90/REGLAGES.md` (où est chaque réglage), `docs/refonte-0.90/SESSION.md`, `SYSTEME.md`, `docs/droits.md`, et le document du sujet dans `docs/`.
-- **Nouveautés fusionnées** : `CHANGELOG.md` et `CHANGELOG.en.md`, « Prochaine version ».
+- **Nouveautés fusionnées** : `CHANGELOG.md` et `CHANGELOG.en.md`, section 0.90.0, et `docs/archives/changelog-0.90-detail.md`.
 
 ## Ce qui a changé partout
 | Avant | 0.90 |
