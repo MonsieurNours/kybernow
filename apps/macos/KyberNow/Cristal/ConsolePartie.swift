@@ -90,7 +90,7 @@ extension PlayStationSession {
         case .streaming: return .none
         case .connecting:
             // Reprise après une coupure : l'image reste, la barre le dit.
-            return revealed || enteringPicture ? .none : .steps(ConnectionSteps(title: console.name, source: .live(steps)) { [weak self] in self?.close() })
+            return revealed || enteringPicture ? .none : .steps(ConnectionSteps(title: console.name, source: .live(steps), left: !leftFullScreen ? nil : .init(text: LinkText.leftFullScreen) { [weak self] in self?.toggleFullScreen() }) { [weak self] in self?.close() })
         case let .ended(text):
             guard let text else { return .none }
             let home = SessionProblem.backHome(true) { [weak self] in self?.close() }

@@ -1,9 +1,12 @@
 // Ce que le peintre demande à KyberKit, sans le cœur : l'essai tourne sans aucune bibliothèque de Kyber.
 import CoreGraphics
 import Metal
+import os
 
 public enum SessionEngine { public static var overlaysWork: Bool { true } }
 
+enum KyberLog { static let video = Logger(subsystem: "essai", category: "essai") }
+struct DrawWatch { mutating func drew(at now: Double) -> (tell: Bool, log: Bool) { (false, false) }; mutating func seen() {}; mutating func rearm() {} }
 /// Le tracé lui-même est essayé avec la vraie interface (tests/peinture).
 enum VideoRenderer { static func compose(_ below: MTLTexture, _ pieces: [OverlayPiece], scale: Float, now: Double, into target: MTLTexture, _ commands: MTLCommandBuffer) {} }
 
