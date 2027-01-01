@@ -40,7 +40,7 @@
 #   0014  moteur web (kywebplayer) : flush() avant configure(), images
 #         intermédiaires écartées jusqu'à l'image clé, décodeur recréé après
 #         une erreur
-#   0104  moteur web (kywebplayer) : taille de l'image, lue dans l'en-tête du
+#   0106  moteur web (kywebplayer) : taille de l'image, lue dans l'en-tête du
 #         flux, donnée au décodeur du navigateur (Edge supposait 1280 × 720)
 #   0015  moteur web (kyber-web) : position absolue tant que le pointeur n'est
 #         pas capturé
