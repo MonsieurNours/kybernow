@@ -43,15 +43,22 @@ pub struct Clipboard {
     text: Mutex<Option<String>>,
     count: AtomicU64,
     outgoing: Mutex<Option<String>>,
+    /// « Presse-papiers partagé » coupé en session : plus rien ne passe, dans aucun sens.
+    on: AtomicBool,
 }
 
 impl Clipboard {
     fn new() -> Self {
-        Self { text: Mutex::new(None), count: AtomicU64::new(0), outgoing: Mutex::new(None) }
+        Self { text: Mutex::new(None), count: AtomicU64::new(0), outgoing: Mutex::new(None), on: AtomicBool::new(true) }
+    }
+
+    pub fn set_on(&self, on: bool) {
+        self.on.store(on, Ordering::Relaxed);
     }
 
     /// Le texte du système (fil principal).
     pub fn system_text(&self, t: Option<String>) {
+        if !self.on.load(Ordering::Relaxed) { return }
         let mut cur = self.text.lock().unwrap();
         if *cur != t {
             *cur = t;
@@ -76,6 +83,7 @@ impl Pasteboard for Clipboard {
         self.text.lock().unwrap().clone()
     }
     fn set_text(&self, text: &str) {
+        if !self.on.load(Ordering::Relaxed) { return }
         *self.text.lock().unwrap() = Some(text.to_string());
         self.count.fetch_add(1, Ordering::Relaxed);
         *self.outgoing.lock().unwrap() = Some(text.to_string());
@@ -298,6 +306,11 @@ impl Shared {
         if let Some(p) = self.current_input() {
             p.set_control_as_command(on);
         }
+    }
+
+    /// Le mode que l'écran de l'ordinateur a pour cette session.
+    pub fn mode(&self) -> Mode {
+        *self.mode.lock().unwrap()
     }
 
     pub fn current_input(&self) -> Option<Arc<InputPipeline>> {
@@ -539,6 +552,10 @@ impl Platform for LinuxPlatform {
         self.0.send(SessionEvent::Notice(text.to_string()));
     }
 
+    fn on_stream_lost(&self, text: &str) {
+        self.0.send(SessionEvent::Notice(text.to_string()));
+    }
+
     fn on_hdr(&self, hdr: &[bool]) {
         log::info!("session : image {:?} d'après la Station", hdr.iter().map(|h| if *h { "HDR" } else { "SDR" }).collect::<Vec<_>>());
     }
@@ -617,9 +634,50 @@ impl Platform for LinuxPlatform {
 
     /// L'enregistrement de la session, hôte comme invité (`computer` : le nom de l'ordinateur, pour un invité), quand
     /// il change ; `notice` : l'avis bref de link-ui, montré tel quel.
+    /// Session inactive (docs/sessions-inactives.md) : l'app montre l'avis menus fermés, prévient autrement quand la session
+    /// n'est pas à l'écran, sait la garder, et dit sa fin (`crystal_session`).
+    fn warns_idle(&self) -> bool {
+        true
+    }
+
+    fn on_idle(&self, notice: Option<&kybernow_core::idle::IdleNotice>) {
+        self.0.send(SessionEvent::Idle(notice.map(idle_ui)));
+    }
+
+    /// « Comme la fenêtre » (docs/ecran-fenetre.md) : ce que l'app propose, demande ou annonce.
+    fn on_follow(&self, notice: &kybernow_core::session::FollowNotice) {
+        self.0.send(SessionEvent::Follow(follow_shown(notice)));
+    }
+
+    fn on_idle_end(&self, end: &kybernow_core::idle::IdleEnd) {
+        let v = end.ui_json(kybernow_core::i18n::current());
+        self.0.send(SessionEvent::IdleEnd(crate::app::IdleEndUi { text: v["text"].as_str().unwrap_or_default().into(), come_back: v["come_back"].as_str().map(str::to_string) }));
+    }
+
     fn on_recording(&self, state: &kybernow_core::recording::RecordingState, notice: Option<&str>, computer: Option<&str>) {
         self.0.send(SessionEvent::Recording { state: recording_ui(state, computer), notice: notice.map(str::to_string) });
     }
+}
+
+/// L'avis de « Comme la fenêtre » du cœur, avec ses textes dans la langue de l'app ; `None` : le retirer.
+fn follow_shown(n: &kybernow_core::session::FollowNotice) -> Option<crate::window_follow::Shown> {
+    use crate::window_follow::{Kind, Shown};
+    use kybernow_core::session::FollowNotice as N;
+    let lang = kybernow_core::i18n::current();
+    let kind = match n {
+        N::Offer { .. } => Kind::Offer,
+        N::Question { .. } => Kind::Question,
+        N::Failed { .. } => Kind::Failed,
+        N::Cleared => return None,
+    };
+    Some(Shown { kind, title: n.title(lang).unwrap_or_default(), text: n.text(lang)?, buttons: n.buttons(lang), at: std::time::Instant::now() })
+}
+
+/// L'avis d'inactivité du cœur, avec ses textes dans la langue de l'app.
+fn idle_ui(n: &kybernow_core::idle::IdleNotice) -> crate::app::IdleUi {
+    let v = n.ui_json(kybernow_core::i18n::current());
+    let t = |key: &str| v[key].as_str().unwrap_or_default().to_string();
+    crate::app::IdleUi { id: n.id, title: t("title"), away: t("away"), text: t("text"), stay: t("stay"), left: t("left"), ends_in: n.ends_in, of: n.ends_in.unwrap_or(0), visible: n.visible, at: std::time::Instant::now(), warned: false }
 }
 
 /// L'enregistrement de l'interface d'après celui du cœur, avec ses textes dans la langue de l'app (`ui_json`) ;
@@ -947,6 +1005,7 @@ pub fn start(title: Option<crate::titles::TitleRow>, id: SessionId, host: &Host,
             settings,
             auto_reconnect: host.settings.reconnect,
             gamepad_xbox360: host.settings.xbox360,
+            pad_view: None,
             clipboard: host.settings.clipboard,
             recovery,
             role: SessionRole::Host,
@@ -975,6 +1034,7 @@ pub fn start(title: Option<crate::titles::TitleRow>, id: SessionId, host: &Host,
             settings,
             auto_reconnect: host.settings.reconnect,
             gamepad_xbox360: host.settings.xbox360,
+            pad_view: None,
             clipboard: host.settings.clipboard,
             recovery,
             role: SessionRole::Host,
@@ -1023,6 +1083,7 @@ mod tests {
             relay: None,
             settings,
             last: None,
+            tint: String::new(),
         }
     }
 

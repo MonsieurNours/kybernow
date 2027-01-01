@@ -72,7 +72,11 @@ export class Sounds {
     this.sleep()
   }
 
-  async play(sound: Sound) {
+  /** Dit par l'accueil : aucune session ouverte, sauf celle qu'on ouvre ou qu'on quitte (`session`). */
+  free: (session?: string) => boolean = () => true
+
+  async play(sound: Sound, session?: string) {
+    if (!this.free(session)) return
     const c = this.context
     const buffer = this.read.get(sound)
     if (!this.allowed || !c || !buffer || document.visibilityState !== 'visible') return

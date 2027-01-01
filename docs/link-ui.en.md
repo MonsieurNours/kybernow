@@ -963,6 +963,7 @@ Buttons “Apply” / « Appliquer » (Auto becomes this computer's profile with
 
 ### During a session
 
+- **Sound or picture that stops mid-session** (every app, watched by the core): the stream is restarted once, sound and picture together. Nothing is said if the picture is back in under a second; otherwise the brief notice “Reconnecting…” / « Reconnexion… ». If it stops again, the brief notice, once: “The sound has stopped. Reconnect to get it back.” / « Le son s'est arrêté. Reconnectez-vous pour le retrouver. », or “The picture has stopped. Reconnect to get it back.” / « L'image s'est arrêtée. Reconnectez-vous pour la retrouver. »; the rest of the session goes on. A secondary display has its own restart and says nothing. The bitrate does not drop after this restart. The log keeps the cause and how long the picture was missing.
 - **Different network from the test** (Auto, network or relay different from the test): a discreet banner at the start, 8 s or the cross, title “Different network from the test” / « Autre réseau que celui du test », “Adaptive bitrate will handle it.” / « Le débit adaptatif s'en charge. », button “Run the test again” / « Refaire le test » (opens the panel after the session, or right away on the apps that can do it during a session). Every app: the panel opens when the session ends (the test measures the free network); “Run the test again”, or Auto chosen with no test during the session, says so in a notice (capsule): “The test will run when the session ends.” / « Le test se fera à la fin de la session. » ; on Apple TV, “Run the test again” is a menu tile (Back), titled “Different network from the test”, like “Switch to HEVC” / « Passer en HEVC ».
 - **Statistics**, target bitrate: “60 Mbit/s · fixed” / « 60 Mbit/s · fixe » when adaptive bitrate is off (instead of “set by hand”); “440 Mbit/s · encoder ceiling” / « 440 Mbit/s · plafond de l'encodeur » when the computer's ceiling sets it.
 - **The computer's encoder** (every app, no on-screen text): a picture refused at the start lowers the bitrate by 50 Mbit/s and restarts, the status stays “Reconnecting…” (« Reconnexion… »); the bitrate that goes through is kept for this computer (encoder ceiling, [profil-auto.en.md](profil-auto.en.md), “The computer's encoder”) and applies to all its profiles. “Run the test again” measures it again.
@@ -1438,9 +1439,14 @@ Contract: [titres.en.md](titres.en.md). Wording: `titles` in the `ecrans/link` a
 - **One click opens the session and starts the title**, ahead of the "At session start" app. Computer off: wake it, keep the title, open it once it answers.
 - **No row**: older Station, titles turned off, nothing allowed. The block takes the space.
 - **Say where the title is**, without ever holding up the session: a short notice per step (five seconds, never kept over the picture), shown as an error if it won't open. Open: nothing, you can see it.
-- **A guest sees the titles but can't open them**: "{name} shows you their games and apps."; no button, no favourite, and with the computer off, no "Choose a title…".
+- **A guest sees the titles but can't open them**: "{name} shows you their games and apps."; no favourite, and with the computer off, no "Choose a title…". "See all" is open to them, on a phone too; OK on a cover does nothing and the window stays.
+- **Lent computer**: the row stays, dimmed, opening nothing, with its reason: "Take the computer back to open a title." No "See all"; if it was open when the loan began, it closes and does not come back by itself.
+- **A borrower** whose chosen app does not open reads it: "{title} could not be opened."
+- **Half a second without presses** when a list arrives (row, "See all") and after each change of order, search or filter: a double press does not open what lands underneath.
+- **With a remote**, "See all" puts the focus on the first cover when it opens, once. After that it stays where it was put, whatever the list does; a title that changes place keeps its focus.
+- **A refused favourite** is said in front of "See all", not behind it.
 - A title's name never goes into a log or a system notification.
-- **No picture**: the initials in white on a diagonal gradient, one tint out of eight (`tint`), in this order: `#4A3FA8`→`#231C5E`, `#1F6F8B`→`#0D3242`, `#1E7A5A`→`#0C3527`, `#8A5A1B`→`#3D260A`, `#9A3B4F`→`#451824`, `#7A3C94`→`#351842`, `#3E5C8F`→`#1A2842`, `#5F6B2A`→`#292F10`.
+- **No picture**: the initials in white on a diagonal gradient, one tint out of eight (`tint`), in this order: `#4A3FA8`→`#231C5E`, `#1F6F8B`→`#0D3242`, `#1E7A5A`→`#0C3527`, `#8A5A1B`→`#3D260A`, `#9A3B4F`→`#451824`, `#7A3C94`→`#351842`, `#3E5C8F`→`#1A2842`, `#5F6B2A`→`#292F10`. The list holds for every app; it comes from the core (`titles::TINTS`), and a test compares what is copied from it.
 - The Linux app has a first use without the row: the computer's settings, "Games and apps", one button per title.
 
 ## Version 0.90 (Crystal)
@@ -1530,7 +1536,7 @@ Done on the Mac on 28/12/2026; the other apps follow with their own batch. Texts
 | Share | three tabs: share, lend, record |
 
 - **A setting changed by hand** keeps the name of the profile it started from: “Custom”, from Game, and a way back to it.
-- **A setting that cannot change during a session** (sound channels, clipboard, controller seen by games) is kept, and its row says it applies from the next connection.
+- **A setting that cannot change during a session** (sound channels, clipboard) is kept, and its row says it applies from the next connection. “Controller seen by games” changes right away: the controller reconnects to the computer for a moment.
 - **An impossible choice** stays visible, struck through, with its reason.
 - **“Create a code”**: opening the “Share” tab shares nothing; the code comes from a click.
 - **Leaving**: the question only comes when leaving stops something else, a recording or a share. A friend chooses between disconnecting and giving the computer back.

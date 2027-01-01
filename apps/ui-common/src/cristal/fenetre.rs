@@ -501,6 +501,21 @@ impl Window {
         self.scene.spots.iter().rev().find(|s| s.node == n).map(|s| s.rect).or_else(|| self.page.as_ref()?.tree.boxes.iter().find(|b| b.node == n && b.pseudo == Pseudo::None).map(|b| [b.x, b.y, b.w(), b.h()])).map(|r| r.map(|v| v / k))
     }
 
+    /// Ce qui manque au foyer pour être entier à l'écran : `None`, rien (essais, vitrine).
+    pub fn cut_short(&self) -> Option<String> {
+        self.cut_short_at(self.focused())
+    }
+    pub fn cut_short_at(&self, n: Id) -> Option<String> {
+        if n == NONE { return Some("aucun foyer".into()) }
+        let x = &self.dom.nodes[n];
+        let name = format!("« {} »", x.attr("data-id").or(x.attr("data-v")).or(x.attr("data-a")).unwrap_or(&x.tag));
+        let Some(s) = self.scene.spots.iter().rev().find(|s| s.node == n) else { return Some(format!("{name} n'est pas dessiné")) };
+        let (r, v) = (s.rect, s.seen);
+        let whole = r[0] >= -1.5 && r[1] >= -1.5 && r[0] + r[2] <= self.screen.w + 1.5 && r[1] + r[3] <= self.screen.h + 1.5
+            && v[0] <= r[0] + 1.5 && v[1] <= r[1] + 1.5 && v[0] + v[2] >= r[0] + r[2] - 1.5 && v[1] + v[3] >= r[1] + r[3] - 1.5;
+        (!whole).then(|| format!("{name} coupé : {:?}, visible {:?}", r.map(f32::round), v.map(f32::round)))
+    }
+
     /// La place d'un élément dans la mise en page du moment, en points, sans ses transformations ni aucun défilement :
     /// connue avant d'être dessinée.
     pub fn laid(&self, n: Id) -> Option<[f32; 4]> {

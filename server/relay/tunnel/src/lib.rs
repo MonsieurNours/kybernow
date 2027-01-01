@@ -16,6 +16,7 @@
 //!   l'empreinte d'Admin ;
 //! - [`console`] : les ports d'une console PlayStation qui passent par le tunnel ;
 //! - [`wake`] : le réveil d'un ordinateur par une autre Station ;
+//! - [`direct`] : la connexion directe hors de chez soi (docs/connexion-directe.md) ;
 //! - [`webauthn`] : les passkeys (comptes du relais, clé d'Admin à distance de la Station) ;
 //! - [`access`] : le jeton d'accès des comptes KyberNow (docs/comptes.md),
 //!   signé par le relais, vérifié par la Station, et la clé de `GET /v1/keys`.
@@ -27,6 +28,7 @@ pub mod console;
 #[cfg_attr(not(all(feature = "client", feature = "station")), allow(dead_code))]
 pub mod device;
 mod dial;
+pub mod direct;
 pub mod error;
 pub mod frame;
 pub mod id;

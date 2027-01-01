@@ -26,11 +26,12 @@ struct LendAskWords: View {
     let request: LendRequest
     var heading: CGFloat = 29
     @Environment(\.kn) private var kn
+    @Environment(\.knSecond) private var second
     @Environment(\.knUnit) private var u
 
     var body: some View {
         let clock = LendClock(end: LendArrivals.date(request).addingTimeInterval(120), total: 120)
-        TimelineView(.periodic(from: .now, by: 1)) { t in
+        TimelineView(.periodic(from: .now, by: second)) { t in
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 10 * u) {
                     KNDot(state: .waiting, text: 16 * u)
@@ -91,6 +92,7 @@ struct LendAskCard: View {
 struct LendLeaving: View {
     let notice: LendNotice
     let host: String
+    @Environment(\.knSecond) private var second
     @Environment(\.kn) private var kn
     @Environment(\.accessibilityReduceMotion) private var reduce
 
@@ -101,7 +103,7 @@ struct LendLeaving: View {
 
     var body: some View {
         let clock = LendClock(end: notice.at, total: 120, warns: true)
-        TimelineView(.periodic(from: .now, by: 1)) { t in
+        TimelineView(.periodic(from: .now, by: second)) { t in
             let left = clock.left(t.date).rounded(.up), big = left > 111, time = LinkFormat.countdown(left)
             VStack(alignment: .leading, spacing: 10) {
                 if big {

@@ -735,6 +735,9 @@ final class InputPipeline: @unchecked Sendable {
         kn_input_gamepad_plug(core, id, vendor.map(Int32.init) ?? -1, product.map(Int32.init) ?? -1)
     }
 
+    /// La manette dessinée à l'écran : une Xbox pour les jeux, quel que soit « Manette vue par les jeux ».
+    func gamepadPlugOnScreen(id: UInt32) { kn_input_gamepad_plug_on_screen(core, id) }
+
     func gamepadUnplug(id: UInt32) { kn_input_gamepad_unplug(core, id) }
 
     /// Ce que la manette a au-delà de ses touches (`KN_PAD_FEATURE_*`), juste après son branchement.

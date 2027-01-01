@@ -215,7 +215,7 @@ export async function showSettings(id: string, q: URLSearchParams, all: { fr: Da
     computer_wired: () => link === 'cable',
     mic_settings: () => ({ devices: [{ id: 'a', name: 'MacBook Pro' }, { id: 'b', name: 'Shure MV7' }], device: null, voice: true }),
     displays_info: (a) => info(a.settings),
-    save_settings: (a) => void (settings[a.id] = a.settings),
+    save_settings: (a) => void (settings[a.id] = { ...settings[a.id], ...a.change }),
     computer_rights: () => ({ kind: trusted ? 'open' : 'not_trusted', text: '', restart: trusted, update: trusted, startup_off: '' }),
     computer_call: (a) => station(a.method, a.path, a.body),
     share_open: () => void (shared = { open: true, code: fr ? '305718' : '305718', link: '-', web: '-' }),

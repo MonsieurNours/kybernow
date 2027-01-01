@@ -115,7 +115,6 @@ pub struct Summary {
     pub hdr: bool,
     /// Fin demandée par l'utilisateur (« Se déconnecter », fenêtre fermée,
     /// Ctrl+Alt+Maj+D) : pas de notification de fin.
-    #[serde(skip)]
     pub requested: bool,
     /// Sa fenêtre s'était montrée (première image).
     #[serde(skip)]
@@ -1020,6 +1019,9 @@ impl Platform for WinPlatform {
     /// disent le format reçu.
     fn on_pyrowave_fallback(&self, codec: kybernow_core::profile::Codec, text: &str) {
         log::warn!("PyroWave : pas de décodeur sur ce PC, image en {}", codec.label());
+        self.events.notice(text);
+    }
+    fn on_stream_lost(&self, text: &str) {
         self.events.notice(text);
     }
     /// Micro (docs/micro.md) : la capture suit l'état, puis l'app (barre, avis).
