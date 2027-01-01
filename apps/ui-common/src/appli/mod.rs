@@ -822,13 +822,14 @@ impl Ui {
     }
 
     /// La connexion a échoué, ou la session s'est arrêtée : la page qui le dit, et quoi faire.
-    pub fn failed(&mut self, view: View, form: Form) {
+    /// `broke` : une panne, qui joue Accroc ; une fin sans panne (inactivité, un autre appareil) joue Retour.
+    pub fn failed(&mut self, view: View, form: Form, broke: bool) {
         self.board = None;
         self.timers.retain(|t| !matches!(t.1, Later::Backdrop(_)));
         (self.title, self.called, self.loan, self.ps.playing) = (None, None, None, false);
         if let Some(f) = &mut self.flight { f.dropped = Some(self.now) }
         self.block.close(None);
-        self.sound("snag");
+        self.sound(if broke { "snag" } else { "back" });
         self.show_step(view, form, false);
     }
 

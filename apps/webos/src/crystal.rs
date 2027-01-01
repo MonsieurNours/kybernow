@@ -468,7 +468,7 @@ impl Crystal {
                 self.told = Some(e.clone());
                 self.session = true;
                 let (v, f) = failure(app, s, e);
-                self.ui.failed(v, f);
+                self.ui.failed(v, f, s.idle_end.is_none() && s.elsewhere.is_none());
             }
             return;
         }

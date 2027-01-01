@@ -1032,3 +1032,15 @@ fn un_bouton_eteint_garde_le_foyer() {
     t.send(Event::Choose("[data-id=preter]".into()));
     assert!(t.orders().is_empty());
 }
+
+/// Une panne joue Accroc ; une session finie faute d'activité, ou reprise ailleurs, joue Retour.
+#[test]
+fn une_fin_sans_panne_ne_sonne_pas_comme_un_echec() {
+    for (broke, sound) in [(true, "snag"), (false, "back")] {
+        let mut t = Try::new(Place::Tv);
+        t.ui.orders.clear();
+        t.ui.failed(crate::vues::parcours::View::X1, Default::default(), broke);
+        let heard: Vec<_> = t.ui.orders.iter().filter_map(|o| if let Order::Sound(s) = o { Some(*s) } else { None }).collect();
+        assert_eq!(heard, [sound]);
+    }
+}
