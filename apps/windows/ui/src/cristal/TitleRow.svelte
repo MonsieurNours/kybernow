@@ -44,7 +44,7 @@
   } = $props()
 
   const opens = $derived(view.can_launch && !lent)
-  const held = steady(() => order(view.titles))
+  const held = steady(() => `${lent}\n${order(view.titles)}`)
   const h = (k: string, v = {}) => tx('link', `titles.${k}`, v)
   const resume = $derived(view.titles.find((t) => t.id === view.resume) ?? null)
   const others = $derived(view.titles.filter((t) => t !== resume).slice(0, resume ? 6 : 8))

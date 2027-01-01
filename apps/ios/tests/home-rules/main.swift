@@ -50,7 +50,8 @@ check(asked != HomePlace(page: "mot de passe", selected: one, covered: false), "
 // Un ordinateur prêté : ses titres restent à voir, aucun ne s'ouvre.
 check(HomeRules.showsTitles(available: true, page: true, lent: true, some: true), "la rangée reste")
 check(!HomeRules.showsTitles(available: true, page: true, lent: true, some: false), "sans titres, rien sous la page du prêt")
-check(!HomeRules.showsTitles(available: true, page: true, lent: false, some: true), "tout juste rendu : sa page est seule")
+check(HomeRules.showsTitles(available: true, page: true, lent: false, some: true), "tout juste rendu : les titres reviennent sous le message")
+check(!HomeRules.showsTitles(available: true, page: true, lent: false, some: false), "rendu, sans titres : rien sous le message")
 check(HomeRules.showsTitles(available: true, page: false, lent: false, some: false), "la rangée, sinon")
 check(!HomeRules.showsTitles(available: false, page: false, lent: false, some: true), "titres coupés")
 check(!HomeRules.opensTitle(session: false, console: false, allowed: true, lent: true), "un titre n'ouvre rien")

@@ -365,9 +365,9 @@
   // Jeux et apps (docs/titres.md) : seulement l'ordinateur choisi, jamais une console ni l'ordinateur d'un ami.
   const shelfOf = $derived(available.titles && selected && !selectedConsole && !selectedFriend && !watching?.only ? selected : null)
   const shelf = $derived(titles.of(shelfOf?.id))
-  /** Prêté : la rangée reste, inactive, avec sa raison ; tout juste revenu, sa page est seule. */
+  /** Prêté : la rangée reste, inactive, avec sa raison ; tout juste revenu, elle s'ouvre, sous le message. */
   const lent = $derived(!!selected?.lend)
-  const rowShown = $derived(!!shelfOf && shelf.shelf !== 'hidden' && (lent ? shelf.shelf === 'ready' : !loan))
+  const rowShown = $derived(!!shelfOf && shelf.shelf !== 'hidden' && ((!lent && !loan) || shelf.shelf === 'ready'))
   $effect(() => {
     void i18n.lang
     if (shelfOf) void titles.read(shelfOf.id)

@@ -31,7 +31,7 @@ struct HomeLent: View {
 
     var body: some View {
         let r = layout.lend, bar = layout.isPhone ? (55 + 11) * u + max(24 * u, layout.insets.bottom - 10 * u) : layout.form == .lying ? 0 : 110 * u
-        let up = layout.form == .tabletUp, wide = layout.form != .lying && !layout.isPhone, row = board.shelf != nil && board.lentOut
+        let up = layout.form == .tabletUp, wide = layout.form != .lying && !layout.isPhone, row = board.shelf != nil
         // Avec ses titres dessous, la page prend les places de l'accueil.
         let p = layout.point(up ? 60 : 424, up ? 462 : 92)
         let frame = wide && row ? CGRect(x: p.x, y: p.y, width: (up ? 700 : 720) * u, height: (up ? 288 : 366) * u)
@@ -55,15 +55,19 @@ struct HomeLent: View {
             }
         }
         .onChange(of: layout, initial: true) { _, l in stage.homePlace(l.block(wide && row ? .home(titles: true) : .lend)) }
+        // Rendu, la rangée répond de nouveau : pas au doigt déjà parti.
+        .onChange(of: board.lentOut) { if let id = board.host?.id { app.titles.settles(id) } }
         .onChange(of: row) { _, on in if wide { stage.homePlace(layout.block(on ? .home(titles: true) : .lend), moving: true) } }
     }
 
-    /// Au téléphone, après les boutons : ses jeux et ses apps, et pourquoi rien ne s'ouvre.
+    /// Au téléphone, après les boutons : ses jeux et ses apps ; prêté, pourquoi rien ne s'ouvre.
     @ViewBuilder private var titles: some View {
         if let host = board.host, let shelf = board.shelf {
             VStack(spacing: 0) {
-                KNText(Ecran.link(app.titles.opens(host.id) ? "titles.prete" : "titles.inviteT", ["personne": host.name]), .body(15), color: kn.muted, wrap: .balance, align: .center)
-                PhoneTitles(host: host, shelf: shelf, titles: app.titles, off: board.off, app: app, lent: true)
+                if board.lentOut || !app.titles.opens(host.id) {
+                    KNText(Ecran.link(app.titles.opens(host.id) ? "titles.prete" : "titles.inviteT", ["personne": host.name]), .body(15), color: kn.muted, wrap: .balance, align: .center)
+                }
+                PhoneTitles(host: host, shelf: shelf, titles: app.titles, off: board.off, app: app, lent: board.lentOut)
             }
             .padding(.top, 26 * u)
         }

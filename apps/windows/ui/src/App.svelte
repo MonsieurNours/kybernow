@@ -440,7 +440,7 @@
     if (first) select(first.id)
   }
   /** Les jeux et les apps de l'ordinateur choisi : le bloc leur laisse la place, connexion et fin comprises. */
-  const rowShown = $derived(available.titles && !!selected && !selectedConsole && !selectedFriend && titles.of(selected.id).shelf !== 'hidden' && (selected.lend ? titles.of(selected.id).shelf === 'ready' : !(lendWords && loans.shows(selected))))
+  const rowShown = $derived(available.titles && !!selected && !selectedConsole && !selectedFriend && titles.of(selected.id).shelf !== 'hidden' && ((!selected.lend && !(lendWords && loans.shows(selected))) || titles.of(selected.id).shelf === 'ready'))
   /** Où se tient le bloc. */
   /** Un parcours donne son bloc ; sans lui, celui de l'accueil. */
   const stele = $derived(!!selectedConsole && !look.now)

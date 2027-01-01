@@ -1621,7 +1621,7 @@ Fait sur Mac le 29/12/2026 ; les autres apps suivent avec leur lot. Textes : `se
 
 - **En session**, l'hôte lit la demande ou le créneau dans une carte, en haut à droite, avec les mêmes deux boutons, deux minutes au plus ; les autres avis attendent. S'il accepte, ou si l'ami arrive avec un code, la session se ferme et l'accueil dit « Prêté à {prénom} ». Chez l'ami, le préavis vient en grand neuf secondes, puis le compte reste dans le coin. Ni l'un ni l'autre ne prend la manette ou le clavier.
 - **La connexion qui tombe pendant un prêt** ne renvoie jamais à l'accueil sans rien dire : « La connexion s'est coupée. », et l'app demande à la Station si le prêt tient encore. S'il est fini, elle le dit et retire « Revenir ». Une réponse manquée ne finit rien : elle redemande pendant le quart d'heure.
-- **« L'ordinateur est à vous »** se lit une minute, ou jusqu'à ce qu'on choisisse un autre ordinateur. La Station ne dit pas pourquoi le prêt a fini : l'accueil n'affirme pas que l'ami l'a rendu.
+- **« L'ordinateur est à vous »** se lit une minute, ou jusqu'à ce qu'on choisisse un autre ordinateur. Ses jeux et ses apps reviennent tout de suite, sous ce message. La Station ne dit pas pourquoi le prêt a fini : l'accueil n'affirme pas que l'ami l'a rendu.
 - **« Accepter » attend** : la carte et la fenêtre d'une demande ne prennent ni clic ni Entrée pendant une demi-seconde, puis la carte reste jusqu'à la réponse de la Station. Une réponse pas partie dit sa raison.
 - **« Un autre appareil a pris la main »** ne se dit qu'après avoir demandé à la Station si l'ordinateur est prêté.
 - **Le mot de passe d'un ami** est vérifié dans la fenêtre « Emprunter à {hôte} », avant d'ouvrir une session. S'il a changé, « Emprunter » y mène ; l'ancien ne repart plus.

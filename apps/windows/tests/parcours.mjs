@@ -1,6 +1,7 @@
 // node apps/windows/tests/parcours.mjs : ce que les parcours de Link pour Windows garantissent, joué dans Chrome avec les
 // vrais composants. Demande `npm ci --prefix apps/windows/ui`. `-- mot` : seulement les essais dont le nom le contient.
 import assert from 'node:assert/strict'
+import { writeFileSync } from 'node:fs'
 import { ouvreChrome } from '../../../tests/maquettes/moteur/chrome.mjs'
 import { vite } from '../../../tests/maquettes/plateformes/web.mjs'
 
@@ -228,6 +229,29 @@ const essais = {
     assert.equal(await clic(), '', 'invité')
     assert.match(await texte(), /Atelier vous montre ses jeux et ses apps\./)
     assert.match(await texte(), /Tout voir/)
+  },
+  'Prêt rendu : les titres reviennent tout de suite, sous le message': async () => {
+    await p.js(`window.ouverts = []
+      rep.titles_view = { shelf: 'ready', heading: 'Jeux', can_launch: true, resume: null, note: null, sources: [], titles: [1, 2].map((n) => ({ id: 't' + n, name: 'Titre ' + n, game: true, source: 'steam', source_text: 'Steam', image: null, favourite: false, when: '', drawn: { initials: 'T' + n, tint: 0, from: '#4A3FA8', to: '#231C5E' } })) }
+      window.pc = { id: 'rendu', name: 'Atelier', online: true, preview: null, settings: { profile: 'jeu', custom: null }, lend: { name: 'Sam', connected: true, state: 'lent', since: Date.now() / 1000 - 60, until: Date.now() / 1000 + 3600 } }
+      essai.loans.watch([pc])
+      const rien = () => {}
+      window.accueil = essai.pose('HomeScreen', { computers: [pc], selected: pc, discovered: [], thisPc: null, battery: null, retrying: false, error: null, fresh: false, list: 'home', lists: [], lendWords: true, ontitle: (id, t) => ouverts.push(t.id),
+        ...Object.fromEntries(['onlist', 'onselect', 'onconnect', 'onwatch', 'onshow', 'onretry', 'onwake', 'onsettings', 'onunplan', 'onnotice', 'onprofile', 'onadd', 'onjoin', 'onborrow', 'onremovefriend', 'ontakeback', 'onplay', 'onpair', 'onconsolesettings', 'onconsoles', 'onchooseaccount', 'onpssearch', 'onsignin', 'oncancelsignin', 'onswitch', 'onmanage', 'onsignout', 'onapp', 'onpalette', 'onsignup', 'onclosecard', 'onpairedlater', 'onnews'].map((k) => [k, rien])) }); 0`)
+    const clic = () => p.js(`document.querySelector('.titles .row button').click(); ouverts.join()`)
+    assert.ok(await attends(`document.querySelector('.titles .row button')`), 'la rangée, pendant le prêt')
+    await pause(700)
+    assert.match(await texte(), /Prêté à Sam[^]*Reprenez l’ordinateur pour ouvrir un titre\./)
+    assert.equal(await clic(), '', 'prêté : rien ne s’ouvre')
+    // Rendu sous la souris : le clic déjà parti n'ouvre rien, le suivant si.
+    assert.equal(await p.js(`(async () => { const rendu = { ...pc, lend: null }; essai.loans.watch([rendu]); accueil.computers = [rendu]; accueil.selected = rendu; await new Promise((ok) => setTimeout(ok, 60)); document.querySelector('.titles .row button').click(); return ouverts.join() })()`), '')
+    const vu = await texte()
+    assert.match(vu, /L’ordinateur est à vous/)
+    assert.match(vu, /Tout voir/)
+    assert.doesNotMatch(vu, /Reprenez l’ordinateur pour ouvrir/)
+    await pause(600)
+    if (process.env.PHOTO) writeFileSync(process.env.PHOTO, Buffer.from((await p.d('Page.captureScreenshot', { format: 'png' })).data, 'base64'))
+    assert.equal(await clic(), 't1')
   },
 }
 
