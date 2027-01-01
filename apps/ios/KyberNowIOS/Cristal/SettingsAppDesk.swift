@@ -14,6 +14,7 @@ struct AppSettings: View {
     @ObservedObject var accounts: AccountStore
     @ObservedObject var cloud: CloudSync
     @ObservedObject var playstation: PlayStationStore
+    @ObservedObject var near: NearCenter
     var start: RgAppSection?
     let size: CGSize
     let insets: EdgeInsets
@@ -58,7 +59,7 @@ struct AppSettings: View {
             }
         }
         .hdrCalibrationCover(isPresented: $calibrating)
-        .onAppear { if section == nil, let start { section = start.rawValue }; microphones = MicrophoneDevices.list() }
+        .onAppear { if section == nil, let start { section = start.rawValue }; microphones = MicrophoneDevices.list(); near.loadAgreements() }
         .onChange(of: section) { old, _ in if old != nil { aim = nil } }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: DispatchQueue.main)) { _ in
             route = .current
@@ -103,6 +104,7 @@ struct AppSettings: View {
         // Les raccourcis de cet appareil sont dans leur liste : la page y mène.
         d.psn = playstation.accounts.map { a in .init(id: a.id.uuidString, name: a.name ?? String(localized: "Compte PlayStation"), detail: "", paired: true) }
         d.consoles = playstation.consoles.map { c in .init(id: c.id.uuidString, name: c.name, detail: c.model, paired: playstation.paired.contains(c.id)) }
+        d.accepted = near.lines
         let build = info?["CFBundleVersion"] as? String ?? ""
         d.version = AppSpace.shownVersion + (build.isEmpty ? "" : " (\(build))")
         d.system = "\(tablet ? "iPadOS" : "iOS") \(UIDevice.current.systemVersion)"
@@ -177,6 +179,7 @@ struct AppSettings: View {
         case .send: app.settingsPage = nil; app.consoles.openAccounts(.send)
         case let .pair(id): if let c = playstation.consoles.first(where: { $0.id.uuidString == id }) { app.settingsPage = nil; playstation.pairing = PairTarget(console: c, live: playstation.live(c)) }
         case let .console(id): if let c = playstation.consoles.first(where: { $0.id.uuidString == id }) { app.openSettings(c) }
+        case let .dropAccepted(id): near.drop(id)
         case .update, .loginSettings: break
         }
     }

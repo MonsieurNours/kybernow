@@ -43,6 +43,7 @@ pub mod journal;
 pub mod lend;
 pub mod micro;
 pub mod motion;
+pub mod near;
 pub mod playstation;
 pub mod recording;
 pub mod titles;
@@ -680,6 +681,10 @@ unsafe impl Sync for Owner {}
 impl Owner {
     pub(crate) fn new(userdata: *mut c_void, release: Option<unsafe extern "C" fn(userdata: *mut c_void)>) -> Arc<Self> {
         Arc::new(Self { userdata, release })
+    }
+
+    pub(crate) fn userdata(&self) -> *mut c_void {
+        self.userdata
     }
 }
 

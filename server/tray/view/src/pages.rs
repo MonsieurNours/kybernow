@@ -317,6 +317,13 @@ fn blocks(f: &Facts) -> Vec<Value> {
         };
         out.push(json!({ "bare": true, "bar": bar, "buttons": [action] }));
     }
+    // Un appareil est un écran de cet ordinateur : dit tant qu'il l'est, même s'il s'est proposé lui-même.
+    if let Some(on) = extra_displays(f).find(|a| a["state"] == "open").filter(|_| f.answered()) {
+        out.push(json!({
+            "title": is_display(f, on), "text": f.s(if on["place"] == "left" { "station.display.leftText" } else { "station.display.rightText" }, &[]),
+            "buttons": [button("plain", f.s("station.display.remove", &[]), json!({ "cmd": "displayStop", "id": on["id"] }))],
+        }));
+    }
     if let Some(recording) = f.recording() {
         let folder = other_folder(f).map_or_else(|| f.s("stationMenu.inVideosKybernow", &[]), |name| f.s("station.inFolder", &[("dossier", &name)]));
         out.push(json!({
@@ -376,7 +383,71 @@ fn share_rows(f: &Facts) -> Vec<Value> {
         lend["disabled"] = true.into();
         lend["note"] = if f.answered() { f.s("station.lendOff", &[]) } else { String::new() }.into();
     }
-    vec![share, lend]
+    let mut rows = vec![share, lend];
+    if adds_displays(f) {
+        let mut add = row("ecranplus", f.s("station.display.title", &[]), open("display"));
+        if let Some(on) = extra_displays(f).find(|a| a["state"] == "open") {
+            add["value"] = on["to_name"].clone();
+        }
+        rows.insert(0, add);
+    }
+    rows
+}
+
+/// Cet ordinateur sait prendre un appareil comme écran (docs/ecran-en-plus.md).
+fn adds_displays(f: &Facts) -> bool {
+    f.answered() && f.state["near"]["can"].as_array().is_some_and(|c| c.iter().any(|w| w == "screen"))
+}
+
+/// Les demandes d'écran, d'ici ou d'un appareil, la dernière à la fin.
+pub(crate) fn extra_displays<'a>(f: &Facts<'a>) -> impl DoubleEndedIterator<Item = &'a Value> + use<'a> {
+    f.state["near"]["asked"].as_array().into_iter().flatten().filter(|a| a["what"] == "screen")
+}
+
+/// « iPad est un écran de cet ordinateur ».
+pub(crate) fn is_display(f: &Facts, ask: &Value) -> String {
+    f.s("station.display.isDisplay", &[("n", ask["to_name"].as_str().unwrap_or_default())])
+}
+
+/// « Ajouter un écran » : les appareils dont l'app est ouverte, un bouton par côté.
+fn display(f: &Facts) -> Value {
+    if !adds_displays(f) {
+        return Value::Null;
+    }
+    let s = |key: &str| f.s(&format!("station.display.{key}"), &[]);
+    let live = extra_displays(f).find(|a| a["state"] != "ended");
+    let stop = |a: &Value, text: String| button("plain", text, json!({ "cmd": "displayStop", "id": a["id"] }));
+    let people: Vec<Value> = match live {
+        Some(a) => {
+            let text = match a["state"].as_str() {
+                Some("open") if a["place"] == "left" => s("shownLeft"),
+                Some("open") => s("shownRight"),
+                Some("accepted") => s("opening"),
+                _ => s("waiting"),
+            };
+            let label = if a["state"] == "open" { s("remove") } else { s("cancel") };
+            vec![json!({ "id": a["id"], "name": a["to_name"], "text": text, "buttons": [stop(a, label)] })]
+        }
+        None => {
+            let ready = f.state["near"]["devices"].as_array().into_iter().flatten().filter(|d| d["can"].as_array().is_some_and(|c| c.iter().any(|w| w == "screen")));
+            ready
+                .map(|d| {
+                    if d["busy"] == true {
+                        return json!({ "id": d["id"], "name": d["name"], "text": s("busy") });
+                    }
+                    let side = |place: &str| button("plain", s(place), json!({ "cmd": "displayAsk", "id": d["id"], "place": place }));
+                    json!({ "id": d["id"], "name": d["name"], "text": "", "buttons": [side("left"), side("right")] })
+                })
+                .collect()
+        }
+    };
+    // Pourquoi la dernière demande n'a rien donné ; rien quand on l'a arrêtée soi-même.
+    let why = extra_displays(f).next_back().filter(|_| live.is_none()).and_then(|a| match a["end"].as_str() {
+        Some(k @ ("refused" | "expired" | "gone" | "failed")) => Some(s(k)),
+        _ => None,
+    });
+    let empty = people.is_empty();
+    json!({ "title": s("title"), "text": if empty { s("nobody") } else { s("intro") }, "why": why, "people": people })
 }
 
 fn home(f: &Facts, head: Value) -> Value {
@@ -640,7 +711,7 @@ pub(crate) fn panel(f: &Facts, head: Value) -> Value {
         "os": f.raw["os"], "lang": f.lang.code(),
         "home": home(f, head),
         "station": station(f),
-        "share": share(f), "lend": lend(f), "web": web(f),
+        "share": share(f), "lend": lend(f), "web": web(f), "display": display(f),
         "asks": asks(f),
         "waiting": f.raw["waiting"] == true || f.busy().is_some(),
         // Une action longue (démarrer, mettre à jour) : ce qui attend se voit tout de suite.

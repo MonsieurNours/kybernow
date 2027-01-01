@@ -113,6 +113,8 @@ function choice(name, label, options, current) {
 
 // ── Pages ───────────────────────────────────────────────────────────────────
 
+const person = (p) => `<li><div><b>${esc(p.name)}</b><small>${esc(p.text)}</small></div>${(p.buttons ?? []).map(button).join('')}${(p.actions ?? []).map((a) => `<button type="button" class="round" ${act(a.cmd)} ${off(held(a.cmd))} ${typeof a.on === 'boolean' ? `aria-pressed="${a.on}"` : ''} aria-label="${esc(a.text)}, ${esc(p.name)}" title="${esc(a.text)}">${pic(a.icon)}</button>`).join('')}</li>`
+
 const PAGES = {
   home: ({ home }) => head(home.head) + problem() + picture(home.picture) + (home.actions ? `<section class="block bare">${buttons(home.actions)}</section>` : '') + home.blocks.map(block).join('') + computers(home.computers) + titles(home.titles) + rows(home.groups),
   station: ({ station }) => back(station.title) + problem() + rows(station.groups),
@@ -122,9 +124,10 @@ const PAGES = {
       const screens = v.screens?.map((s) => `<button type="button" ${act(s.cmd)} ${off(held(s.cmd))}>${s.image ? `<img src="${esc(s.image)}" alt="">` : `<span class="blank"><i style="aspect-ratio:${Number(s.ratio[0]) || 16}/${Number(s.ratio[1]) || 9}"></i></span>`}<b>${esc(s.title)}</b><small>${esc(s.text)}</small></button>`)
       return `${back(v.title)}<p class="text">${esc(screens ? T.share.chooseTheScreenToShare : T.loadingScreens)}</p>${problem()}${screens ? `<div class="screens">${screens.join('')}</div>` : ''}`
     }
-    const person = (p) => `<li><div><b>${esc(p.name)}</b><small>${esc(p.text)}</small></div>${(p.buttons ?? []).map(button).join('')}${(p.actions ?? []).map((a) => `<button type="button" class="round" ${act(a.cmd)} ${off(held(a.cmd))} ${typeof a.on === 'boolean' ? `aria-pressed="${a.on}"` : ''} aria-label="${esc(a.text)}, ${esc(p.name)}" title="${esc(a.text)}">${pic(a.icon)}</button>`).join('')}</li>`
     return `${back(v.title)}${v.code ? shared(v.code, T.share.shareQrCode) : ''}<p class="text">${esc(v.text)}</p>${linkNote(v)}${problem()}<ul class="people">${v.people.map(person).join('')}</ul><section class="block bare">${buttons(v.buttons)}</section>`
   },
+  display: ({ display: v }) =>
+    `${back(v.title)}<p class="text">${esc(v.text)}</p>${v.why ? `<p class="text quiet" role="status">${esc(v.why)}</p>` : ''}${problem()}${v.people.length ? `<ul class="people">${v.people.map(person).join('')}</ul>` : ''}`,
   lend({ lend: v }) {
     if (v.code) return `${back(v.title)}${shared(v.code, T.share.shareQrCode)}<p class="text">${esc(v.text)}</p>${linkNote(v)}${problem()}<section class="block bare">${buttons(v.buttons)}</section>`
     if (v.why !== undefined) return `${back(v.title)}<p class="text">${esc(v.why)}</p>${problem()}`
@@ -149,6 +152,7 @@ const PAGES = {
 function settle() {
   const ask = state.asks[page]
   if (page === 'web' && !state.web) page = 'home'
+  if (page === 'display' && !state.display) page = 'home'
   if (!ask && !PAGES[page] && !state.pages?.[page]) page = 'home'
 }
 const html = () => `<div class="page">${state.asks[page] ? PAGES.ask(state, state.asks[page]) : state.pages?.[page] ? given(state.pages[page]) : PAGES[page](state)}</div>`
