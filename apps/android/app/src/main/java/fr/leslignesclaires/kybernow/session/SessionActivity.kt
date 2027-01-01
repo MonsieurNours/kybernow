@@ -573,7 +573,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                 .put("virtual_display", false)
                 .put("settings", settings)
                 .put("auto_reconnect", host.settings.reconnect)
-                .put("gamepad_xbox360", host.settings.xbox360)
+                .put("gamepad_xbox360", host.settings.xbox360).put("pad_view", host.settings.padView)
                 .put("clipboard", false)
                 .put("combo", host.settings.combo)
                 .put("warns_idle", true)
@@ -594,7 +594,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                 .put("virtual_display", false)
                 .put("settings", settings)
                 .put("auto_reconnect", host.settings.reconnect)
-                .put("gamepad_xbox360", host.settings.xbox360)
+                .put("gamepad_xbox360", host.settings.xbox360).put("pad_view", host.settings.padView)
                 .put("clipboard", false)
                 .put("combo", host.settings.combo)
                 .put("warns_idle", true)
@@ -613,7 +613,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             .put("virtual_display", host.virtualDisplay && host.settings.virtualDisplay)
             .put("settings", settings)
             .put("auto_reconnect", host.settings.reconnect)
-            .put("gamepad_xbox360", host.settings.xbox360)
+            .put("gamepad_xbox360", host.settings.xbox360).put("pad_view", host.settings.padView)
             .put("clipboard", host.settings.clipboard && !tv)
             .put("combo", host.settings.combo)
                 .put("warns_idle", true)
@@ -661,8 +661,6 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         // « Stylet : Pression / Souris » de cet ordinateur (« Pression » pour un invité ou un emprunt) : dit au cœur juste
         // après le départ, qui le garde pour chaque chaîne d'entrées de la session.
         Native.sessionSetPenMode(handle, host.settings.pen)
-        // « Manette vue par les jeux » de cet ordinateur ; « Auto » pour un invité ou un emprunt, qui ne la règlent pas.
-        Native.setPadView(handle, host.settings.padView)
         // Micro retenu allumé pour cet ordinateur : dit au cœur juste après le départ ; l'autorisation perdue entre-temps
         // (« Seulement cette fois ») est redemandée, sans avis à l'arrivée.
         if (ui.micChoice) {

@@ -43,6 +43,9 @@
     "mode_screens": "avec plusieurs écrans, chacun garde la définition du vôtre",
     "account_no_kyber_token": "Cette Station ne donne pas encore de jeton aux comptes KyberNow : mettez-la à jour.",
     "internal": "erreur interne de la session",
+    "reconnecting": "Reconnexion…",
+    "sound_lost": "Le son s'est arrêté. Reconnectez-vous pour le retrouver.",
+    "image_lost": "L'image s'est arrêtée. Reconnectez-vous pour la retrouver.",
     "no_image": "l'ordinateur n'envoie pas d'image (son encodeur ne répond pas : voir son journal dans Admin, Système › Journaux)",
     "unauthorized": "le serveur Kyber de l'ordinateur ne reconnaît pas encore le compte de cet appareil : dans Admin, redémarrez la Station (Système), puis réessayez",
     "tls": "le certificat du serveur Kyber de l'ordinateur ne correspond pas à celui que donne Admin",
@@ -172,6 +175,16 @@
     "recording": "L’enregistrement en cours peut s’arrêter.",
     "guests": "Vos invités perdront l’image quelques secondes.",
     "failed": "L’ordinateur n’a pas pu prendre cette taille. L’image reste en {width} × {height}."
+  },
+  "upscale": {
+    "off": "Affine l’image quand elle est plus petite que cet écran.",
+    "screen": "cet écran",
+    "window": "cette fenêtre",
+    "fits": "L’image a déjà la taille de {place}.",
+    "near": "L’image a presque la taille de {place} : l’agrandir n’y gagnerait rien.",
+    "active": "De {from} aux {to} de {place}.",
+    "slow": "Coupé tout seul : cet appareil n’allait pas assez vite.",
+    "cut": "L’agrandissement s’est coupé : cet appareil n’allait pas assez vite."
   },
   "pyrowave": {
     "lowered": "Définition ramenée à {width} × {height} pour tenir dans {mbps} Mbit/s.",

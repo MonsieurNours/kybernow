@@ -116,6 +116,8 @@ public final class StreamView: NSView {
     }
     /// La souris est-elle en mode jeu en ce moment.
     public var isRelative: Bool { relative.active }
+    /// Pixels de l'image par point de la vue.
+    public var pixelsPerPoint: CGFloat { surface.pixelsPerPoint }
     /// Barre de l'app ouverte : la souris redevient absolue pour s'en servir.
     public var relativeSuspended = false { didSet { evaluateRelative() } }
     /// La souris est-elle relative en ce moment (pour la barre et les menus).
@@ -134,6 +136,13 @@ public final class StreamView: NSView {
         layer.actions = ["position": NSNull(), "bounds": NSNull(), "contents": NSNull(), "hidden": NSNull()]
         return layer
     }()
+    /// Ce pointeur est tracé dans l'image de la vidéo, pas dans une couche au-dessus (docs/surimpressions-mac.md).
+    public var paintsPointer = false { didSet { if paintsPointer != oldValue { hidePointer(); updatePointerLayer() } } }
+    private let paintedPointer = OverlayPointer()
+    private func hidePointer() {
+        pointerLayer.isHidden = true
+        surface.pointer = nil
+    }
     private var windowObservers: [NSObjectProtocol] = []
     /// Veille, écrans éteints, changement d'utilisateur (centre de NSWorkspace).
     private var workspaceObservers: [NSObjectProtocol] = []
@@ -284,7 +293,7 @@ public final class StreamView: NSView {
     private func updatePointerLayer(_ known: PointerLayer.State? = nil) {
         let state = known ?? pointer.state
         guard relative.active, !state.remoteHidden, let shape = state.shape, let host = state.remotePosition, let layout else {
-            pointerLayer.isHidden = true
+            hidePointer()
             return
         }
         // Même taille que le pointeur du Mac (voir applyCursorShape).
@@ -292,6 +301,10 @@ public final class StreamView: NSView {
         var hostPos = kynput_Position(x: host.x, y: host.y)
         var local = kynput_Position(x: 0, y: 0)
         kynput_video_layout_host_to_local(layout, &hostPos, &local)
+        if paintsPointer {
+            surface.pointer = paintedPointer.piece(shape.image, PointerLayer.frame(shape: shape, local: CGPoint(x: local.x, y: local.y), factor: factor), scale: surface.pixelsPerPoint)
+            return
+        }
         // La position annoncée est la pointe (point actif) ; vue non retournée : y vers le haut.
         // L'image seulement quand la forme change, pas à chaque mouvement.
         if (pointerLayer.contents as AnyObject?) !== (shape.image as AnyObject) { pointerLayer.contents = shape.image }
@@ -441,7 +454,7 @@ public final class StreamView: NSView {
     private func endRelative(warp: Bool) {
         guard relative.active else { return }
         relative.stop()
-        pointerLayer.isHidden = true
+        hidePointer()
         input?.setRelative(false)
         onRelativeChanged?(false)
         guard warp, let layout, let host = pointer.state.remotePosition, let window, let screen = window.screen ?? NSScreen.screens.first else { return }

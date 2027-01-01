@@ -1,0 +1,42 @@
+# Les surfaces d'une session sur Mac
+
+[English](surimpressions-mac.en.md)
+
+Le 29/12/2026, un écran 4K à 160 Hz s'est bloqué pendant une session. La cause n'est pas prouvée. La piste suivie : une vue posée sur la vidéo fait passer l'écran de l'image directe à une image composée par macOS, et change sa cadence.
+
+**Principe.** macOS ne doit voir qu'une couche, celle de la vidéo. La barre, les panneaux et les avis sont tracés dans la même passe Metal.
+
+## Comment
+
+1. Les vues SwiftUI restent dans la fenêtre, dans une enveloppe à l'opacité 0 (`PaintVeil`). La vue elle-même reste entière : transparente, elle ne dessinerait rien. Clics, clavier et VoiceOver s'adressent à elles.
+2. `SurfacePainter` (`apps/macos/KyberNow/Cristal/SurfacesPeintes.swift`) peint la vue dans une texture quand elle change : une demande, puis deux peintures identiques de suite, et il s'arrête.
+3. Avis, cartes, chiffres gardés à l'écran et raccourcis se trouvent d'après ce qui se voit dans la vue : une surface nouvelle passe d'elle-même dans l'image. Le bouton flottant et les consoles prennent le même chemin.
+4. `VideoRenderer` pose la texture au pixel près, avec l'image de la vidéo. Le front à 45°, son trait de lumière et le flou des maquettes (26 points) sont calculés dans cette passe.
+5. Le pointeur de l'ordinateur, en mode jeu, est posé à sa dernière place connue avec chaque image. Au départ d'une session, l'image du bloc s'efface dans la vidéo : sa couche attend au-dessus, le temps que deux images la portent, puis s'en va.
+6. La vidéo mène. L'image affichée n'est redessinée que si la vidéo n'en a pas donné depuis un soixantième de seconde.
+
+Éteint d'office tant que l'essai sur écran n'a pas eu lieu. Un secours sans ligne dans les réglages, lu au départ d'une session : `defaults write <app> surfacesPeintes -bool YES` l'allume, `NO` rend l'ancien affichage. Au lancement, `-surfacesPeintes YES` vaut pour cette fois. Le journal dit au départ de chaque session lequel sert, sur quel écran et à quelle cadence. Si l'image s'arrête (écran bloqué), la vue de cet écran se montre de nouveau ; le bouton flottant reste dans l'image du sien.
+
+## Mesures (M4 Max, hors écran, 3840 × 2160)
+
+| | Coût |
+|---|---|
+| Aucune surface ouverte | rien : ni peinture, ni passe de plus |
+| Barre et statistiques ouvertes, à chaque image | + 0,16 ms de puce graphique, dont 0,1 pour le flou |
+| Pendant l'ouverture | + 0,20 ms |
+| Une seconde de mesures, statistiques ouvertes | 7 ms de fil principal en tout, par tranches de 1,6 ms au plus |
+| Ouverture : tout peindre | 11 ms, par tranches de 4,3 ms au plus ; la surface paraît ensuite |
+| Attente de la souris, statistiques ouvertes, 1 000 envois par seconde | médiane 0,01 ms, 99 % sous 2,1 ms ; ancien affichage : 0,01 et jusqu’à 1,6, selon la charge du Mac |
+| Rien de neuf | 0,2 ms par relevé, quatre relevés |
+
+Temps de processeur, code optimisé, Mac pas tout à fait au repos. Entre deux tranches, la souris et le clavier passent. `LayerScan` repère ce qui a changé sans rien dessiner : SwiftUI remplace le contenu d’une couche au lieu de le modifier. Cinquante changements au hasard donnent la même image qu’une peinture entière, à un pixel de bord près.
+
+## Pas encore fait
+
+- Encore au-dessus de la vidéo : la couche du bloc pendant les premières images du fondu, la question de macOS à la fin d'un prêt, et ce que macOS pose lui-même.
+- La connexion, l'image coupée et la fin : aucune vidéo ne bouge, la vue SwiftUI se montre comme avant.
+- L'arrivée des éléments d'un panneau, l'un après l'autre, pendant l'ouverture.
+- Les infobulles sont des fenêtres de macOS, qui feraient composer l'image : retirées quand ce tracé est allumé, leur texte reste au lecteur d'écran. À tracer dans l'image.
+- Sur écran : si une vue à l’opacité 0 laisse l’image directe. Clics, lecteur d’écran et conduite sans souris sont vérifiés, dans une fenêtre hors des écrans.
+
+Essais : `apps/macos/tests/peintre` (le peintre seul, à chaque PR), `apps/macos/tests/peinture` (la vraie interface, hors écran, app construite d'abord), `apps/macos/tests/surimpression` (sur écran, avec l'accord de son utilisateur ; `suite.sh` joue `temoin` à 60 puis 160 images par seconde, `integree` et `transparente`, les deux derniers 20 s, avec l'enveloppe de l'app).

@@ -70,7 +70,7 @@ async fn accept(ep: &quinn::Endpoint, base: &quinn::ServerConfig) -> (quinn::Con
 async fn connect(relay: &RelayAddr, addr: SocketAddr, roots: Option<Arc<RootCertStore>>, alpn: &[u8], kind: Kind, auth: Option<&ClientAuth>) -> Result<quinn::Connection, String> {
     let tls = tls::client_config(relay, roots, alpn, auth).map_err(|e| e.to_string())?;
     let cfg = quic::client_config(tls, kind, CLIENT_KEEP_ALIVE)?;
-    let ep = quic::client_endpoint(addr).map_err(|e| e.to_string())?;
+    let ep = quinn::Endpoint::client((std::net::Ipv4Addr::UNSPECIFIED, 0).into()).map_err(|e| e.to_string())?;
     ep.connect_with(cfg, addr, &relay.host).map_err(|e| e.to_string())?.await.map_err(|e| e.to_string())
 }
 

@@ -52,12 +52,13 @@ class PadLatencyTest {
     /** Ce que coûte un appui et sa vibration, 7 500 mesures en mémoire et un calcul en cours : toutes gardées, aucune série écartée. */
     @Test fun mesurerCoutePeu() {
         val p = PadTimes()
-        repeat(7_500) { p.add(0, 1.0 + it % 97, 2.0 + it % 97); p.read(8L * it + 1); p.rumbleWritten(3) }
+        repeat(7_500) { val now = p.clock(); p.add(now.toLong() - it % 97, now, now + 1); p.read(8L * it + 1); p.rumbleWritten(3) }
+        assertEquals("de quoi calculer", 7_500, p.last()!!.events)
         val stop = java.util.concurrent.atomic.AtomicBoolean()
         val reader = Thread { while (!stop.get()) p.last() }.apply { start() }
         val costs = (1..1_200).map {
             val t = System.nanoTime()
-            p.add(0, 1.0, 2.0); p.read(60_000L + 8 * it); p.rumbleAsked(); p.rumbleWritten(3)
+            val now = p.clock(); p.add(now.toLong(), now, now); p.read(60_000L + 8 * it); p.rumbleAsked(); p.rumbleWritten(3)
             (System.nanoTime() - t) / 1e6
         }.sorted()
         stop.set(true)
