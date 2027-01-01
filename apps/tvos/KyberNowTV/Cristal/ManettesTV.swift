@@ -366,6 +366,8 @@ struct GamepadsView: View {
     @State private var tilts: Set<UInt32> = []
     @State private var shake = 0
     @State private var left: Date?
+    /// Le dernier appui sur Rond (ou B), de n'importe quelle manette.
+    @State private var circle: Date?
 
     private var pads: [TVPadFacts] {
         #if DEBUG
@@ -393,6 +395,7 @@ struct GamepadsView: View {
             .onReceive(bridge.$pads) { plugged = $0 }
             .onReceive(bridge.$live) { now in
                 motion.live = now.mapValues(TVPadLive.init)
+                if trying, now.values.contains(where: { $0.pressed.contains("b") }) { circle = Date() }
                 let t = Set(now.filter { $0.value.tilt != nil }.keys)
                 if t != tilts { tilts = t }
                 if let id = pad?.id, let l = motion.live[id] { follow(l) }
@@ -420,7 +423,8 @@ struct GamepadsView: View {
     /// Retour. À l'essai, Rond arrive aussi par là : seule la télécommande en sort d'un appui.
     private func back() -> Bool {
         if trying {
-            if bridge.live.values.contains(where: { $0.pressed.contains("b") }) { return false }
+            // Bref, il est déjà relâché quand son « Retour » arrive.
+            if bridge.live.values.contains(where: { $0.pressed.contains("b") }) || circle.map({ Date().timeIntervalSince($0) < 0.6 }) == true { return false }
             finish()
             return false
         }

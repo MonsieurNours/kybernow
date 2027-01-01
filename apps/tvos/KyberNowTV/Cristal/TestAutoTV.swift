@@ -8,9 +8,20 @@ import SwiftUI
 
 private func g(_ key: String, _ values: [String: String] = [:]) -> String { Ecran.games("autoTest." + key, values) }
 
-/// Présente la page du test ; ouvert depuis les réglages d'un ordinateur, c'est sa page qui le suit.
+/// Présente la page du test. Depuis les réglages d'un ordinateur, les mesures se suivent sur place ; la page vient
+/// avec les réglages proposés, ou avec l'échec, et reste jusqu'à la réponse.
 struct AutoTestPresenter: ViewModifier {
     @ObservedObject var model: AutoTestModel
+    /// Les dernières étapes vues, pour la page qui n'arrive qu'à la fin.
+    @State private var steps: [AutoTestStep] = []
+    /// La page est venue des réglages : « Refaire le test » s'y suit aussi.
+    @State private var full = false
+
+    private var panel: AutoTestModel.Panel? {
+        guard let p = model.panel, p.origin == .settings, !full else { return model.panel }
+        if case .running = model.phase { return nil }
+        return p
+    }
 
     private var show: TVAutoTest.Show {
         switch model.phase {
@@ -21,8 +32,12 @@ struct AutoTestPresenter: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        content.fullScreenCover(item: Binding(get: { model.panel?.origin == .settings ? nil : model.panel }, set: { if $0 == nil, model.panel != nil { model.cancel() } })) { _ in
-            TVAutoTest(show: show, apply: { model.apply() }, again: { model.start() }, cancel: { model.cancel() })
+        content.onChange(of: model.phase) { _, p in
+            if case let .running(s) = p { steps = s } else if model.panel != nil { full = true }
+        }
+        .onChange(of: model.panel == nil) { _, none in if none { full = false } }
+        .fullScreenCover(item: Binding(get: { panel }, set: { if $0 == nil, model.panel != nil { model.cancel() } })) { _ in
+            TVAutoTest(show: show, before: steps, apply: { model.apply() }, again: { model.start() }, cancel: { model.cancel() })
                 .knTheme(model.host?.crystal ?? .spectre, alwaysDark: true)
         }
     }

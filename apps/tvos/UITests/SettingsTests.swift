@@ -129,9 +129,78 @@ final class SettingsTests: XCTestCase {
         usleep(600_000)
         for _ in 0 ..< 4 where focused(app).label != "Auto" { press(.down) }
         press(.select)
-        for _ in 0 ..< 40 where focused(app).label != "Profil" { sleep(1) }
+        XCTAssertTrue(app.buttons["Appliquer"].waitForExistence(timeout: 40), "les réglages proposés, sur leur page")
+        sleep(1)
+        XCTAssertEqual(focused(app).label, "Appliquer")
+        // Rien n'a changé tant qu'on n'applique pas.
+        press(.menu)
+        sleep(1)
+        XCTAssertEqual(check(app, "proposition refusée"), "Auto")
+        press(.menu)
+        sleep(1)
+        XCTAssertEqual(focused(app).value as? String, "Jeu", "refusée, rien ne change")
+        press(.select)
+        usleep(700_000)
+        for _ in 0 ..< 4 where focused(app).label != "Auto" { press(.down) }
+        press(.select)
+        XCTAssertTrue(app.buttons["Appliquer"].waitForExistence(timeout: 40))
+        sleep(1)
+        press(.select)
+        sleep(2)
         XCTAssertEqual(check(app, "test fini"), "Profil")
         XCTAssertEqual(focused(app).value as? String, "Auto")
+    }
+
+    /// Un test raté se recommence sur place, et rien n'est resté bloqué en le quittant.
+    func testFailedAutoTestCanBeRetried() {
+        let app = launch(["-screen", "settings", "-demoAutoFails", "YES"])
+        XCTAssertTrue(app.buttons["Commandes"].waitForExistence(timeout: 6))
+        sleep(1)
+        press(.right)
+        usleep(700_000)
+        press(.select)
+        usleep(700_000)
+        for _ in 0 ..< 4 where focused(app).label != "Auto" { press(.down) }
+        press(.select)
+        XCTAssertTrue(app.buttons["Réessayer"].waitForExistence(timeout: 20))
+        sleep(1)
+        press(.select)
+        sleep(3)
+        XCTAssertTrue(app.buttons["Réessayer"].waitForExistence(timeout: 20), "« Réessayer » relance le test")
+        press(.menu)
+        sleep(1)
+        XCTAssertEqual(check(app, "échec quitté"), "Auto")
+        for _ in 0 ..< 4 where focused(app).label != "Bureau" { press(.up) }
+        press(.select)
+        sleep(1)
+        XCTAssertEqual(focused(app).value as? String, "Bureau", "on choisit encore un profil")
+    }
+
+    /// Un double appui ouvre la rubrique, et s'arrête là.
+    func testDoublePressOnlyOpens() {
+        let app = launch(["-screen", "settings"])
+        XCTAssertTrue(app.buttons["Commandes"].waitForExistence(timeout: 6))
+        sleep(1)
+        for s in ["Commandes", "Prêt"] {
+            for _ in 0 ..< 12 where focused(app).label != s { press(.down) }
+            XCTAssertEqual(focused(app).label, s)
+            press(.select)
+            sleep(1)
+            let row = focused(app).label, before = focused(app).value as? String
+            press(.left)
+            sleep(1)
+            XCTAssertEqual(focused(app).label, s)
+            remote.press(.select)
+            remote.press(.select)
+            sleep(1)
+            XCTAssertEqual(check(app, "double appui sur \(s)"), row, "la rubrique s'ouvre, et rien d'autre")
+            XCTAssertEqual(focused(app).value as? String, before, "sa première ligne n'a pas bougé")
+            press(.left)
+            sleep(1)
+        }
+        press(.left)
+        sleep(1)
+        XCTAssertTrue(app.buttons["Commandes"].exists, "« gauche » ne ferme pas la page")
     }
 
     /// Hors ligne : ses rubriques sont fermées, et l'on peut le réveiller de là.
