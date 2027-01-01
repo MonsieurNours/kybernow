@@ -234,6 +234,7 @@ fn main() {
         capabilities: Some(caps),
         account: None,
         title: None,
+        pad_view: None,
     };
     let params = match what.as_str() {
         "ecran" => {
