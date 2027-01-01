@@ -85,13 +85,31 @@ final class SessionController: SessionModel {
     func idleStay() { engine?.stay() }
     /// Les demandes de prêt déjà vues.
     @Published var lendSeen: Set<String> = []
+    @Published var shareAnswered: Set<String> = []
     /// À l'arrivée, les trois premières fois : où est le menu.
     @Published private(set) var menuReminder = false
+    /// Cette session dit où est le menu : le rappel des raccourcis se tait.
+    private var menuComesFirst = false
+    /// « Le réseau ralentit » : du débit voulu à celui visé (Mbit/s).
+    @Published private(set) var weakNotice: (from: Int, to: Int)?
+    private var weakNetwork = WeakNetwork()
+    /// L'image a été allégée pour cette session.
+    private var lightened = false
+    private let loanWatch = LoanWatch()
     /// Ce que la session a pris au départ : changé depuis, il attend la prochaine.
     private(set) var startedAudio = AudioChoice.auto
     private(set) var startedClipboard = true
     /// La manette dans le tiroir.
     let deck = KNDeck()
+    /// L'appareil est un écran de plus (Cristal/NearTouch.swift) : « Arrêter » revient, ou l'écran se retire.
+    @Published var stirred = 0
+    var lastStir = 0.0
+    @Published private(set) var withdrawing = false
+    /// « Ajouter un écran » a pris la place du panneau de l'ordinateur.
+    @Published var addingDisplay = false
+    @Published var addPlace = NearPlace.right
+    /// Une demande est partie d'ici : son échec se dit.
+    @Published var asking = false
     /// Écrans de l'ordinateur (choix dans la barre, sans écran virtuel).
     @Published private(set) var screens: [KyberDisplay] = []
     @Published private(set) var shownDisplay: UInt32?
@@ -183,6 +201,23 @@ final class SessionController: SessionModel {
     init(borrow source: BorrowSource, store: HostStore, onFinish: @escaping (SessionController) -> Void) {
         self.onFinish = onFinish
         super.init(.borrow(source), store: store, streamView: Self.makeView())
+    }
+
+    /// Cet appareil devient un écran de `host` : la Station vient de faire l'écran.
+    init(near opened: NearOpened, host: Host, store: HostStore, onFinish: @escaping (SessionController) -> Void) {
+        self.onFinish = onFinish
+        super.init(.display(opened, host), store: store, streamView: Self.makeView())
+    }
+
+    /// Un mot bref des appareils proches (SessionNear.swift).
+    func nearHint(_ text: String) { show(notice: text, for: 4, icon: "monitor") }
+
+    /// Une session commence sur l'ordinateur : le mot se lit, puis l'image se
+    /// referme. La Station attend une seconde et demie.
+    func withdraw() {
+        guard near != nil, !withdrawing else { return }
+        withdrawing = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { [weak self] in self?.end() }
     }
 
     private static func makeView() -> StreamView {
@@ -388,7 +423,10 @@ final class SessionController: SessionModel {
     /// La première image est affichée, sous le bloc : il s'ouvre et l'on y entre.
     override func revealed() {
         // Où est le menu : les trois premières sessions d'un ordinateur ici.
-        if ArrivalNotice.due(for: host.id) {
+        // Un invité ou un ami garde le rappel des raccourcis.
+        // Un écran de plus n'a pas de menu.
+        menuComesFirst = !isVisitor && near == nil && ArrivalNotice.due(for: host.id)
+        if menuComesFirst {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
                 guard let self, self.phase == .streaming, !self.barOpen else { return }
                 self.menuReminder = true
@@ -398,6 +436,53 @@ final class SessionController: SessionModel {
         watchTouches()
         steps.picture()
         stage?.enter(video: videoArea) { [weak self] in self?.engine?.snapshot(maxWidth: 1600) }
+    }
+
+    override func showShortcutsReminder(after delay: TimeInterval) {
+        if !menuComesFirst { super.showShortcutsReminder(after: delay) }
+    }
+
+    /// La Station dit si le prêt de cet ami tient encore ; fini, « Revenir » s'en va.
+    /// Venu par un code, elle n'en dit rien : le quart d'heure décide.
+    private func watchLoan() {
+        guard !store.demo else { return }
+        loanWatch.start(ask: { [weak self] in
+            guard let source = self?.borrowSource, case let .account(login, password) = source.credentials else { return nil }
+            return (try? await Lend.status(source.target, login: login, password: password))?.mine
+        }, over: { [weak self] in
+            guard let self, canComeBack, case .failed = phase else { return }
+            lendEndText = String(localized: "Le prêt est terminé.")
+            let close = HomeAction(id: "close", title: said("close")) { [weak self] in self?.dismissFailure() }
+            lendPage = .farewell(LendFarewell(title: String(localized: "Le prêt est terminé.").replacingOccurrences(of: "'", with: "’"), actions: [close]), farewell)
+        })
+    }
+
+    // MARK: Le réseau ralentit
+
+    private func followNetwork(_ s: VideoStats) {
+        guard !isVisitor, near == nil, let aim = s.target else { return }
+        guard weakNetwork.tells(wanted: Double(aim.profile), aimed: Double(aim.bitrate), byNetwork: aim.reason == 1, free: phase == .streaming && !barOpen && noticeShown == nil) else { return }
+        weakNotice = (Int(aim.profile / 1_000_000), Int(aim.bitrate / 1_000_000))
+        let told = weakNetwork.told
+        DispatchQueue.main.asyncAfter(deadline: .now() + 14) { [weak self] in if self?.weakNetwork.told == told { self?.weakNotice = nil } }
+    }
+
+    func dismissWeak() { weakNotice = nil }
+    func seeWhy() { weakNotice = nil; openPanel(.state) }
+
+    /// L'image peut encore s'alléger : plus grande que 1080p à 60 images par seconde, sur un écran fait pour la session.
+    var canLighten: Bool {
+        let m = streamMode
+        return virtualDisplay && !lightened && host.settings.display != .physical && m.width * m.height * max(m.refresh, 60) > 1920 * 1080 * 60
+    }
+
+    /// « Alléger l'image » : 1920 × 1080 à 60 Hz, pour cette session seulement.
+    func lighten() {
+        weakNotice = nil
+        guard canLighten else { return }
+        lightened = true
+        engine?.setMode(SessionEngine.Mode(width: 1920, height: 1080, refresh: 60))
+        show(notice: Ecran.session("weakNetwork.pictureAt19201080And"))
     }
 
     /// Où l'image se montre dans la fenêtre, en points : entière, centrée, bandes noires comprises.
@@ -413,7 +498,8 @@ final class SessionController: SessionModel {
     var stagePage: StagePage {
         if let lendPage { return lendPage }
         if let problem { return .problem(problem) }
-        guard revealedAt == nil else { return .none }
+        // Un écran de plus : le bloc attend au bord, sans page.
+        guard revealedAt == nil, near == nil else { return .none }
         switch phase {
         case .preparing where borrowFlow != nil && loan == nil:
             // L'emprunt d'abord : l'hôte, ou l'ordinateur qui se prépare.
@@ -452,6 +538,7 @@ final class SessionController: SessionModel {
             return .farewell(LendFarewell(title: words, text: bye, actions: [close]), farewell)
         }
         guard canComeBack else { return nil }
+        watchLoan()
         return .farewell(LendFarewell(title: said("theConnectionDropped"), text: said("theComputerWillWaitFor", ["t": "%t"]), clock: LendClock(end: Date().addingTimeInterval(900), total: 900),
                                       actions: [HomeAction(id: "back", title: said("comeBack"), kind: .primary) { [weak self] in self?.comeBack() }, close]), farewell)
     }
@@ -467,7 +554,8 @@ final class SessionController: SessionModel {
         }
         let reason = message.prefix(1).uppercased() + message.dropFirst(), name = isVisitor ? title : host.name
         steps.stop()
-        stage?.trouble()
+        // Une session oubliée n'est pas une panne : rien ne sonne.
+        stage?.trouble(quiet: idleEnded != nil)
         if let idleEnded, !isBorrower {
             let back = idleEnded.comeBack.map { HomeAction(id: "back", title: $0, kind: .primary) { [weak self] in self?.comeBackIdle() } }
             problem = .ended(name, sentence: idleEnded.text, lead: nil, actions: [back, home].compactMap { $0 })
@@ -549,13 +637,15 @@ final class SessionController: SessionModel {
         let settings = host.settings
         stageTitles = Available.titles && AppModel.shared?.titles.shelves[host.id] != nil
         stage?.sessionBegins()
+        if let near { stage?.byEdge(near.place, in: windowSize) }
         // « Comme cet écran » : l'écran externe s'il est branché, sinon celui de l'appareil.
-        let mode = ExternalDisplay.shared.mode(for: settings) ?? DeviceDisplay.mode(for: settings, screen: deviceScreen)
+        let mode = near.map { (width: $0.mode.width, height: $0.mode.height, refresh: $0.mode.refresh) }
+            ?? ExternalDisplay.shared.mode(for: settings) ?? DeviceDisplay.mode(for: settings, screen: deviceScreen)
         modeLabel = SessionModel.modeLabel(mode.width, mode.height, mode.refresh)
         streamMode = mode
         configureView()
         observeApp()
-        if ExternalDisplay.shared.scene != nil { useExternal(true, adapt: false) }
+        if near == nil, ExternalDisplay.shared.scene != nil { useExternal(true, adapt: false) }
         // Après la mise à jour : `@Published` émet avant l'affectation, et
         // `useExternal` relit l'écran (mode et HDR de la TV branchée).
         externalWatch = ExternalDisplay.shared.$scene.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] scene in
@@ -597,6 +687,7 @@ final class SessionController: SessionModel {
         engine.onKeyboard = { [weak self] in self?.autoKeyboard($0) }
         engine.onIdle = { [weak self] in self?.idleChanged($0) }
         engine.onIdleEnd = { [weak self] in self?.idleEnded = $0 }
+        followUpscale(engine)
         streamView.tapGoesThroughKeyboard = { [weak self, weak engine] in
             self?.keyboardAuto == true && engine?.keyboardTapGoesThrough == true
         }
@@ -638,6 +729,40 @@ final class SessionController: SessionModel {
         }
     }
 
+    // MARK: - Agrandissement (docs/agrandissement.md)
+
+    private var upscaleWatch: AnyCancellable?
+
+    /// Le réglage suit l'ordinateur, d'où qu'on le change : panneau Image,
+    /// Réglages ouverts par-dessus la session, profil. L'image ne repart pas.
+    private func followUpscale(_ engine: SessionEngine) {
+        engine.setUpscale(host.settings.upscaleSettings)
+        engine.onUpscaleCut = { [weak self] in self?.show(notice: UpscaleRule.cutNotice, for: 6, icon: "monitor") }
+        upscaleWatch = $host.map(\.settings).removeDuplicates { ($0.upscale, $0.upscaleSettings) == ($1.upscale, $1.upscaleSettings) }.dropFirst()
+            .sink { [weak self, weak engine] new in
+                // `host` a encore son ancienne valeur ici.
+                guard let self else { return }
+                engine?.setUpscale(new.upscaleSettings, again: SessionRules.upscaleAgain(was: self.host.settings.upscale, now: new.upscale))
+            }
+    }
+
+    /// Ce que dit le cœur, et s'il s'est coupé tout seul ; nil : cet appareil ne sait pas le faire.
+    var upscaleState: (help: String, cut: Bool)? {
+        // Stage Manager, écran partagé : l'image tient dans une fenêtre.
+        let windowed = !external && (streamView.window.map { $0.bounds.size != $0.screen.bounds.size } ?? false)
+        guard let engine, let help = engine.upscaleHelp(window: windowed) else { return nil }
+        if case .tooSlow = engine.upscaleReport?.state { return (help, true) }
+        return (help, false)
+    }
+
+    /// L'interrupteur du panneau. Coupé tout seul, le réglage n'a pas changé : on
+    /// lui redonne sa chance ici.
+    func setUpscale(_ on: Bool) {
+        let same = host.settings.upscale == on
+        edit(live: false) { $0.upscale = on }
+        if on, same { engine?.setUpscale(host.settings.upscaleSettings, again: true) }
+    }
+
     private func launch(_ engine: SessionEngine, _ params: SessionEngine.Params) {
         do {
             try engine.start(params)
@@ -661,6 +786,12 @@ final class SessionController: SessionModel {
             .first { $0.session.role == .windowApplication }?.screen ?? UIScreen.main
     }
 
+    /// La fenêtre de l'app, zones sûres comprises (Stage Manager : pas tout l'écran).
+    private var windowSize: CGSize {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .first { $0.session.role == .windowApplication }?.keyWindow?.bounds.size ?? deviceScreen.bounds.size
+    }
+
     private var deviceName: String {
         DeviceDisplay.isPad ? String(localized: "l'iPad") : String(localized: "l'iPhone")
     }
@@ -669,7 +800,8 @@ final class SessionController: SessionModel {
     /// de session (`adapt`), Admin refait l'écran virtuel à la taille du
     /// nouvel écran, puis l'image repart dessus (avis « adaptation »).
     private func useExternal(_ on: Bool, adapt: Bool) {
-        guard on != external, phase != .ending, phase != .ended else { return }
+        // Un écran de l'ordinateur reste celui de cet appareil.
+        guard near == nil, on != external, phase != .ending, phase != .ended else { return }
         let display = ExternalDisplay.shared
         external = on
         keepInputs()
@@ -687,14 +819,15 @@ final class SessionController: SessionModel {
     }
 
     private func configureView() {
-        streamView.directTouch = prefs.directTouch
+        // Un écran de plus se touche là où l'on pose le doigt (la Station refuse les mouvements sans position).
+        streamView.directTouch = prefs.directTouch || near != nil
         streamView.pointerSpeed = prefs.pointerSpeed
         streamView.appleISOKeyboard = prefs.appleISOKeyboard
         // Face à une Station Mac, ⌘ part comme ⌘ (réglage ni montré ni appliqué).
         streamView.commandAsControl = host.commandAsControl
         streamView.mouseMode = host.settings.mouse.streamMode
         streamView.onTap = { [weak self] in self?.setBar(false) }
-        streamView.onTopEdgeSwipe = { [weak self] in self?.setBar(true) }
+        streamView.onTopEdgeSwipe = { [weak self] in self?.near == nil ? self?.setBar(true) : self?.stir() }
         streamView.onStickyChanged = { [weak self] in self?.sticky = $0 }
         streamView.onPencil = { [weak self] in self?.pencilArrived() }
         // Clavier de l'iPad : ⌃⌥⌘C, D, P, R, S, V comme sur Mac, et ⌃⌥⌘/
@@ -708,7 +841,7 @@ final class SessionController: SessionModel {
         gamepads.rumbleEnabled = prefs.rumble
         // La manette à l'écran de la dernière fois : elle prend sa place tout
         // de suite, et s'annonce dès que les entrées rejoignent l'ordinateur.
-        if host.settings.screenPad { showScreenPad(true) }
+        if near == nil, host.settings.screenPad { showScreenPad(true) }
     }
 
     /// La fenêtre de la session perd le premier plan (autre app, verrouillage,
@@ -796,6 +929,7 @@ final class SessionController: SessionModel {
         sessionLosses.frames += stats.lostFrames
         sessionLosses.packets += stats.lostPackets
         followCodec()
+        followNetwork(stats)
         if measured || networkWeak != wasWeak { objectWillChange.send() }
     }
 
@@ -821,8 +955,11 @@ final class SessionController: SessionModel {
     // MARK: - Barre
 
     func setBar(_ open: Bool) {
+        // Un écran de l'ordinateur n'a pas de menu : un mot, et « Arrêter ».
+        guard near == nil else { return }
         guard phase == .streaming || !open else { return }
         if !open {
+            if addingDisplay { setAddingDisplay(false) }
             padMode = false
             deck.clear()
         }
@@ -1514,6 +1651,7 @@ final class SessionController: SessionModel {
 
     override func finish() {
         guard phase != .ended else { return }
+        loanWatch.stop()
         phase = .ended
         if !isVisitor { store.setSessionViaRelay(host, false) }
         // L'emprunt pas encore abouti : la demande est retirée chez l'hôte.

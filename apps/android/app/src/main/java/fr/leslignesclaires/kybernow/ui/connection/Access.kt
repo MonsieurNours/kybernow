@@ -74,7 +74,7 @@ fun ReinstalledPage(name: String, before: String, now: String, form: Form, accep
     var shown by remember { mutableStateOf(open) }
     Journey(
         form, t.link("start.reinstalled.thisDeviceNoLongerRecognises", "n" to name), modifier, Who(name), t.link("start.reinstalled.thatsNormalIfYouReinstalled"), back = back, top = top, bottom = bottom, start = start, width = width,
-        acts = listOf(JourneyAct(t.link("start.reinstalled.iReinstalledIt"), Kind.Primary, enabled = ready, go = accept), JourneyAct(t.link("start.reinstalled.dontConnect"), go = refuse)),
+        acts = listOf(JourneyAct(t.link("start.reinstalled.iReinstalledIt"), Kind.Primary, enabled = ready, go = accept), JourneyAct(t.link("start.reinstalled.dontConnect"), first = true, go = refuse)),
     ) {
         val compare = t.link("start.reinstalled.compareBeforeAndNow")
         val row = @Composable { ink: Color ->

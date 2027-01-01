@@ -78,6 +78,9 @@ uint8_t kn_block_phase(KnBlock *b);
 KnBlockPlace kn_block_place(KnBlock *b);
 bool kn_block_tick(KnBlock *b, double now, KnBlockFrame *out);
 void kn_block_home_at(bool first, double ms, double *opacity, double *shift);
+/* Un écran en plus : le bloc à cheval sur le bord par où l'image entre. S'y rendre en KN_BLOCK_EDGE_MOVE ms. */
+#define KN_BLOCK_EDGE_MOVE 360.0
+KnBlockPlace kn_block_edge_place(bool right, double width, double height);
 
 /* Les étapes d'une connexion : ce que montre l'écran. Tout va de 0 à 1. */
 typedef struct KnSteps KnSteps;

@@ -83,10 +83,10 @@ struct Screen: View {
         }
 
         let d = UserDefaults.standard, asked = ["YES": true, "NO": false, "1": true]
-        expect(!SurfacePainter.asked, "le nouveau dessin est éteint d'office")
+        expect(SurfacePainter.asked == nil && SurfacePainter.traces(variable: true) && !SurfacePainter.traces(variable: false), "d'office : allumé sur un écran à cadence variable, éteint ailleurs")
         for (text, on) in asked {
             d.setVolatileDomain(["surfacesPeintes": text], forName: UserDefaults.argumentDomain)
-            expect(SurfacePainter.asked == on, "-surfacesPeintes \(text) au lancement : \(on ? "allumé" : "éteint")")
+            expect(SurfacePainter.asked == on && SurfacePainter.traces(variable: !on) == on, "-surfacesPeintes \(text) au lancement : \(on ? "allumé" : "éteint") sur tous les écrans")
         }
         d.setVolatileDomain([:], forName: UserDefaults.argumentDomain)
         await wait(0.5)
@@ -100,7 +100,15 @@ struct Screen: View {
         turns = 0
         p.poke()
         await wait(1)
-        expect(turns > 0 && turns < 30, "sans changement, le peintre s'arrête (\(turns) tours)")
+        expect(turns > 0 && turns < 40, "sans changement, le peintre s'arrête (\(turns) tours)")
+        // Un fondu dont les images tardent (Mac chargé) : deux relevés pareils en route ne sont pas la fin.
+        p.poke()
+        for i in 1...6 { m.number = Double(i) * 3; try? await Task.sleep(for: .milliseconds(140)) }
+        await wait(0.9)
+        expect(compare().off <= 6, "changements espacés, une seule demande au début : la peinture finit juste")
+        turns = 0
+        await wait(1.2)
+        expect(turns == 0, "puis plus aucun relevé (\(turns))")
         var seed: UInt64 = 29_12_2026, wrong = 0
         func dice(_ n: Int) -> Int { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Int(seed >> 33) % n }
         for _ in 0..<30 {

@@ -18,6 +18,7 @@ struct TouchBoard: View {
     let insets: EdgeInsets
     @State private var back = false
     @State private var gate = ListGate()
+    @State private var noticeGate = ListGate()
     /// Le tiroir garde sa page pendant qu'il se referme.
     @State private var page: SessionBarPart?
     /// Le dernier avis montré : il reste dessiné pendant qu'il se retire.
@@ -37,11 +38,14 @@ struct TouchBoard: View {
     var body: some View {
         let kn = KNPalette(dark: true, tint: session.host.crystal)
         ZStack(alignment: .topLeading) {
+            if let near = session.near { AsDisplayBoard(session: session, near: near, insets: insets) }
             if session.external { ExternalSurface().allowsHitTesting(false).transition(.opacity) }
             if streaming, session.screenPad { pad }
             // Coupée, elle reste sous le voile, à sa place.
-            if streaming || lost, !session.barOpen, session.shortcuts == nil { handle }
-            notices(kn)
+            if session.near == nil {
+                if streaming || lost, !session.barOpen, session.shortcuts == nil { handle }
+                notices(kn)
+            }
             if session.figuresPinned, streaming, !(session.barOpen && session.panel == .state) {
                 PinnedFigures(items: session.pinnedItems).environment(\.sessionFlat, true)
                     .padding(EdgeInsets(top: 0, leading: 0, bottom: max(12, insets.bottom), trailing: 12 + edge))
@@ -123,6 +127,8 @@ struct TouchBoard: View {
     @ViewBuilder private func panel(_ part: SessionBarPart, _ high: CGFloat) -> some View {
         let close = { session.setBar(false) }
         switch part {
+        case .computer where session.addingDisplay:
+            AddDisplayPanel(facts: session.addDisplayFacts, maxHeight: high, close: { session.setAddingDisplay(false); close() }) { session.change($0) }
         case .computer: ComputerPanel(facts: session.computerFacts, maxHeight: high, close: close) { session.change($0) }
         case .state: FiguresPanel(facts: session.figureFacts, maxHeight: high, close: close) { session.change($0) }
         case .picture:
@@ -177,8 +183,8 @@ struct TouchBoard: View {
         return ZStack {
             if let n = now ?? last {
                 KNSurface(shown: now != nil, space: Self.space, radius: 8, chamfer: 12, gone: { last = nil }) {
-                    SessionNotice(icon: n.icon, tint: n.warns ? kn.warn : nil, title: n.title, combo: n.combo, text: n.text, actions: n.actions, close: n.close,
-                                  room: size.width - 2 * (form == .side ? insets.trailing : 0), wraps: form == .sheet)
+                    SessionNotice(icon: n.icon, tint: n.warns ? kn.warn : nil, title: n.title, combo: n.combo, text: n.text, actions: n.actions.map { a in NoticeAction(a.id, a.title, primary: a.primary) { noticeGate.run(a.run) } }, close: n.close,
+                                  room: size.width - 2 * (form == .side ? insets.trailing : 0), wraps: form == .sheet, paired: n.paired)
                 }
                 .id(n.id)
             }
@@ -187,8 +193,10 @@ struct TouchBoard: View {
         .frame(width: size.width, height: size.height, alignment: .top)
         .allowsHitTesting(!(now?.actions.isEmpty ?? true) || now?.close != nil)
         .onChange(of: now?.id, initial: true) { _, _ in
-            guard let now else { return }
+            guard let now else { noticeGate.show([]); return }
             last = now
+            // Il paraît pendant qu'on joue : ses boutons attendent une demi-seconde.
+            noticeGate.show([now.id])
             UIAccessibility.post(notification: .announcement, argument: [now.title, now.text].compactMap { $0 }.joined(separator: ". "))
         }
     }
@@ -217,8 +225,8 @@ struct TouchBoard: View {
         ZStack {
             SessionCut()
             KNSurface(shown: true, space: Self.space, radius: 10, chamfer: SessionDialog.chamfer) {
-                SessionDialog(title: t("connectionLost.theConnectionDropped"), text: t("connectionLost.yourComputerKeepsRunningThe"), status: t("connectionLost.reconnecting"), actions: [
-                    NoticeAction("leave", session.isWatching ? Share.watchWord(.stop) : session.isGuest ? t("leave.leave") : t("common.disconnect")) { gate.run { session.end() } },
+                SessionDialog(title: t("connectionLost.theConnectionDropped"), text: session.near == nil ? t("connectionLost.yourComputerKeepsRunningThe") : NearText.lost(session.host.name), status: t("connectionLost.reconnecting"), actions: [
+                    NoticeAction("leave", session.near != nil ? Ecran.link("titles.useAsDisplay.stop") : session.isWatching ? Share.watchWord(.stop) : session.isGuest ? t("leave.leave") : t("common.disconnect")) { gate.run { session.end() } },
                     NoticeAction("again", t("connectionLost.tryAgain"), primary: true) { gate.run { session.connectAgain() } },
                 ].filter { $0.id != "again" || !session.isVisitor })
             }
@@ -283,6 +291,8 @@ extension SessionController {
     var noticeShown: NoticeFacts? {
         guard streamingOrBack, shortcuts == nil, idle == nil else { return nil }
         if let copied, copied == t("share.linkCopied") { return NoticeFacts(id: "copied", icon: .ok, text: copied) }
+        // Une minute pour répondre : elle passe devant les autres avis.
+        if let nearNotice { return nearNotice }
         if let g = asks.first, !sharePanelOpen {
             return NoticeFacts(id: "ask." + g.id, icon: .sessionPartage, title: t("share.wantsToJoin", ["n": g.name]), text: ShareText.requestDetail(g), actions: [
                 NoticeAction("no", t("common.decline")) { [weak self] in self?.answer(g, false) },
@@ -291,6 +301,12 @@ extension SessionController {
         }
         // La carte du prêt passe devant : les autres avis attendent.
         if lendAsked != nil { return nil }
+        if let w = weakNotice {
+            var actions = [NoticeAction("why", t("weakNetwork.seeWhy")) { [weak self] in self?.seeWhy() }]
+            if canLighten { actions.append(NoticeAction("lighten", t("weakNetwork.lightenThePicture"), primary: true) { [weak self] in self?.lighten() }) }
+            return NoticeFacts(id: "weak", icon: .sessionStats, warns: true, title: t("weakNetwork.theNetworkIsSlowingDown"), text: t("weakNetwork.theBitrateWentFromTo", ["n": "\(w.from)", "m": "\(w.to)"]), actions: actions,
+                               close: { [weak self] in self?.dismissWeak() })
+        }
         if pyrowaveBanner {
             return NoticeFacts(id: "pyrowave", icon: .alerte, warns: true, title: pyrowaveBannerTitle, text: [PyroWaveText.bannerBody, loweredText].compactMap { $0 }.joined(separator: " "),
                                actions: isVisitor ? [] : [NoticeAction("hevc", PyroWaveText.switchToHEVC, primary: true) { [weak self] in self?.switchToHEVC() }],
@@ -321,10 +337,18 @@ extension SessionController {
 
     private var streamingOrBack: Bool { phase == .streaming }
     /// Les demandes qui attendent ; un créneau qui commence n'en est pas une.
-    private var asks: [ShareGuest] { isVisitor ? [] : share.requests }
+    private var asks: [ShareGuest] { isVisitor ? [] : share.requests.filter { !shareAnswered.contains($0.id) } }
     var lendAsked: LendRequest? { isVisitor || lendPanelOpen ? nil : lend.requests.first { !lendSeen.contains($0.id) } }
 
-    private func answer(_ g: ShareGuest, _ yes: Bool) { Task { await share.answer(g, accept: yes) } }
+    /// Répondue, la demande ne reparaît pas le temps que l'ordinateur la retire de sa liste.
+    private func answer(_ g: ShareGuest, _ yes: Bool) {
+        shareAnswered.insert(g.id)
+        Task {
+            await share.answer(g, accept: yes)
+            try? await Task.sleep(for: .seconds(4))
+            shareAnswered.remove(g.id)
+        }
+    }
     /// `yes` nil : on a compris, le créneau suit son cours.
     func answerLend(_ q: LendRequest, _ yes: Bool?) {
         lendSeen.insert(q.id)

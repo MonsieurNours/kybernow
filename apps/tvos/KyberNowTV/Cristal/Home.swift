@@ -71,7 +71,7 @@ struct TVHome: View {
                     others.padding(.top, 984 * u).modifier(TVGoesUp())
                 }
                 .modifier(TVLevel(state: state, layout: layout))
-                TVHomeLegend(state: state, solo: board.host.map { !titles.opens($0.id) } ?? true, hold: withTitles, computer: board.host)
+                TVHomeLegend(state: state, solo: board.lentOut || board.host.map { !titles.opens($0.id) } ?? true, hold: withTitles, computer: board.host)
                     .padding(.trailing, 86 * u).padding(.bottom, 30 * u)
                     .frame(width: 1920, height: 1080, alignment: .bottomTrailing)
             }
@@ -90,6 +90,24 @@ struct TVHome: View {
                 state.back = next
                 Task { await giveBack(false) }
             }
+            .onChange(of: gone, initial: true) { _, g in
+                // Prêté, ou plus de liste : « Tout voir » se ferme pour de bon.
+                if g { app.allTitles = nil }
+            }
+            .onChange(of: board.lentOut) { _, lent in
+                // « Tout voir » quitte la rangée : son focus passe au dernier titre, à côté.
+                guard lent, state.kept == "tout" else { return }
+                let near = board.host.flatMap { titles.ordered($0.id).prefix(9).last.map { "ti-\($0.id)" } }
+                let here = state.last == "tout"
+                state.kept = near
+                guard here, !covered, state.back == nil, let near else { return }
+                tv.settles()
+                state.back = near
+                Task { await giveBack(false) }
+            }
+            // « Reprendre l'ordinateur » devient « Reprendre tout de suite » au même endroit : un second appui
+            // déjà parti n'enlève pas ses deux minutes à la personne.
+            .onChange(of: hero.actions.first?.title) { _, _ in tv.settles() }
             .onChange(of: board.index, initial: true) { _, i in app.lastIndex = i }
             .onChange(of: board.current?.id) { _, id in
                 // Celui que l'on regardait a disparu : le suivant ne prend pas un appui déjà parti.
@@ -132,6 +150,11 @@ struct TVHome: View {
 
     @State private var tv = TVFocus()
 
+    private var gone: Bool {
+        guard let id = app.allTitles else { return false }
+        return app.store.lends[id]?.isLent == true || titles.shelves[id] == nil
+    }
+
     private func top(_ hero: HomeHero) -> CGFloat {
         if case .silent = hero.detail { return withTitles ? 112 : 220 }
         return withTitles ? 136 : 300
@@ -171,7 +194,7 @@ struct TVHome: View {
     /// La rangée a encore cet élément.
     private func holds(_ id: String) -> Bool {
         guard let host = board.host else { return false }
-        return id == "tout" ? titles.opens(host.id) : titles.ordered(host.id).prefix(9).contains { "ti-\($0.id)" == id }
+        return id == "tout" ? !board.lentOut && !titles.ordered(host.id).isEmpty : titles.ordered(host.id).prefix(9).contains { "ti-\($0.id)" == id }
     }
 
     /// Une fenêtre se ferme : le focus revient d'où l'on venait, même si tvOS
@@ -379,10 +402,6 @@ private struct TVHero: View {
 
     /// « Regarder » à côté de « Se connecter », quand le compte a les deux droits.
     private var actions: [HomeAction] {
-        if case let .borrowed(c)? = board.current {
-            // Retirer se confirme.
-            return hero.actions.map { a in a.id == "remove" ? HomeAction(id: a.id, title: a.title) { app.removing = .borrowed(c) } : a }
-        }
         guard let h = board.host, !board.off, hero.actions.first?.id == "connect", app.store.canWatch(h), !app.store.watchOnly(h) else { return hero.actions }
         return hero.actions + [HomeAction(id: "watch", title: Share.watchWord(.action), icon: .oeil) { app.watch(h) }]
     }

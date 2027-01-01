@@ -251,11 +251,14 @@ class LendUiTest {
     }
 
     @Test
-    fun aSlotRequest_saysTheSlot_andCannotBeDeclined() {
+    fun aSlotRequest_saysTheSlot_andCanBeCancelledOnce() {
         panel(LendView(true, LendHostState.FREE, requests = listOf(request("r1", "Léa", slot = true))))
-        rule.onNodeWithText("Créneau de Léa$thin: l'ordinateur lui est prêté dans 2${nbsp}min.").assertExists()
+        rule.onNodeWithText("Créneau de Léa. L’ordinateur lui est prêté dans", substring = true).assertExists()
         rule.onNodeWithText("Accepter").assertHasClickAction()
         rule.onNodeWithText("Refuser").assertDoesNotExist()
+        afterHold()
+        rule.onNodeWithText("Pas cette fois").performClick()
+        assertEquals(listOf("Léa refusé"), actions.calls)
     }
 
     @Test
@@ -293,17 +296,18 @@ class LendUiTest {
     }
 
     @Test
-    fun aLendRequest_isAnnouncedInACapsule_thatOpensThePanel() {
+    fun aLendRequest_isAnsweredInItsCapsule() {
         val ui = host()
         show(FormFactor.PHONE) { SessionOverlay(ui) }
-        ui.state.capsule.value = Capsule.LendRequest("Léa")
+        ui.state.lend.value = LendView(true, LendHostState.FREE, requests = listOf(request("r1", "Léa")))
+        ui.state.capsule.value = Capsule.LendRequest("Léa", id = "r1")
         rule.onNodeWithText("Léa veut emprunter l'ordinateur.").assertExists()
         // Elle vient d'arriver : un appui déjà parti n'y répond pas.
-        rule.onNodeWithText("Voir").performClick()
+        rule.onNodeWithText("Accepter").performClick()
         assertEquals(emptyList<String>(), actions.calls)
         afterHold()
-        rule.onNodeWithText("Voir").performClick()
-        assertEquals(listOf("prêter"), actions.calls)
+        rule.onNodeWithText("Accepter").performClick()
+        assertEquals(listOf("Léa accepté"), actions.calls)
     }
 
     // MARK: - La session d'emprunt

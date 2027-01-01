@@ -141,7 +141,7 @@ Le même banc, 25 s par essai, avec la file cachée vidée. « Avant » est comp
 | Bureau, 15 Mbit/s | 0,7 s | **143 ms** | 124 → 108 ms | 68 → 99 % |
 | Bureau, 15 Mbit/s, écran qui bouge puis s'arrête | 0,56 s | **160 ms** | 119 → 99 ms | 99 → 98 % |
 
-- **À côté d'un envoi de fichiers**, vider la file cachée ne coûte rien : en alternant six fois, 210 ms en moyenne avec et sans, 10 arrêts par minute contre 18. Un premier essai isolé avait donné 407 ms et 70 arrêts ; neuf autres ne l'ont pas retrouvé. La trace montre un ou deux essais de vidage par minute, et le voisin presque toujours reconnu.
+- **À côté d'un envoi de fichiers**, vider la file cachée ne coûte rien : en alternant six fois, 210 ms en moyenne avec et sans, 10 arrêts par minute contre 18. Un premier essai isolé avait donné 407 ms et 70 arrêts ; huit autres ne l'ont pas retrouvé. La trace montre un ou deux essais de vidage par minute, et le voisin presque toujours reconnu.
 - **Compatibilité** : la Station d'après face à l'app 0.13.5 donne les mêmes retards que face à la nouvelle. La Station 0.13.5 face à la nouvelle app garde les siens : rien ne casse, rien ne s'améliore.
 - **Vraies sessions** (x264, Bureau puis autres profils) : 15 Mbit/s, 161 et 114 ms ; 50 Mbit/s et un envoi de fichiers, 160 à 230 ms contre 8 à 9 s. L'app au cœur 0.13.5 face à la nouvelle Station : 56 et 58 ms avec 0,05 % de pertes, 90 à 198 ms à 15 Mbit/s ; la nouvelle app face à la Station 0.13.5 : 4,8 à 6,3 s avec les mêmes pertes, comme aujourd'hui. Cette Station 0.13.5 est le vrai Kyber installé, avec l'Admin d'une Station d'essai.
 

@@ -1,5 +1,10 @@
 package fr.leslignesclaires.kybernow.session
 
+import android.os.SystemClock
+import androidx.compose.runtime.produceState
+import fr.leslignesclaires.kybernow.core.Lend
+import fr.leslignesclaires.kybernow.ui.home.duration
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,7 +64,7 @@ private const val UNREACHABLE = 1
 class ProblemActions(val home: () -> Unit, val again: () -> Unit, val join: () -> Unit = {}, val password: () -> Unit = {}, val compare: () -> Unit = {}, val wake: () -> Unit = {}, val account: () -> Unit = {})
 
 /** L'état de la page d'échec : [diagnosis] arrive après la réponse de l'ordinateur. */
-class ProblemState { var diagnosis by mutableStateOf(Diagnosis.UNKNOWN); var restarted = false }
+class ProblemState { var diagnosis by mutableStateOf(Diagnosis.UNKNOWN); var restarted = false; /** Fermée par un autre appareil, ou depuis Admin. */ var elsewhere = false }
 
 /**
  * La page d'une session qui n'aboutit pas ou qui s'arrête : ce que l'on sait tout de suite, puis ce que l'ordinateur en
@@ -78,6 +83,10 @@ fun sessionProblem(ui: SessionUi, e: Ended, s: ProblemState, a: ProblemActions):
     // Fermée faute d'activité : ce n'est pas une panne, « Revenir » refait la même connexion.
     ui.state.idleEnd?.let { x -> return p.ended(x.text, "", x.comeBack?.takeIf { !ui.guest }?.let { JourneyAct(it, Kind.Primary, go = a.again) }) }
     ui.state.shareEndText?.let { return p.ended(it, "", JourneyAct(t.link("home.join"), Kind.Primary, go = a.join)) }
+    if (s.elsewhere) return Problem(
+        Who(name, Dot.Off), t.session("openElsewhere.theSessionOnHasEnded", "n" to name), t.session("openElsewhere.anotherDeviceTookOverOr"),
+        acts = listOf(JourneyAct(t.session("openElsewhere.takeBackControl"), Kind.Primary, go = a.again), JourneyAct(t.link("start.common.backToHome"), go = a.home)),
+    )
     if (ui.guest) return p.failed(failedTitle(ui, seen), reason, null)
     if (e.error == Core.relayErrorText(RelayFailure.ACCESS_OFF.code, name)) return p.remoteOff()
     if (seen) return p.stopped(reason, a.again)
@@ -111,13 +120,24 @@ private fun borrowProblem(ui: SessionUi, e: Ended, a: ProblemActions): Problem {
     val text = e.error.orEmpty()
     if (over) return Problem(Who(ui.computerName, Dot.Off), text.trimEnd('.'), acts = listOf(home.copy(kind = Kind.Primary)))
     val back = ui.comeBack
-    val title = failedTitle(ui, seen)
+    // L'image était là : la connexion s'est coupée, et le prêt tient encore (on le redemande), jusqu'au bout du quart d'heure.
+    val title = if (seen) t.settings("lend.theConnectionDropped").trimEnd('.') else failedTitle(ui, seen)
+    if (ui.comeBackOver) return Problem(Who(ui.computerName, Dot.Off), stringResource(R.string.lend_end_over).trimEnd('.'), acts = listOf(home.copy(kind = Kind.Primary)))
+    val hint = if (seen && ui.comeBackUntil > 0) t.settings("lend.theComputerWillWaitFor", "t" to duration(Lend.roundUpToMinute(remaining(ui.comeBackUntil)))) else stringResource(R.string.lend_come_back_hint)
     return when (back?.step) {
         ComeBack.Step.WAITING -> Problem(Who(ui.computerName, Dot.Waiting), stringResource(R.string.lend_waiting, ui.lender), stringResource(R.string.lend_come_back_hint), acts = listOf(JourneyAct(t.link("start.common.cancel")) { ui.actions.comeBackCancel() }))
-        ComeBack.Step.WORKING -> Problem(Who(ui.computerName, Dot.Waiting), title, stringResource(R.string.lend_come_back_hint), acts = listOf(JourneyAct(stringResource(R.string.lend_preparing), Kind.Primary, enabled = false) {}, home))
+        ComeBack.Step.WORKING -> Problem(Who(ui.computerName, Dot.Waiting), title, hint, acts = listOf(JourneyAct(stringResource(R.string.lend_preparing), Kind.Primary, enabled = false) {}, home))
         else -> Problem(
-            Who(ui.computerName), title, listOf(back?.message.orEmpty().ifBlank { sentence(text) }, stringResource(R.string.lend_come_back_hint)).filter { it.isNotBlank() }.joinToString(" "),
+            Who(ui.computerName), title, listOf(back?.message.orEmpty().ifBlank { sentence(text) }, hint).filter { it.isNotBlank() }.joinToString(" "),
             acts = listOf(JourneyAct(stringResource(R.string.lend_come_back), Kind.Primary) { ui.actions.comeBack() }, home), journal = true,
         )
     }
+}
+
+/** Les secondes qui restent jusqu'à [until] (`elapsedRealtime`), relues toutes les dix secondes. */
+@Composable
+private fun remaining(until: Long): Long {
+    fun left() = ((until - SystemClock.elapsedRealtime()) / 1000).coerceAtLeast(0)
+    val now by produceState(left(), until) { while (true) { delay(10_000); value = left() } }
+    return now
 }

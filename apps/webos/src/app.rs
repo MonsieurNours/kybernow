@@ -88,6 +88,8 @@ pub enum PathKind {
     Direct,
     Relay,
     RelayTcp,
+    /// Hors de chez soi, d'un appareil à l'autre (docs/connexion-directe.md).
+    DirectAway,
 }
 
 impl PathKind {
@@ -97,6 +99,7 @@ impl PathKind {
             PathKind::Direct => tr("Direct", "Direct"),
             PathKind::Relay => tr("Par le relais", "Via the relay"),
             PathKind::RelayTcp => tr("Par le relais (TCP)", "Via the relay (TCP)"),
+            PathKind::DirectAway => tr("Connexion directe", "Direct connection"),
         }
     }
 
@@ -111,6 +114,7 @@ impl PathKind {
             PathKind::Direct => "direct",
             PathKind::Relay => "relay",
             PathKind::RelayTcp => "relay_tcp",
+            PathKind::DirectAway => "direct_away",
         }
     }
 }
@@ -162,6 +166,8 @@ pub struct HostLive {
     /// Mise à jour des Stations : le bandeau, la puce et l'avis, calculés par la couche appareil avec le cœur
     /// (`station_offer`) à chaque tour de boucle.
     pub offer: crate::station_offer::StationOffer,
+    /// Hors de chez soi, la Station laisse cet appareil la mettre à jour (`station_offer::look_away`).
+    pub far_update: bool,
 }
 
 /// Le HDR que la Station annonce (`GET /api/stream/info` : `hdr: { available, reason }`), miroir de celui du cœur
@@ -320,6 +326,8 @@ pub enum StationRefusal {
     /// Station 0.4.9 ou plus ancienne.
     Unsupported,
     RequiresSetup,
+    /// Coupé, la demande de mise à jour partie (`StationError::may_have_started`).
+    Cut,
     /// Le message d'Admin ou du cœur : rien à installer, déjà en cours, injoignable…
     Other(String),
 }
@@ -1184,6 +1192,8 @@ pub struct SessionUi {
     /// Finie d'ici : « Se déconnecter », « Annuler », « Rendre l'ordinateur ». Sinon, et depuis quand, d'ailleurs.
     pub quit: bool,
     pub elsewhere: Option<Instant>,
+    /// Prêté, peut-être : sa page attend la réponse de la Station, au plus tard à cette heure.
+    pub lend_wait: Option<Instant>,
     /// Une session que personne n'utilise : l'avis, puis la fin.
     pub idle: Option<IdleUi>,
     pub idle_end: Option<IdleEndUi>,
@@ -1245,6 +1255,7 @@ impl SessionUi {
             light: false,
             quit: false,
             elsewhere: None,
+            lend_wait: None,
             idle: None,
             idle_end: None,
         }
@@ -1255,6 +1266,12 @@ impl SessionUi {
         let mut s = Self::new(key, &crate::model::borrowed_title(&b.host), Profile::Jeu, false);
         s.borrow = Some(b);
         s
+    }
+
+    /// Un état reçu ne change rien à l'écran. Après « Annuler » ou « Se déconnecter », seule la fin compte : des premières images
+    /// déjà en route ne rouvrent pas la session. Finie d'ailleurs, l'image reste jusqu'à la raison.
+    pub fn deaf_to(&self, ending: bool, ended: bool) -> bool {
+        !ended && if self.quit { !ending } else { ending && self.streamed && self.ps.is_none() && !self.visitor() }
     }
 
     /// Une session sur l'ordinateur de quelqu'un d'autre (invité d'un partage, emprunt) : ni profil, ni réglages, ni
@@ -2056,6 +2073,13 @@ impl App {
         self.found.iter().filter(|f| !self.store.hosts.iter().any(|h| h.address == f.address && h.port == f.port) && !of_account(f)).collect()
     }
 
+    /// Ce que l'on voit sur le réseau. L'ordre ne change pas sous les doigts : chacun garde sa place, les nouveaux vont à la fin.
+    pub fn set_found(&mut self, mut list: Vec<Found>) {
+        list.sort_by_key(|f| (f.name.to_lowercase(), f.key()));
+        list.sort_by_key(|f| self.found.iter().position(|o| o.key() == f.key()).unwrap_or(usize::MAX));
+        self.found = list;
+    }
+
     /// La place, maintenant, de l'ordinateur désigné par `key` ([`Found::key`]) ; `None` : il n'est plus là.
     pub fn found_at(&self, key: &str) -> Option<usize> {
         self.new_found().iter().position(|f| f.key() == key)
@@ -2604,6 +2628,9 @@ impl App {
     pub fn ended_elsewhere(&mut self) -> Option<String> {
         let s = self.session.as_mut().filter(|s| !s.quit && s.streamed && !s.visitor() && s.ps.is_none() && s.idle_end.is_none())?;
         s.elsewhere = Some(Instant::now());
+        let host = s.host.clone();
+        let lends = self.live.get(&host).is_some_and(|l| l.lend == Some(LendAvail::Available) || l.lend_view.is_some());
+        if let Some(s) = self.session.as_mut().filter(|_| lends) { s.lend_wait = Some(Instant::now() + std::time::Duration::from_secs(3)) }
         Some(kybernow_ui::textes::tx("session.openElsewhere.anotherDeviceTookOverOr").into())
     }
 
@@ -3172,13 +3199,37 @@ impl App {
             return false;
         }
         self.watch_pending = None;
-        true
+        // Ailleurs entre-temps, ou une session ouverte : rien ne s'ouvre tout seul.
+        self.screen == Screen::Home && self.store.selected.as_deref() == Some(host) && self.session.is_none()
+    }
+
+    /// Le code attend la réponse d'un autre ordinateur que celui qui vient d'accepter : une demande d'avant a abouti trop tard.
+    pub fn asks_another(&self, host: &Host) -> bool {
+        let asked = self.add.verified.as_ref().map(|v| &v.0).or(self.add.only.as_ref());
+        self.add.step == AddStep::Code && !self.add.declined && asked.is_some_and(|a| *a != host.address)
+    }
+
+    /// Admin a accepté le code. Encore sur la page qui l'attend : l'ordinateur est ajouté, et la page le dit. Partis ailleurs
+    /// entre-temps : il est gardé, un mot le dit, et rien ne change d'écran.
+    pub fn pair_accepted(&mut self, host: Host) {
+        let (name, other) = (host.name.clone(), self.asks_another(&host));
+        let id = self.store.put_known(host);
+        // Sans compte : le bandeau « Retrouvez-le aussi hors de chez vous… », une fois (crate::welcome).
+        self.after_pairing(&id);
+        if !other && self.screen == Screen::Add && self.session.is_none() && matches!(self.add.step, AddStep::Code | AddStep::Verify { .. }) {
+            self.store.selected = Some(id.clone());
+            self.add.step = AddStep::Added(id);
+            self.go(Screen::Add);
+        } else {
+            self.toast(format!("{name} {}", tr("est ajouté", "added")));
+        }
+        self.store.save();
     }
 
     /// Un refus (`ShareError::text` du cœur : prêté, partage coupé, Station trop ancienne, texte d'Admin) : en avis
     /// bref, l'accueil reste tel quel.
     pub fn watch_failed(&mut self, host: &str, message: String) {
-        if self.watch_answered(host) {
+        if std::mem::take(&mut self.watch_pending).as_deref() == Some(host) {
             self.toast(message);
         }
     }
@@ -4512,7 +4563,7 @@ impl App {
 
     /// Demande un redémarrage ou une mise à jour de la Station.
     pub(crate) fn station_ask(&mut self, host: &str, op: StationOp, force: bool) -> Vec<Action> {
-        if self.station.as_ref().is_some_and(|s| s.host == host && s.phase != StationPhase::Idle) || self.station_via_relay(host) {
+        if self.station.as_ref().is_some_and(|s| s.host == host && s.phase != StationPhase::Idle) || self.station_via_relay(host) && !(op == StationOp::Update && self.live.get(host).is_some_and(|l| l.far_update)) {
             return Vec::new();
         }
         self.station = Some(StationUi { host: host.into(), phase: StationPhase::Asking(op), message: None, done: false });
@@ -4537,6 +4588,8 @@ impl App {
         let Some(ui) = self.station.as_mut().filter(|s| s.host == host) else { return };
         ui.phase = StationPhase::Idle;
         match r {
+            // Coupé en chemin : la Station a pu s'y mettre, la version annoncée s'attend.
+            Err(StationRefusal::Cut) => ui.phase = StationPhase::Waiting { op, since: Instant::now(), down: false, target: setup_version },
             Ok(target) => ui.phase = StationPhase::Waiting { op, since: Instant::now(), down: false, target: target.filter(|v| !v.is_empty()) },
             Err(StationRefusal::InSession(device)) => {
                 let device = device.unwrap_or_else(|| tr("Un appareil", "A device").into());
@@ -4613,6 +4666,8 @@ impl App {
             }
             self.lend_polled(id, p.lend, p.lend_view.clone());
         }
+        // Un sondage parti avant la fin ne répond pas à la question.
+        if let Some(s) = self.session.as_mut().filter(|s| s.host == id && s.elsewhere.is_some_and(|t| t.elapsed().as_millis() > 500)) { s.lend_wait = None }
         // Ni un autre appareil, ni Admin : l'ordinateur est prêté, et l'accueil le dit.
         if p.lend_view.as_ref().is_some_and(|v| v.state != LendHostState::Free) && self.session.as_ref().is_some_and(|s| s.elsewhere.is_some() && s.host == id) {
             self.session = None;
@@ -4899,6 +4954,45 @@ mod tests {
         app.add.busy = true;
         app.probed("192.168.1.2".into(), 24811, Ok("sha256:aa".into()));
         assert!(matches!(app.add.step, AddStep::Verify { .. }));
+    }
+
+    /// Une réponse arrivée après « Retour » garde ce qui est acquis et ne change pas d'écran.
+    #[test]
+    fn late_answers_keep_the_screen() {
+        let new = |id: &str| Host { id: id.into(), name: "Salon".into(), address: "192.0.2.60".into(), fingerprint: Some("CC:03".into()), ..demo_host() };
+        let mut app = App::new(Store::default());
+        app.screen = Screen::Settings;
+        app.pair_accepted(new("neuf"));
+        assert!(app.screen == Screen::Settings && app.store.hosts.len() == 1 && app.store.selected.as_deref() != Some("neuf"));
+        // Encore sur la page : elle le dit.
+        let mut app = App::new(Store::default());
+        (app.screen, app.add.step) = (Screen::Add, AddStep::Code);
+        app.pair_accepted(new("neuf"));
+        assert!(app.screen == Screen::Add && matches!(app.add.step, AddStep::Added(_)) && app.store.selected.is_some());
+        // Un autre a été demandé depuis : sa demande continue, et la page ne dit pas que le premier est celui-là.
+        let mut two = App::new(Store::default());
+        (two.screen, two.add.step, two.add.only) = (Screen::Add, AddStep::Code, Some("192.0.2.61".into()));
+        assert!(two.asks_another(&new("neuf")));
+        two.pair_accepted(new("neuf"));
+        assert!(two.add.step == AddStep::Code && two.store.hosts.len() == 1 && two.store.selected.is_none());
+        two.add.only = Some("192.0.2.60".into());
+        assert!(!two.asks_another(&new("neuf")));
+        // « Regarder » : seulement si l'accueil montre encore cet ordinateur.
+        let id = app.store.selected.clone().unwrap();
+        for (screen, opens) in [(Screen::Home, true), (Screen::Settings, false)] {
+            (app.screen, app.watch_pending) = (screen, Some(id.clone()));
+            assert_eq!(app.watch_answered(&id), opens);
+            assert!(app.watch_pending.is_none());
+        }
+        // Une console associée après « Retour » : gardée, sans revenir à l'accueil.
+        app.screen = Screen::Settings;
+        let p = crate::ps::PsPairing { host_id: "BB".into(), name: "PS5".into(), model: "PS5".into(), address: "192.0.2.61".into(), target: "ps5".into(), account: Some("x".into()) };
+        app.ps_paired(&p, serde_json::json!({}));
+        assert!(app.screen == Screen::Settings && app.store.playstation.console("BB").is_some() && app.store.selected.as_deref() == Some(id.as_str()));
+        // Un compte approuvé après « Retour » : rien n'est gardé, l'accès se referme.
+        let late = app.accounts.flow.attempt.wrapping_sub(1);
+        let acts = app.account_signed_in(late, Ok(Default::default()));
+        assert!(matches!(acts[..], [Action::AccountSignOut(_)]) && app.store.accounts.is_empty());
     }
 
     /// WEBOS-12 : OK sur un focus absent de l'écran dessiné le ramène sur le premier élément, sans rien activer.

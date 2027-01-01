@@ -93,7 +93,7 @@ fn la_plongee_d_un_bout_a_l_autre() {
     assert!(t.win.surface.pix.data().iter().all(|v| *v == 0));
     t.ui.session_over();
     t.wait(1200.0);
-    assert!(t.there(".fin") && t.focus() == "connecter");
+    assert!(t.ui.mode == Mode::Home && t.there("[data-a=connecter]") && t.focus() == "connecter", "droit à l'accueil");
 }
 
 #[test]
@@ -111,6 +111,7 @@ fn annuler_ramene_a_l_accueil() {
 fn un_titre_attend_le_reveil() {
     let mut t = Try::new(Place::Desk);
     t.click(".l-autres [data-a=pc]");
+    t.wait(600.0);
     t.click(".l-tr [data-v=b]");
     assert_eq!(t.orders(), [Order::Shown { machine: "deux".into() }, Order::Wake { machine: "deux".into() }]);
     t.ui.answered(true);
@@ -123,7 +124,7 @@ fn un_titre_attend_le_reveil() {
 #[test]
 fn un_reveil_sans_reponse_dit_quoi_verifier() {
     let mut t = Try::new(Place::Tv);
-    t.send(Event::Choose("[data-id=pc1]".into()));
+    t.send(Event::Choose("[data-id=\"pc:deux\"]".into()));
     t.send(Event::Choose("[data-id=connect]".into()));
     assert_eq!(t.focus(), "stop");
     t.ui.answered(false);
@@ -135,9 +136,10 @@ fn un_reveil_sans_reponse_dit_quoi_verifier() {
 fn menus_au_clavier() {
     let mut t = Try::new(Place::Desk);
     t.click("[data-a=menu]");
-    assert_eq!(t.focus(), "autrecompte");
-    t.key(Key::Down);
+    // « Changer de compte » déconnecte aussitôt : il n'a jamais le foyer d'office.
     assert_eq!(t.focus(), "gerercompte");
+    t.key(Key::Up);
+    assert_eq!(t.focus(), "autrecompte");
     t.key(Key::Escape);
     t.wait(300.0);
     assert!(!t.there(".sf") && t.focus() == "menu", "le foyer revient à la commande");
@@ -253,7 +255,7 @@ fn l_ouverture_part_du_bloc_eteint_et_n_arrete_personne() {
     b.wait(60.0);
     b.key(Key::Enter);
     b.wait(20.0);
-    assert!(b.there("[data-id=connect]") || b.ui.mode == Mode::Connecting);
+    assert!(b.there("[data-id=connect]") && b.ui.mode == Mode::Home, "ce geste passe l'ouverture, sans rien lancer");
 }
 
 /// À la télé, un champ se remplit à la croix ; Retour ferme le clavier sans rien changer.
@@ -486,8 +488,8 @@ fn le_doigt_defile_touche_et_tient() {
     t.wait(700.0);
     t.send(Event::Finger(Touch::Up, x, y));
     assert!(matches!(&t.orders()[..], [Order::Favourite { title, on: true, .. }] if title == "t9"));
-    // Le favori est passé devant ; un autre, encore à l'écran.
-    t.wait(300.0);
+    // Le favori est passé devant ; un autre, encore à l'écran, une fois la liste posée.
+    t.wait(600.0);
     t.ui.frame(&mut t.win, t.now);
     let r = t.win.rect(t.win.find(".tout [data-v=t12]")).unwrap();
     let (x, y) = (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
@@ -604,7 +606,7 @@ fn la_rangee_de_l_accueil_suit_le_doigt() {
         assert!(t.orders().is_empty(), "rien n'est choisi");
         swipe(&mut t, (900.0, 900.0), (900.0, 700.0));
         t.ui.frame(&mut t.win, t.now);
-        assert!(t.win.rect(t.win.find("[data-id=pc1]")).unwrap()[1] < 800.0, "{place:?} : les autres ordinateurs");
+        assert!(t.win.rect(t.win.find("[data-id=\"pc:deux\"]")).unwrap()[1] < 800.0, "{place:?} : les autres ordinateurs");
         let r = end(&mut t);
         t.send(Event::Finger(Touch::Down, r[0] + 20.0, r[1] + 20.0));
         t.send(Event::Finger(Touch::Up, r[0] + 20.0, r[1] + 20.0));
@@ -676,8 +678,8 @@ fn des_titres_a_regarder_seulement() {
         t.wait(600.0);
         let s = t.win.text();
         assert!(s.contains(say) && s.contains(tx("link.titles.mixte")), "{place:?} : {s}");
-        for no in ["link.titles.eteint", "link.titles.reprendre", "link.titles.tout"] { assert!(!s.contains(tx(no)), "{place:?}, allumé {on}, « {} » : {s}", tx(no)) }
-        assert!(!t.there("[data-a=titre]") && !t.there("[data-a=tout]") && !t.there("[data-id=tout]") && !t.there(".fv-t,.fv-m"), "{place:?}");
+        for no in ["link.titles.eteint", "link.titles.reprendre"] { assert!(!s.contains(tx(no)), "{place:?}, allumé {on}, « {} » : {s}", tx(no)) }
+        assert!(!t.there("[data-a=titre]") && !t.there(".fv-t,.fv-m"), "{place:?}");
         t.orders();
         if place != Place::Desk {
             t.send(Event::Choose("[data-id=ti-c]".into()));
@@ -833,7 +835,7 @@ fn l_accueil_se_parcourt_aller_et_retour() {
 #[test]
 fn une_surface_garde_toutes_les_touches() {
     for (place, os) in [(Place::Tv, false), (Place::Tv, true), (Place::Deck, false)] {
-        for from in ["connect", "tout", "p2", "pc1"] {
+        for from in ["connect", "tout", "p2", "pc:deux"] {
             for what in ["demande", "avis", "tout"] {
                 if what == "tout" && from != "tout" { continue }
                 let mut t = Try::new(place);
@@ -871,5 +873,174 @@ fn une_surface_garde_toutes_les_touches() {
                 assert_eq!((t.ui.covered(), t.focus().as_str()), (None, from), "{place:?} {what} : le foyer revient");
             }
         }
+    }
+}
+
+/// Prêté : la rangée reste, ternie, avec sa raison ; « Tout voir » se ferme, et rien ne s'ouvre ni ne se garde.
+#[test]
+fn prete_les_titres_restent_sans_s_ouvrir() {
+    for place in [Place::Desk, Place::Tv] {
+        let mut t = Try::new(place);
+        t.wait(600.0);
+        if place == Place::Tv { t.ui.focus = "tout".into() }
+        t.ui.open_all();
+        t.wait(600.0);
+        assert!(t.there(".tout"));
+        t.ui.world.machines[0].state = State::Lent("Prêté à Léo".into());
+        t.wait(700.0);
+        assert!(!t.there(".tout") && !t.there("[data-a=tout]") && !t.there("[data-id=tout]"), "{place:?}");
+        assert!(if place == Place::Desk { t.win.text().contains("Titre b") } else { t.there("[data-id=ti-b]") } && t.there(if place == Place::Desk { ".l-ti.off" } else { ".t-ti.off" }), "{place:?}");
+        if place == Place::Tv {
+            assert_eq!(t.ui.focus, "ti-d", "le choix passe au dernier titre");
+            t.ui.focus = "connect".into();
+            t.wait(100.0);
+        }
+        assert!(t.win.text().contains(tx("link.titles.prete")), "{place:?} : {}", t.win.text());
+        if place == Place::Desk {
+            t.send(Event::Key { key: Key::Char('k'), ctrl: true, shift: false, repeat: false });
+            t.send(Event::Text("titre c".into()));
+            t.wait(200.0);
+            assert!(!t.win.all(".pal [role=option]", 0).iter().any(|n| t.win.dom.text_of(*n).contains("PC du salon")), "la recherche ne les propose pas");
+            t.key(Key::Escape);
+            t.wait(300.0);
+        }
+        t.ui.connect(Some("b".into()));
+        t.ui.favourite("b");
+        t.ui.open_all();
+        t.wait(200.0);
+        assert!(t.orders().is_empty() && !t.there(".tout"), "{place:?}");
+        t.ui.world.machines[0].state = State::Online;
+        t.wait(700.0);
+        assert!(!t.there(".tout"), "il ne revient pas tout seul");
+    }
+}
+
+/// Un invité parcourt « Tout voir » : ni étoile, ni ouverture, et la fenêtre reste.
+#[test]
+fn un_invite_parcourt_tout_sans_rien_ouvrir() {
+    for place in [Place::Desk, Place::Tv] {
+        let mut t = Try::new(place);
+        t.ui.world.machines[0].looks = Some("Camille vous montre ses jeux.".into());
+        t.wait(700.0);
+        t.orders();
+        t.send(Event::Choose(if place == Place::Desk { "[data-a=tout]" } else { "[data-id=tout]" }.into()));
+        t.wait(700.0);
+        assert!(t.there(".tout") && !t.there(".tout [data-a=favori]"), "{place:?}");
+        t.send(Event::Choose(if place == Place::Desk { ".tout [data-a=titre]" } else { ".tout [data-id=ti-b]" }.into()));
+        t.wait(300.0);
+        assert!(t.there(".tout") && t.orders().is_empty(), "{place:?}");
+    }
+}
+
+/// Une liste qui arrive ou change d'ordre, « Tout voir » qui s'ouvre : rien n'est pris pendant une demi-seconde.
+#[test]
+fn un_titre_qui_vient_d_arriver_ne_prend_pas_l_appui() {
+    let opens = |t: &mut Try| t.orders().iter().any(|o| matches!(o, Order::Connect { .. }));
+    for place in [Place::Desk, Place::Tv] {
+        let q = if place == Place::Desk { "[data-a=titre][data-v=c]" } else { "[data-id=ti-c]" };
+        let mut t = Try::new(place);
+        t.wait(600.0);
+        if let Titles::Ready(l) = &mut t.ui.world.machines[0].titles { l.swap(1, 2) }
+        t.wait(200.0);
+        t.send(Event::Choose(q.into()));
+        assert!(!opens(&mut t), "{place:?} : l'ordre vient de changer");
+        t.ui.open_all();
+        t.wait(200.0);
+        t.send(Event::Choose(format!(".tout {q}")));
+        assert!(!opens(&mut t) && t.there(".tout"), "{place:?} : la fenêtre vient de s'ouvrir");
+        t.wait(600.0);
+        t.send(Event::Choose(format!(".tout {q}")));
+        assert!(opens(&mut t), "{place:?}");
+    }
+}
+
+/// Une recherche sans résultat, « Effacer » appuyé deux fois : la liste revient sous le doigt, rien ne s'ouvre ni ne se garde.
+#[test]
+fn effacer_deux_fois_n_ouvre_pas_un_titre() {
+    for place in [Place::Desk, Place::Tv] {
+        let mut t = Try::new(place);
+        t.ui.open_all();
+        t.wait(700.0);
+        t.ui.query = "introuvable".into();
+        t.wait(700.0);
+        assert!(t.there(".tv-rien"), "{place:?}");
+        let clear = if place == Place::Desk { ".tout [data-a=efface]" } else { ".tout [data-id=efface]" };
+        t.send(Event::Choose(clear.into()));
+        t.wait(100.0);
+        assert!(t.ui.query.is_empty() && !t.there(".tv-rien"), "{place:?}");
+        if place == Place::Tv { t.key(Key::Enter) } else { t.click(".tout .tu:first-child .ti") }
+        if place == Place::Desk { t.click(".tout .tu:first-child .fv") }
+        assert!(!t.orders().iter().any(|o| matches!(o, Order::Connect { .. } | Order::Favourite { .. })) && t.there(".tout"), "{place:?}");
+        t.wait(600.0);
+        if place == Place::Tv { t.key(Key::Enter) } else { t.click(".tout .tu:first-child .ti") }
+        assert!(t.orders().iter().any(|o| matches!(o, Order::Connect { .. })), "{place:?}");
+    }
+}
+
+/// Un ordinateur trouvé s'ajoute pendant que le foyer est sur une tuile : elle le garde, et OK la prend, elle.
+#[test]
+fn un_ordinateur_qui_arrive_ne_prend_pas_la_place_d_un_autre() {
+    let mut t = Try::new(Place::Tv);
+    let add = |t: &mut Try, id: &str, at: usize| {
+        let mut w = world();
+        w.machines.push(Machine { id: "trois".into(), name: "Console".into(), ..Machine::default() });
+        if !id.is_empty() { w.machines.insert(at, Machine { id: id.into(), name: "Voisin".into(), ..Machine::default() }) }
+        t.ui.set_world(w);
+        t.wait(200.0);
+    };
+    add(&mut t, "", 0);
+    t.ui.go("pc:trois", &mut t.win);
+    t.wait(200.0);
+    add(&mut t, "voisin", 1);
+    let on = |t: &Try| t.win.dom.nodes[t.win.find(".t-it.vu")].attr("data-id").unwrap_or("").to_string();
+    assert_eq!((t.focus(), on(&t)), ("pc:trois".into(), "pc:trois".into()));
+    t.orders();
+    t.key(Key::Enter);
+    assert_eq!(t.orders(), [Order::Shown { machine: "trois".into() }]);
+}
+
+/// « Mettre à jour quand même », « Tout mettre à jour » : pas dans la demi-seconde de l'avis.
+#[test]
+fn un_avis_de_mise_a_jour_attend_une_demi_seconde() {
+    let mut t = Try::new(Place::Tv);
+    t.ui.open(Kind::Notice, "");
+    for act in ["majforce", "majtout", "majun"] { t.ui.notice_act(act, "") }
+    assert!(!t.orders().iter().any(|o| matches!(o, Order::Notice { .. })));
+    t.now += 600.0;
+    t.ui.now = t.now;
+    t.ui.notice_act("majtout", "");
+    assert!(t.orders().iter().any(|o| matches!(o, Order::Notice { .. })));
+}
+
+/// Un bouton éteint garde le foyer, grisé et cerclé ; OK n'y fait rien.
+#[test]
+fn un_bouton_eteint_garde_le_foyer() {
+    let mut t = Try::new(Place::Tv);
+    let command = |off| vec![Command { act: "emprunter", label: "Emprunter".into(), main: true, off, ..Command::default() }];
+    t.ui.world.machines[0].commands = command(false);
+    t.wait(300.0);
+    t.ui.go("connect", &mut t.win);
+    t.ui.world.machines[0].commands = command(true);
+    t.wait(300.0);
+    assert!(t.there("[data-id=connect].eteint.vu"));
+    t.orders();
+    t.key(Key::Enter);
+    assert!(t.orders().is_empty());
+    // Un bouton secondaire non plus.
+    t.ui.world.machines[0].commands.push(Command { act: "preter", label: "Prêter".into(), off: true, ..Command::default() });
+    t.wait(300.0);
+    t.send(Event::Choose("[data-id=preter]".into()));
+    assert!(t.orders().is_empty());
+}
+
+/// Une panne joue Accroc ; une session finie faute d'activité, ou reprise ailleurs, joue Retour.
+#[test]
+fn une_fin_sans_panne_ne_sonne_pas_comme_un_echec() {
+    for (broke, sound) in [(true, "snag"), (false, "back")] {
+        let mut t = Try::new(Place::Tv);
+        t.ui.orders.clear();
+        t.ui.failed(crate::vues::parcours::View::X1, Default::default(), broke);
+        let heard: Vec<_> = t.ui.orders.iter().filter_map(|o| if let Order::Sound(s) = o { Some(*s) } else { None }).collect();
+        assert_eq!(heard, [sound]);
     }
 }

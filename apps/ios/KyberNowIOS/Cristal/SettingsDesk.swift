@@ -25,7 +25,7 @@ struct SettingsLayer: View {
         ZStack {
             switch app.settingsPage {
             case let .computer(id, section)?: ComputerSettings(app: app, store: app.store, hostID: id, start: section, size: size, insets: insets).id(id).transition(move)
-            case let .app(section)?: AppSettings(app: app, accounts: app.accounts, cloud: app.cloud, playstation: app.playstation, start: section, size: size, insets: insets).transition(move)
+            case let .app(section)?: AppSettings(app: app, accounts: app.accounts, cloud: app.cloud, playstation: app.playstation, near: app.near.center, start: section, size: size, insets: insets).transition(move)
             case let .console(id)?:
                 if let c = app.playstation.console(id) { ConsoleSettingsPage(app: app, console: c, store: app.playstation, size: size, insets: insets).id(id).transition(move) }
                 else { Color.clear.onAppear { app.settingsPage = nil } }

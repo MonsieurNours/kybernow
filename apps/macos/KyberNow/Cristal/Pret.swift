@@ -3,6 +3,7 @@
 // emprunt. Une seule colonne pour tous les moments ; les fins, elles, sont
 // plein cadre, sur la dernière image.
 
+import CoreImage
 import KyberKit
 import SwiftUI
 
@@ -136,7 +137,7 @@ extension LendFacts {
             // Sa Station a changé : le retirer, puis l'ajouter de nouveau.
             if app.borrowed.changed.contains(c.id) {
                 f.actions = [HomeAction(id: "remove", title: LendText.removeComputer) {
-                    #if os(iOS)
+                    #if os(iOS) || os(tvOS)
                     app.removing = .borrowed(c)
                     #else
                     app.removeBorrowed(c)
@@ -223,15 +224,35 @@ struct LendFarewell {
     static var gaveBack: String { lend("youGaveTheComputerBack") }
 }
 
+/// La même image, floue et assombrie d'avance : le dessin d'une couche hors de l'écran ignore les filtres de SwiftUI.
+@MainActor private enum SoftPicture {
+    private static var last: (from: CGImage, blur: CGFloat, soft: CGImage)?
+    /// `blur` : en part de la largeur.
+    static func make(_ picture: CGImage, blur: CGFloat) -> CGImage? {
+        if let last, last.from === picture, abs(last.blur - blur) < 1e-4 { return last.soft }
+        let k = min(1, 960 / CGFloat(max(1, picture.width))), small = CIImage(cgImage: picture).transformed(by: CGAffineTransform(scaleX: k, y: k))
+        let out = small.clampedToExtent().applyingGaussianBlur(sigma: blur * small.extent.width).cropped(to: small.extent)
+        // Sans gestion des couleurs : les mêmes nombres sRGB que SwiftUI.
+        let dim = out.applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: 0.42, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: 0.42, z: 0, w: 0), "inputBVector": CIVector(x: 0, y: 0, z: 0.42, w: 0)])
+        guard let soft = CIContext(options: [.workingColorSpace: NSNull()]).createCGImage(dim, from: small.extent) else { return nil }
+        last = (picture, blur, soft)
+        return soft
+    }
+}
+
 struct LendFarewellView: View {
     let facts: LendFarewell
     let picture: CGImage?
     @Environment(\.knUnit) private var u
+    @Environment(\.knPainted) private var painted
 
     var body: some View {
         ZStack {
             GeometryReader { g in
-                if let picture {
+                if painted, let soft = picture.flatMap({ SoftPicture.make($0, blur: 18 * u / max(1, g.size.width)) }) {
+                    Image(decorative: soft, scale: 1).resizable().aspectRatio(contentMode: .fill).frame(width: g.size.width * 1.06, height: g.size.height * 1.06)
+                        .frame(width: g.size.width, height: g.size.height)
+                } else if let picture {
                     Image(decorative: picture, scale: 1).resizable().aspectRatio(contentMode: .fill).frame(width: g.size.width, height: g.size.height).clipped()
                         .blur(radius: 18 * u, opaque: true).brightness(0).colorMultiply(Color(white: 0.42)).scaleEffect(1.06)
                 } else { KN.color(0x05070A) }

@@ -1491,7 +1491,11 @@ final class AccountCodeModel: ObservableObject {
             if minutesLeft == 0 { return true }
             do {
                 if let account = try await Accounts.tvPoll(code) {
-                    guard !Task.isCancelled else { return nil }
+                    guard !Task.isCancelled else {
+                        // Page quittée entre-temps : l'accès que le relais vient d'ouvrir est refermé.
+                        Task { try? await Accounts.signOut(account) }
+                        return nil
+                    }
                     accounts.add(account)
                     onDone?()
                     return nil

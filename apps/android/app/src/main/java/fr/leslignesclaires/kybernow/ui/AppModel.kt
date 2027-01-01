@@ -204,6 +204,8 @@ data class AutoTestState(
 
 /** Le relais n'est pas interrogé plus d'une fois toutes les 30 s pour savoir qui est connecté. */
 private const val PRESENCE_EVERY_MS = 30_000L
+/** « L'ordinateur est à vous » : le temps de le lire. */
+private const val YOURS_MS = 60_000L
 
 class AppModel(app: Application) : AndroidViewModel(app) {
     private val kn = app as KyberNowApp
@@ -380,6 +382,21 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Chez l'hôte : la vue du prêt de chacun de ses ordinateurs (« Prêté à Léa », « Reprendre l'ordinateur »). */
     val lend: StateFlow<Map<String, LendView>> = _lend.asStateFlow()
 
+    private val _yours = MutableStateFlow<Set<String>>(emptySet())
+    /** Les ordinateurs dont le prêt vient de finir : dit une minute, ou jusqu'à ce qu'on en choisisse un autre. */
+    val yours: StateFlow<Set<String>> = _yours.asStateFlow()
+
+    /** La vue du prêt que l'ordinateur vient de donner ; nulle : aucun prêt. */
+    private fun setLend(id: String, v: LendView?) {
+        val was = _lend.value[id]?.lent == true
+        _lend.value = if (v == null) _lend.value - id else _lend.value + (id to v)
+        if (v?.lent == true) _yours.value = _yours.value - id
+        else if (was) {
+            _yours.value = _yours.value + id
+            viewModelScope.launch { delay(YOURS_MS); _yours.value = _yours.value - id }
+        }
+    }
+
     private val _lendErrors = MutableStateFlow<Map<String, String>>(emptyMap())
     /** Le refus du dernier « Reprendre l'ordinateur ». */
     val lendErrors: StateFlow<Map<String, String>> = _lendErrors.asStateFlow()
@@ -395,6 +412,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun current(): Host? = hosts.value.firstOrNull { it.id == _selected.value } ?: hosts.value.firstOrNull()
 
     fun select(id: String) {
+        if (_selected.value != id) _yours.value = emptySet()
         _selected.value = id
         store.selectedId = id
         hosts.value.firstOrNull { it.id == id }?.let { poll(it) }
@@ -539,7 +557,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             while (true) {
                 // Un ordinateur appairé depuis le dernier tour peut être celui d'un compte : un seul exemplaire.
                 kn.accounts.syncHosts()
-                hosts.value.forEach { loadImage(it.id) }
+                loadImages()
                 hosts.value.forEach { poll(it) }
                 borrowed.value.forEach { b -> launch { checkFriend(b) } }
                 delay(8000)
@@ -634,10 +652,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 store.update(h.id) { it.copy(os = i.os, gpu = i.gpu, av1 = i.av1, virtualDisplay = i.virtualDisplay, wake = wake, paired = paired, relay = relay, gamepads = gamepads, pyrowave = i.pyrowave) }
             }
             // Pas encore d'image : l'aperçu d'Admin (jamais pendant une session).
-            if (!store.imageFile(h.id).exists()) fetchPreview(h, password)
+            if (h.settings.keepPicture && !store.imageFile(h.id).exists()) fetchPreview(h, password)
             // Le prêt activé dans Admin : sa vue, pour « Prêté à {prénom} » et « Reprendre l'ordinateur ».
             if (i.lend == LendAvailable.ON) {
-                (client(h).use { it.lendState() } as? Reply.Ok)?.value.let { v -> _lend.value = if (v == null) _lend.value - h.id else _lend.value + (h.id to v) }
+                // Une vue manquée ne dit rien : celle d'avant reste.
+                (client(h).use { it.lendState() } as? Reply.Ok)?.let { setLend(h.id, it.value) }
             } else if (_lend.value.containsKey(h.id)) {
                 _lend.value = _lend.value - h.id
             }
@@ -686,9 +705,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             if (i.os != h.os || i.gpu != h.gpu || i.av1 != h.av1 || i.virtualDisplay != h.virtualDisplay || wake != h.wake || gamepads != h.gamepads || lan.address != h.address || lan.port != h.port) {
                 store.update(h.id) { it.copy(os = i.os, gpu = i.gpu, av1 = i.av1, virtualDisplay = i.virtualDisplay, wake = wake, gamepads = gamepads, address = lan.address, port = lan.port) }
             }
-            if (!store.imageFile(h.id).exists()) fetchPreview(h, "")
+            if (h.settings.keepPicture && !store.imageFile(h.id).exists()) fetchPreview(h, "")
             syncTitles(h)
-        } else if (st.away && h.id !in previewAsked && !store.imageFile(h.id).exists()) {
+        } else if (st.away && h.settings.keepPicture && h.id !in previewAsked && !store.imageFile(h.id).exists()) {
             // Hors de chez soi, l'aperçu passe par le relais (un tunnel) : une fois par lancement de l'app, pas à chaque sondage.
             previewAsked += h.id
             fetchPreview(h, "")
@@ -711,8 +730,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             when (val r = client(h).use { it.lendTakeBack(now) }) {
                 // Rendu : l'accueil, ses droits et sa Station sont relus tout de suite, pas au prochain sondage.
-                is Reply.Ok -> { _lend.value = r.value?.let { _lend.value + (id to it) } ?: (_lend.value - id); if (r.value?.lent != true) poll(h) }
-                is Reply.Failed -> _lendErrors.value = _lendErrors.value + (id to r.message)
+                is Reply.Ok -> { setLend(id, r.value); if (r.value?.lent != true) poll(h) }
+                is Reply.Failed -> { _lendErrors.value = _lendErrors.value + (id to r.message); kn.sounds.play(UiSound.SNAG) }
             }
         }
     }
@@ -724,6 +743,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /** L'état de la carte « Ordinateur de {hôte} » (sans mot de passe connu : rien à demander). */
     private suspend fun checkFriend(b: BorrowedComputer) {
+        // Jamais comparé : « Emprunter » commence par là, et rien ne part d'ici là.
+        if (!b.proven) return
         val password = friendPassword(b.id) ?: return
         val target = ShareTarget(b.address, b.port, b.fingerprint)
         val st = when (val r = Lend.status(target, b.route, b.login, password)) {
@@ -746,7 +767,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
      */
     fun borrow(id: String, password: String?, title: String? = null, open: (Loan, BorrowAsk) -> Unit) {
         val b = borrowed.value.firstOrNull { it.id == id } ?: return
-        if (id in _borrowing.value) return
+        if (id in _borrowing.value || !b.proven) return
         val pw = password?.takeIf { it.isNotEmpty() } ?: friendPassword(id) ?: return
         // Un mot de passe retapé (l'ancien refusé) remplace celui qui était retenu ; sinon, il reste en mémoire seulement.
         if (password != null) {
@@ -768,6 +789,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                     is BorrowReply.Ready -> open(reply.loan, ask)
                     is BorrowReply.Refused -> {
                         _borrowErrors.value = _borrowErrors.value + (id to reply.message)
+                        kn.sounds.play(UiSound.SNAG)
                         // Un mot de passe refusé n'est plus gardé en mémoire : il faudra le retaper.
                         if (reply.badCredentials) typed.remove(id)
                     }
@@ -935,6 +957,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private fun refuse(id: String, why: RelayRefusal) {
         _refusals.value = _refusals.value + (id to why)
+        kn.sounds.play(UiSound.SNAG)
         // L'ordinateur a pu couper son accès depuis le dernier sondage : le relais est redemandé au prochain.
         presence.clear()
     }
@@ -1023,9 +1046,19 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Les dernières images des ordinateurs et des consoles ; celles qu'on ne garde plus quittent l'accueil. */
+    private fun loadImages(force: Boolean = false) {
+        val kept = hosts.value.filter { it.settings.keepPicture }.map { it.id } + kn.ps.store.consoles.value.filter { it.keepPicture }.map { it.id }
+        _images.value = _images.value.filterKeys { it in kept }
+        kept.forEach { loadImage(it, force) }
+    }
+
+    /** « Garder la dernière image » vient de changer, ou un ordinateur est parti. */
+    fun picturesChanged() = loadImages()
+
     /** Après une session : la dernière image a changé. */
     fun refreshAfterSession() {
-        hosts.value.forEach { loadImage(it.id, force = true) }
+        loadImages(force = true)
         current()?.let { poll(it) }
     }
 

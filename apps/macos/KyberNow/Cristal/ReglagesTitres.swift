@@ -27,6 +27,7 @@ extension RgTitles {
     }
 }
 
+#if !os(tvOS)
 struct RgTitlesRows: View {
     let desk: ComputerDesk
     @Environment(\.rgPhone) private var phone
@@ -127,3 +128,4 @@ struct RgTitlesRows: View {
         .accessibilityElement(children: .contain)
     }
 }
+#endif

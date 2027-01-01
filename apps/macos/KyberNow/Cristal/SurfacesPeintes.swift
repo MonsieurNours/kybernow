@@ -1,5 +1,6 @@
 // La barre et ses panneaux tracés dans l'image (docs/surimpressions-mac.md).
-// Les vues SwiftUI restent dans la fenêtre, transparentes : clics, clavier et
+// Avant et après la vidéo, les textes de la connexion, d'un échec et de la fin se posent de la même
+// façon dans l'image du bloc de cristal. Les vues SwiftUI restent dans la fenêtre, transparentes : clics, clavier et
 // VoiceOver s'y adressent. Leur dessin est peint dans une texture quand il
 // change, et la passe de la vidéo la pose. macOS ne voit qu'une couche.
 //
@@ -18,7 +19,7 @@ struct LayerScan {
         /// Retenus : une adresse rendue puis reprise passerait pour la même.
         let layer: CALayer, contents: AnyObject?
         let frame: CGRect, cut: CGRect, origin: CGPoint, opacity: Float, hidden: Bool, radius: CGFloat
-        let ground: CGColor?, fill: CGColor?, stroke: CGColor?, path: CGPath?, dash: Double
+        let ground: CGColor?, edge: CGColor?, fill: CGColor?, stroke: CGColor?, path: CGPath?, dash: Double
         let parent: ObjectIdentifier?, index: Int
         /// Sa place, puis tout ce qu'elle porte, en points de la vue.
         let place: CGRect
@@ -27,7 +28,7 @@ struct LayerScan {
         func same(_ o: Mark) -> Bool {
             contents === o.contents && cut == o.cut && frame == o.frame && origin == o.origin && opacity == o.opacity && hidden == o.hidden && radius == o.radius
                 && parent == o.parent && index == o.index && dash == o.dash
-                && (ground === o.ground || ground == o.ground) && (fill === o.fill || fill == o.fill) && (stroke === o.stroke || stroke == o.stroke)
+                && (ground === o.ground || ground == o.ground) && (edge === o.edge || edge == o.edge) && (fill === o.fill || fill == o.fill) && (stroke === o.stroke || stroke == o.stroke)
                 && (path === o.path || path == o.path)
         }
     }
@@ -35,15 +36,22 @@ struct LayerScan {
     /// Les zones où quelque chose se voit, au dernier relevé.
     private(set) var ink: [CGRect] = []
 
-    /// Les zones qui ont changé depuis le dernier relevé, en points de la vue. `live` : celles des
-    /// files d'images (un dessin animé), dont le contenu change sans le dire.
-    mutating func changes(of root: CALayer) -> (zones: [CGRect], live: [CGRect]) {
+    /// Les zones qui ont changé depuis le dernier relevé, en points de la vue. `live` : celles des files d'images
+    /// (un dessin animé), dont le contenu change sans le dire. Une fois la vue détachée, les textes ne le disent
+    /// pas non plus : on compare leur empreinte. Ceux qui viennent de changer à chaque relevé, les autres un relevé
+    /// sur huit (sur quatre pour une petite marque), chacun son tour ; `all` : tous.
+    mutating func changes(of root: CALayer, all: Bool = true) -> (zones: [CGRect], live: [CGRect]) {
         var now: [ObjectIdentifier: Mark] = [:]
         now.reserveCapacity(marks.count + 16)
+        turn += 1
+        var texts = 0
         var zones: [CGRect] = [], live: [CGRect] = [], seen: [CGRect] = []
         @discardableResult func visit(_ l: CALayer, _ at: CGPoint, _ around: CGRect, _ clip: CGRect, _ alpha: Float, _ parent: ObjectIdentifier?, _ index: Int) -> CGRect {
             // Un dessin en attente se fait ici : sinon la couche montrerait encore l'ancien.
             if l.needsDisplay() { l.displayIfNeeded() }
+            // Un texte ou un tracé que SwiftUI dessine à la demande : détachée, la couche se dessine bien
+            // mais n'a jamais de contenu à comparer.
+            let drawnHere = Self.draws(l)
             let id = ObjectIdentifier(l), f = l.frame, b = l.bounds.origin
             let place = parent == nil ? f.offsetBy(dx: -f.minX, dy: -f.minY) : f.offsetBy(dx: at.x, dy: at.y)
             let inner = CGPoint(x: place.minX - b.x, y: place.minY - b.y)
@@ -62,22 +70,31 @@ struct LayerScan {
                 if hole.width >= 1, hole.height >= 1 { inside = inside.intersection(hole) }
             }
             for (i, c) in (l.sublayers ?? []).enumerated() where !l.isHidden { area = area.union(visit(c, inner, place, inside, dim, id, i)) }
-            if dim > 0.02, l.contents != nil || (l.backgroundColor?.alpha ?? 0) > 0 || shape?.path != nil && ((shape?.fillColor?.alpha ?? 0) > 0 || (shape?.strokeColor?.alpha ?? 0) > 0) {
+            if dim > 0.02, drawnHere || l.contents != nil || (l.backgroundColor?.alpha ?? 0) > 0 || l.borderWidth > 0 && (l.borderColor?.alpha ?? 0) > 0 || shape?.path != nil && ((shape?.fillColor?.alpha ?? 0) > 0 || (shape?.strokeColor?.alpha ?? 0) > 0) {
                 let r = drawn.intersection(inside)
                 if r.width > 0.5, r.height > 0.5 { seen.append(r) }
             }
             let mark = Mark(layer: l, contents: l.contents.map { $0 as AnyObject }, frame: f, cut: l.contentsRect, origin: b, opacity: l.opacity, hidden: l.isHidden, radius: l.cornerRadius,
-                            ground: l.backgroundColor, fill: shape?.fillColor, stroke: shape?.strokeColor, path: shape?.path, dash: Double(shape?.lineDashPhase ?? 0) + Double(shape?.strokeEnd ?? 0),
+                            ground: l.backgroundColor, edge: l.borderWidth > 0 ? l.borderColor : nil, fill: shape?.fillColor, stroke: shape?.strokeColor, path: shape?.path, dash: Double(shape?.lineDashPhase ?? 0) + Double(shape?.strokeEnd ?? 0),
                             parent: parent, index: index, place: place, area: area)
             now[id] = mark
             if let old = marks[id] {
                 if !old.same(mark) { zones.append(old.area); zones.append(area) } else if mark.contents.map({ "\(type(of: $0))".contains("ImageQueue") }) == true { live.append(area) }
             } else { zones.append(area) }
+            if drawnHere, l.contents == nil {
+                texts += 1
+                let old = prints[id]
+                if old == nil || all || turn - old!.moved < 12 || (turn + texts) % (max(place.width, place.height) <= 48 ? 4 : 8) == 0 {
+                    let sum = Self.print(l)
+                    if let old, old.sum != sum { zones.append(area) }
+                    if old?.sum != sum { prints[id] = (sum, turn) }
+                }
+            }
             return area
         }
         root.layoutIfNeeded()
         visit(root, .zero, .zero, .infinite, 1, nil, 0)
-        for (id, old) in marks where now[id] == nil { zones.append(old.area) }
+        for (id, old) in marks where now[id] == nil { zones.append(old.area); prints[id] = nil }
         marks = now
         ink = seen
         return (zones, live)
@@ -110,7 +127,41 @@ struct LayerScan {
         return (l, at)
     }
 
-    mutating func forget() { (marks, ink) = ([:], []) }
+    private static var kinds: [ObjectIdentifier: Bool] = [:]
+    private static func draws(_ l: CALayer) -> Bool {
+        let kind = type(of: l), id = ObjectIdentifier(kind)
+        if let known = kinds[id] { return known }
+        let yes = "\(kind)".contains("DrawingLayer")
+        kinds[id] = yes
+        return yes
+    }
+
+    /// L'empreinte de ce qu'une couche dessine, à un pixel par point, et le relevé où elle a changé. Un demi-milliseconde par
+    /// texte : SwiftUI le redessine en entier. D'où les relevés espacés.
+    private var prints: [ObjectIdentifier: (sum: UInt64, moved: Int)] = [:]
+    private var turn = 0
+    private static let pad = CGContext(data: nil, width: 640, height: 128, bitsPerComponent: 8, bytesPerRow: 2560, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                       bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+    private static func print(_ l: CALayer) -> UInt64 {
+        let size = l.bounds.size
+        guard let pad, let data = pad.data, size.width >= 1, size.height >= 1 else { return 0 }
+        // Plus grand que la feuille : en plus petit, tout entier.
+        let k = min(1, 640 / size.width, 128 / size.height), w = min(640, Int((size.width * k).rounded(.up))), h = min(128, Int((size.height * k).rounded(.up)))
+        for y in 128 - h ..< 128 { memset(data + y * 2560, 0, (w + 1) / 2 * 8) }
+        pad.saveGState()
+        pad.scaleBy(x: k, y: k)
+        pad.translateBy(x: -l.bounds.minX, y: -l.bounds.minY)
+        l.render(in: pad)
+        pad.restoreGState()
+        var sum: UInt64 = 14_695_981_039_346_656_037
+        for y in 128 - h ..< 128 {
+            let row = (data + y * 2560).assumingMemoryBound(to: UInt64.self)
+            for x in 0 ..< (w + 1) / 2 { sum = (sum ^ row[x]) &* 1_099_511_628_211; sum ^= sum >> 29 }
+        }
+        return sum
+    }
+
+    mutating func forget() { (marks, ink, prints) = ([:], [], [:]) }
 }
 
 @MainActor
@@ -123,6 +174,8 @@ final class SurfacePainter {
         var view: NSView?
         /// Sur l'écran principal de la session, où que soit la barre.
         var home = false
+        /// Un fondu de cette durée, en ms, à la place du front ; zéro : d'un coup.
+        var fades: Double?
     }
 
     private final class Surface {
@@ -130,6 +183,8 @@ final class SurfacePainter {
         var piece: OverlayPiece?
         var front: MotionFront?
         var shown = false
+        /// Une page : des textes, pas une surface d'encre.
+        var plain = false
         /// La feuille en cours, celle d'avant et ce qu'il reste à peindre (pixels, origine en haut).
         var sheet: OverlaySheet?
         var last: OverlaySheet?
@@ -139,22 +194,24 @@ final class SurfacePainter {
         var home = false
     }
 
-    /// Éteint d'office tant que l'essai sur écran n'a pas eu lieu ; une app d'essai peut le demander
-    /// (`KNSurfacesPeintes`, apps/macos/scripts/essai.sh).
-    static let byDefault = Bundle.main.object(forInfoDictionaryKey: "KNSurfacesPeintes") as? Bool ?? false
     /// Le secours, sans ligne dans les réglages : `defaults write <app> surfacesPeintes -bool NO` rend
-    /// l'ancien affichage, `YES` donne celui-ci. Lu au départ d'une session.
-    static var on: Bool { asked && SessionEngine.overlaysWork }
+    /// l'ancien affichage et l'ancien ordre, `YES` trace sur tous les écrans ; absent, l'écran décide.
     /// Au lancement (`-surfacesPeintes YES`), la valeur arrive en texte : `bool(forKey:)` la comprend.
-    static var asked: Bool { UserDefaults.standard.object(forKey: "surfacesPeintes") == nil ? byDefault : UserDefaults.standard.bool(forKey: "surfacesPeintes") }
+    static var asked: Bool? { UserDefaults.standard.object(forKey: "surfacesPeintes") == nil ? nil : UserDefaults.standard.bool(forKey: "surfacesPeintes") }
+    /// Une session peut avoir à tracer : son peintre est posé. Lu à son départ.
+    static var possible: Bool { asked != false && SessionEngine.overlaysWork }
+    /// D'office sur un écran à cadence variable seulement.
+    static func traces(variable: Bool) -> Bool { possible && (asked ?? variable) }
     /// Pour le journal, au départ d'une session.
-    static func says(_ on: Bool) -> String { on ? "surfaces tracées dans l'image" : asked ? "surfaces au-dessus de l'image (tracé demandé, pas disponible)" : "surfaces au-dessus de l'image" }
+    static func says(_ on: Bool) -> String { on ? "surfaces tracées dans l'image" : asked == true ? "surfaces au-dessus de l'image (tracé demandé, pas disponible)" : "surfaces au-dessus de l'image" }
     /// Le temps de fil principal d'une tranche, en ms : au-delà, la suite attend le tour de boucle d'après.
     static let slice = 1.2
     /// Une bande : tant de pixels en tout, large ou haute selon la zone.
     private static let band: CGFloat = 12_000
     /// À l'ouverture, la personne attend : des tranches plus longues, et moins nombreuses.
     private static let firstSlice = 4.0, firstBand: CGFloat = 60_000
+    /// Une page peut couvrir tout l'écran, et chaque bande redessine son image de fond : peu de bandes, donc.
+    private static let pageBand: CGFloat = 600_000
 
     private weak var host: NSView?
     private var surfaces: [String: Surface] = [:]
@@ -170,8 +227,25 @@ final class SurfacePainter {
     private var same = 0
     /// Les dessins animés se repeignent deux fois par demande, et une dernière avant de s'arrêter.
     private var live = 0
+    /// Une demande vient d'arriver : tous les textes sont relus.
+    private var every = false
     private var closing = false
+    /// Le dernier changement vu. Un Mac chargé espace les images d'un fondu : deux relevés pareils ne
+    /// prouvent pas qu'il est fini, un quart de seconde de calme oui.
+    private var stirred = 0.0
+    private static let calm = 0.25
+    /// Un dernier regard, une demi-seconde après l'arrêt, s'il n'a pas déjà eu lieu.
+    private var lastLook = 0
+    private var looked = false
     private var events: Any?
+    /// La page lue à côté du bloc, ou plein cadre (connexion, échec, fin, image coupée) ; zéro : aucune.
+    /// Dite par la vue elle-même quand elle la dessine. D'une page à l'autre, un fondu.
+    var page: () -> Int = { 0 }
+    /// Cette page change toute seule (étapes, compte à rebours) : on la regarde sans cesse.
+    var lasting: () -> Bool = { false }
+    private static let pageFade = 180.0
+    /// La page du dernier relevé, et la place qu'elle a prise : elle grandit, sans rétrécir.
+    private var leaf = (id: 0, frame: CGRect.null, room: CGSize.zero, turn: 0)
     /// Ce qui est demandé en ce moment, et où va le résultat.
     var wanted: () -> [Wanted] = { [] }
     /// `home` : ce qui va sur l'écran principal de la session ; `here` : là où est la barre.
@@ -196,6 +270,9 @@ final class SurfacePainter {
     /// Le temps de fil principal de chaque tour, en ms, s'il est mesuré (essais).
     var measure: ((Double) -> Void)?
 
+    #if DEBUG
+    var trialPieces: [OverlayPiece] { surfaces.values.compactMap { $0.shown ? $0.piece : nil } }
+    #endif
     /// Une surface est encore sur l'image.
     var showing: Bool { !surfaces.isEmpty }
 
@@ -217,7 +294,24 @@ final class SurfacePainter {
         until = CACurrentMediaTime() + 0.35
         same = 0
         live = 2
+        every = true
         closing = false
+        lastLook += 1
+        looked = false
+        start()
+    }
+
+    /// Tout de suite, avant que la fenêtre paraisse : la première page est là avec le bloc.
+    func rush() {
+        poke()
+        for _ in 0 ..< 60 {
+            host?.layoutSubtreeIfNeeded()
+            tick()
+            if showing, idle { break }
+        }
+    }
+
+    private func start() {
         guard clock == nil else { return }
         let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { _ = self?.tick() } }
         RunLoop.main.add(t, forMode: .common)
@@ -228,6 +322,18 @@ final class SurfacePainter {
                 MainActor.assumeIsolated { if let self, self.concerns(e) { self.poke() } }
                 return e
             }
+        }
+    }
+
+    private func lookAgain() {
+        let mine = lastLook
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self, self.lastLook == mine, self.clock == nil, self.showing else { return }
+            self.looked = true
+            // Rien de neuf : deux relevés et c'est fini, sans se redemander. Sinon, on suit jusqu'au calme.
+            self.same = 1
+            self.closing = true
+            self.start()
         }
     }
 
@@ -251,6 +357,7 @@ final class SurfacePainter {
         events = nil
         scans = [:]
         others = []
+        leaf = (0, .null, .zero, leaf.turn)
         guard !surfaces.isEmpty else { return }
         surfaces = [:]
         order = []
@@ -263,6 +370,9 @@ final class SurfacePainter {
         let began = Self.busy()
         defer { measure?((Self.busy() - began) * 1000) }
         (host.superview as? PaintVeil)?.settle()
+        let all = every || closing
+        every = false
+        if lasting() { (until, same, live, closing, stirred) = (now + 0.35, 0, max(live, 1), false, CACurrentMediaTime()) }
         let k = scale()
         var list = wanted().filter { here || $0.home }, changed = false, busy = false, moved = false, fresh = false
         let animated = live > 0 && !resumed
@@ -270,7 +380,7 @@ final class SurfacePainter {
         var zones: [ObjectIdentifier: [CGRect]] = [:]
         func look(_ v: NSView) {
             guard let root = v.layer, zones[ObjectIdentifier(v)] == nil else { return }
-            let (new, moving) = scans[ObjectIdentifier(v), default: LayerScan()].changes(of: root)
+            let (new, moving) = scans[ObjectIdentifier(v), default: LayerScan()].changes(of: root, all: all)
             if !new.isEmpty { fresh = true }
             // Une file d'images change sans le dire. La repeindre ne compte pas pour un changement : sinon on n'arrêterait pas.
             zones[ObjectIdentifier(v)] = new + (animated ? moving : [])
@@ -279,12 +389,17 @@ final class SurfacePainter {
         for w in list { if let v = w.view, w.shown { look(v) } }
         // Celles qui se referment encore ne sont pas des avis.
         let known = list.filter { $0.view == nil && ($0.shown || surfaces[$0.id] != nil) }.map(\.frame)
-        if here { list += notices(scans[ObjectIdentifier(host)]?.blobs(outside: known) ?? []) }
+        if here {
+            let found = scans[ObjectIdentifier(host)]?.blobs(outside: known) ?? [], now = page()
+            list += sheets(now, found, in: host.bounds.size)
+            list += notices(now == 0 ? found : [])
+        }
         for w in list {
             let s = surfaces[w.id], view = w.view ?? host
             if w.shown, w.frame.width > 1, w.frame.height > 1, let scan = scans[ObjectIdentifier(view)], let root = view.layer {
                 let surface = s ?? { let n = Surface(); surfaces[w.id] = n; order.append(w.id); return n }()
                 surface.home = w.home
+                surface.plain = w.fades != nil
                 let slid = prepare(surface, w, k, zones[ObjectIdentifier(view)] ?? [])
                 if paint(surface, scan, root, since: began) || slid {
                     changed = true
@@ -323,17 +438,38 @@ final class SurfacePainter {
         // Une surface qui part ne se repeint plus : seule la fin de son geste reste à attendre.
         let leaving = surfaces.values.contains { !$0.shown }
         same = moved || busy || fresh ? 0 : same + 1
-        if !leaving, same >= 2, !busy, !closing, !surfaces.isEmpty {
+        if same == 0 { (stirred, closing, looked) = (CACurrentMediaTime(), false, false) }
+        let calm = same >= 2 && CACurrentMediaTime() - stirred > Self.calm
+        if !leaving, calm, !busy, !closing, !surfaces.isEmpty {
             // Un dernier regard aux dessins animés : leur image a pu arriver après coup.
             closing = true
             live = 1
             same = 1
-        } else if !leaving, same >= 2 || now > until, !busy {
+        } else if !leaving, !busy, closing || surfaces.isEmpty && (calm || now > until) {
             clock?.invalidate()
             clock = nil
-            if surfaces.isEmpty { clear() }
+            if surfaces.isEmpty { clear() } else if !looked { lookAgain() }
         }
         return changed
+    }
+
+    /// La page : tout ce qui se voit, d'un seul tenant. Le nom de l'app, dans la barre de titre, est à part : réuni
+    /// au texte, il ferait une feuille de toute la largeur.
+    private func sheets(_ page: Int, _ found: [CGRect], in room: CGSize) -> [Wanted] {
+        let first = leaf.id == 0 && surfaces.isEmpty
+        if page != leaf.id { leaf = (page, .null, room, leaf.turn + 1) } else if room != leaf.room { leaf = (page, .null, room, leaf.turn) }
+        var out: [Wanted] = []
+        if page != 0 {
+            let whole = CGRect(origin: .zero, size: room), title = found.filter { $0.maxY <= 44 && $0.width < room.width / 2 }
+            let text = found.filter { f in !title.contains(f) }.reduce(CGRect.null) { $0.union($1) }
+            if !text.isNull { leaf.frame = leaf.frame.union(text).intersection(whole) }
+            // La première paraît avec le bloc, comme l'accueil qu'elle continue.
+            let ms = first ? 0 : Self.pageFade
+            if let t = title.first { out.append(Wanted(id: "titre", frame: title.dropFirst().reduce(t) { $0.union($1) }, shown: true, fades: ms)) }
+            if !leaf.frame.isNull { out.append(Wanted(id: "page \(leaf.turn)", frame: leaf.frame, shown: true, fades: ms)) }
+        }
+        for id in order where (id == "titre" || id.hasPrefix("page ")) && !out.contains(where: { $0.id == id }) { out.append(Wanted(id: id, frame: .zero, shown: false, fades: Self.pageFade)) }
+        return out
     }
 
     /// Les avis et les cartes de ce relevé, reconnus d'une fois à l'autre par leur place.
@@ -374,8 +510,9 @@ final class SurfacePainter {
 
     private func move(_ s: Surface, _ w: Wanted, opening: Bool, at now: Double) {
         guard var piece = s.piece else { return }
-        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
-            let ms = opening ? KN.Motion.reducedOpen : KN.Motion.reducedClose
+        if w.fades == 0 { s.piece = piece; return }
+        guard w.fades == nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            let ms = w.fades ?? (opening ? KN.Motion.reducedOpen : KN.Motion.reducedClose)
             // Mouvement réduit : un fondu ; la surface entière est en deçà du front.
             piece.gesture = .init(start: now, duration: ms, fromEnd: false, opening: false) { t in (1e5, opening ? min(1, t / ms) : max(0, 1 - t / ms)) }
             s.piece = piece
@@ -456,7 +593,8 @@ final class SurfacePainter {
         let c = sheet.context, k = s.scale
         var first = true
         let k0 = 1 / k, from = scan.branch(of: root, showing: CGRect(x: s.at.minX * k0, y: s.at.minY * k0, width: s.at.width * k0, height: s.at.height * k0))
-        let slice = s.shown ? Self.slice : Self.firstSlice, band = s.shown ? Self.band : Self.firstBand
+        // Une page : personne ne joue, la peinture peut prendre des tranches plus longues.
+        let long = !s.shown || s.plain, slice = long ? Self.firstSlice : Self.slice, band = s.plain ? Self.pageBand : long ? Self.firstBand : Self.band
         while var r = s.todo.last, first || (Self.busy() - began) * 1000 < slice {
             first = false
             s.todo.removeLast()
@@ -479,6 +617,7 @@ final class SurfacePainter {
         s.sheet = nil
         s.piece = OverlayPiece(sheet: sheet, frame: CGRect(origin: s.place, size: CGSize(width: s.at.width / k, height: s.at.height / k)), gesture: s.piece?.gesture,
                                beam: (beam.core, beam.glow, Float(KN.Motion.frontInset), Float(KN.Motion.frontThickness)))
+        if s.plain { s.piece?.frosted = false }
         return true
     }
 

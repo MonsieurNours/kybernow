@@ -12,6 +12,10 @@ Suivi du lot, étape par étape. Maquettes : scènes `tv`, `session` (télé), `
 | `TitlesTV.swift` | La rangée des titres, « Tout voir », le champ de saisie |
 | `Pages.swift` | Étapes, échecs, mot de passe changé, Station réinstallée, sans ordinateur, avis |
 | `Question.swift` | Les questions avant de retirer, se déconnecter ou interrompre |
+| `SessionBarTV.swift` | La barre de session, en bas, et l'aide sous elle |
+| `SessionBoardTV.swift` | Ce qui se pose sur l'image : barre, panneau, avis, coupure, inactivité, et le focus entre eux |
+| `SessionDeskTV.swift` | Ce que disent Son et Commandes, les avis, la sortie du son |
+| `VitrineSessionTV.swift` | La vitrine de la session, en Debug seulement |
 | `Modele.swift` | Le modèle de l'app sous les noms que lisent les vues communes |
 | `VitrineTV.swift` | La vitrine du banc, en Debug seulement |
 
@@ -35,6 +39,61 @@ L'état d'un ordinateur (`HomeHero`), la suite des ordinateurs (`HomeBoard`), le
 | « 2 manettes » | en bas ; le test des manettes reste dans les réglages de l'app |
 | Compte, réglages de l'app, ajouter, rejoindre | en haut |
 | *Nouveau* : jeux et apps | la rangée, et « Tout voir » avec recherche et origines |
+
+## Où est passé chaque élément du menu de session
+
+Les panneaux sont ceux du Mac et de l'iPhone (`SessionPanels.swift`, `SessionFigures.swift`, `SessionSharing.swift`), avec les cotes de la télé (`SessionSizes.tele`). Ce qu'ils disent et changent est commun avec l'iPhone (`SessionTouchDesk.swift`), sauf Son et Commandes.
+
+| Avant | Maintenant |
+|---|---|
+| Trois rubriques en colonnes sur l'image assombrie | une barre en bas, l'image reste entière et nette |
+| « En session depuis », « Par le relais », « Prêté par… » | sous le nom, à gauche de la barre ; la durée n'y est plus |
+| Mesures en haut à droite | l'état, dans la barre ; le détail dans Statistiques, qu'on peut garder à l'écran |
+| « Reprendre » | en tête des commandes, avec le focus |
+| Raccourcis, Taper du texte | en bas de Commandes |
+| Manettes | dans Commandes, dépliées ; « Essayer les manettes » ouvre leur page |
+| Pavé en souris, manette en souris | dans Commandes, avec les vibrations |
+| Son, sa sortie et son retard | dans Son, avec la sortie à changer et l'avertissement |
+| Caméra | dans Son |
+| HDR | dans Image, Couleurs |
+| « Passer en HEVC », « Refaire le test » | en tête d'Image, quand ils servent |
+| « Remettre 2560 × 1440 » | dans l'ordinateur, et sur l'avis |
+| Qualité de l'image, écran regardé | dans Image, pour un invité |
+| Partager, Prêter, Enregistrer | les trois onglets de Partager ; l'enregistrement en cours s'arrête aussi dans la barre |
+| Reconnexion : un mot en haut | l'image se fend, « Réessayer » ou « Se déconnecter » |
+| Rappel « Retour… : menu » après chaque fermeture | retiré : l'avis d'arrivée le dit déjà |
+| *Nouveau* | touches de l'ordinateur, autres ordinateurs, « Tous les réglages » en session, couper le son ici, « Vous êtes toujours là ? » |
+
+**Le focus.** Sur une commande de la barre, son panneau s'ouvre. Vers le haut, ou OK, on y entre ; tout en bas, on revient sur sa commande, jamais sur une voisine. Retour remonte d'un niveau. L1 + R1 + Start + Select ferme tout, d'où que l'on soit. Quand une commande disparaît sous le focus (« Créer un code »), il reste dans le panneau. Une commande éteinte garde le focus et ne fait rien (`knDisabled`).
+
+**Le retard.** Menu fermé et sans avis, rien n'est au-dessus de l'image : elle va droit au téléviseur. Les témoins (enregistrement, caméra) sont tracés dans l'image.
+
+## Où est passé chaque réglage
+
+Une liste à gauche, l'aperçu et l'explication à droite. OK ou droite avance, Retour ou gauche remonte d'un niveau, le focus revient d'où il est parti.
+
+| Avant | Maintenant |
+|---|---|
+| Profil, en haut à droite | première ligne d'Image ; Auto se teste sur place, « Refaire le test » dessous |
+| Image : définition, fréquence, écran virtuel, débit, format, 4:4:4, HDR | Image ; 4:4:4 et HDR sont dans Couleurs ; les tailles se choisissent par leur nom |
+| Réglage du HDR | réglages de l'app, Cette télé, et la page des manettes ; la mire est au-dessus du panneau, et une page dit à la fin ce qui est réglé |
+| Test des manettes | réglages de l'app, Cette télé ; l'essai a sa page, où la manette ne pilote plus l'app : Rond ou B tenu une seconde pour finir, ou Retour sur la télécommande |
+| *Nouveau* | un stick qui bouge tout seul se voit, se mesure en deux secondes et se corrige |
+| Bouton Guide, « Système » | plus proposé ; qui l'avait choisi le garde |
+| Test du profil Auto, depuis l'accueil | une page : les cinq étapes à gauche, les réglages proposés à droite |
+| Garder la dernière image, caler le téléviseur | Image |
+| Son, audio spatial, son en retard | Son et caméra |
+| Définition de la caméra | Son et caméra, si l'ordinateur sait la recevoir |
+| Commandes | Commandes |
+| Réseau : transport, reconnexion | Image (« Quand une image se perd »), Connexion |
+| Réveil par le réseau, lien de l'Apple TV | la fiche de l'ordinateur ; un débit trop haut en Wi-Fi est dit sur Débit |
+| Statistiques : dernière session, système, adresse, empreinte | la fiche de l'ordinateur ; le détail d'une session est dans la barre |
+| Station : version, mise à jour, redémarrage | Mise à jour |
+| QR code d'Admin, compte, mot de passe, retirer | la fiche de l'ordinateur |
+| Réglages de l'app | cinq rubriques ; le journal dit ce qu'il contient avant de partir |
+| *Nouveau* | Écrans et son, Veille et réveil, Applications, Invités, Prêt, Enregistrements, avec un appareil de confiance |
+
+**Pas sur l'Apple TV.** Les sons de l'interface n'y sont pas encore. L'agrandissement attend une mesure : le téléviseur agrandit déjà l'image.
 
 ## Étapes
 

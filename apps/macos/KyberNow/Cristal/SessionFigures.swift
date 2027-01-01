@@ -40,13 +40,14 @@ struct FiguresPanel: View {
     @Environment(\.kn) private var kn
     @Environment(\.sessionTouch) private var touch
 
+    @Environment(\.sessionSizes) private var sizes
     static func number(_ v: Double) -> String { String(format: "%.1f", v).replacingOccurrences(of: ".", with: Ecran.comma) }
     @Environment(\.knUnit) private var u
 
     var body: some View {
         SessionPanel(title: t("statistics.statistics"), width: narrow ? 465 : 855, maxHeight: maxHeight, close: close) {
             if narrow || touch != nil { VStack(alignment: .leading, spacing: 18 * u) { path.knPiece(); numbers.knPiece() } } else {
-                HStack(alignment: .top, spacing: 30 * u) { path.frame(width: 392.25).knPiece(); numbers.knPiece() }
+                HStack(alignment: .top, spacing: 30 * u) { path.frame(width: sizes.tele ? 435 * u : 392.25).knPiece(); numbers.knPiece() }
             }
         }
     }
@@ -96,8 +97,8 @@ struct FiguresPanel: View {
                                 .frame(width: 85.56 * u, alignment: .leading)
                             GeometryReader { g in
                                 RoundedRectangle(cornerRadius: 2).fill(place == .computer ? kn.plaster : place == .network ? .white : kn.accent)
-                                    .frame(width: max(3, (step.ms ?? 0) / span * g.size.width), height: 10)
-                                    .offset(x: from / span * g.size.width, y: 24.15 * u / 2 - 5)
+                                    .frame(width: max(3, (step.ms ?? 0) / span * g.size.width), height: sizes.bar)
+                                    .offset(x: from / span * g.size.width, y: 24.15 * u / 2 - sizes.bar / 2)
                                     .opacity(step.ms == nil ? 0 : 1)
                             }
                             KNText(step.ms.map(Self.number) ?? "–", .custom(11.592, leading: 1.35, tracking: -0.035, mono: true), maxLines: 1).fixedSize()
@@ -128,7 +129,7 @@ struct FiguresPanel: View {
 
     private var numbers: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(facts.curves.enumerated()), id: \.offset) { i, c in FigureCurve(curve: c).padding(.top, i > 0 ? 15 : 0) }
+            ForEach(Array(facts.curves.enumerated()), id: \.offset) { i, c in FigureCurve(curve: c).padding(.top, i > 0 ? 15 * (sizes.tele ? u : 1) : 0) }
             Grid(alignment: .leading, horizontalSpacing: 16.56 * u, verticalSpacing: 0) {
                 ForEach(facts.rows, id: \.name) { row in
                     GridRow {
@@ -149,6 +150,7 @@ struct FigureCurve: View {
     let curve: FigureFacts.Curve
     @State private var at: Int?
     @Environment(\.kn) private var kn
+    @Environment(\.sessionSizes) private var sizes
     @Environment(\.knUnit) private var u
 
     var body: some View {
@@ -195,7 +197,7 @@ struct FigureCurve: View {
                 }
                 #endif
             }
-            .frame(height: 62)
+            .frame(height: sizes.curve)
             .overlay(alignment: .bottom) { PanelHair(ink: SessionInk.line) }
             .padding(.trailing, 5.25 * u)
         }

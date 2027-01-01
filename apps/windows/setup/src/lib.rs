@@ -5,6 +5,7 @@ pub mod account;
 pub mod events;
 pub mod i18n;
 pub mod payload;
+pub mod space;
 
 #[cfg(windows)]
 pub mod checks;

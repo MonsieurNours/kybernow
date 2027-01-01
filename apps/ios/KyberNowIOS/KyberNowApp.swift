@@ -113,6 +113,9 @@ struct RootView: View {
 
     var body: some View {
         RootStage(app: app)
+        #if DEBUG
+        .transformEnvironment(\.dynamicTypeSize) { if let t = TouchVitrine.text { $0 = t } }
+        #endif
         .hdrCalibrationCover(isPresented: $app.calibrating)
         // Le test du profil Auto, par-dessus l'accueil ou les réglages.
         .modifier(AutoTestPresenter(model: app.autoTest))

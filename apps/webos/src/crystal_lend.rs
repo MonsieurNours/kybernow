@@ -25,6 +25,8 @@ pub struct Flow {
     code: Option<String>,
     /// L'hôte reprend cet ordinateur ; vrai : il est à lui de nouveau.
     taking: Option<(String, bool)>,
+    /// L'ordinateur est de nouveau à soi, depuis quand : la page le dit une minute, puis l'accueil revient.
+    yours: Option<Instant>,
     /// La demande montrée (l'ordinateur, la demande), et celles qui ont leur réponse.
     asked: Option<(String, LendRequestUi)>,
     answered: Vec<String>,
@@ -290,6 +292,11 @@ fn reread(app: &mut App, flow: &mut Flow) -> Vec<Action> {
     let id = id.clone();
     let Some(v) = app.live.get(&id).and_then(|l| l.lend_view.as_ref()) else { return Vec::new() };
     if !v.lent() { *yours = true }
+    if *yours && flow.yours.get_or_insert_with(Instant::now).elapsed().as_secs() >= 60 {
+        (flow.taking, flow.yours) = (None, None);
+        return Vec::new();
+    }
+    if !*yours { flow.yours = None }
     let over = *yours || v.notice.is_none_or(|n| n.1 > now_secs());
     if over || !late(&flow.polled) { return Vec::new() }
     flow.polled = Some(Instant::now());
@@ -693,6 +700,7 @@ mod tests {
             (s.streamed, s.phase) = (true, Phase::Ended { error: Some("réseau perdu".into()) });
             t.run(500.0);
             assert!(view(&t) == Some(View::Dropped) && t.text().contains("15:00"), "{}", t.text());
+            t.run(600.0);
             assert!(matches!(&t.choose("[data-a=revenir]")[..], [Action::ComeBack(_)]));
             t.run(500.0);
             assert_eq!(view(&t), Some(View::Preparing));
@@ -952,6 +960,7 @@ mod tests {
         let mut t = friend(LendState::Free);
         dropped(&mut t, true);
         t.run(500.0);
+        t.run(600.0);
         let acts = t.choose("[data-a=revenir]");
         let Some(Action::ComeBack(source)) = acts.first().cloned() else { panic!("{acts:?}") };
         t.app.borrow_failed(&source, core_text("lend.no_code", &[]));
@@ -968,6 +977,7 @@ mod tests {
         dropped(&mut t, false);
         t.run(500.0);
         t.app.borrowed_seen("lend:1", LendLive::default(), Some("secret".into()));
+        t.run(600.0);
         assert!(!t.choose("[data-a=revenir]").iter().any(|a| matches!(a, Action::ComeBack(_))));
         t.run(500.0);
         assert_eq!(view(&t), Some(View::Password));

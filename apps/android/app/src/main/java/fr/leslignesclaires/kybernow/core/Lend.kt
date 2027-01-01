@@ -300,6 +300,28 @@ enum class LendAvailable {
  * Station, l'identifiant de l'ami, le prénom de l'hôte ([name] : « {hôte} vous prête son ordinateur. » dès l'ouverture ;
  * nul pour un lien d'avant) et, hors de chez soi, la route par le relais ([route], `{server, station, admin_fp}`).
  */
+/** Que faire de l'empreinte d'un ordinateur d'ami avant d'envoyer son mot de passe. */
+sealed class FriendCheck {
+    /** Déjà connue, comparée, annoncée par le réseau ou lue sur un QR code. */
+    data class Sure(val fingerprint: String) : FriendCheck()
+    data class Compare(val fingerprint: String) : FriendCheck()
+    /** Une autre que celle connue, ou que celle du lien. */
+    data object Changed : FriendCheck()
+    data object Silent : FriendCheck()
+}
+
+/**
+ * [said] : ce que dit le lien ; [seen] : ce que la Station présente ; [known] : celle déjà gardée pour cet ordinateur ;
+ * [relay] : hors de portée, le relais exigera celle du lien, à comparer aussi.
+ */
+fun friendCheck(said: String?, seen: String?, known: String?, sure: Boolean, relay: Boolean): FriendCheck {
+    val link = said?.takeIf { it.isNotBlank() }
+    known?.takeIf { it.isNotBlank() }?.let { return if (link == null || Core.sameFingerprint(it, link)) FriendCheck.Sure(it) else FriendCheck.Changed }
+    if (sure && link != null) return FriendCheck.Sure(link)
+    if (link != null && !seen.isNullOrBlank() && !Core.sameFingerprint(link, seen)) return FriendCheck.Changed
+    return (seen?.takeIf { it.isNotBlank() } ?: link.takeIf { relay })?.let { FriendCheck.Compare(it) } ?: FriendCheck.Silent
+}
+
 data class LendInvite(val target: ShareTarget, val login: String, val relay: String? = null, val sid: String? = null, val route: String? = null, val name: String? = null) {
     companion object {
         fun parse(o: JSONObject): LendInvite? {
@@ -439,7 +461,7 @@ object Lend {
     fun parseInvite(url: String): LendInvite? = runCatching { Native.lendParseInvite(url)?.let { LendInvite.parse(JSONObject(it)) } }.getOrNull()
 
     /** La carte « Ordinateur de {hôte} » : l'état pour ce compte, ou un refus (`Reply.Failed`, 40 : identifiant ou mot de passe). */
-    suspend fun status(target: ShareTarget, route: String?, login: String, password: String): Reply<LendStatus> = withContext(Dispatchers.IO) {
+    suspend fun status(target: ShareTarget, route: String?, login: String, password: String): Reply<LendStatus> = if (target.fingerprint.isNullOrBlank()) Reply.Failed(1, "") else withContext(Dispatchers.IO) {
         readStatus(Native.lendStatus(target.json().toString(), route, login, password))
     }
 
@@ -453,6 +475,8 @@ object Lend {
 
     /** « Emprunter » (bloquant jusqu'à 30 s : le mode console) ; renoncer pendant l'appel retire la demande ou rend le prêt. */
     suspend fun borrow(ask: BorrowAsk): BorrowReply {
+        // Un mot de passe ne part que vers une empreinte comparée ou connue.
+        if (ask.target.fingerprint.isNullOrBlank() && !ask.request.isNull("password")) return BorrowReply.Refused(1, "other", "")
         // Jusqu'au bout même si l'appelant renonce : le prêt accordé entre-temps est rendu, la demande retirée (ci-dessous).
         val text = withContext(NonCancellable + Dispatchers.IO) { Native.lendBorrow(ask.target.json().toString(), ask.route, ask.request.toString()) }
         val reply = readBorrow(text)
@@ -530,6 +554,9 @@ object Lend {
 
     /** Les secondes qui restent jusqu'à [at] (secondes Unix) à [now] ; jamais négatives. */
     fun left(at: Long, now: Long): Long = (at - now).coerceAtLeast(0)
+
+    /** Un préavis dure deux minutes : si l'horloge de cet appareil retarde sur celle de l'ordinateur, il n'en annonce pas davantage. */
+    fun noticeLeft(at: Long, now: Long): Long = left(at, now).coerceAtMost(120)
 
     /** Arrondi à la minute du dessus (« Encore 1 h 20 » ne tombe pas à « 1 h 19 » dès la première seconde). */
     fun roundUpToMinute(seconds: Long): Long = (seconds.coerceAtLeast(0) + 59) / 60 * 60

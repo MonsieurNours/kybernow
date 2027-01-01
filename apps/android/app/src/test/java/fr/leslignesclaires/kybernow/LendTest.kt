@@ -422,7 +422,7 @@ class LendTest {
         val one = """{"enabled":true,"state":"free","requests":[{"id":"r1","name":"Léa","kind":"code","app":"ios","via":"lan","since":1}]}"""
         s.onLend(one)
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(Capsule.LendRequest("Léa"), s.capsule.value)
+        assertEquals(Capsule.LendRequest("Léa", id = "r1"), s.capsule.value)
         s.capsule.value = null
         s.onLend(one)
         shadowOf(Looper.getMainLooper()).idle()
@@ -441,7 +441,7 @@ class LendTest {
         s.onLend("""{"enabled":true,"state":"free","requests":[{"id":"r1","name":"Léa","kind":"slot","app":"ios","via":"lan","since":1,"slot":true}]}""")
         shadowOf(Looper.getMainLooper()).idle()
         // « Créneau de Léa : l'ordinateur lui est prêté dans 2 min. » (rien à refuser).
-        assertEquals(Capsule.LendRequest("Léa", slot = true), s.capsule.value)
+        assertEquals(Capsule.LendRequest("Léa", slot = true, id = "r1"), s.capsule.value)
     }
 
     /** « Durée proposée » d'Admin › Prêt : celle de l'ordinateur d'emblée, jamais « sans fin » par erreur. */
@@ -452,5 +452,43 @@ class LendTest {
         org.junit.Assert.assertEquals(LendDuration.FOUR_HOURS, of("""{"proposed_duration":14400}"""))
         org.junit.Assert.assertEquals(LendDuration.OPEN, of("""{"proposed_duration":null}"""))
         org.junit.Assert.assertEquals(LendDuration.TWO_HOURS, of("""{"proposed_duration":10800}"""))
+    }
+
+    /** Un ordinateur prêté déjà là, jamais comparé : rien ne part, et « Emprunter » commence par la comparaison. */
+    @Test
+    fun un_ordinateur_deja_la_sans_empreinte_se_compare_aussi() = withCore {
+        val b = BorrowedComputer(host = "Camille", computer = "PC", address = "10.0.0.5", port = 9443, fingerprint = null, login = "sam", relay = "share.kybernow.app", sid = "abcd")
+        assertFalse(b.proven)
+        assertTrue(b.copy(fingerprint = "sha256:aa").proven)
+        // Aucun appel au cœur : sans bibliothèque ici, il tomberait.
+        kotlinx.coroutines.runBlocking {
+            assertTrue(fr.leslignesclaires.kybernow.core.Lend.status(ShareTarget(b.address, b.port, b.fingerprint), b.route, b.login, "mdp") is fr.leslignesclaires.kybernow.core.Reply.Failed)
+            val ask = fr.leslignesclaires.kybernow.core.BorrowAsk(ShareTarget(b.address, b.port, null), null, JSONObject().put("login", "sam").put("password", "mdp"))
+            assertTrue(fr.leslignesclaires.kybernow.core.Lend.borrow(ask) is fr.leslignesclaires.kybernow.core.BorrowReply.Refused)
+        }
+        val i = b.toCompare()
+        assertEquals(listOf("sam", "Camille", null, null), listOf(i.login, i.name, i.target.fingerprint, i.route))
+        assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Compare("sha256:aa"), fr.leslignesclaires.kybernow.core.friendCheck(i.target.fingerprint, "sha256:aa", b.fingerprint, false, false))
+    }
+
+    /** Le lien d'un prêt se vérifie comme les autres. */
+    @org.junit.Test
+    fun un_lien_de_pret_se_verifie_comme_les_autres() = withCore {
+        val (a, b) = "sha256:aa" to "sha256:bb"
+        fun check(said: String?, seen: String?, known: String? = null, sure: Boolean = false, relay: Boolean = false) = fr.leslignesclaires.kybernow.core.friendCheck(said, seen, known, sure, relay)
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Compare(a), check(a, a))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Compare(a), check(null, a))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Changed, check(a, b))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Changed, check(b, null, known = a))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Sure(a), check(null, null, known = a))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Sure(a), check(a, null, sure = true))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Silent, check(a, null))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Compare(a), check(a, null, relay = true))
+    }
+
+    /** Les empreintes se comparent avec le faux cœur. */
+    private fun withCore(body: () -> Unit) {
+        FakeCore.install()
+        try { body() } finally { FakeCore.reset() }
     }
 }

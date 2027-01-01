@@ -224,6 +224,8 @@ pub fn obey(app: &mut App, a: &Act) -> Vec<Action> {
         Act::Title(h, t) => {
             let row = app.titles.get(h).and_then(|l| l.iter().find(|r| r.id == *t).cloned());
             to(app, h);
+            // Prêté, ou montré seulement : un titre ne reprend pas l'ordinateur à l'ami. L'accueil dit pourquoi.
+            if lent(app, h) || app.shelves.get(h) == Some(&crate::titles::Shown::Look) { return Vec::new() }
             app.title_wanted = row.map(|r| (h.clone(), r));
             app.activate(Target::Connect)
         }

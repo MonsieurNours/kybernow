@@ -2,11 +2,7 @@
 
 import { t } from '../lib/i18n/index.svelte'
 
-export interface Mode {
-  width: number
-  height: number
-  refresh: number
-}
+export { screenMode, type Mode } from './size'
 
 export const isTouch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches
 
@@ -69,20 +65,6 @@ export function deviceName(): { name: string; os: string; app: string } {
   const browser = browserName(ua)
   const os = systemName(ua)
   return { name: os ? t('web.device.name', { browser, os }) : browser, os, app: `${browser} · KyberNow Link web` }
-}
-
-/** Taille de cet écran en pixels réels, bornée à la 4K, en nombres pairs. */
-export function screenMode(refresh: number): Mode {
-  const dpr = window.devicePixelRatio || 1
-  let w = Math.round(screen.width * dpr)
-  let h = Math.round(screen.height * dpr)
-  // Écran tourné : la largeur suit l'orientation actuelle.
-  const landscape = typeof matchMedia === 'function' && matchMedia('(orientation: landscape)').matches
-  if (landscape !== w >= h) [w, h] = [h, w]
-  const scale = Math.min(1, 3840 / Math.max(w, h), 2160 / Math.min(w, h))
-  w = Math.round((w * scale) / 2) * 2
-  h = Math.round((h * scale) / 2) * 2
-  return { width: w, height: h, refresh }
 }
 
 const RATES = [50, 60, 75, 90, 100, 120, 144, 165, 240]

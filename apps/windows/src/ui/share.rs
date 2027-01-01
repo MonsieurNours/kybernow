@@ -680,6 +680,7 @@ pub fn share_connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> 
             pen: Default::default(),
             pad_view: Default::default(),
             follow_window: false,
+            upscale: None,
             // L'avis des raccourcis à la première image, comme pour l'hôte.
             layout,
         },

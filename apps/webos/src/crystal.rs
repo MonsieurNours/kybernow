@@ -185,7 +185,7 @@ fn station_banner(app: &App, h: &Host) -> Option<Banner> {
     let later = command("plustard", tx("link.home.update.later"), false);
     let b = |kind: &'static str, title: String, text: String, acts: Vec<Command>| Some(Banner { kind, title, text, acts });
     match app.home_banner(&h.id) {
-        Some(HomeBanner::Update(v)) => b("dispo", t("kybernowStationIsAvailable", &[("v", &v)]), t("aboutAMinute", &[]), vec![command("majstation", tx("link.home.update.action"), true), later]),
+        Some(HomeBanner::Update(v)) => b("dispo", t("kybernowStationIsAvailable", &[("v", &v)]), if app.live.get(&h.id).is_some_and(|l| l.online == Online::Away) { tr("Il sera injoignable quelques minutes, le temps de l'installer.", "It will be unreachable for a few minutes while it installs.").into() } else { t("aboutAMinute", &[]) }, vec![command("majstation", tx("link.home.update.action"), true), later]),
         Some(HomeBanner::Setup(v)) => b("inst", t("kybernowStationIsAvailable", &[("v", &v)]), t("itInstallsOnTheComputer", &[]), vec![later]),
         Some(HomeBanner::Away(v)) => b("loin", t("kybernowStationIsAvailable", &[("v", &v)]), t("itCantBeInstalledWhile", &[]), vec![later]),
         Some(HomeBanner::Busy) => b("cours", t("updatingTheStation", &[]), t("willBeBackInAbout", &[("n", &h.name)]), Vec::new()),
@@ -454,8 +454,12 @@ impl Crystal {
     }
 
     fn follow(&mut self, app: &App, s: &SessionUi) {
+        // Finie d'ailleurs : tant que l'on ne sait pas si l'ordinateur est prêté, rien ne change à l'écran, et rien ne se demande.
+        let waits = s.lend_wait.is_some_and(|t| Instant::now() < t);
+        self.ui.suspend(waits);
+        if waits { return }
         // Quitter se voit tout de suite : le bloc se referme pendant que l'ordinateur rend ses écrans.
-        if let Phase::Ending = s.phase {
+        if s.phase == Phase::Ending {
             if std::mem::take(&mut self.session) { self.leave() }
             return;
         }
@@ -464,7 +468,7 @@ impl Crystal {
                 self.told = Some(e.clone());
                 self.session = true;
                 let (v, f) = failure(app, s, e);
-                self.ui.failed(v, f);
+                self.ui.failed(v, f, s.idle_end.is_none() && s.elsewhere.is_none());
             }
             return;
         }
@@ -512,6 +516,7 @@ impl Crystal {
     }
 
     fn home(&mut self, app: &App) {
+        self.ui.suspend(false);
         self.told = None;
         if std::mem::take(&mut self.session) {
             self.leave();
@@ -1012,7 +1017,7 @@ pub(crate) mod tests {
         let mut t = Test::new();
         t.app.titles.insert("a".into(), vec![kybernow_ui::titles::TitleRow { id: "steam-1".into(), name: "Valrouge".into(), opened: true, ..Default::default() }]);
         t.app.shelves.insert("a".into(), kybernow_ui::titles::Shown::Ready);
-        t.run(50.0);
+        t.run(600.0);
         t.c.ui.event(Event::Choose("[data-id=ti-steam-1]".into()), &mut t.win, t.now);
         assert!(matches!(&t.run(32.0)[..], [Action::Connect { .. }]));
         assert_eq!(t.app.take_title("a").map(|t| t.name), Some("Valrouge".into()));

@@ -67,14 +67,15 @@ struct SharingPanel: View {
                 PanelChoice(label: t("group.share"), options: [
                     .init(id: SharingFacts.Tab.share, title: t("sharePages.share")), .init(id: .lend, title: t("sharePages.lend")), .init(id: .record, title: t("sharePages.record")),
                 ], selection: facts.tab, wide: true) { act(.tab($0)) }
-                    .padding(.bottom, 16.5 * u).knPiece()
+                    .padding(.bottom, 16.5 * u).knRow().knPiece()
                 if let no = facts.refused {
                     intro(no)
                 } else {
                     switch facts.tab {
-                    case .share: share.knPiece()
-                    case .lend: lend.knPiece()
-                    case .record: record.knPiece()
+                    // Chaque volet est une colonne : son mouvement le prend d'un bloc.
+                    case .share: VStack(alignment: .leading, spacing: 0) { share }.knPiece()
+                    case .lend: VStack(alignment: .leading, spacing: 0) { lend }.knPiece()
+                    case .record: VStack(alignment: .leading, spacing: 0) { record }.knPiece()
                     }
                 }
                 if let e = facts.error { KNText(e, .custom(13.2, leading: 1.35), color: kn.bad).padding(.top, 9.24 * u) }
@@ -103,10 +104,10 @@ struct SharingPanel: View {
             if let speak = facts.speak {
                 PanelRow(name: t("share.letGuestsSpeak")) { PanelSwitch(label: t("share.letGuestsSpeak"), on: speak, enabled: !facts.busy) { act(.speak($0)) } }
             }
-            PanelButton(title: t("share.stopSharing"), enabled: !facts.busy) { act(.stop) }
+            PanelButton(title: t("share.stopSharing"), enabled: !facts.busy) { act(.stop) }.knRow()
         } else {
             intro(t("share.someoneWatchesOrPlaysWith"))
-            PanelButton(title: t("share.createACode"), kind: .primary, enabled: !facts.busy) { act(.create) }
+            PanelButton(title: t("share.createACode"), kind: .primary, enabled: !facts.busy) { act(.create) }.knRow()
         }
     }
 
@@ -120,6 +121,7 @@ struct SharingPanel: View {
                 PanelPill(title: t("share.remove"), bare: true, enabled: !facts.busy) { act(.remove(g.id)) }
             }
             .padding(.top, 7.5 * u)
+            .knRow()
         }
         .padding(.top, 7.5 * u)
         .accessibilityElement(children: .contain)
@@ -142,7 +144,7 @@ struct SharingPanel: View {
                             selection: facts.steam, wide: true) { act(.steam($0)) }
             }
             KNText(t("lend.theySeeNeitherYourDesktop"), .custom(13.2, leading: 1.35), color: SessionInk.quiet).padding(.top, 9.24 * u)
-            PanelButton(title: t("share.createACode"), kind: .primary, enabled: !facts.busy) { act(.createLend) }
+            PanelButton(title: t("share.createACode"), kind: .primary, enabled: !facts.busy) { act(.createLend) }.knRow()
         }
     }
 
@@ -162,6 +164,7 @@ struct SharingPanel: View {
         PanelButton(title: t(facts.recording == nil ? "recording.record" : "recording.stopRecording"), icon: facts.recording == nil ? .rec : nil, kind: .primary, enabled: !facts.busy) {
             act(.record(facts.recording == nil))
         }
+        .knRow()
     }
 }
 
@@ -190,6 +193,7 @@ private struct AskRow: View {
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .padding(.horizontal, -3 * u)
         .padding(.bottom, 13.5 * u)
+        .knRow()
         .accessibilityElement(children: .contain)
     }
 }
@@ -205,6 +209,7 @@ private struct CodeCard: View {
     let copy: () -> Void
     let other: (title: String, act: () -> Void)
     let enabled: Bool
+    @Environment(\.sessionSizes) private var sizes
     @Environment(\.knUnit) private var u
 
     var body: some View {
@@ -222,15 +227,17 @@ private struct CodeCard: View {
                 KNText(help, .custom(13.2, leading: 1.32), color: SessionInk.quiet)
                 if let note { KNText(note, .custom(13.2, leading: 1.32), color: SessionInk.quiet).padding(.top, 5) }
                 Flow(spacing: 7.5 * u, line: 7.5 * u) {
-                    PanelButton(title: t("share.copyLink"), inset: 0.85, enabled: enabled && !waiting, action: copy)
+                    // Rien à coller sur une télé : le QR code et le code suffisent.
+                    if !sizes.tele { PanelButton(title: t("share.copyLink"), inset: 0.85, enabled: enabled && !waiting, action: copy) }
                     PanelButton(title: other.title, kind: .bare, inset: 0.85, enabled: enabled, action: other.act)
                 }
                 .padding(.top, 10.5 * u)
-                if let copied { KNText(copied, .custom(13.2, leading: 1.32)).textSelection(.enabled).padding(.top, 5) }
+                if let copied { KNText(copied, .custom(13.2, leading: 1.32)).knSelectable().padding(.top, 5) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.bottom, 13.5 * u)
+        .knRow()
     }
 }
 
@@ -240,13 +247,16 @@ struct SessionQR: View {
     /// Dans une fenêtre de l'accueil : le dessin plus grand, un bord fin.
     var framed = false
     @Environment(\.kn) private var kn
+    @Environment(\.sessionSizes) private var sizes
     @State private var kept: (link: String, image: CGImage)?
+    /// Sans sa marge : cinq modules de huit points.
+    static func bare(_ i: CGImage) -> CGImage { i.cropping(to: CGRect(x: 0, y: 0, width: i.width, height: i.height).insetBy(dx: 40, dy: 40)) ?? i }
     var body: some View {
         let image = kept?.link == link ? kept?.image : Share.qrImage(for: link)
         // Cinq modules de marge dans l'image, huit points chacun : le blanc de la fenêtre les remplace.
-        let drawn = framed ? image.flatMap { $0.cropping(to: CGRect(x: 0, y: 0, width: $0.width, height: $0.height).insetBy(dx: 40, dy: 40)) } : image
+        let near = framed || sizes.tele, drawn = near ? image.map(Self.bare) : image
         RoundedRectangle(cornerRadius: framed ? 10 : 8).fill(.white)
-            .overlay { if let drawn { Image(decorative: drawn, scale: 1).interpolation(.none).resizable().padding(framed ? 9 : 6) } }
+            .overlay { if let drawn { Image(decorative: drawn, scale: 1).interpolation(.none).resizable().padding(framed ? 9 : sizes.tele ? 12 : 6) } }
             .overlay { if framed { RoundedRectangle(cornerRadius: 10).strokeBorder(kn.line, lineWidth: 1) } }
             .onAppear { if let image, kept?.link != link { kept = (link, image) } }
             .accessibilityElement()

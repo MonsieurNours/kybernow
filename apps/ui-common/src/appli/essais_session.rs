@@ -488,7 +488,7 @@ fn aucun_texte_ne_manque_ni_ne_garde_d_accolade() {
             for role in [Who::Host, Who::Guest(Right::Both), Who::Friend] {
                 let mut t = Try::new(place, Session { role, friend: "Sam".into(), left: "1 h".into(), ..s.clone() });
                 crate::i18n::force_english(english);
-                t.board().arrival();
+                t.board().arrival(None);
                 t.wait(100.0);
                 let mut said = t.win.text();
                 for p in Pan::ALL {
@@ -640,5 +640,22 @@ fn reprendre_la_main_attend_une_demi_seconde() {
         t.wait(600.0);
         t.key(Key::Enter);
         assert_eq!(t.asked(), [Command::TakeOver], "{place:?}");
+    }
+}
+
+/// Un invité et un ami ne voient pas les réglages de l'hôte : voies du son, immersif, menu de session, presse-papiers.
+#[test]
+fn les_reglages_de_l_hote_ne_sont_qu_a_lui() {
+    for (role, host) in [(Who::Host, true), (Who::Guest(Default::default()), false), (Who::Friend, false)] {
+        let mut t = Try::new(Place::Desk, Session { role, ..session() });
+        t.board().panel(Pan::Controls, true, None);
+        t.wait(600.0);
+        for k in ["immersiveMode", "sessionMenu", "sharedClipboard"] { assert_eq!(t.win.text().contains(tx(&format!("session.common.{k}"))), host, "{k} : {}", t.win.text()) }
+        t.board().panel(Pan::Sound, true, None);
+        t.wait(600.0);
+        // Le panneau seul : la barre, elle, dit toujours ce qui s'entend.
+        let all = t.win.text();
+        let panel = all.rsplit(tx("session.panel.soundMicrophoneAndCamera")).next().unwrap();
+        assert_eq!(panel.contains(tx("session.channels.stereo")), host, "{panel}");
     }
 }

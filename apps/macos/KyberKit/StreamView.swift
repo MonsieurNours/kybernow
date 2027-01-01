@@ -118,8 +118,21 @@ public final class StreamView: NSView {
     public var isRelative: Bool { relative.active }
     /// Pixels de l'image par point de la vue.
     public var pixelsPerPoint: CGFloat { surface.pixelsPerPoint }
+    /// La barre, les panneaux et les avis, tracés dans l'image de cette vue (docs/surimpressions-mac.md).
+    public func setOverlays(_ pieces: [OverlayPiece]) { surface.overlays = pieces }
+    /// L'image de la vidéo peut porter des surfaces : elle est branchée.
+    public var carriesOverlays: Bool { surface.carries }
     /// Barre de l'app ouverte : la souris redevient absolue pour s'en servir.
     public var relativeSuspended = false { didSet { evaluateRelative() } }
+    /// L'ordinateur a un écran de plus de ce côté de l'image
+    /// (docs/ecran-en-plus.md) : pousser contre ce bord y fait passer le
+    /// pointeur, et il revient de lui-même.
+    public var extraSide: NearPlace? { didSet { if extraSide == nil { crossing = .no; evaluateRelative() } } }
+    /// Le pointeur est passé, ou en train de passer, sur l'écran en plus : la
+    /// souris va en déplacements, et l'ordinateur la mène d'un écran à l'autre.
+    private enum Crossing { case no, leaving(since: TimeInterval), away }
+    private var crossing = Crossing.no
+    private var crossed: Bool { if case .no = crossing { false } else { true } }
     /// La souris est-elle relative en ce moment (pour la barre et les menus).
     public var onRelativeChanged: ((Bool) -> Void)?
     private let relative = RelativeMouse()
@@ -273,6 +286,7 @@ public final class StreamView: NSView {
     /// La couche de pointeur a changé (fil principal).
     private func pointerChanged(_ state: PointerLayer.State, _ change: PointerLayer.Change) {
         if change.visibility {
+            followCrossing(hidden: state.remoteHidden)
             // Plusieurs écrans : la règle regarde toutes les vues de la session.
             let views = group?.views ?? [self]
             views.forEach { $0.evaluateRelative() }
@@ -434,7 +448,7 @@ public final class StreamView: NSView {
         let state = ruleState
         let wanted = Self.rules.wantsRelative(mode: mouseMode, gameFullscreen: pcGameFullscreen, remoteHidden: state.hidden,
                                               visibleFor: state.visibleFor, relativeActive: relative.active)
-        let want = wanted && !relativeSuspended && input != nil && window?.isKeyWindow == true
+        let want = (wanted || crossed) && !relativeSuspended && input != nil && window?.isKeyWindow == true
         if want, !relative.active {
             // On n'entre qu'avec le pointeur sur l'image (pas pendant un tour dans les menus).
             guard let window, bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil)) else { return }
@@ -583,11 +597,46 @@ public final class StreamView: NSView {
         let p = convert(event.locationInWindow, from: nil)
         onPointerMoved?(spot(inWindow: event.locationInWindow))
         guard let input, let layout, !inReservedBand(event) else { return }
+        if crosses(p, event) { return }
         var local = kynput_Position(x: p.x, y: bounds.height - p.y)
         var host = kynput_Position(x: 0, y: 0)
         guard kynput_video_layout_local_to_host(layout, &local, false, &host) else { return }
         let x = Int16(clamping: Int(host.x.rounded())), y = Int16(clamping: Int(host.y.rounded()))
         if let screenIndex { input.mouse(on: screenIndex, x: x, y: y) } else { input.mouse(x: x, y: y) }
+    }
+
+    /// Pousser contre le bord de l'image qui touche l'écran en plus. En plein
+    /// écran, le pointeur du Mac s'y arrête : seul son élan le dit.
+    private func crosses(_ p: NSPoint, _ event: NSEvent) -> Bool {
+        guard let side = extraSide, let window, let screen = window.screen else { return false }
+        let x = window.convertPoint(toScreen: event.locationInWindow).x
+        let edge = side == .right ? x >= screen.frame.maxX - 1.5 && event.deltaX > 0.5 : x <= screen.frame.minX + 0.5 && event.deltaX < -0.5
+        guard edge, bounds.insetBy(dx: -2, dy: 0).contains(p) else { return false }
+        crossing = .leaving(since: ProcessInfo.processInfo.systemUptime)
+        evaluateRelative()
+        guard relative.active else { crossing = .no; return false }
+        relative.appKitMoved(dx: event.deltaX, dy: event.deltaY)
+        // Le bord franchi sans que l'ordinateur suive (écran retiré entre-temps) : on revient.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            guard let self, case .leaving = self.crossing else { return }
+            self.comeBack()
+        }
+        return true
+    }
+
+    /// Le pointeur de l'ordinateur est de nouveau sur l'image : celui du Mac reprend, au même endroit.
+    private func comeBack() {
+        crossing = .no
+        evaluateRelative()
+    }
+
+    /// Ce que l'ordinateur dit de son pointeur pendant un passage.
+    private func followCrossing(hidden: Bool) {
+        switch crossing {
+        case .no: break
+        case .leaving: if hidden { crossing = .away }
+        case .away: if !hidden { comeBack() }
+        }
     }
 
     public override func mouseMoved(with event: NSEvent) { sendPosition(event) }

@@ -1,6 +1,7 @@
 // Les ordinateurs qu'on prête à cet appareil (docs/pret.md) : la liste, leur
 // état, leur mot de passe. Le mot de passe ne part que vers une Station dont
-// l'empreinte est connue, et un lien ne change jamais une empreinte connue
+// l'empreinte est comparée ou connue ; un lien remplit seulement : son empreinte
+// se compare comme les autres, et ne change jamais une empreinte connue
 // (essai : apps/macos/tests/lend). Commun au Mac, à l'iPhone, à l'iPad et à l'Apple TV.
 
 import Combine
@@ -68,11 +69,32 @@ enum BorrowedState: Equatable {
         return s.state == .free || s.state == .busy || (s.state == .lent && s.mine)
     }
 
+    /// « Emprunter » répond, dans le menu d'une carte comme sur la page : libre ou occupé, mais aussi quand
+    /// il ouvre d'abord une fenêtre, l'empreinte jamais comparée ou le mot de passe refusé. `changed` : sa
+    /// Station n'est plus celle que l'on connaît, il ne reste qu'à le retirer.
+    func answersBorrow(_ c: BorrowedComputer, changed: Bool) -> Bool {
+        if changed { return false }
+        if case .refused = self { return true }
+        return canBorrow || self == .checking && c.invite.fingerprint == nil
+    }
+
     /// Le prêt en cours est le sien : « Revenir ».
     var comesBack: Bool {
         guard case let .status(s) = self else { return false }
         return s.state == .lent && s.mine
     }
+}
+
+/// Ce qu'il reste à faire avant d'envoyer un mot de passe à la Station d'un ami.
+enum BorrowProof: Equatable {
+    /// Déjà comparée, connue, annoncée par le réseau ou lue sur un QR code.
+    case sure
+    /// À comparer à l'œil avec celle d'Admin.
+    case compare(String)
+    /// Une autre que celle connue, ou que celle du lien.
+    case changed
+    /// Rien ne répond.
+    case silent
 }
 
 /// Les ordinateurs prêtés à cet appareil, à part des ordinateurs appairés.
@@ -152,17 +174,27 @@ final class BorrowedStore: ObservableObject {
         return c
     }
 
-    /// Avec l'empreinte de sa Station : retenue au premier contact, avant tout
-    /// mot de passe. nil : elle ne répond pas.
-    private func pinned(_ c: BorrowedComputer) async -> BorrowedComputer? {
-        guard c.invite.fingerprint == nil else { return c }
-        var seen = c.invite.relayFingerprint
-        if seen == nil { seen = await Self.probe(c.invite.host, c.invite.port) }
-        guard let seen else { return nil }
-        var c = c
-        c.invite = c.invite.with(fingerprint: seen)
+    /// Sans empreinte comparée, rien ne part.
+    private func pinned(_ c: BorrowedComputer) -> BorrowedComputer? { c.invite.fingerprint == nil && !mute ? nil : c }
+
+    /// L'empreinte de cette Station est-elle sûre ? Sinon, celle vue d'ici, à comparer.
+    /// Hors de portée, par le relais : celle qu'il exigera.
+    func proof(of invite: LendInvite) async -> BorrowProof {
+        if mute { return .sure }
+        let said = invite.fingerprint ?? invite.claimed
+        if let known = existing(for: invite)?.invite.fingerprint { return said == nil || Fingerprint.same(known, said) ? .sure : .changed }
+        let seen = await Self.probe(invite.host, invite.port)
+        if let said, let seen, !Fingerprint.same(said, seen) { return .changed }
+        if let seen { return .compare(seen) }
+        if let said, invite.byRelay { return .compare(said) }
+        return .silent
+    }
+
+    /// « Elles sont identiques » : cette empreinte, et aucune autre, désormais.
+    func compared(_ computer: BorrowedComputer, _ fingerprint: String) {
+        guard var c = self.computer(computer.id), c.invite.fingerprint == nil else { return }
+        c.invite = c.invite.with(fingerprint: fingerprint)
         update(c)
-        return c
     }
 
     /// Les apps que l'hôte prête, demandées une fois à l'ouverture de la carte ;
@@ -204,8 +236,7 @@ final class BorrowedStore: ObservableObject {
             state = .status(LendStatus(state: .free, host: "Matthieu", computer: "PC-SALON"))
         }
         #endif
-        if !demo, let sure = await pinned(computer), let target = sure.target {
-            computer = sure
+        if !demo, let sure = pinned(computer), let target = sure.target {
             do {
                 let status = try await Lend.status(target, login: invite.login, password: password)
                 computer.host = status.host
@@ -225,10 +256,12 @@ final class BorrowedStore: ObservableObject {
         return computer
     }
 
-    /// Un lien de prêt accepté : l'ordinateur vient à l'accueil. Son mot de passe
-    /// sera demandé à « Emprunter ».
-    func keep(_ invite: LendInvite) throws -> BorrowedComputer {
-        let c = try trusted(invite)
+    /// Un lien de prêt accepté : l'ordinateur vient à l'accueil. Son empreinte se
+    /// comparera, puis son mot de passe sera demandé, à « Emprunter ». `scanned` : un
+    /// QR code lu dans l'app, le seul à donner une empreinte sûre.
+    func keep(_ invite: LendInvite, scanned: Bool = false) throws -> BorrowedComputer {
+        var c = try trusted(invite)
+        if !scanned, existing(for: invite)?.invite.fingerprint == nil { c.invite = invite.unproven }
         if let i = computers.firstIndex(where: { $0.id == c.id }) { computers[i] = c } else { computers.append(c) }
         if states[c.id] == nil { states[c.id] = .checking }
         save()
@@ -242,8 +275,8 @@ final class BorrowedStore: ObservableObject {
         guard var c = self.computer(computer.id) else { return nil }
         let old = c.invite
         if login != old.login { c.invite = old.with(login: login) }
-        if !mute, let sure = await pinned(c), let target = sure.target {
-            c = sure
+        guard pinned(c) != nil else { return BorrowFlow.text(LendError.certificateChanged) }
+        if !mute, let target = c.target {
             do { states[c.id] = .status(try await Lend.status(target, login: login, password: password)) } catch let e as LendError where !e.unreachable {
                 switch e {
                 case .badCredentials, .certificateChanged, .tooMany: return BorrowFlow.text(e)
@@ -318,8 +351,9 @@ final class BorrowedStore: ObservableObject {
             if states[computer.id] == nil { states[computer.id] = .checking }
             return
         }
-        guard let computer = await pinned(computer), let target = computer.target else {
-            if self.computer(computer.id) != nil { states[computer.id] = .offline }
+        guard pinned(computer) != nil, let target = computer.target else {
+            // À comparer à « Emprunter ».
+            if self.computer(computer.id) != nil { states[computer.id] = .checking }
             return
         }
         do {
@@ -387,6 +421,19 @@ final class BorrowedStore: ObservableObject {
 extension LendInvite {
     private var fields: [String: Any] { (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] ?? [:] }
 
+    /// Ce qu'un lien dit de l'empreinte, tant qu'elle n'est pas comparée.
+    var claimed: String? { fields["claimed"] as? String }
+    /// Le lien donne aussi un chemin par le relais.
+    var byRelay: Bool { fields["route"] is [String: Any] }
+    /// Son empreinte n'est plus qu'un dire.
+    var unproven: LendInvite {
+        guard let said = fingerprint ?? relayFingerprint else { return self }
+        var j = fields
+        j["fingerprint"] = nil
+        j["claimed"] = said
+        return (try? JSONSerialization.data(withJSONObject: j)).flatMap { String(data: $0, encoding: .utf8) }.flatMap(LendInvite.init(json:)) ?? self
+    }
+
     private func with(_ key: String, _ value: String) -> LendInvite {
         var j = fields
         j[key] = value
@@ -396,9 +443,17 @@ extension LendInvite {
     /// L'invitation avec l'identifiant tapé par l'ami, la Station et la route du lien gardées.
     func with(login: String) -> LendInvite { login.isEmpty || login == self.login ? self : with("login", login) }
 
-    /// La même, avec l'empreinte de sa Station.
-    func with(fingerprint: String) -> LendInvite { with("fingerprint", fingerprint) }
+    /// La même, avec l'empreinte de sa Station : celle que le relais exigera aussi.
+    func with(fingerprint: String) -> LendInvite {
+        var j = fields
+        j["fingerprint"] = fingerprint
+        if var route = j["route"] as? [String: Any] {
+            route["admin_fp"] = fingerprint
+            j["route"] = route
+        }
+        return (try? JSONSerialization.data(withJSONObject: j)).flatMap { String(data: $0, encoding: .utf8) }.flatMap(LendInvite.init(json:)) ?? self
+    }
 
     /// L'empreinte que donne la route du lien, quand le lien n'en a pas d'autre.
-    var relayFingerprint: String? { (fields["route"] as? [String: Any])?["admin_fp"] as? String }
+    private var relayFingerprint: String? { (fields["route"] as? [String: Any])?["admin_fp"] as? String }
 }

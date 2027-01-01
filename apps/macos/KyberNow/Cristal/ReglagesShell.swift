@@ -216,9 +216,6 @@ private struct RgHeight: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
-/// Où la vitrine photographie une page : à tant de points, ou une ligne à 90 points du haut.
-enum RgScroll: Equatable { case by(CGFloat), row(String) }
-
 /// Le haut de chaque ligne, dans la page (vitrine).
 struct RgTops: PreferenceKey {
     static let defaultValue: [String: CGFloat] = [:]

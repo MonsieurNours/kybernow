@@ -107,6 +107,9 @@ public enum PlayStation {
         /// (`ready`, `standby`) ; nil si elle ne la voit plus.
         public var state: String? { Core.take(kn_ps_remote_state(handle)) }
 
+        /// « Connexion directe hors de chez vous » de cette Station : avant la partie.
+        public func setDirect(_ on: Bool) { kn_ps_remote_set_direct(handle, on) }
+
         /// Le chemin : puce « Par le relais », ligne « Chemin » des statistiques.
         public var route: RouteInfo { RouteInfo(json: Core.take(kn_ps_remote_route(handle))) ?? .direct }
     }
@@ -431,15 +434,6 @@ public final class PlayStationPlay: @unchecked Sendable {
     private var stuckCall: (() -> Void)?
     private var stuck = false
 
-    /// La barre, les panneaux et les avis, tracés dans l'image (docs/surimpressions-mac.md).
-    public func setOverlays(_ pieces: [OverlayPiece]) {
-        lock.lock()
-        overlays = pieces
-        let renderers = videos.values.map(\.renderer)
-        lock.unlock()
-        renderers.forEach { $0.setOverlays(pieces) }
-    }
-    private var overlays: [OverlayPiece] = []
     /// L'image du bloc qui s'efface sur la vidéo, au départ ; nil : fini.
     public func setFade(_ fade: OverlayFade?) {
         lock.lock()
@@ -569,7 +563,6 @@ public final class PlayStationPlay: @unchecked Sendable {
         pipeline.renderer.setUpscale(upscale)
         #if os(macOS)
         pipeline.renderer.paused = stuck
-        if !overlays.isEmpty { pipeline.renderer.setOverlays(overlays) }
         if let fade { pipeline.renderer.setFade(fade) }
         pipeline.renderer.onStuck = { [weak self] in
             self?.setStuck(true)

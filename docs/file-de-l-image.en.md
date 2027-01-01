@@ -141,7 +141,7 @@ The same bench, 25 s per test, with the hidden queue emptied. "Before" is built 
 | Desktop, 15 Mbit/s | 0.7 s | **143 ms** | 124 → 108 ms | 68 → 99% |
 | Desktop, 15 Mbit/s, screen that moves then stops | 0.56 s | **160 ms** | 119 → 99 ms | 99 → 98% |
 
-- **Next to a file transfer**, emptying the hidden queue costs nothing: alternating six times, 210 ms on average with and without, 10 stops per minute against 18. A first, isolated test had given 407 ms and 70 stops; nine others did not find it again. The trace shows one or two attempts per minute, and the neighbour almost always recognised.
+- **Next to a file transfer**, emptying the hidden queue costs nothing: alternating six times, 210 ms on average with and without, 10 stops per minute against 18. A first, isolated test had given 407 ms and 70 stops; eight others did not find it again. The trace shows one or two attempts per minute, and the neighbour almost always recognised.
 - **Compatibility**: the new Station facing the 0.13.5 app gives the same delays as facing the new one. The 0.13.5 Station facing the new app keeps its own: nothing breaks, nothing improves.
 - **Real sessions** (x264, Desktop then other profiles): 15 Mbit/s, 161 and 114 ms; 50 Mbit/s and a file transfer, 160 to 230 ms against 8 to 9 s. The app with the 0.13.5 core facing the new Station: 56 and 58 ms with 0.05% lost, 90 to 198 ms at 15 Mbit/s; the new app facing the 0.13.5 Station: 4.8 to 6.3 s with the same losses, as today. That 0.13.5 Station is the real installed Kyber, with the Admin of a test Station.
 

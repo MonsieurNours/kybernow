@@ -278,6 +278,46 @@ fn durees() {
     near(lasts(Shape::Block, &|b| { b.set_reduced(true); b.open() }), 220.0);
 }
 
+/// L'écran en plus : le bloc glisse vers le bord, s'y ouvre, et s'y referme.
+#[test]
+fn l_image_entre_par_le_bord_qui_touche_l_ordinateur() {
+    let sizes = [(1366.0, 1024.0), (1024.0, 1366.0), (852.0, 393.0), (393.0, 852.0), (1920.0, 1080.0), (3440.0, 1440.0)];
+    for (w, h) in sizes {
+        let (l, r) = (edge_place(Edge::Left, w, h), edge_place(Edge::Right, w, h));
+        assert_eq!((l.x, r.x, l.y, l.side), (0.0, w, h / 2.0, r.side));
+        // À cheval : une moitié du bloc se voit en entier, le haut et le bas aussi.
+        assert!(l.side / 2.0 < w && l.y - l.side / 2.0 > 0.0 && l.side > 0.3 * w.min(h), "{w} × {h} : {l:?}");
+    }
+    let mut b = Block::new(Shape::Block, Tint::Spectre, true, Place { x: 232.0, y: 250.0, side: 318.0 });
+    b.set_surface(1366.0, 1024.0, 2.0);
+    b.set_picture(Some((1920.0, 1080.0)));
+    b.tick(0.0);
+    let at = edge_place(Edge::Left, 1366.0, 1024.0);
+    b.move_to(at, EDGE_MOVE);
+    b.open();
+    let play = |b: &mut Block, from: u32, to: u32| (from..=to).step_by(8).map(|t| b.tick(f64::from(t))).last().unwrap();
+    play(&mut b, 0, 368);
+    assert_eq!((b.place(), b.phase()), (at, Phase::Opening), "au bord quand les moitiés s'écartent");
+    b.video_ready();
+    play(&mut b, 368, 1500);
+    assert_eq!(b.phase(), Phase::Gone);
+    b.close(Some(at));
+    play(&mut b, 1500, 3000);
+    assert_eq!((b.place(), b.phase(), b.beam_and_opening()), (at, Phase::Rest, (0.0, 0.0)));
+}
+
+/// Mouvement réduit : au bord tout de suite, sans glisser.
+#[test]
+fn au_bord_sans_deplacement_en_mouvement_reduit() {
+    let mut b = Block::new(Shape::Block, Tint::Spectre, true, Place { x: 232.0, y: 250.0, side: 318.0 });
+    b.set_surface(1280.0, 800.0, 2.0);
+    b.set_reduced(true);
+    b.tick(0.0);
+    let at = edge_place(Edge::Right, 1280.0, 800.0);
+    b.move_to(at, EDGE_MOVE);
+    assert_eq!(b.place(), at);
+}
+
 /// Le test du profil Auto : la coupe s'écarte d'une part et y reste, sans
 /// plonger ; aucune image derrière le bloc.
 #[test]

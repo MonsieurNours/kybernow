@@ -65,6 +65,8 @@ public final class GamepadBridge: ObservableObject {
         public var battery: Float?
         public var charging: Bool
         public var rumbles: Bool
+        /// Ce que l'essai peut lui demander d'appuyer, gâchettes comprises (`PadButton.name`, « l2 », « r2 », « touchpad »).
+        public var buttons: Set<String> = []
         /// Cinquième manette (ou plus) : l'ordinateur n'en voit que quatre.
         public var waiting: Bool { player == 0 }
         /// « J2 », ou « en attente ».
@@ -78,6 +80,13 @@ public final class GamepadBridge: ObservableObject {
         public var rightStick = CGPoint.zero
         public var leftTrigger: Float = 0
         public var rightTrigger: Float = 0
+        /// La manette a donné la position de ses sticks : avant, zéro ne veut
+        /// rien dire (`PadSticks.tick`).
+        public var heard = false
+        /// Les sticks tels que la manette les donne, pour la page « Manettes ».
+        public var raw: PadSticks.Raw { .init(left: leftStick, right: rightStick) }
+        /// Penchée à droite, puis vers soi : de -1 à 1 ; nil : pas de capteur.
+        public var tilt: CGPoint?
         public init() {}
     }
 
@@ -217,7 +226,12 @@ public final class GamepadBridge: ObservableObject {
         var effect = GameEffect()
         /// Le clic du pavé tactile tenu est parti comme tel, pas en Select.
         var touchClick = false
+        /// Ses capteurs tournent pour l'écran des manettes.
+        var tilting = false
         var isScreen: Bool { controller == nil }
+        private let since = ContinuousClock.now
+        /// Un stick n'est pas à zéro, ou la manette a eu le temps de le dire.
+        var heard: Bool { live.leftStick != .zero || live.rightStick != .zero || since.duration(to: .now) >= .milliseconds(500) }
         init(controller: GCController?, id: UInt32, player: Int) {
             self.controller = controller
             self.id = id
@@ -308,7 +322,14 @@ public final class GamepadBridge: ObservableObject {
         config.monitoring = on
         // Les touches ne sont suivies qu'à l'écran de test : on repart de
         // celles réellement tenues.
-        if on { for slot in slots.values { slot.live.pressed = Self.heldNames(slot) } }
+        if on {
+            for slot in slots.values {
+                slot.live.pressed = Self.heldNames(slot)
+                readSticks(slot)
+            }
+        }
+        // Penchée, la manette fait pencher son dessin : ses capteurs ne tournent que le temps de l'écran.
+        if !on { for slot in slots.values where slot.tilting { slot.tilting = false; slot.live.tilt = nil; setSensors(slot, on: false) } }
         if on, liveTimer == nil {
             let timer = DispatchSource.makeTimerSource(queue: queue)
             timer.schedule(deadline: .now(), repeating: 1.0 / 30, leeway: .milliseconds(5))
@@ -328,10 +349,40 @@ public final class GamepadBridge: ObservableObject {
         return Set(buttons(pad).filter { $0.0?.isPressed == true }.map(\.1.name))
     }
 
+    /// GameController ne signale que les changements : un stick immobile et
+    /// décalé garderait le zéro du départ.
+    private func readSticks(_ slot: Slot) {
+        guard let pad = slot.controller?.extendedGamepad else { return }
+        slot.live.leftStick = CGPoint(x: CGFloat(pad.leftThumbstick.xAxis.value), y: CGFloat(pad.leftThumbstick.yAxis.value))
+        slot.live.rightStick = CGPoint(x: CGFloat(pad.rightThumbstick.xAxis.value), y: CGFloat(pad.rightThumbstick.yAxis.value))
+    }
+
     private func publishLive() {
-        guard config.monitoring, liveDirty else { return }
+        guard config.monitoring else { return }
+        for slot in slots.values where !slot.live.heard && slot.heard {
+            readSticks(slot)
+            slot.live.heard = true
+            liveDirty = true
+        }
+        for slot in slots.values {
+            guard let m = slot.controller?.motion else { continue }
+            if m.sensorsRequireManualActivation, !m.sensorsActive {
+                if !slot.tilting { slot.tilting = true; setSensors(slot, on: true) }
+                continue
+            }
+            let a = m.hasGravityAndUserAcceleration ? m.gravity : m.acceleration
+            guard a.x != 0 || a.y != 0 || a.z != 0 else { continue }
+            let tilt = CGPoint(x: (min(1, max(-1, a.x)) * 50).rounded() / 50, y: (min(1, max(-1, a.z)) * 50).rounded() / 50)
+            if slot.live.tilt != tilt { slot.live.tilt = tilt; liveDirty = true }
+        }
+        guard liveDirty else { return }
         liveDirty = false
-        let snapshot = Dictionary(uniqueKeysWithValues: slots.values.map { ($0.id, $0.live) })
+        let snapshot = Dictionary(uniqueKeysWithValues: slots.values.map { slot in
+            var live = slot.live
+            // Le clic du pavé vaut Select pour un ordinateur : ici, c'est le pavé qui s'allume.
+            if live.pressed.contains("touchpad"), slot.controller?.extendedGamepad?.buttonOptions?.isPressed != true { live.pressed.remove("back") }
+            return (slot.id, live)
+        })
         DispatchQueue.main.async { self.live = snapshot }
     }
 
@@ -679,6 +730,9 @@ public final class GamepadBridge: ObservableObject {
         let slot = Slot(controller: c, id: nextID, player: 0)
         nextID += 1
         slots[key] = slot
+        // Sa zone, avant son premier axe ; aucun numéro de série ici : par modèle.
+        let ids = Self.usbIDs(c)
+        PadSticks.plug(slot.id, vendor: ids?.vendor, product: ids?.product, name: ids == nil ? c.vendorName ?? "" : Self.name(c))
         makeMotors(for: slot, key: key) { Motors(controller: c, label: Self.name(c)) }
         setUpPad(slot)
         if player > 0 {
@@ -759,6 +813,7 @@ public final class GamepadBridge: ObservableObject {
         // Manette en souris coupée en plein glisser : le clic ne reste pas enfoncé.
         if config.padMouse, !combo.pressed(slot.id).isEmpty, let input { releaseMouse(input) }
         combo.forget(slot.id)
+        PadSticks.unplug(slot.id)
         freed(slot)
         publishPads()
     }
@@ -777,7 +832,7 @@ public final class GamepadBridge: ObservableObject {
         let list = orderedSlots.map { s in
             Pad(id: s.id, name: name(s), kind: s.controller.map(Self.kind) ?? .xbox, player: s.player,
                 battery: s.controller?.battery.map { $0.batteryLevel }, charging: s.controller?.battery?.batteryState == .charging,
-                rumbles: s.motors != nil)
+                rumbles: s.motors != nil, buttons: s.controller?.extendedGamepad.map(Self.names) ?? [])
         }
         DispatchQueue.main.async { if self.pads != list { self.pads = list } }
     }
@@ -804,6 +859,16 @@ public final class GamepadBridge: ObservableObject {
         return buttons
     }
 
+    private static func names(_ pad: GCExtendedGamepad) -> Set<String> {
+        let touchpad = pad as? TouchpadGamepad
+        var all: Set<String> = ["l2", "r2"]
+        for (element, button) in buttons(pad) {
+            guard let element else { continue }
+            if element === touchpad?.padClick { all.insert("touchpad") } else { all.insert(button.name) }
+        }
+        return all
+    }
+
     private func setUpPad(_ slot: Slot) {
         guard let pad = slot.controller?.extendedGamepad else { return }
         let touchpad = pad as? TouchpadGamepad
@@ -817,6 +882,10 @@ public final class GamepadBridge: ObservableObject {
             if let element, element === touchpad?.padClick {
                 element.pressedChangedHandler = { [weak self, weak slot] _, _, pressed in
                     guard let self, let slot else { return }
+                    if self.config.monitoring {
+                        if pressed { slot.live.pressed.insert("touchpad") } else { slot.live.pressed.remove("touchpad") }
+                        self.liveDirty = true
+                    }
                     if self.console {
                         guard slot.active else { return }
                         ConsolePads.touchClick(slot.id, pressed: pressed)
@@ -1353,9 +1422,17 @@ public final class GamepadBridge: ObservableObject {
     /// Un stick hors de sa zone morte (mêmes seuils que `mouseTick`).
     private var sticksMoving: Bool {
         slots.values.contains { slot in
-            let l = slot.live.leftStick, r = slot.live.rightStick
-            return hypot(l.x, l.y) > 0.12 || abs(r.x) > 0.15 || abs(r.y) > 0.15
+            let (l, near) = mouseStick(slot, .left), (r, notch) = mouseStick(slot, .right)
+            return hypot(l.x, l.y) > near || abs(r.x) > notch || abs(r.y) > notch
         }
+    }
+
+    /// Un stick pour la souris à la manette, et le seuil où il compte : la zone
+    /// de la manette s'il en a une, sinon celle de la souris, jamais les deux.
+    private func mouseStick(_ slot: Slot, _ side: PadSticks.Side) -> (CGPoint, Double) {
+        let at = side == .left ? slot.live.leftStick : slot.live.rightStick
+        guard PadSticks.zone(slot.id, side) == 0 else { return (PadSticks.corrected(slot.id, side, at), 0) }
+        return (at, side == .left ? 0.12 : 0.15)
     }
 
     private func stopMouseTimer() {
@@ -1373,21 +1450,21 @@ public final class GamepadBridge: ObservableObject {
         let dt = 1.0 / 120
         var dx = 0.0, dy = 0.0, wx = 0.0, wy = 0.0
         for slot in slots.values {
-            let left = slot.live.leftStick
+            let (left, near) = mouseStick(slot, .left)
             let m = Double(hypot(left.x, left.y))
-            if m > 0.12 {
-                let n = min(1, (m - 0.12) / 0.88)
+            if m > near {
+                let n = min(1, (m - near) / (1 - near))
                 let precision = 1 - 0.7 * Double(slot.live.leftTrigger)
                 let boost = 1 + 1.5 * Double(slot.live.rightTrigger)
                 let speed = Self.fullSpeed(hostSize) * Self.curve(n) * config.padMouseSpeed * precision * boost
                 dx += Double(left.x) / m * speed * dt
                 dy -= Double(left.y) / m * speed * dt
             }
-            let right = slot.live.rightStick
+            let (right, notch) = mouseStick(slot, .right)
             // Jusqu'à 14 crans de molette par seconde ; stick vers le haut =
             // défilement vers le haut (kynput : dy positif = vers le bas).
-            if abs(right.y) > 0.15 { wy -= Double(right.y) * 14 * dt }
-            if abs(right.x) > 0.15 { wx += Double(right.x) * 14 * dt }
+            if abs(right.y) > notch { wy -= Double(right.y) * 14 * dt }
+            if abs(right.x) > notch { wx += Double(right.x) * 14 * dt }
         }
         if dx != 0 || dy != 0 { move(dx: dx, dy: dy, input: input) }
         wheelRest.x += wx

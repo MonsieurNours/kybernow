@@ -34,10 +34,12 @@ enum VitrinePret {
     }
 
     /// L'accueil, posé, chez l'hôte puis chez l'ami ; faux : ce n'en est pas un.
-    static func home(_ id: String, _ app: AppModel, _ d: VitrineData) -> Bool {
+    /// `….titres` : le même, avec ses jeux et ses apps (les maquettes du prêt n'en ont pas).
+    static func home(_ full: String, _ app: AppModel, _ d: VitrineData) -> Bool {
+        let rows = full.hasSuffix(".titres"), id = rows ? String(full.dropLast(7)) : full
         let store = app.store, main = d.id("main"), at = Date().addingTimeInterval(117.6)
         Available.searching = false
-        app.titles.forget()
+        if !rows { app.titles.forget() }
         func only(_ keys: [String]) { for h in store.hosts where !keys.map(d.id).contains(h.id) { store.forgetDemo(h.id) }; app.demoLists = [:] }
 
         if id.hasPrefix("pret.hote.app.") {
@@ -61,6 +63,8 @@ enum VitrinePret {
             case "arrivee": lent(.preparing)
             case "lanceur": lent(.lent)
             case "preavis": lent(.ending, notice: at)
+            // Hors maquettes : le même, avec ses titres, ternis.
+            case "titres": app.titles.set(.titles(d.gameTitles("main")), for: main); lent(.lent)
             case "fin": app.lendBack = main
             case "coupure": lent(.lent, connected: false); store.lendGone[main] = Date().addingTimeInterval(-0.4)
             case "hors": store.setDemoStatus(HostStatus(online: false, info: nil), for: main)

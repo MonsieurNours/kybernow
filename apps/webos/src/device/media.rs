@@ -401,6 +401,7 @@ impl AudioSink {
     /// `surround` : le son 5.1 est demandé à l'ordinateur et décodé par l'app ;
     /// `dolby` : encodé en E-AC-3 pour la chaîne Dolby plutôt que donné en PCM à NDL.
     pub fn new(surround: bool, dolby: bool) -> Arc<Self> {
+        SINKS.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
         let engine = Arc::new(AudioEngine::with_order(Arc::new(MonotonicClock::new()), OutputOrder::Windows));
         Arc::new(Self {
             engine,
@@ -640,6 +641,12 @@ impl PacketHandler for AudioSink {
     }
 }
 
+/// Les sons de session ouverts : tant qu'il en reste un, la sortie n'est pas rendue (`sounds`).
+static SINKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+pub fn sounding() -> bool {
+    SINKS.load(std::sync::atomic::Ordering::Acquire) > 0
+}
+
 impl Drop for AudioSink {
     fn drop(&mut self) {
         let token = self.dolby_token.swap(0, std::sync::atomic::Ordering::AcqRel);
@@ -652,5 +659,6 @@ impl Drop for AudioSink {
             unsafe { sdl::SDL_CloseAudioDevice(id) };
         }
         self.holder.lock().unwrap().take();
+        SINKS.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
     }
 }

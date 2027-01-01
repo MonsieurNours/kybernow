@@ -149,7 +149,7 @@ pub fn remove() {
 fn run() -> windows::core::Result<()> {
     unsafe {
         let instance = GetModuleHandleW(None)?;
-        let class = w!("KyberNowLinkTray");
+        let class = crate::space::apart!(w!("KyberNowLinkTray"), w!("KyberNowLinkEssaiTray"));
         let wc = WNDCLASSEXW {
             cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
             lpfnWndProc: Some(wndproc),

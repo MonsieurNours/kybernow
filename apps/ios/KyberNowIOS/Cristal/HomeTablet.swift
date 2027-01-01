@@ -24,6 +24,7 @@ struct HomeTablet: View {
                 column(hero)
                 if let host = board.host, let shelf = board.shelf {
                     TabletTitles(host: host, shelf: shelf, titles: titles, off: board.off, app: app, up: up)
+                        .onChange(of: host.id, initial: true) { _, id in titles.settles(id) }
                         .padding(.leading, layout.point(up ? 44 : 36, 0).x)
                         .padding(.trailing, up ? 0 : layout.size.width - layout.point(1144, 0).x)
                         .padding(.top, layout.point(0, up ? (hero.banner == nil ? 760 : 790) : 468).y)
@@ -156,7 +157,7 @@ struct TabletColumn: View {
         VStack(alignment: up ? .center : .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 10 * u) {
                 KNDot(state: hero.dot, text: 16 * u).alignmentGuide(.firstTextBaseline) { $0[.bottom] }
-                KNText(hero.state, .body(16, weight: 600), maxLines: 1)
+                KNText(hero.state, .body(16, weight: 600), maxLines: small ? nil : 1)
                 if let system = hero.system { KNText(system, .body(), color: kn.muted, maxLines: 1).padding(.leading, 4 * u) }
             }
             .accessibilityElement(children: .combine)
@@ -245,7 +246,8 @@ struct HomeLying: View {
 
     var body: some View {
         if let hero = board.hero {
-            let shelf = board.shelf
+            // Pas de réponse : ce qu'il faut vérifier prend la place des titres, et « Réessayer » reste à l'écran.
+            let shelf = hero.isSilent ? nil : board.shelf
             let p = layout.point(shelf == nil ? 326 : 272, shelf == nil ? 62 : 52)
             ZStack(alignment: .topLeading) {
                 ScrollView(.vertical) {
@@ -262,6 +264,7 @@ struct HomeLying: View {
                 .frame(height: shelf == nil ? layout.size.height : layout.point(0, 236).y, alignment: .top)
                 if let host = board.host, let shelf {
                     LyingTitles(host: host, shelf: shelf, titles: titles, off: board.off, app: app)
+                        .onChange(of: host.id, initial: true) { _, id in titles.settles(id) }
                         .padding(.leading, layout.point(54, 0).x)
                         .padding(.top, layout.point(0, 236).y)
                 }
@@ -271,7 +274,8 @@ struct HomeLying: View {
                     .padding(.trailing, max(layout.insets.trailing, 0) + 3 * u)
                     .frame(maxWidth: .infinity, alignment: .topTrailing)
             }
-            .onChange(of: layout, initial: true) { _, l in stage.homePlace(l.block(.home(titles: board.shelf != nil))) }
+            .onChange(of: layout, initial: true) { _, l in stage.homePlace(l.block(.home(titles: shelf != nil))) }
+            .onChange(of: shelf != nil) { _, on in stage.homePlace(layout.block(.home(titles: on)), moving: true) }
         }
     }
 
@@ -349,7 +353,7 @@ private struct NoTitles: View {
 }
 
 /// Une grande tuile et des jaquettes ; debout, la rangée continue sous le doigt.
-private struct TabletTitles: View {
+struct TabletTitles: View {
     let host: Host
     let shelf: TitleStore.Shelf
     @ObservedObject var titles: TitleStore
@@ -364,10 +368,10 @@ private struct TabletTitles: View {
         VStack(alignment: .leading, spacing: (up ? 0 : 6) * u) {
             HStack(spacing: 16 * u) {
                 KNText(Ecran.link(!all.isEmpty && all.allSatisfy(\.isApp) ? "titles.apps" : "titles.mixte"), .custom(17, weight: 620, leading: 1.06, tracking: -0.005), maxLines: 1).accessibilityAddTraits(.isHeader)
-                if let note { KNText(note, .body(15), color: kn.muted, maxLines: 1) }
+                if let note { KNText(note, .body(15), color: kn.muted, maxLines: 2) }
                 Spacer(minLength: 0)
-                if !all.isEmpty {
-                KNButton(Ecran.link("titles.tout"), kind: .bare, size: .small) { app.present(.titles(host.id)) }.fixedSize()
+                if !all.isEmpty, !lent {
+                KNButton(Ecran.link("titles.tout"), kind: .bare, size: .small) { titles.settles(host.id); app.present(.titles(host.id)) }.fixedSize()
                     .padding(.trailing, up ? 20 * u : -12 * u)
                 }
             }
@@ -377,10 +381,10 @@ private struct TabletTitles: View {
             } else if all.isEmpty { NoTitles(host: host).padding(.top, 6 * u) } else {
             ScrollView(.horizontal) {
                 HStack(spacing: (up ? 18 : (1108 - 300 - 6 * 114) / 6) * u) {
-                    let resumes = opens && titles.resumes(host.id)
-                    if resumes, let first = all.first { Resume(title: first, off: off, width: 300, height: 171) { titles.open(first, host.id) }.modifier(OnlySeen(on: !opens)) }
+                    let resumes = (opens || lent) && titles.resumes(host.id)
+                    if resumes, let first = all.first { Resume(title: first, off: off || lent, width: 300, height: 171, says: opens) { titles.choose(first, host.id) }.modifier(OnlySeen(on: !opens)) }
                     ForEach(all.dropFirst(resumes ? 1 : 0).prefix(up ? 10 : resumes ? 6 : 8)) { t in
-                        CoverTile(title: t, favorite: opens && titles.isFavorite(t, of: host.id), off: off, width: 114) { titles.open(t, host.id) } star: { titles.toggleFavorite(t, of: host.id) }
+                        CoverTile(title: t, favorite: opens && titles.isFavorite(t, of: host.id), off: off || lent, width: 114) { titles.choose(t, host.id) } star: { titles.star(t, of: host.id) }
                         .modifier(OnlySeen(on: !opens))
                     }
                 }
@@ -396,17 +400,18 @@ private struct TabletTitles: View {
         }
     }
 
-    private var opens: Bool { titles.opens(host.id) }
+    private var lent: Bool { app.titlesLent(host.id) }
+    private var opens: Bool { app.titlesOpen(host.id) }
     /// À côté du nom de la rangée : ce que l'on attend, ou ce que l'on peut faire.
     private var note: String? {
         switch shelf {
         case .reading: Ecran.link("titles.lecture", ["n": host.name])
-        case let .titles(all): all.isEmpty ? nil : !opens ? Ecran.link("titles.inviteT", ["personne": host.name]) : off ? Ecran.link("titles.eteint") : nil
+        case let .titles(all): all.isEmpty ? nil : app.titlesLent(host.id) ? Ecran.link("titles.prete") : !opens ? Ecran.link("titles.inviteT", ["personne": host.name]) : off ? Ecran.link("titles.eteint") : nil
         }
     }
 }
 
-private struct LyingTitles: View {
+struct LyingTitles: View {
     let host: Host
     let shelf: TitleStore.Shelf
     @ObservedObject var titles: TitleStore
@@ -414,12 +419,19 @@ private struct LyingTitles: View {
     let app: AppModel
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
-    private var opens: Bool { titles.opens(host.id) }
+    private var lent: Bool { app.titlesLent(host.id) }
+    private var opens: Bool { app.titlesOpen(host.id) }
 
     var body: some View {
         switch shelf {
         case .reading: ReadingTiles(host: host, first: CGSize(width: 212, height: 120), next: CGSize(width: 80, height: 120), count: 5, gap: 35.6).padding(.top, 6 * u)
-        case let .titles(list): if list.isEmpty { NoTitles(host: host, low: true).padding(.top, 6 * u) } else { row }
+        case let .titles(list):
+            if list.isEmpty { NoTitles(host: host, low: true).padding(.top, 6 * u) } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    if app.titlesLent(host.id) { KNText(Ecran.link("titles.prete"), .body(15), color: kn.muted).padding(.top, 4 * u) }
+                    row
+                }
+            }
         }
     }
 
@@ -427,14 +439,14 @@ private struct LyingTitles: View {
         let all = titles.ordered(host.id)
         return ScrollView(.horizontal) {
             HStack(spacing: 35.6 * u) {
-                let resumes = opens && titles.resumes(host.id)
-                if resumes, let first = all.first { Resume(title: first, off: off, width: 212, height: 120, plain: true) { titles.open(first, host.id) }.modifier(OnlySeen(on: !opens)) }
+                let resumes = (opens || lent) && titles.resumes(host.id)
+                if resumes, let first = all.first { Resume(title: first, off: off || lent, width: 212, height: 120, plain: true, says: opens) { titles.choose(first, host.id) }.modifier(OnlySeen(on: !opens)) }
                 ForEach(all.dropFirst(resumes ? 1 : 0).prefix(8)) { t in
-                    CoverTile(title: t, favorite: false, off: off, width: 80) { titles.open(t, host.id) } star: { titles.toggleFavorite(t, of: host.id) }
+                    CoverTile(title: t, favorite: false, off: off || lent, width: 80) { titles.choose(t, host.id) } star: { titles.star(t, of: host.id) }
                         .modifier(OnlySeen(on: !opens))
                 }
                 // La hauteur ne laisse pas de ligne de titre : « Tout voir » finit la rangée.
-                KNButton(Ecran.link("titles.tout"), kind: .outline) { app.present(.titles(host.id)) }.fixedSize()
+                if !lent { KNButton(Ecran.link("titles.tout"), kind: .outline) { titles.settles(host.id); app.present(.titles(host.id)) }.fixedSize() }
             }
             .padding(EdgeInsets(top: 6 * u, leading: 0, bottom: 16 * u, trailing: 20 * u))
         }

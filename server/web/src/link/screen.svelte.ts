@@ -14,7 +14,7 @@ import { supportedCodecs } from './engine'
 import { Heartbeat, type HeartbeatResult } from './heartbeat'
 import { screenTarget } from './heartbeat-call'
 import type { LiveSession } from './livesession.svelte'
-import { preferredProtocol } from './plan'
+import { choose, preferredProtocol } from './plan'
 import { Presence, watchPresence } from './presence'
 import type { AutoCaps } from './backend'
 import type { ShareQuality } from '../lib/api'
@@ -217,12 +217,13 @@ export class ScreenSession {
       const [refresh, codecs] = await Promise.all([measureRefresh(), supportedCodecs()])
       if (s.stale(gen)) return
       if (!codecs.length) return s.fail(t('cristal.fromRelay.cannotRead'))
-      s.mode = s.ownScreen = screenMode(refresh)
+      const own = (s.ownScreen = screenMode(refresh, s.prefs))
+      const mode = (s.mode = choose(s.prefs, own, codecs).mode)
       s.codecList = codecs
       s.engineReadsText()
       const agreed = this.agreed
       this.agreed = null
-      const answer = await screenApi.prepare(s.mode, { audio: s.prefs.audio, virtualDisplay: s.prefs.virtualDisplay, profile: s.profileLabel() }, agreed)
+      const answer = await screenApi.prepare(mode, { audio: s.prefs.audio, virtualDisplay: s.prefs.virtualDisplay, profile: s.profileLabel() }, agreed)
       if (s.stale(gen)) return void screenApi.end(null).catch(() => {})
       s.preparedHere()
       s.ticketToken = answer.kyber_token.token

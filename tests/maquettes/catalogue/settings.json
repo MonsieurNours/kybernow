@@ -11,7 +11,12 @@
   "comptes.relais": {"dit": "Comptes, un autre relais", "etapes": ["clic:[data-a=relais]"]},
   "comptes.relais.faux": {"dit": "Comptes, adresse de relais refusée", "depuis": "comptes.relais", "etapes": ["clic:#rg-relais", "ecrit:pas une adresse", "touche:Enter"]},
   "comptes.relais.bon": {"dit": "Comptes, relais trouvé", "depuis": "comptes.relais", "etapes": ["clic:#rg-relais", "ecrit:relais.exemple.org", "touche:Enter"]},
-  "appareil.manette": {"dit": "Ce Mac, essai de manette", "depuis": "appareil", "etapes": ["clic:[data-a=fait][data-v^=testpad]"]},
+  "manettes": {"dit": "Manettes", "etapes": ["clic:[data-a=rub][data-v=manettes]"]},
+  "manettes.derive": {"dit": "Manettes : stick qui bouge tout seul", "depuis": "manettes", "etapes": ["js:MANETTES.pose({derive:'g'})"]},
+  "manettes.mesure": {"dit": "Manettes : la mesure", "depuis": "manettes", "etapes": ["js:MANETTES.pose({vue:'mesure',an:.62})"]},
+  "manettes.tenu": {"dit": "Manettes : stick tenu pendant la mesure", "depuis": "manettes", "etapes": ["js:MANETTES.pose({vue:'mesure',tenu:true})"]},
+  "manettes.corrige": {"dit": "Manettes : stick corrigé", "depuis": "manettes", "etapes": ["js:MANETTES.pose({vue:'regle',z:{g:18,d:0}})"]},
+  "manettes.usee": {"dit": "Manettes : stick usé", "depuis": "manettes", "etapes": ["js:MANETTES.pose({vue:'regle',use:true})"]},
   "majapp.cherche": {"dit": "Mises à jour, recherche", "depuis": "majapp", "etapes": ["clic:[data-a=fait][data-v^=versionapp]"], "repos": 600},
   "recherche": {"dit": "Recherche d’un réglage", "etapes": ["clic:.rg-q input", "ecrit:langue"]},
   "comptes.sortir": {"dit": "Comptes, confirmer la déconnexion", "etapes": ["clic:.rg-cpts [data-a=conf]"]}

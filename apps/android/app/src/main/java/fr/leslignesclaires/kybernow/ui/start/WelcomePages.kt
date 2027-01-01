@@ -67,7 +67,7 @@ fun WelcomePages(block: HomeBlock?, ui: WelcomeUi, a: WelcomeActions) {
                 Journey(
                     x.form, g("withAnAccountEverythingFollows"), lead = if (tv || phone) "" else g("yourComputersAreWaitingWherever"), alone = tv || phone || x.form == Form.PhoneLand, small = true, top = top, bottom = low, start = x.start, end = x.end, width = x.width, modifier = if (tv) Modifier.padding(end = 820.dp) else Modifier, titleSize = if (tv) 62f else null,
                     acts = listOfNotNull(
-                        if (tv) null else JourneyAct(signInLabel(), Kind.Primary, enabled = !ui.signingIn, go = a.signIn), if (tv) null else JourneyAct(t.link("start.account.createAnAccount"), go = a.createAccount),
+                        if (tv) null else if (ui.signingIn) JourneyAct(t.link("start.common.cancel"), go = a.cancelSignIn) else JourneyAct(signInLabel(), Kind.Primary, go = a.signIn), if (tv) null else JourneyAct(t.link("start.account.createAnAccount"), go = a.createAccount),
                         JourneyAct(t.link("start.account.continueWithoutAnAccount"), if (tv) Kind.Outline else Kind.Bare, go = a.next),
                     ),
                     footer = if (tv) null else ({ KText(if (ui.signingIn) t.link("start.account.signingIn") else g("youTypeYourPasswordOn").replace("{relais}", ui.relayLabel), KnStyle.body(if (phone) 14.5f else 15f), Modifier.padding(top = if (phone) 12.dp else 18.dp).align(if (phone) Alignment.CenterHorizontally else Alignment.Start), LocalCristal.current.textSecond, align = if (phone) 0 else -1) }),

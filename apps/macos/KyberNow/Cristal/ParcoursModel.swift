@@ -50,7 +50,9 @@ final class JourneyModel: ObservableObject {
     @Published private(set) var share: ShareJoinModel?
     @Published private(set) var invite: InviteAddModel?
     /// Un lien de prêt à accepter, et « Avec un compte d'ami » : des fenêtres posées sur la page (PretDialogues.swift).
-    @Published var lent: LendInvite?
+    @Published var lent: LendInvite? { didSet { if lent == nil { lentScanned = false } } }
+    /// Lu sur un QR code dans l'app : son empreinte est sûre.
+    private(set) var lentScanned = false
     @Published var lentAccount = false
     /// La demande s'arrête à cette heure.
     @Published private(set) var joinEnds: Date?
@@ -272,7 +274,7 @@ final class JourneyModel: ObservableObject {
         switch LinkKind.parse(text.trimmingCharacters(in: .whitespacesAndNewlines)) {
         case let .computer(c)?: seen ? look(at: c) : open(c)
         case let .join(l)?: join(l)
-        case let .borrow(i)?: borrow(i)
+        case let .borrow(i)?: borrow(i, scanned: seen)
         case .badInvite?: error = LendText.badInvite
         case nil: error = words("scan.thisLinkIsntCompleteCopy")
         }
@@ -451,14 +453,14 @@ final class JourneyModel: ObservableObject {
     }
 
     /// L'ordinateur qu'un ami prête : son lien, ou son compte d'ami.
-    func borrow(_ i: LendInvite?) {
-        if let i { lent = i } else { lentAccount = true }
+    func borrow(_ i: LendInvite?, scanned: Bool = false) {
+        if let i { (lentScanned, lent) = (scanned, i) } else { lentAccount = true }
     }
 
     /// Un lien de prêt ouvert d'ailleurs : l'ajout en cours s'arrête.
     func open(_ i: LendInvite) {
         close()
-        lent = i
+        (lentScanned, lent) = (false, i)
     }
 
     /// « Annuler » une invitation : on reste où l'on était.

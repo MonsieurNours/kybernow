@@ -16,16 +16,7 @@ use crate::follow::Size;
 use crate::i18n::{self, Lang};
 use crate::profile::Profile;
 
-/// Netteté d'office, en %.
-pub const DEFAULT_SHARPNESS: u8 = 40;
-/// En dessous, l'image est simplement étirée : l'agrandissement durcit les
-/// contours sans rien rendre (mesuré, lettres et jeux).
-pub const MIN_RATIO: f64 = 1.2;
-/// Pareil pour une image déjà en 4K : ses lettres ont deux pixels par point,
-/// les étirer suffit, et l'agrandir coûte le plus cher.
-const MIN_RATIO_DENSE: f64 = 1.5;
-/// Le plus petit côté d'une telle image.
-const DENSE: u32 = 2000;
+pub use kybernow_rules::upscale::{DEFAULT_SHARPNESS, MIN_RATIO};
 /// À partir de là, la netteté choisie s'applique entière. Plus près de la
 /// taille de l'écran, les contours sont déjà francs : elle durcirait trop.
 const FULL_RATIO: f64 = 2.0;
@@ -60,7 +51,7 @@ const WARM_UP: u8 = 10;
 /// n'ajoute rien. Auto n'est pas Jeu. Une console n'a pas de profil : elle a son
 /// propre réglage (`PlaySettings::upscale`).
 pub fn on(choice: Option<bool>, profile: Option<Profile>, base: Option<Profile>) -> bool {
-    choice.unwrap_or_else(|| profile.or(base).is_some_and(|p| p != Profile::Jeu))
+    kybernow_rules::upscale::on(choice, profile.or(base).map(Profile::key))
 }
 
 /// Comment dessiner une image.
@@ -288,18 +279,17 @@ impl Upscale {
 /// Ce que deviendrait une image de `from` pixels montrée dans `to` : pour en
 /// parler avant la session, dans les réglages.
 pub fn plan(from: Size, to: Size) -> State {
-    let least = if from.width.min(from.height) >= DENSE { MIN_RATIO_DENSE } else { MIN_RATIO };
+    let (a, b) = ((from.width, from.height), (to.width, to.height));
     match ratio(from, to) {
         r if r <= 1.0 => State::Fits,
-        r if r < least => State::Near,
+        _ if !kybernow_rules::upscale::worth(a, b) => State::Near,
         _ => State::Active { from, to },
     }
 }
 
 /// De combien l'image grandit ; ses proportions sont gardées, au pixel près.
 fn ratio(from: Size, to: Size) -> f64 {
-    let side = |from: u32, to: u32| f64::from(to) / f64::from(from.max(1));
-    side(from.width, to.width).min(side(from.height, to.height))
+    kybernow_rules::upscale::ratio((from.width, from.height), (to.width, to.height))
 }
 
 /// La netteté à appliquer (0 à 1) pour celle que la personne a choisie.

@@ -10,7 +10,7 @@
 # KYBERNOW_ESSAI_NUMERO l'impose), et son dossier : un essai ouvert n'est jamais
 # remplacé. Même identifiant d'un essai à l'autre : réglages et ordinateurs restent.
 #
-# KYBERNOW_ESSAI_SURFACES=1 : barre, panneaux et avis tracés dans l'image, d'office.
+# KYBERNOW_ESSAI_SURFACES=1 : pose aussi l'essai d'écran à côté de l'app.
 # KYBERNOW_ESSAI_SIGN choisit l'identité (« Developer ID Application… » par
 # défaut). Rien n'est notarisé ni publié.
 set -euo pipefail
@@ -49,8 +49,6 @@ for f in "$APP"/Contents/Resources/*.lproj/InfoPlist.strings; do
 done
 /usr/libexec/PlistBuddy -c "Set :CFBundleName $NAME" "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :KNTrial string $NUMBER" "$APP/Contents/Info.plist"
-# Le nouveau dessin au-dessus de l'image (docs/surimpressions-mac.md), allumé d'office dans cet essai seulement.
-[ "${KYBERNOW_ESSAI_SURFACES:-0}" != 1 ] || /usr/libexec/PlistBuddy -c "Add :KNSurfacesPeintes bool true" "$APP/Contents/Info.plist"
 
 # Micro et caméra seulement : pas d'iCloud, pas de trousseau partagé.
 RIGHTS="$DD/essai.entitlements"
@@ -74,4 +72,13 @@ codesign --verify --deep --strict "$APP"
 "$ROOT/scripts/dependances-mac.sh" "$APP"
 [ -z "$(find "$APP" -iname '*vitrine*')" ] || { echo "La vitrine est dans l'app." >&2; exit 1; }
 ditto -c -k --keepParent "$APP" "$PLACE/$NAME.zip"
+# L'essai d'écran, à double cliquer, à côté de l'app (docs/surimpressions-mac.md).
+if [ "${KYBERNOW_ESSAI_SURFACES:-0}" = 1 ]; then
+    mkdir -p "$PLACE/outils"
+    swiftc -O -suppress-warnings -swift-version 5 -target arm64-apple-macos14.0 -o "$PLACE/outils/surimpression" \
+        "$MAC/tests/surimpression/main.swift" "$MAC/KyberNow/Cristal/PaintVeil.swift"
+    codesign --force -s - "$PLACE/outils/surimpression" 2> /dev/null
+    "$PLACE/outils/surimpression" --verifie > /dev/null
+    cp "$MAC/scripts/essai-ecran/"*.command "$PLACE/"
+fi
 echo "$APP (essai $NUMBER)"

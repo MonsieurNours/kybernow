@@ -73,10 +73,17 @@ struct RgPen {
     func icon(_ i: KN.Icon, _ x: CGFloat, _ y: CGFloat, _ k: CGFloat, on: Bool = false) { moved(x, y, k).stroke(i.path, on ? kn.accent : kn.muted, 1.6 / k) }
 
     enum Word { case plain, quiet, strong, measure }
+    /// À la télé, un mot discret se lit de plus loin.
+    #if os(tvOS)
+    private static let quiet: Color? = KN.color(0xA9B7BF)
+    #else
+    private static let quiet: Color? = nil
+    #endif
+
     func word(_ x: CGFloat, _ y: CGFloat, _ s: String, _ kind: Word = .plain, _ align: TextAlignment = .leading, fit: CGFloat? = nil) {
         guard !s.isEmpty else { return }
         let style = kind == .measure ? KNStyle.custom(12.5, leading: 1, tracking: -0.04, mono: true) : .custom(14, weight: kind == .strong ? 600 : 500, leading: 1)
-        let color = switch kind { case .plain: kn.textSecond; case .strong: kn.text; case .quiet, .measure: kn.muted }
+        let color = switch kind { case .plain: kn.textSecond; case .strong: kn.text; case .quiet: Self.quiet ?? kn.muted; case .measure: kn.muted }
         let line = NSAttributedString(string: s, attributes: [.font: style.font(), .kern: style.tracking, .foregroundColor: PlatformColor(color)])
         var l = CTLineCreateWithAttributedString(line), w = CTLineGetTypographicBounds(l, nil, nil, nil)
         // Un nom trop long pour la scène finit par « … ».
@@ -461,7 +468,7 @@ extension ComputerDesk {
         }
     }
 
-    private var today: String {
+    var today: String {
         let f = DateFormatter()
         f.locale = Locale(identifier: LanguageChoice.effective)
         (f.dateStyle, f.timeStyle, f.doesRelativeDateFormatting) = (.medium, .none, true)

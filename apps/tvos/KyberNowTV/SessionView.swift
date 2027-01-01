@@ -16,126 +16,52 @@ struct SessionView: View {
     @ObservedObject var session: SessionController
     @EnvironmentObject private var pads: GamepadBridge
 
-    private var streaming: Bool { session.phase == .streaming || isReconnecting }
-    private var isReconnecting: Bool { if case .reconnecting = session.phase { return true } else { return false } }
-    private var revealed: Bool { session.revealedAt != nil }
-
     var body: some View {
         ZStack {
             Color.black
-            // L'ordinateur, en direct ; il recule derrière le menu.
-            // Aucun effet SwiftUI (flou, luminosité) sur la vue Metal : il la
-            // fige sur une image. Le voile et le verre sont des calques par-dessus,
-            // et seulement quand ils servent (passage, menu) : une couche
-            // transparente laissée au-dessus de la couche Metal, même à
-            // opacité 0, oblige tvOS à composer l'image au lieu de l'envoyer
-            // telle quelle à l'écran, soit un balayage de plus (16,7 ms à 60 Hz).
-            // Menu fermé, la couche Metal est seule : plein écran, opaque,
-            // sans transformation ni coins arrondis.
-            // Pendant la reconnexion, Retour revient à l'app (menu, « Se déconnecter »).
-            SessionStage(view: session.streamView, gameOnly: SessionRules.gameOwnsRemote(session.phase.stage) && !session.menuOpen,
-                         scale: session.menuOpen ? 0.94 : 1, corner: session.menuOpen ? 28 : 0)
+            // L'ordinateur, en direct, plein écran, opaque, sans transformation
+            // ni coin arrondi : menu fermé, la couche Metal est seule. Une couche
+            // transparente laissée au-dessus d'elle, même à opacité 0, oblige
+            // tvOS à composer l'image au lieu de l'envoyer telle quelle à
+            // l'écran, soit un balayage de plus (16,7 ms à 60 Hz).
+            // Pendant la reconnexion, la télécommande revient à l'app (question posée).
+            SessionStage(view: session.streamView, gameOnly: SessionRules.gameOwnsRemote(session.phase.stage) && !session.ownsInputs, scale: 1, corner: 0)
                 .frame(width: 1920, height: 1080)
-                .overlay(alignment: .topLeading) {
-                    // Le voyant de la caméra (docs/link-ui.md), menu fermé : une capsule
-                    // seulement tant qu'elle part (une couche de plus sur l'image, le temps
-                    // d'un appel).
-                    if streaming, !session.menuOpen, session.cameraState == .sending {
-                        Text(CameraText.indicator)
-                            .font(Theme.sans(20, .semibold)).foregroundStyle(Theme.dangerText)
-                            .padding(.horizontal, 14).frame(height: 36)
-                            .background(Color.black.opacity(0.55), in: Capsule())
-                            .padding(.top, 40).padding(.leading, 60)
-                            .allowsHitTesting(false)
-                    }
-                }
-                .overlay {
-                    if session.menuOpen {
-                        ZStack {
-                            Rectangle().fill(.ultraThinMaterial).opacity(0.35)
-                            Color.black.opacity(0.58)
-                        }
-                        .allowsHitTesting(false)
-                        .transition(.opacity)
-                    }
-                }
-                .animation(.timingCurve(0.2, 0.9, 0.1, 1, duration: 0.5), value: session.menuOpen)
-
-            if session.menuHint, !session.menuOpen {
-                MenuHint(text: String(localized: "Retour ou L1 + R1 + Start + Select : menu"))
-                    .frame(maxHeight: .infinity, alignment: .top)
-                    .padding(.top, 48)
-                    .transition(.opacity)
-            }
-
-            if let note = session.notice, session.fallbackNote == nil, !session.menuOpen {
-                MenuHint(text: note, icon: session.noticeIcon)
-                    .frame(maxHeight: .infinity, alignment: .top)
-                    .padding(.top, 48)
-                    .transition(.opacity)
-            }
-
-            // PyroWave choisi, en Wi-Fi ou par le relais : le bandeau du début (8 s) ;
-            // aussi quand le réseau sature (« Le réseau sature »).
-            // « Passer en HEVC » est dans le menu (Retour), tuile « PyroWave en Wi-Fi ».
-            // Profil Auto, autre réseau que celui du test : le bandeau discret du début (8 s) ;
-            // « Refaire le test » est dans le menu (Retour).
-            if session.autoNetworkBanner, !session.pyrowaveBanner, !session.menuOpen {
-                AutoNetworkBannerTV()
-                    .frame(maxHeight: .infinity, alignment: .top)
-                    .padding(.top, session.notice == nil ? 48 : 124)
-                    .transition(.opacity)
-            }
-
-            if session.pyrowaveBanner, !session.menuOpen {
-                PyroWaveBannerTV(title: session.pyrowaveBannerTitle, lowered: session.loweredText)
-                    .frame(maxHeight: .infinity, alignment: .top)
-                    .padding(.top, session.notice == nil ? 48 : 124)
-                    .transition(.opacity)
-            }
-
-            if let note = session.fallbackNote, !session.menuOpen {
-                MenuHint(text: note)
-                    .frame(maxHeight: .infinity, alignment: .top)
-                    .padding(.top, 48)
-                    .transition(.opacity)
-            }
-
-            // Manette en attente (déjà quatre joueurs), ou qui prend une place libérée.
-            if let note = pads.notice, revealed, !session.menuOpen {
-                MenuHint(text: note, glyph: false)
-                    .frame(maxHeight: .infinity, alignment: .top)
-                    .padding(.top, 124)
-                    .transition(.opacity)
-            }
-
-            if isReconnecting, !session.menuOpen {
-                MenuHint(text: String(localized: "Reconnexion à \(session.host.name)…"))
-                    .frame(maxHeight: .infinity, alignment: .top)
-                    .padding(.top, 48)
-            }
-
-            // « Retour : menu et raccourcis », en bas, à l'arrivée de la première image (5 s).
-            if let reminder = session.shortcutsReminder, streaming, !session.menuOpen {
-                ShortcutsReminderTV(reminder: reminder)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, 64)
-                    .transition(.opacity)
-            }
-
-            if session.menuOpen {
-                SessionMenu(session: session)
-                    .transition(.opacity)
-            }
+            if showsBoard { TVSessionBoard(session: session, share: session.share, lend: session.lend) }
         }
         .frame(width: 1920, height: 1080)
         .ignoresSafeArea()
         .onExitCommand {
-            // Bouton Retour quand l'app a la main : il ferme le menu, ouvre le
-            // menu pendant la reconnexion, ou annule l'attente.
+            // Bouton Retour quand l'app a la main : il ferme le menu, garde la
+            // session (« Vous êtes toujours là ? »), ou annule l'attente.
             session.exitCommand()
         }
+        .fullScreenCover(isPresented: Binding(get: { session.sheet != nil && session.sheet != .shortcuts }, set: { if !$0 { closeSheet() } })) {
+            switch session.sheet {
+            case .pads: GamepadsView(inSession: true, onClose: closeSheet).environmentObject(pads)
+            case .settings: if let app = AppModel.shared { TVComputerSettings(hostID: session.host.id, onClose: closeSheet, live: session, auto: app.autoTest).environmentObject(session.store).background { KN.color(0x05070A).ignoresSafeArea() } }
+            case .typing: TVTyping(name: session.host.name, send: { session.type($0); session.closeMenu() }, close: closeSheet).knTheme(session.host.crystal, overPicture: true, alwaysDark: true)
+            // Les raccourcis se posent sur l'image (SessionBoardTV.swift).
+            case .shortcuts, nil: EmptyView()
+            }
+        }
     }
+
+    private func closeSheet() {
+        let was = session.sheet
+        session.sheet = nil
+        if was == .settings { session.settingsReturned() }
+    }
+
+    /// Rien au-dessus de l'image quand il n'y a rien à dire.
+    private var showsBoard: Bool {
+        guard session.revealedAt != nil else { return false }
+        if case .reconnecting = session.phase { return true }
+        return session.phase == .streaming && (session.menuOpen || session.idle != nil || session.figuresPinned || session.noticeShown != nil || leaving)
+    }
+
+    /// L'avis ou le menu se retire encore : ce qui le dessine reste le temps qu'il parte.
+    private var leaving: Bool { session.boardLingers }
 }
 
 // MARK: - L'image (GCEventViewController)
@@ -440,63 +366,6 @@ struct MenuHint: View {
         .padding(.horizontal, 28)
         .frame(height: 60)
         .glass(30, tint: 0.5)
-    }
-}
-
-/// Bandeau du début d'une session en PyroWave sans câble, et celui du réseau
-/// qui sature (docs/link-ui.md, « PyroWave ») : à lire de loin ; « Passer en
-/// HEVC » derrière le bouton Retour (le menu de session), la télécommande
-/// n'ayant pas de focus en jeu.
-/// Le bandeau du profil Auto sur un autre réseau que celui du test
-/// (docs/link-ui.md) : discret ; « Refaire le test » par le menu (Retour).
-struct AutoNetworkBannerTV: View {
-    var body: some View {
-        HStack(alignment: .center, spacing: 20) {
-            Icon("info", size: 32).foregroundStyle(Theme.accentLight)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(AutoText.otherNetwork).font(Theme.sans(24, .semibold)).foregroundStyle(Theme.text)
-                Text(AutoText.otherNetworkText).font(Theme.sans(20)).foregroundStyle(Theme.muted)
-            }
-            Rectangle().fill(Theme.line2).frame(width: 1, height: 48)
-            HStack(spacing: 12) {
-                Glyph(kind: .remote, role: .back, size: 26)
-                Text(AutoText.again).font(Theme.sans(20, .medium)).foregroundStyle(Theme.text2)
-            }
-        }
-        .padding(.horizontal, 30)
-        .padding(.vertical, 16)
-        .glass(24)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-struct PyroWaveBannerTV: View {
-    /// « PyroWave en Wi-Fi » / « PyroWave hors de chez vous » / « Le réseau sature ».
-    let title: String
-    /// « Définition ramenée à {l} × {h} pour tenir dans {n} Mbit/s. », sous « L'image peut saccader. ».
-    var lowered: String?
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 20) {
-            Icon("warning", size: 32).foregroundStyle(Theme.warn)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(Theme.sans(24, .semibold)).foregroundStyle(Theme.text)
-                Text(PyroWaveText.bannerBody).font(Theme.sans(20)).foregroundStyle(Theme.warnText)
-                if let lowered {
-                    Text(lowered).font(Theme.sans(20)).foregroundStyle(Theme.warnText)
-                }
-            }
-            Rectangle().fill(Theme.warnLine).frame(width: 1, height: 48)
-            HStack(spacing: 12) {
-                Glyph(kind: .remote, role: .back, size: 26)
-                Text(PyroWaveText.switchToHEVC).font(Theme.sans(20, .medium)).foregroundStyle(Theme.warnText)
-            }
-        }
-        .padding(.horizontal, 30)
-        .padding(.vertical, 16)
-        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Theme.warnFill.opacity(0.94)))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Theme.warnLine, lineWidth: 1.5))
-        .accessibilityElement(children: .combine)
     }
 }
 

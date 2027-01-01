@@ -1,7 +1,7 @@
 // Ce que les pages montrent, lu une fois et gardé d'une page à l'autre. Une écriture (`put`) rend périmés les
 // relevés partis avant elle (WEB-04) ; un relevé raté laisse la valeur d'avant.
 import { untrack } from 'svelte'
-import { api, type AccountAccess, type AccountView, type ActivityEvent, type Device, type InvitesView, type LendFriend, type LendPast, type Pairing, type RelayStatus, type RightsView, type UpdateStatus, type User } from '../lib/api'
+import { api, type AccountAccess, type AccountView, type ActivityEvent, type Device, type InvitesView, type LendFriend, type LendPast, type NearView, type Pairing, type RelayStatus, type RightsView, type UpdateStatus, type User } from '../lib/api'
 import { Generation, poll } from '../lib/poll'
 
 type Known = {
@@ -14,6 +14,7 @@ type Known = {
   events: ActivityEvent[]
   relay: RelayStatus
   invites: InvitesView
+  near: NearView
   update: UpdateStatus
   users: User[]
   pairing: Pairing
@@ -30,6 +31,7 @@ const READ: { [K in Key]: () => Promise<Known[K]> } = {
   events: () => api.events(200).then((r) => r.events),
   relay: () => api.relay(),
   invites: () => api.invites(),
+  near: api.near,
   update: () => api.update(),
   users: () => api.users().then((r) => r.users),
   pairing: () => api.pairing(),

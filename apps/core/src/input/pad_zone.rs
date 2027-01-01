@@ -176,6 +176,8 @@ pub struct PadIdentity {
     vendor: u16,
     product: u16,
     serial: Option<String>,
+    /// Empreinte du nom du modèle ([`Self::model`]).
+    name: Option<String>,
 }
 
 impl PadIdentity {
@@ -187,7 +189,16 @@ impl PadIdentity {
         // Une empreinte : le numéro d'une manette sans fil est une adresse
         // Bluetooth, qui n'a rien à faire dans un réglage ou un journal.
         let serial = known.then(|| Sha256::digest(plain.as_bytes())[..6].iter().map(|b| format!("{b:02x}")).collect());
-        Self { vendor: vendor.unwrap_or(0), product: product.unwrap_or(0), serial }
+        Self { vendor: vendor.unwrap_or(0), product: product.unwrap_or(0), serial, name: None }
+    }
+
+    /// Un modèle, quand le système ne donne jamais de numéro (iPhone, iPad,
+    /// Apple TV) : il n'y dit la marque que de quelques familles, le nom
+    /// distingue le reste.
+    pub fn model(vendor: Option<u16>, product: Option<u16>, name: &str) -> Self {
+        let name = name.trim().to_lowercase();
+        let name = (!name.is_empty()).then(|| Sha256::digest(name.as_bytes())[..6].iter().map(|b| format!("{b:02x}")).collect());
+        Self { name, ..Self::new(vendor, product, None) }
     }
 
     /// Faux : le réglage vaut pour toutes les manettes de ce modèle, et la
@@ -197,9 +208,11 @@ impl PadIdentity {
     }
 
     pub fn text(&self) -> String {
-        match &self.serial {
-            Some(s) => format!("{:04x}:{:04x}:{s}", self.vendor, self.product),
-            None => format!("{:04x}:{:04x}", self.vendor, self.product),
+        let model = format!("{:04x}:{:04x}", self.vendor, self.product);
+        match (&self.serial, &self.name) {
+            (Some(s), _) => format!("{model}:{s}"),
+            (None, Some(n)) => format!("{model}~{n}"),
+            (None, None) => model,
         }
     }
 }
@@ -839,5 +852,15 @@ mod tests {
         // Amené doucement et tenu là : ce n'est pas un stick lâché.
         let slow: Vec<(f32, (f32, f32))> = (0..=20).map(|i| (0.05, (0.9 - i as f32 * 0.0345, 0.0))).chain([(1.1, (0.21, 0.0))]).collect();
         assert_eq!(grown(18, &slow), None);
+    }
+
+    #[test]
+    fn a_model_is_told_apart_by_its_name() {
+        let xbox = |name| PadIdentity::model(Some(0x045E), Some(0x0B13), name);
+        assert_eq!(xbox("Xbox Wireless Controller"), xbox(" xbox wireless controller "));
+        assert_ne!(xbox("Xbox Wireless Controller").text(), xbox("Xbox Elite Wireless Controller").text());
+        assert!(!xbox("Xbox Wireless Controller").is_one_pad());
+        assert_eq!(xbox("").text(), "045e:0b13");
+        assert!(!xbox("Xbox Wireless Controller").text().to_lowercase().contains("xbox"));
     }
 }

@@ -1210,7 +1210,11 @@ impl Haptics {
         let mut have = sdl::SDL_AudioSpec::empty();
         let cname = std::ffi::CString::new(name.clone()).ok()?;
         // SDL_AUDIO_ALLOW_CHANNELS_CHANGE (4) : une sortie qui n'a que deux voies (profil stéréo de PipeWire) se voit.
-        let dev = unsafe { sdl::SDL_OpenAudioDevice(cname.as_ptr(), 0, &want, &mut have, 4) };
+        // Une ouverture à la fois, comme les autres sorties et le micro.
+        let dev = {
+            let _guard = super::mic::OPEN.lock().unwrap();
+            unsafe { sdl::SDL_OpenAudioDevice(cname.as_ptr(), 0, &want, &mut have, 4) }
+        };
         if dev == 0 {
             log::warn!("PlayStation : carte son de la DualSense « {name} » impossible ({})", sdl::error());
             return None;
