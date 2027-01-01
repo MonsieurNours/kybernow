@@ -294,18 +294,7 @@ enum VitrineReglages {
         case "comptes.sortir": start.signOut = "camille"
         case "manettes", "manettes.derive", "manettes.mesure", "manettes.tenu", "manettes.corrige", "manettes.usee":
             section = .manettes
-            let state = { (l: String, x: Int) in Ecran.games("stickFix.battery", ["l": Ecran.games("controllers.\(l)"), "x": "\(x)"]) }, off = CGPoint(x: 0.14, y: -0.075)
-            var s = PadsShot(lines: [.init(id: 0, name: "DualSense", detail: state("usb", 82), sony: true), .init(id: 1, name: "Xbox", detail: state("bluetooth", 47), sony: false)], chosen: 0, lean: .zero)
-            (s.left.at, s.right.at) = (CGPoint(x: 0.01, y: 0.01), CGPoint(x: 0.01, y: 0.01))
-            switch id {
-            case "manettes.derive": s.left = .init(at: off, card: .drifts)
-            case "manettes.mesure": s.left = .init(at: s.left.at, card: .measuring(done: 0.62, held: false))
-            case "manettes.tenu": s.left = .init(at: CGPoint(x: 0.3, y: 0.22), card: .measuring(done: 0, held: true))
-            case "manettes.corrige": s.left = .init(at: off, zone: 18)
-            case "manettes.usee": s.left = .init(at: CGPoint(x: 0.47, y: -0.16), card: .worn)
-            default: break
-            }
-            start.pads = s
+            start.pads = .vitrine(String(id.dropFirst("manettes.".count)))
         case "recherche": query = "langue"
         default: return nil
         }

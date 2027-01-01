@@ -1,7 +1,6 @@
 // « Réglages de l'app » : ce qui vaut pour tous les ordinateurs, et ce que ce
 // Mac sait faire. Les mêmes pièces que pour un ordinateur.
 
-import GameController
 import KyberKit
 import SwiftUI
 
@@ -14,7 +13,7 @@ enum RgAppSection: String, CaseIterable {
         switch self {
         case .comptes: ["icloud"]
         case .general: ["langue", "apparence", "sons", "ouverture", "accueil"]
-        case .appareil: ["hdrcal", "quelmicro", "echo", "testpad"]
+        case .appareil: ["hdrcal", "quelmicro", "echo"]
         case .manettes: []
         case .raccourcis: ["rappel"]
         case .playstation: ["psn", "consoles"]
@@ -59,7 +58,6 @@ struct AppDesk {
     var microphones: [String] = []
     var microphone = 0
     var echo = true
-    var pad: String?
     var reminder = true
     var keys: [(String, String)] = []
     var keysLead = ""
@@ -84,7 +82,6 @@ struct AppDesk {
         switch id {
         case "ouverture", "quelmicro": return mac || !Available.everything && id == "quelmicro"
         case "hdrcal": return hdr != nil
-        case "testpad": return !mac
         case "versionapp", "canalapp": return updates
         default: return true
         }
@@ -112,14 +109,14 @@ struct RgAppPage: View {
     @StateObject private var probe = AccountRelayModel()
     @State private var other = false
     @State private var leaving: String?
-    @State private var trying = false
     @Environment(\.rgPhone) private var phone
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            RgHeader(title: desk.t("section.\(section.rawValue).title"), help: desk.t("section.\(section.rawValue).help")) {}
+            // Au téléphone, un stick prend la page : « Manettes » pose son titre elle-même.
+            if !(phone && section == .manettes) { RgHeader(title: desk.t("section.\(section.rawValue).title"), help: desk.t("section.\(section.rawValue).help")) {} }
             switch section {
             case .comptes: accounts
             case .general: RgList(rows: general)
@@ -299,10 +296,6 @@ struct RgAppPage: View {
         which.stack = long
         if desk.shows("quelmicro") { all.append(which) }
         all.append(toggle("echo", desk.echo))
-        if desk.shows("testpad") {
-            all.append(row("testpad", KNButton(rg("button.testpad.label"), size: .small) { trying.toggle() }.disabled(desk.pad == nil),
-                           help: desk.pad.map { rg("setting.testpad.help", ["manette": $0]) } ?? String(localized: "Aucune manette branchée") + ".", below: trying ? AnyView(RgPadTry()) : nil))
-        }
         return all + desk.more(.appareil)
     }
 
@@ -393,35 +386,5 @@ struct RgAppPage: View {
         .padding(.top, 6 * u).padding(.bottom, 23 * u).frame(maxWidth: .infinity, alignment: .leading).overlay(alignment: .bottom) { kn.line.frame(height: 1) }
         .knPiece(settles: true)
         RgList(rows: [row("journal", KNButton(desk.journalBusy ? JournalText.preparing : rg("button.journal.label"), size: .small) { desk.act(.journal) }.disabled(desk.journalBusy)), row("licences", KNButton(rg("button.licences.label"), size: .small) { desk.act(.licences) })])
-    }
-}
-
-/// iPhone et iPad, en attendant leur page « Manettes » : chaque bouton s'allume quand on l'appuie.
-private struct RgPadTry: View {
-    @State private var held: Set<String> = []
-    @Environment(\.kn) private var kn
-    @Environment(\.knUnit) private var u
-    private static let names = ["✕", "○", "□", "△", "L1", "R1", "L2", "R2"]
-    var body: some View {
-        RgControls(spacing: 6) {
-            ForEach(Self.names, id: \.self) { n in
-                let on = held.contains(n)
-                KNText(n, .custom(15, mono: true), color: on ? kn.onFill : kn.text, maxLines: 1).frame(minWidth: 52 * u, minHeight: 48 * u)
-                    .background { let r = RoundedRectangle(cornerRadius: 8 * u, style: .circular); r.fill(on ? kn.fill : .clear).overlay { r.strokeBorder(kn.lineStrong, lineWidth: 1) } }
-            }
-        }
-        .padding(.top, 8 * u)
-        .task {
-            guard !Available.everything else { return }
-            while !Task.isCancelled {
-                var now: Set<String> = []
-                if let p = GCController.current?.extendedGamepad ?? GCController.controllers().first?.extendedGamepad {
-                    let b: [(String, Bool)] = [("✕", p.buttonA.isPressed), ("○", p.buttonB.isPressed), ("□", p.buttonX.isPressed), ("△", p.buttonY.isPressed), ("L1", p.leftShoulder.isPressed), ("R1", p.rightShoulder.isPressed), ("L2", p.leftTrigger.isPressed), ("R2", p.rightTrigger.isPressed)]
-                    now = Set(b.filter(\.1).map(\.0))
-                }
-                if now != held { held = now }
-                try? await Task.sleep(for: .milliseconds(16))
-            }
-        }
     }
 }

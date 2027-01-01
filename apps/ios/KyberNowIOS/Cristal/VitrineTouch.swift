@@ -196,6 +196,10 @@ enum TouchVitrine {
             app.vitrineSession = TouchVitrineSession.scene(full, d)
             return app.vitrineSession == nil ? nil : 500
         }
+        if full.hasPrefix("tvset.tel.manettes") {
+            app.vitrineSettings = TouchVitrineSettings.manettes(full, d)
+            return app.vitrineSettings == nil ? nil : 700
+        }
         if full.hasPrefix("phoneset.") {
             app.vitrineSettings = TouchVitrineSettings.scene(full, d)
             return app.vitrineSettings == nil ? nil : 700
