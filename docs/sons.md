@@ -14,7 +14,7 @@ Les apps prennent les fichiers dans [`brand/v3/produits/sons`](../brand/v3/produ
 |---|---|---|
 | Passage | Le bloc commence à s'ouvrir (phase « ouverture » du [moteur](plongee.md)), pas au clic | Toutes les apps Link, client web |
 | Retour | Le bloc commence à se refermer (phase « fermeture ») ; une session coupée par une panne joue Accroc à la place | Toutes les apps Link, client web |
-| Toc toc | Une demande arrive : nouvel appareil, invité, emprunt. Une fois par demande, trois secondes d'écart au moins | L'appareil de l'hôte ; l'icône de la Station si personne n'est en session |
+| Toc toc | Une demande arrive : nouvel appareil, invité, emprunt, écran en plus. Une fois par demande, trois secondes d'écart au moins | L'appareil de l'hôte ; l'icône de la Station si personne n'est en session |
 | Clé | L'accès est accepté | L'appareil qui attendait |
 | Cran | Le choix change, à la manette ou à la télécommande | Android TV, LG, Linux, Steam Deck, Raspberry Pi ; Windows et Mac à la manette |
 | Lampe | L'ordinateur que l'on réveille répond | L'app qui l'a réveillé |

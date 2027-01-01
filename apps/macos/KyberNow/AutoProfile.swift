@@ -240,7 +240,8 @@ final class AutoTestModel: ObservableObject {
                 try? await Task.sleep(for: .milliseconds(700))
                 if Task.isCancelled { return }
             }
-            if stop == "failed" {
+            // `-demoAutoFails YES` : lancé à la main, il échoue.
+            if stop == "failed" || UserDefaults.standard.bool(forKey: "demoAutoFails") {
                 self?.phase = .failed(AutoText.unreachable(host.name))
                 return
             }

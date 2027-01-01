@@ -171,12 +171,16 @@ targets:
       # Les pièces de l'accueil et de la connexion, celles du Mac : une seule
       # écriture (ce qui n'est qu'au Mac y est sous `#if os(macOS)`).
       - path: ../macos/KyberNow/HomeView.swift
+      # Les appareils proches (docs/ecran-en-plus.md) : quels ordinateurs, et « Ajouter un écran ».
+      - path: ../macos/KyberNow/NearDesk.swift
+      - path: ../macos/KyberNow/Cristal/SessionNear.swift
       - path: ../macos/KyberNow/Moment.swift
       - path: ../macos/KyberNow/Cristal/Available.swift
       - path: ../macos/KyberNow/Cristal/Block.swift
       - path: ../macos/KyberNow/Cristal/ConnectionStage.swift
       - path: ../macos/KyberNow/Cristal/HomeHero.swift
       - path: ../macos/KyberNow/Cristal/ConsoleManette.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesManettes.swift
       - path: ../macos/KyberNow/Cristal/ConsolePartie.swift
       - path: ../macos/KyberNow/Cristal/ConsoleReglages.swift
       - path: ../macos/KyberNow/Cristal/ConsoleFeuilles.swift

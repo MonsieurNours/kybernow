@@ -70,6 +70,14 @@ public enum PadSticks {
 
     static func unplug(_ pad: UInt32) { kn_sticks_unplug(pad) }
 
+    #if DEBUG
+    /// Démonstration : une manette qui n'existe pas, sans réglage gardé.
+    public static func demo(_ pad: UInt32, name: String) {
+        plug(pad, vendor: nil, product: nil, name: "démonstration " + name)
+        for s in Side.allCases { set(pad, s, 0) }
+    }
+    #endif
+
     public static func zone(_ pad: UInt32, _ side: Side) -> Int { Int(kn_sticks_zone(pad, side.isRight)) }
 
     /// La barre, ou 0 pour « Remettre comme avant » : vaut tout de suite.
@@ -127,3 +135,56 @@ extension PadSticks.Shown {
         right = Int(n >> 24 & 0xFF)
     }
 }
+
+#if os(macOS)
+/// Les manettes que lit le cœur, pour la page « Manettes » hors session
+/// (ailleurs, c'est `GamepadBridge`).
+public enum PadReader {
+    public struct Pad: Equatable, Sendable, Decodable {
+        public let id: UInt32
+        public let name: String
+        public let vendor: UInt16?
+        public let battery: Int?
+        public var isSony: Bool { vendor == 0x054C }
+    }
+
+    public struct State: Equatable, Sendable {
+        /// Aux noms des actions (« cross », « dpad_up »…).
+        public var held: Set<String>
+        public var raw: PadSticks.Raw
+        public var leftTrigger: Double
+        public var rightTrigger: Double
+        /// Inclinaison en degrés : sur le côté, vers soi.
+        public var lean: CGSize?
+        public var heard: Bool
+    }
+
+    /// Dans l'ordre de `PadButton::ALL`.
+    private static let names = ["cross", "circle", "square", "triangle", "create", "ps", "options", "l3", "r3", "l1", "r1", "dpad_up", "dpad_down", "dpad_left", "dpad_right"]
+    private static let queue = DispatchQueue(label: "fr.leslignesclaires.kybernow.manettes", qos: .userInitiated)
+
+    /// À rappeler chaque seconde tant que la page est là. SDL peut avoir à
+    /// s'ouvrir : pas sur le fil principal.
+    public static func keepReading() async {
+        await withCheckedContinuation { c in queue.async { _ = kn_gamepads_keep_reading(); c.resume() } }
+    }
+
+    public static func pads() -> [Pad] {
+        Core.take(kn_gamepads_json()).flatMap { try? JSONDecoder().decode([Pad].self, from: Data($0.utf8)) } ?? []
+    }
+
+    public static func state(_ pad: UInt32) -> State? {
+        var s = KnPadState()
+        guard kn_gamepad_state(pad, &s) else { return nil }
+        func part(_ v: Int16) -> CGFloat { max(-1, CGFloat(v) / 32767) }
+        let held = Set(names.enumerated().filter { s.buttons & 1 << UInt32($0.offset) != 0 }.map(\.element)), a = s.axes
+        // La page ne penche le dessin que d'un peu : il reste lisible.
+        func most(_ v: Float) -> CGFloat { CGFloat(max(-25, min(25, v))) }
+        return State(held: held, raw: .init(left: CGPoint(x: part(a.0), y: -part(a.1)), right: CGPoint(x: part(a.2), y: -part(a.3))),
+                     leftTrigger: max(0, part(a.4)), rightTrigger: max(0, part(a.5)), lean: s.leans ? CGSize(width: most(s.lean.0), height: most(s.lean.1)) : nil, heard: s.heard)
+    }
+
+    /// « Faire vibrer ».
+    public static func rumble(_ pad: UInt32) { kn_gamepad_rumble(pad, 0xC000, 0x9000, 400) }
+}
+#endif

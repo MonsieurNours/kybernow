@@ -92,6 +92,15 @@ final class SessionController: SessionModel {
     private(set) var startedClipboard = true
     /// La manette dans le tiroir.
     let deck = KNDeck()
+    /// L'appareil est un écran de plus (Cristal/NearTouch.swift) : « Arrêter » revient, ou l'écran se retire.
+    @Published var stirred = 0
+    var lastStir = 0.0
+    @Published private(set) var withdrawing = false
+    /// « Ajouter un écran » a pris la place du panneau de l'ordinateur.
+    @Published var addingDisplay = false
+    @Published var addPlace = NearPlace.right
+    /// Une demande est partie d'ici : son échec se dit.
+    @Published var asking = false
     /// Écrans de l'ordinateur (choix dans la barre, sans écran virtuel).
     @Published private(set) var screens: [KyberDisplay] = []
     @Published private(set) var shownDisplay: UInt32?
@@ -183,6 +192,23 @@ final class SessionController: SessionModel {
     init(borrow source: BorrowSource, store: HostStore, onFinish: @escaping (SessionController) -> Void) {
         self.onFinish = onFinish
         super.init(.borrow(source), store: store, streamView: Self.makeView())
+    }
+
+    /// Cet appareil devient un écran de `host` : la Station vient de faire l'écran.
+    init(near opened: NearOpened, host: Host, store: HostStore, onFinish: @escaping (SessionController) -> Void) {
+        self.onFinish = onFinish
+        super.init(.display(opened, host), store: store, streamView: Self.makeView())
+    }
+
+    /// Un mot bref des appareils proches (SessionNear.swift).
+    func nearHint(_ text: String) { show(notice: text, for: 4, icon: "monitor") }
+
+    /// Une session commence sur l'ordinateur : le mot se lit, puis l'image se
+    /// referme. La Station attend une seconde et demie.
+    func withdraw() {
+        guard near != nil, !withdrawing else { return }
+        withdrawing = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { [weak self] in self?.end() }
     }
 
     private static func makeView() -> StreamView {
@@ -413,7 +439,8 @@ final class SessionController: SessionModel {
     var stagePage: StagePage {
         if let lendPage { return lendPage }
         if let problem { return .problem(problem) }
-        guard revealedAt == nil else { return .none }
+        // Un écran de plus : le bloc attend au bord, sans page.
+        guard revealedAt == nil, near == nil else { return .none }
         switch phase {
         case .preparing where borrowFlow != nil && loan == nil:
             // L'emprunt d'abord : l'hôte, ou l'ordinateur qui se prépare.
@@ -549,13 +576,15 @@ final class SessionController: SessionModel {
         let settings = host.settings
         stageTitles = Available.titles && AppModel.shared?.titles.shelves[host.id] != nil
         stage?.sessionBegins()
+        if let near { stage?.byEdge(near.place, in: windowSize) }
         // « Comme cet écran » : l'écran externe s'il est branché, sinon celui de l'appareil.
-        let mode = ExternalDisplay.shared.mode(for: settings) ?? DeviceDisplay.mode(for: settings, screen: deviceScreen)
+        let mode = near.map { (width: $0.mode.width, height: $0.mode.height, refresh: $0.mode.refresh) }
+            ?? ExternalDisplay.shared.mode(for: settings) ?? DeviceDisplay.mode(for: settings, screen: deviceScreen)
         modeLabel = SessionModel.modeLabel(mode.width, mode.height, mode.refresh)
         streamMode = mode
         configureView()
         observeApp()
-        if ExternalDisplay.shared.scene != nil { useExternal(true, adapt: false) }
+        if near == nil, ExternalDisplay.shared.scene != nil { useExternal(true, adapt: false) }
         // Après la mise à jour : `@Published` émet avant l'affectation, et
         // `useExternal` relit l'écran (mode et HDR de la TV branchée).
         externalWatch = ExternalDisplay.shared.$scene.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] scene in
@@ -706,6 +735,12 @@ final class SessionController: SessionModel {
             .first { $0.session.role == .windowApplication }?.screen ?? UIScreen.main
     }
 
+    /// La fenêtre de l'app, zones sûres comprises (Stage Manager : pas tout l'écran).
+    private var windowSize: CGSize {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .first { $0.session.role == .windowApplication }?.keyWindow?.bounds.size ?? deviceScreen.bounds.size
+    }
+
     private var deviceName: String {
         DeviceDisplay.isPad ? String(localized: "l'iPad") : String(localized: "l'iPhone")
     }
@@ -714,7 +749,8 @@ final class SessionController: SessionModel {
     /// de session (`adapt`), Admin refait l'écran virtuel à la taille du
     /// nouvel écran, puis l'image repart dessus (avis « adaptation »).
     private func useExternal(_ on: Bool, adapt: Bool) {
-        guard on != external, phase != .ending, phase != .ended else { return }
+        // Un écran de l'ordinateur reste celui de cet appareil.
+        guard near == nil, on != external, phase != .ending, phase != .ended else { return }
         let display = ExternalDisplay.shared
         external = on
         keepInputs()
@@ -732,14 +768,15 @@ final class SessionController: SessionModel {
     }
 
     private func configureView() {
-        streamView.directTouch = prefs.directTouch
+        // Un écran de plus se touche là où l'on pose le doigt (la Station refuse les mouvements sans position).
+        streamView.directTouch = prefs.directTouch || near != nil
         streamView.pointerSpeed = prefs.pointerSpeed
         streamView.appleISOKeyboard = prefs.appleISOKeyboard
         // Face à une Station Mac, ⌘ part comme ⌘ (réglage ni montré ni appliqué).
         streamView.commandAsControl = host.commandAsControl
         streamView.mouseMode = host.settings.mouse.streamMode
         streamView.onTap = { [weak self] in self?.setBar(false) }
-        streamView.onTopEdgeSwipe = { [weak self] in self?.setBar(true) }
+        streamView.onTopEdgeSwipe = { [weak self] in self?.near == nil ? self?.setBar(true) : self?.stir() }
         streamView.onStickyChanged = { [weak self] in self?.sticky = $0 }
         streamView.onPencil = { [weak self] in self?.pencilArrived() }
         // Clavier de l'iPad : ⌃⌥⌘C, D, P, R, S, V comme sur Mac, et ⌃⌥⌘/
@@ -753,7 +790,7 @@ final class SessionController: SessionModel {
         gamepads.rumbleEnabled = prefs.rumble
         // La manette à l'écran de la dernière fois : elle prend sa place tout
         // de suite, et s'annonce dès que les entrées rejoignent l'ordinateur.
-        if host.settings.screenPad { showScreenPad(true) }
+        if near == nil, host.settings.screenPad { showScreenPad(true) }
     }
 
     /// La fenêtre de la session perd le premier plan (autre app, verrouillage,
@@ -866,8 +903,11 @@ final class SessionController: SessionModel {
     // MARK: - Barre
 
     func setBar(_ open: Bool) {
+        // Un écran de l'ordinateur n'a pas de menu : un mot, et « Arrêter ».
+        guard near == nil else { return }
         guard phase == .streaming || !open else { return }
         if !open {
+            if addingDisplay { setAddingDisplay(false) }
             padMode = false
             deck.clear()
         }

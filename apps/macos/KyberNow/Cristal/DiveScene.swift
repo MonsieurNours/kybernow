@@ -11,6 +11,9 @@ final class DiveScene: NSView {
     private let surface: CrystalBlockView
     /// Où se tient le bloc : comme sur l'accueil, ou en face d'un message.
     private(set) var kind: HomeLayout.Kind = .alone
+    /// Cet appareil est un écran de plus : l'image entre par le bord qui touche
+    /// l'ordinateur (docs/ecran-en-plus.md) ; nil : une session ordinaire.
+    var side: NearPlace?
     /// La zone où la session montre la vidéo, en points, origine en haut.
     var stage: () -> CGRect? = { nil }
     /// La vidéo a pris toute la place : plus rien à composer ici.
@@ -65,7 +68,17 @@ final class DiveScene: NSView {
 
     private func place() {
         guard bounds.width > 0 else { return }
-        block.setPlace(home.block)
+        block.setPlace(spot)
+    }
+
+    /// Où se tient le bloc en ce moment.
+    private var spot: CrystalBlock.Place { side.map { NearEdge.place($0, in: bounds.size) } ?? home.block }
+
+    /// Il glisse de sa place de l'accueil vers le bord.
+    func slide(to s: NearPlace) {
+        side = s
+        guard bounds.width > 0 else { return }
+        block.move(to: spot, ms: NearEdge.slide)
     }
 
     /// L'ordinateur tel que l'accueil le montrait.
@@ -101,7 +114,7 @@ final class DiveScene: NSView {
         if let last { block.setPicture(last) }
         block.setStage(stage())
         kind = kind == .journey ? .alone : kind
-        block.close(to: home.block)
+        block.close(to: spot)
     }
 
     /// La connexion n'aboutit pas : le trait s'éteint, le bloc fait place au message.
@@ -110,6 +123,7 @@ final class DiveScene: NSView {
         leaving = nil
         UISounds.shared.play(sound, but: owner)
         kind = .journey
+        side = nil
         block.setLife(BlockScene.fadedLife)
         block.close(to: home.block)
         block.move(to: home.block, ms: 520)

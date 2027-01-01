@@ -107,6 +107,8 @@ final class AppModel: ObservableObject {
     let playstation: PlayStationStore
     /// Le panneau du test du profil Auto (AutoProfile.swift, AutoTestView.swift).
     let autoTest: AutoTestModel
+    /// Les appareils proches : devenir un écran, en ajouter un (Cristal/NearTouch.swift).
+    let near: NearDesk
     /// Accueil au premier lancement et incitation au compte KyberNow (Welcome.swift).
     let welcome: WelcomeStore
     /// Comptes et associations PlayStation par iCloud, dans les deux sens.
@@ -132,6 +134,7 @@ final class AppModel: ObservableObject {
         welcome = WelcomeStore(accounts: accounts, demo: demo)
         borrowed = BorrowedStore(demo: demo)
         playstation = PlayStationStore(demo: demo)
+        near = NearDesk(store: store, defaults: .standard)
         playstation.woke = { _ in UISounds.shared.play(.lamp) }
         // L'écran du test du profil Auto : celui de l'appareil (« Comme cet écran »).
         autoTest = AutoTestModel(store: store)
@@ -189,8 +192,10 @@ final class AppModel: ObservableObject {
         #if DEBUG
         // La vitrine ne parle ni n'écoute le réseau : aucun vrai ordinateur sur une photographie.
         if !TouchVitrine.on { listen() }
+        if !demo { near.attach(self) } else { near.demo = true }
         #else
         listen()
+        near.attach(self)
         #endif
         selected = store.ordered.first?.id
         // iCloud : les ordinateurs du Mac arrivent tout seuls si la synchro est
@@ -438,6 +443,13 @@ final class AppModel: ObservableObject {
         session = controller
         controller.start()
     }
+
+    /// Une session d'un autre fichier de l'app (Cristal/NearTouch.swift).
+    func begin(_ controller: SessionController) {
+        session = controller
+        controller.start()
+    }
+    func endSession() { session = nil }
 
     /// « Regarder » un ordinateur du compte (droit `view`) : une session
     /// d'invité spectateur, étapes titrées « Regarder {nom} ». Une session à

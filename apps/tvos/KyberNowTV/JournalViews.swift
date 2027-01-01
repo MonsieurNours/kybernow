@@ -15,7 +15,7 @@ final class JournalSend: ObservableObject {
         case preparing, uploading
         case code(AppJournal.Deposit)
         case opened, expired
-        case failed(String)
+        case failed(AppJournal.Failure)
     }
 
     @Published private(set) var step: Step = .preparing
@@ -39,6 +39,10 @@ final class JournalSend: ObservableObject {
     func start() {
         polling?.cancel()
         step = .preparing
+        #if DEBUG
+        // Démonstration : rien ne part.
+        if AppModel.shared?.store.demo == true { step = .failed(.unreachable); return }
+        #endif
         polling = Task { [weak self, relay] in
             // « Préparation du journal… » se voit le temps de lire le journal.
             try? await Task.sleep(for: .milliseconds(300))
@@ -47,7 +51,7 @@ final class JournalSend: ObservableObject {
             guard let self, !Task.isCancelled else { return }
             switch result {
             case let .failure(f):
-                self.step = .failed(JournalText.failure(f))
+                self.step = .failed(f)
             case let .success(deposit):
                 self.step = .code(deposit)
                 await self.follow(deposit)
@@ -82,97 +86,5 @@ final class JournalSend: ObservableObject {
         polling?.cancel()
         polling = nil
         if case let .code(deposit) = step { Task { await AppJournal.remove(deposit) } }
-    }
-}
-
-/// Le panneau du QR code, par-dessus les Réglages de l'app.
-struct JournalPanel: View {
-    @ObservedObject var send: JournalSend
-    let close: () -> Void
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        ZStack {
-            Color.black.opacity(0.6).ignoresSafeArea()
-            VStack(spacing: 26) {
-                Text(JournalText.send).font(Theme.display(44, 640)).tracking(-44 * 0.02)
-                content
-                    .frame(minHeight: 420)
-                buttons
-            }
-            .padding(.horizontal, 70).padding(.vertical, 56)
-            .frame(width: 900)
-            .glass(30)
-        }
-        .onExitCommand { finish() }
-    }
-
-    @ViewBuilder private var content: some View {
-        switch send.step {
-        case .preparing, .uploading:
-            VStack(spacing: 24) {
-                ProgressView().scaleEffect(1.6)
-                Text(send.step == .preparing ? JournalText.preparing : JournalText.uploading)
-                    .font(Theme.sans(24)).foregroundStyle(Theme.text2)
-            }
-        case let .code(deposit):
-            VStack(spacing: 22) {
-                if let qr = send.image(for: deposit) {
-                    Image(decorative: qr, scale: 1)
-                        .interpolation(.none)
-                        .resizable()
-                        .frame(width: 300, height: 300)
-                        .padding(18)
-                        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.text))
-                        .accessibilityLabel(Text(JournalText.scan))
-                }
-                Text(JournalText.scan)
-                    .font(Theme.sans(23)).foregroundStyle(Theme.text)
-                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                Text(JournalText.encrypted)
-                    .font(Theme.sans(18)).foregroundStyle(Theme.muted)
-                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-            }
-        case .opened:
-            message(JournalText.opened, icon: "check-circle", color: Theme.accentLight)
-        case .expired:
-            message(JournalText.expired, icon: "warning", color: Theme.warnText)
-        case let .failed(text):
-            message(text, icon: "warning", color: Theme.warnText)
-        }
-    }
-
-    private func message(_ text: String, icon: String, color: Color) -> some View {
-        VStack(spacing: 22) {
-            Icon(icon, size: 64).foregroundStyle(color)
-            Text(text).font(Theme.sans(24)).foregroundStyle(Theme.text)
-                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    @ViewBuilder private var buttons: some View {
-        HStack(spacing: 18) {
-            switch send.step {
-            case .expired:
-                Button(JournalText.newCode) { send.start() }
-                    .buttonStyle(ChoiceButton(selected: false, height: 72, light: true))
-                    .focused($focused)
-            case .failed:
-                Button(JournalText.retry) { send.start() }
-                    .buttonStyle(ChoiceButton(selected: false, height: 72, light: true))
-                    .focused($focused)
-            default:
-                EmptyView()
-            }
-            Button(JournalText.done) { finish() }
-                .buttonStyle(ChoiceButton(selected: false, height: 72))
-        }
-        .focusSection()
-        .onAppear { focused = true }
-    }
-
-    private func finish() {
-        send.finish()
-        close()
     }
 }
