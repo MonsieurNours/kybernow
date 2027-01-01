@@ -454,6 +454,23 @@ class LendTest {
         org.junit.Assert.assertEquals(LendDuration.TWO_HOURS, of("""{"proposed_duration":10800}"""))
     }
 
+    /** Un ordinateur prêté déjà là, jamais comparé : rien ne part, et « Emprunter » commence par la comparaison. */
+    @Test
+    fun un_ordinateur_deja_la_sans_empreinte_se_compare_aussi() = withCore {
+        val b = BorrowedComputer(host = "Camille", computer = "PC", address = "10.0.0.5", port = 9443, fingerprint = null, login = "sam", relay = "share.kybernow.app", sid = "abcd")
+        assertFalse(b.proven)
+        assertTrue(b.copy(fingerprint = "sha256:aa").proven)
+        // Aucun appel au cœur : sans bibliothèque ici, il tomberait.
+        kotlinx.coroutines.runBlocking {
+            assertTrue(fr.leslignesclaires.kybernow.core.Lend.status(ShareTarget(b.address, b.port, b.fingerprint), b.route, b.login, "mdp") is fr.leslignesclaires.kybernow.core.Reply.Failed)
+            val ask = fr.leslignesclaires.kybernow.core.BorrowAsk(ShareTarget(b.address, b.port, null), null, JSONObject().put("login", "sam").put("password", "mdp"))
+            assertTrue(fr.leslignesclaires.kybernow.core.Lend.borrow(ask) is fr.leslignesclaires.kybernow.core.BorrowReply.Refused)
+        }
+        val i = b.toCompare()
+        assertEquals(listOf("sam", "Camille", null, null), listOf(i.login, i.name, i.target.fingerprint, i.route))
+        assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Compare("sha256:aa"), fr.leslignesclaires.kybernow.core.friendCheck(i.target.fingerprint, "sha256:aa", b.fingerprint, false, false))
+    }
+
     /** Le lien d'un prêt se vérifie comme les autres. */
     @org.junit.Test
     fun un_lien_de_pret_se_verifie_comme_les_autres() = withCore {

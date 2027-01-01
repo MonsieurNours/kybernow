@@ -27,6 +27,8 @@ import Foundation
         check("une autre que celle du lien arrête tout", await store.proof(of: store.computer(given.id)!.invite) == .changed)
         s.print = "AA"
         store.compared(given, "AA")
+        let routed = LendInvite(json: #"{"host":"10.0.0.9","port":9443,"login":"sam","route":{"server":"s","station":"a","admin_fp":"AA"}}"#)!.with(fingerprint: "BB")
+        check("comparée, elle vaut aussi par le relais", routed.json.contains("\"admin_fp\":\"BB\"") && routed.fingerprint == "BB")
         check("comparée, elle est la bonne", await store.proof(of: store.computer(given.id)!.invite) == .sure && store.computer(given.id)?.invite.fingerprint == "AA")
         store.remove(given)
         let scanned = try! store.keep(LendInvite(host: "10.0.0.1", port: 9443, fingerprint: "AA", login: "sam"), scanned: true)

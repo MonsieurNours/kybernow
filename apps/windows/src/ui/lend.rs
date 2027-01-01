@@ -430,7 +430,7 @@ pub fn lend_borrow(app: AppHandle, friend: Option<String>, ticket: Option<u64>, 
         (Some(id), _) => {
             let mut f = state.lend.friend(&id).ok_or_else(|| t("errors.unknown_computer", &[]))?;
             if f.fingerprint.is_none() {
-                return Err(t("errors.lend_link", &[]));
+                return Err(t("errors.lend_reopen", &[("host", f.owner_name())]));
             }
             who = Some(f.id.clone());
             let given = password.filter(|p| !p.is_empty());

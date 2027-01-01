@@ -434,8 +434,16 @@ extension LendInvite {
     /// L'invitation avec l'identifiant tapé par l'ami, la Station et la route du lien gardées.
     func with(login: String) -> LendInvite { login.isEmpty || login == self.login ? self : with("login", login) }
 
-    /// La même, avec l'empreinte de sa Station.
-    func with(fingerprint: String) -> LendInvite { with("fingerprint", fingerprint) }
+    /// La même, avec l'empreinte de sa Station : celle que le relais exigera aussi.
+    func with(fingerprint: String) -> LendInvite {
+        var j = fields
+        j["fingerprint"] = fingerprint
+        if var route = j["route"] as? [String: Any] {
+            route["admin_fp"] = fingerprint
+            j["route"] = route
+        }
+        return (try? JSONSerialization.data(withJSONObject: j)).flatMap { String(data: $0, encoding: .utf8) }.flatMap(LendInvite.init(json:)) ?? self
+    }
 
     /// L'empreinte que donne la route du lien, quand le lien n'en a pas d'autre.
     private var relayFingerprint: String? { (fields["route"] as? [String: Any])?["admin_fp"] as? String }
