@@ -164,8 +164,8 @@ final class PlayStationSession: ObservableObject {
         play?.setLayout(json)
     }
 
-    func setUpscale(_ u: UpscaleSettings?) {
-        play?.setUpscale(u)
+    func setUpscale(_ s: PSSettings) {
+        play?.setUpscale(s.upscaleSettings)
     }
 
     func setIntensities(rumble: Int, triggers: Int) {

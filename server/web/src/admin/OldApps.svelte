@@ -13,6 +13,10 @@
 </div>
 
 <style>
+  /* Toujours là pour les lecteurs d'écran ; vide, il ne prend ni place ni intervalle. */
+  .old:not(:has(p)) {
+    position: absolute;
+  }
   .old:has(p) {
     display: grid;
     gap: 14px;

@@ -246,7 +246,7 @@ struct ConsolePicture: View {
             VStack(alignment: .leading, spacing: 0) {
                 PartTitle(gm("settings.appliesRightAway"), .vite)
                 let stopped = session.upscaleStopped, shown = s.upscales && !stopped
-                PanelRow(name: t("common.upscaleThePictureToThe"), help: s.upscaleHeld ?? (s.upscales && stopped ? UpscaleRule.cutHelp : what), warns: s.upscaleHeld != nil || s.upscales && stopped, ruled: false) {
+                PanelRow(name: t("common.upscaleThePictureToThe"), help: s.upscaleHeld ?? (s.upscales && stopped ? UpscaleRule.cutHelp : what), warns: s.upscaleHeld != nil && UpscaleRule.isCut("console") || s.upscales && stopped, ruled: false) {
                     PanelSwitch(label: t("common.upscaleThePictureToThe"), on: shown) { v in
                         update { $0.upscale = v }
                         if v, stopped { session.upscaleAgain(s.upscaleSettings) }

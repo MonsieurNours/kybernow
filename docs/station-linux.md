@@ -222,8 +222,9 @@ Rangés dans `server/linux/kyber-patches`, posés après les correctifs communs 
 | `0105-kymedia-dmabuf-vaapi-linux` | Capture PipeWire et VA-API, carte Intel seulement : DMA-BUF linéaire demandé d'abord, mémoire ensuite ; `hwmap` ou `hwupload` selon la première image ; longueur de ligne lue dans le tampon ; retour à la mémoire si la carte refuse (ci-dessous) ; HEVC au niveau le plus rapide (`compression_level`) ; un quatrième tampon demandé à KWin |
 | `0107-kymedia-fin-du-son-pulse` | Fin de la capture du son : les rappels de PulseAudio partent avant le flux ; le serveur vidéo pouvait planter |
 | `0108-kyavservice-image-attente-linux` | Image d'attente « Ordinateur verrouillé » : un fond uni et un texte, reconnus par un nom réservé ; toute autre source passe comme avant |
+| `0109-kyavservice-dmabuf-depart-compte` | Un départ en DMA-BUF se compte avant la mise en place du flux : un échec très tôt fait passer le suivant par la mémoire ; le journal le dit à chaque flux |
 
-**Revenir à la mémoire** (0105). Une image qui ne vient pas en DMA-BUF n'arrête pas les sessions : après un échec, ou deux départs de suite sans image, les flux suivants passent par la mémoire. C'est noté dans `$XDG_RUNTIME_DIR/kybernow-dmabuf`, oublié au redémarrage de l'ordinateur et à chaque mise à jour de la Station ; le journal le dit. Pour s'en passer tout à fait, dans `kyber_config.toml` :
+**Revenir à la mémoire** (0105). Une image qui ne vient pas en DMA-BUF n'arrête pas les sessions : après un échec, même avant le premier envoi, ou deux départs de suite sans image, les flux suivants passent par la mémoire. La session où cela arrive peut rester allégée jusqu'à sa fin (débit plus bas, ou couleurs en 4:2:0) : l'app baisse le flux quand aucune image ne vient, sans savoir pourquoi. Se reconnecter rend la qualité choisie. C'est noté dans `$XDG_RUNTIME_DIR/kybernow-dmabuf`, oublié au redémarrage de l'ordinateur et à chaque mise à jour de la Station ; le journal le dit à chaque flux. Pour s'en passer tout à fait, dans `kyber_config.toml` :
 
 ```toml
 [kyavserver]

@@ -1129,7 +1129,7 @@ final class PlayStationStore: ObservableObject {
         update(c)
         // L'agrandissement et les intensités de la manette suivent tout de
         // suite dans une partie en cours.
-        sessions[c.id]?.setUpscale(s.upscaleSettings)
+        sessions[c.id]?.setUpscale(s)
         sessions[c.id]?.setIntensities(rumble: s.rumble, triggers: s.triggers)
     }
 
