@@ -80,7 +80,8 @@ struct SessionGlass<S: Shape>: View {
     let density: Double
     @Environment(\.sessionFlat) private var flat
     @Environment(\.sessionStill) private var still
-    #if os(macOS)
+    // Sur Apple TV non plus : un flou refait à chaque image de la vidéo prendrait sur le retard.
+    #if os(macOS) || os(tvOS)
     private static var blurs: Bool { false }
     #else
     private static var blurs: Bool { true }
@@ -172,7 +173,9 @@ private struct BarGround: ViewModifier {
             .background(open || on ? SessionInk.medium : hover && enabled ? SessionInk.soft : .clear)
             .overlay(alignment: side ? .leading : .bottom) { if open { kn.accent.frame(width: side ? 2 * u : nil, height: side ? nil : 2 * u) } }
             .contentShape(Rectangle())
+            #if !os(tvOS)
             .onHover { hover = $0 }
+            #endif
             .animation(.linear(duration: 0.15), value: hover)
     }
 }

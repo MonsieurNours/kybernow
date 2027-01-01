@@ -276,7 +276,7 @@ class MainActivity : AppCompatActivity() {
                             dropTitle = { h -> model.dropTitle(h.id) },
                             favourite = { h, title -> model.favouriteTitle(h.id, title) },
                             chooseTitles = { h -> route = Route.HostSettings(h.id) },
-                            borrowTitle = { b, title -> model.borrow(b.id, null, title, Late.onlyHere(::place, ::borrowed, ::lentLater)) },
+                            borrowTitle = { b, title -> if (b.proven) model.borrow(b.id, null, title, Late.onlyHere(::place, ::borrowed, ::lentLater)) else route = Route.Add(invite = b.toCompare()) },
                             friendShown = { b -> model.showLentTitles(b.id) },
                             add = { route = Route.Add() },
                             scan = { route = Route.Add(scan = true) },
@@ -303,7 +303,7 @@ class MainActivity : AppCompatActivity() {
                             // « Regarder » (droit d'un compte) : la session d'un invité spectateur, comme « Rejoindre avec un code ».
                             watch = { h -> val here = here(); model.watch(h.id, fr.leslignesclaires.kybernow.model.Screen.of(this@MainActivity).current) { found -> if (here()) joined(found) else Share.leave(found) } },
                             // Partie ailleurs dans l'app, la personne n'y est pas ramenée : un avis le lui dit.
-                            borrow = { b, password -> model.borrow(b.id, password, open = Late.onlyHere(::place, ::borrowed, ::lentLater)) },
+                            borrow = { b, password -> if (b.proven) model.borrow(b.id, password, open = Late.onlyHere(::place, ::borrowed, ::lentLater)) else route = Route.Add(invite = b.toCompare()) },
                             cancelBorrow = { b -> model.cancelBorrow(b.id) },
                             removeBorrowed = { b -> model.removeBorrowed(b.id) },
                             takeBack = { h, now -> model.takeBack(h.id, now) },
