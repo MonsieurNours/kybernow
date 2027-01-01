@@ -135,9 +135,10 @@ fn un_reveil_sans_reponse_dit_quoi_verifier() {
 fn menus_au_clavier() {
     let mut t = Try::new(Place::Desk);
     t.click("[data-a=menu]");
-    assert_eq!(t.focus(), "autrecompte");
-    t.key(Key::Down);
+    // « Changer de compte » déconnecte aussitôt : il n'a jamais le foyer d'office.
     assert_eq!(t.focus(), "gerercompte");
+    t.key(Key::Up);
+    assert_eq!(t.focus(), "autrecompte");
     t.key(Key::Escape);
     t.wait(300.0);
     assert!(!t.there(".sf") && t.focus() == "menu", "le foyer revient à la commande");

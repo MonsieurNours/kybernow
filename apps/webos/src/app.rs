@@ -3172,6 +3172,23 @@ impl App {
         self.screen == Screen::Home && self.store.selected.as_deref() == Some(host) && self.session.is_none()
     }
 
+    /// Admin a accepté le code. Encore sur la page qui l'attend : l'ordinateur est ajouté, et la page le dit. Partis ailleurs
+    /// entre-temps : il est gardé, un mot le dit, et rien ne change d'écran.
+    pub fn pair_accepted(&mut self, host: Host) {
+        let name = host.name.clone();
+        let id = self.store.put_known(host);
+        // Sans compte : le bandeau « Retrouvez-le aussi hors de chez vous… », une fois (crate::welcome).
+        self.after_pairing(&id);
+        if self.screen == Screen::Add && self.session.is_none() && matches!(self.add.step, AddStep::Code | AddStep::Verify { .. }) {
+            self.store.selected = Some(id.clone());
+            self.add.step = AddStep::Added(id);
+            self.go(Screen::Add);
+        } else {
+            self.toast(format!("{name} {}", tr("est ajouté", "added")));
+        }
+        self.store.save();
+    }
+
     /// Un refus (`ShareError::text` du cœur : prêté, partage coupé, Station trop ancienne, texte d'Admin) : en avis
     /// bref, l'accueil reste tel quel.
     pub fn watch_failed(&mut self, host: &str, message: String) {
@@ -4888,6 +4905,37 @@ mod tests {
         app.add.busy = true;
         app.probed("192.168.1.2".into(), 24811, Ok("sha256:aa".into()));
         assert!(matches!(app.add.step, AddStep::Verify { .. }));
+    }
+
+    /// Une réponse arrivée après « Retour » garde ce qui est acquis et ne change pas d'écran.
+    #[test]
+    fn late_answers_keep_the_screen() {
+        let new = |id: &str| Host { id: id.into(), name: "Salon".into(), address: "192.0.2.60".into(), fingerprint: Some("CC:03".into()), ..demo_host() };
+        let mut app = App::new(Store::default());
+        app.screen = Screen::Settings;
+        app.pair_accepted(new("neuf"));
+        assert!(app.screen == Screen::Settings && app.store.hosts.len() == 1 && app.store.selected.as_deref() != Some("neuf"));
+        // Encore sur la page : elle le dit.
+        let mut app = App::new(Store::default());
+        (app.screen, app.add.step) = (Screen::Add, AddStep::Code);
+        app.pair_accepted(new("neuf"));
+        assert!(app.screen == Screen::Add && matches!(app.add.step, AddStep::Added(_)) && app.store.selected.is_some());
+        // « Regarder » : seulement si l'accueil montre encore cet ordinateur.
+        let id = app.store.selected.clone().unwrap();
+        for (screen, opens) in [(Screen::Home, true), (Screen::Settings, false)] {
+            (app.screen, app.watch_pending) = (screen, Some(id.clone()));
+            assert_eq!(app.watch_answered(&id), opens);
+            assert!(app.watch_pending.is_none());
+        }
+        // Une console associée après « Retour » : gardée, sans revenir à l'accueil.
+        app.screen = Screen::Settings;
+        let p = crate::ps::PsPairing { host_id: "BB".into(), name: "PS5".into(), model: "PS5".into(), address: "192.0.2.61".into(), target: "ps5".into(), account: Some("x".into()) };
+        app.ps_paired(&p, serde_json::json!({}));
+        assert!(app.screen == Screen::Settings && app.store.playstation.console("BB").is_some() && app.store.selected.as_deref() == Some(id.as_str()));
+        // Un compte approuvé après « Retour » : rien n'est gardé, l'accès se referme.
+        let late = app.accounts.flow.attempt.wrapping_sub(1);
+        let acts = app.account_signed_in(late, Ok(Default::default()));
+        assert!(matches!(acts[..], [Action::AccountSignOut(_)]) && app.store.accounts.is_empty());
     }
 
     /// WEBOS-12 : OK sur un focus absent de l'écran dessiné le ramène sur le premier élément, sans rien activer.

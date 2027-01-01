@@ -1178,18 +1178,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
             for c in pairing.drain(..) {
                 c.store(true, Ordering::Relaxed);
             }
-            let id = app.store.put_known(host);
-            // Sans compte : le bandeau « Retrouvez-le aussi hors de chez vous… », une fois (crate::welcome).
-            app.after_pairing(&id);
-            // Partis ailleurs entre-temps : l'ordinateur est gardé, l'écran ne change pas.
-            if app.screen != Screen::Add || app.session.is_some() || !matches!(app.add.step, crate::app::AddStep::Code | crate::app::AddStep::Verify { .. }) {
-                app.store.save();
-                return;
-            }
-            app.store.selected = Some(id.clone());
-            app.store.save();
-            app.add.step = crate::app::AddStep::Added(id);
-            app.go(Screen::Add);
+            app.pair_accepted(host);
         }
         Event::PairFailed(end) => app.pair_failed(end),
         Event::Status(st) => {

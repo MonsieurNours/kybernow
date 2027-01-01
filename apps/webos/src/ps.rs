@@ -1177,7 +1177,7 @@ impl App {
         }
         let key = c.key();
         // Partis ailleurs entre-temps : la console est gardée, l'écran ne change pas.
-        let awaited = self.screen == Screen::Add && self.session.is_none();
+        let awaited = self.screen == Screen::PlayStation && self.session.is_none();
         if awaited { self.store.selected = Some(key) }
         self.store.save();
         self.ps.add.pairing = None;
