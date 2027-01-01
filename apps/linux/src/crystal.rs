@@ -38,6 +38,8 @@ pub struct Crystal {
     /// La connexion est demandée ; la session n'existe pas encore.
     asked: bool,
     toast: Option<Instant>,
+    /// Les sons à jouer (docs/sons.md) : la boucle de l'app les prend.
+    pub sounds: Vec<&'static str>,
     /// Le réveil vient d'être demandé : l'app met un instant à le savoir.
     woke: f64,
     /// Les images déjà données, par ordinateur : où elles étaient en mémoire.
@@ -69,7 +71,7 @@ fn notice(app: &App) -> Option<Notice> {
         let (title, text, yes, _) = crate::ui::settings::confirm_texts(app, c);
         return Some(match c {
             crate::app::Confirm::Force { kind: crate::app::StationKind::Update, .. } => Notice::Busy { title },
-            _ => Notice::Question { title, text, careful: matches!(c, crate::app::Confirm::Remove { .. } | crate::app::Confirm::SignOut { .. } | crate::app::Confirm::RemovePsAccount { .. }), acts: vec![command("oui", yes, true), command("ferme", tx("link.start.common.cancel"), false)] },
+            _ => Notice::Question { title, text, careful: matches!(c, crate::app::Confirm::Force { .. } | crate::app::Confirm::Remove { .. } | crate::app::Confirm::SignOut { .. } | crate::app::Confirm::RemovePsAccount { .. }), acts: vec![command("oui", yes, true), command("ferme", tx("link.start.common.cancel"), false)] },
         });
     }
     if let Some(n) = journal(app) { return Some(n) }
@@ -389,7 +391,7 @@ pub fn stage(s: &SessionUi) -> Option<Stage> {
 impl Crystal {
     /// `size` : l'écran, en points.
     pub fn new(app: &App, size: (f32, f32), now: f64) -> Crystal {
-        let mut c = Crystal { ui: Ui::new(place(app.layout), size, World::default()), session: None, told: None, asked: false, toast: None, woke: 0.0, given: HashMap::new(), world: String::new(), walking: false, boxed: None, ps: Default::default(), lend: Default::default(), live: Default::default(), settings: Default::default(), pads: Default::default() };
+        let mut c = Crystal { ui: Ui::new(place(app.layout), size, World::default()), session: None, told: None, asked: false, toast: None, sounds: Vec::new(), woke: 0.0, given: HashMap::new(), world: String::new(), walking: false, boxed: None, ps: Default::default(), lend: Default::default(), live: Default::default(), settings: Default::default(), pads: Default::default() };
         c.give_pictures(app);
         let w = world(app);
         c.world = mark(&w);
@@ -608,6 +610,7 @@ impl Crystal {
             // Les raccourcis de la manette, sur l'accueil seulement (docs/link-ui.md).
             Nav::Options | Nav::Add | Nav::Join | Nav::Menu | Nav::PrevTab | Nav::NextTab => return if self.ui.mode == Mode::Home { app.nav(n) } else { Vec::new() },
         };
+        self.ui.remote = app.by_pad || app.layout != Layout::Desktop;
         self.ui.event(Event::Key { key, ctrl: false, shift: false, repeat: false }, win, now);
         Vec::new()
     }
@@ -621,6 +624,10 @@ impl Crystal {
     pub fn orders(&mut self, app: &mut App, session: Option<SessionId>) -> Vec<Action> {
         let mut acts = Vec::new();
         for o in std::mem::take(&mut self.ui.orders) {
+            if let Order::Sound(s) = o {
+                self.sounds.push(s);
+                continue;
+            }
             // Se reconnecter pendant que la session d'avant finit : la demande part dès qu'elle est finie.
             if let Order::Connect { machine, .. } = &o && app.sessions.iter().any(|s| s.host == *machine && matches!(s.phase, Phase::Ending)) {
                 self.asked = true;
@@ -748,6 +755,9 @@ fn settings(ui: &mut Ui, app: &mut App, o: &Order) -> Option<Vec<Action>> {
 
 fn obey(app: &mut App, session: Option<SessionId>, o: Order) -> Vec<Action> {
     match o {
+        // Link OS n'a rien derrière l'app : elle y reste.
+        Order::Leave if app.is_os() => Vec::new(),
+        Order::Leave => app.back(),
         // Une session ne s'ouvre que vers un ordinateur à soi, jamais vers celui qui était choisi avant.
         Order::Connect { machine, .. } | Order::Wake { machine } if app.store.host(&machine).is_none() => Vec::new(),
         Order::Connect { machine, title } => {
@@ -885,6 +895,8 @@ fn step(app: &mut App, session: Option<SessionId>, act: &str, _value: &str) -> V
         }
     };
     match act {
+        // L'accueil sans ordinateur est une page du parcours : Retour n'a rien à y remonter.
+        "retour" if session.is_none() && app.screen == Screen::Home => obey(app, session, Order::Leave),
         "accueil" => {
             close(app);
             Vec::new()
@@ -1145,6 +1157,22 @@ pub(crate) mod tests {
         t.app.store.hosts.push(crate::app::tests::host());
         t.run(100.0);
         assert_eq!(t.c.ui.mode, Mode::Home);
+    }
+
+    /// Sans ordinateur, Retour quitte à la télé et sur console portable ; au bureau, il ne fait rien.
+    #[test]
+    fn sans_ordinateur_retour_quitte() {
+        for layout in [Layout::Desktop, Layout::Handheld, Layout::Tv] {
+            let mut t = Test::new(layout);
+            t.app.store.hosts.clear();
+            for near in [false, true] {
+                if near { t.app.found = vec![crate::app::Found { name: "PC".into(), address: "192.0.2.41".into(), port: 9443, fingerprint: None }] }
+                t.run(700.0);
+                assert_eq!(t.c.ui.step(), Some(if near { View::V1 } else { View::V0 }));
+                t.c.ui.event(Event::Key { key: Key::Escape, ctrl: false, shift: false, repeat: false }, &mut t.win, t.now);
+                assert_eq!(t.run(32.0), if layout == Layout::Desktop { Vec::new() } else { vec![Action::Quit] });
+            }
+        }
     }
 
     #[test]

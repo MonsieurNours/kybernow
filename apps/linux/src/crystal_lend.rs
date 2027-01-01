@@ -5,25 +5,20 @@
 //! Un ordinateur prêté, ou emprunté, garde sa place à l'accueil, avec ses commandes : ces pages s'ouvrent quand il se passe
 //! quelque chose, et y ramènent.
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use kybernow_ui::appli::{LoanAsk, Mode, Order, Ui};
-use kybernow_ui::lend::{BorrowSource, LendCodeUi, LendRequestUi};
+pub use kybernow_ui::lend::{lent_after, steam_line};
+use kybernow_ui::lend::{BorrowSource, COME_BACK, LendRequestUi, REQUEST, STILL_LENT};
 use kybernow_ui::share::ShareRelay;
-use kybernow_ui::textes::{tx, txv};
+use kybernow_ui::textes::tx;
 use kybernow_ui::vues::accueil::Command;
 use kybernow_ui::vues::pret::{Loan, View};
 
-use crate::app::{Action, AddStep, App, LEND_DURATIONS, LendAvail, LendHostState, LendHostView, LendNoticeKind, LendOp, LendState, LendSteam, Phase, Screen, SessionId, SessionUi, Target, lend_duration_label};
+use crate::app::{Action, AddStep, App, LEND_DURATIONS, LendAvail, LendHostState, LendHostView, LendNoticeKind, LendOp, LendSteam, Phase, Screen, SessionId, SessionUi, Target};
 use crate::crystal::{command, picture_name};
 use crate::i18n::{core_text, tr};
 use crate::model::{Borrowed, Host, now_secs};
-
-/// Une demande sans réponse, et une séance coupée, durent.
-const REQUEST: u64 = 120;
-const COME_BACK: Duration = Duration::from_secs(900);
-/// Un prêt coupé : tient-il encore ? On le redemande à ce rythme.
-const STILL_LENT: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Default)]
 pub struct Flow {
@@ -33,6 +28,8 @@ pub struct Flow {
     code: Option<String>,
     /// L'hôte reprend cet ordinateur ; vrai : il est à lui de nouveau.
     taking: Option<(String, bool)>,
+    /// L'ordinateur est de nouveau à soi, depuis quand : la page le dit une minute, puis l'accueil revient.
+    yours: Option<Instant>,
     /// La demande montrée (l'ordinateur, la demande), et celles qui ont leur réponse.
     asked: Option<(String, LendRequestUi)>,
     answered: Vec<String>,
@@ -51,24 +48,11 @@ pub struct Flow {
     polled: Option<Instant>,
 }
 
-fn t(k: &str) -> &'static str {
-    tx(&format!("settings.lend.{k}"))
-}
-
 // MARK: À l'accueil
 
 /// Ce que dit l'ordinateur d'un ami : son créneau, ou pourquoi il n'est pas libre.
 pub fn line(app: &App, b: &Borrowed) -> String {
-    let live = app.lend_live.get(&b.id);
-    let say = |k: &str| txv(&format!("settings.lend.{k}"), &[("h", &b.host)]);
-    match live.and_then(|l| l.state) {
-        Some(LendState::Busy) => say("isUsingItYouCan"),
-        Some(LendState::Lent) => say("comeBackALittleLater"),
-        Some(LendState::Locked) => format!("{} {}", b.host, tr("doit d'abord ouvrir sa session.", "has to sign in first.")),
-        Some(LendState::Off) => say("isntLendingThisComputerAt"),
-        Some(LendState::Offline) => say("theComputerIsSwitchedOff"),
-        _ => live.and_then(|l| l.slot).map(|s| s.text()).unwrap_or_default(),
-    }
+    app.lend_live.get(&b.id).map(|l| l.line(&b.host)).unwrap_or_default()
 }
 
 /// « Prêter l'ordinateur », quand sa Station le permet.
@@ -150,21 +134,6 @@ fn borrowing(ui: &Ui, app: &App) -> Option<(View, Loan)> {
     (is("lend.refused") || is("lend.expired")).then(|| (if is("lend.refused") { View::Declined } else { View::Silent }, of_friend(app, b)))
 }
 
-pub fn steam_line(name: &str, s: LendSteam) -> String {
-    txv(&format!("settings.lend.steamT.{}", (s == LendSteam::Host) as usize), &[("a", name)])
-}
-
-fn code_shown(l: &mut Loan, c: &LendCodeUi, copied: bool) {
-    l.code = c.code.clone();
-    l.preparing = c.relay_preparing();
-    l.qr = (!l.preparing).then(|| crate::crystal_steps::qr(&c.link)).flatten();
-    let colon = if crate::i18n::english() { "" } else { "\u{a0}" };
-    let lasts = format!("{}{colon}: {}.", tx("system.lend.duration"), lend_duration_label(c.duration));
-    let steam = steam_line(&l.friend, c.steam);
-    l.told = Some([Some(lasts.as_str()), Some(steam.as_str()), c.relay_wait_text(), c.relay_down_text()].into_iter().flatten().collect::<Vec<_>>().join(" "));
-    l.copied = copied;
-}
-
 /// Ce qui attend l'hôte, ordinateur par ordinateur : une demande d'abord, puis ce qu'il a lui-même ouvert.
 fn hosting(ui: &Ui, app: &App, flow: &mut Flow) -> Option<(View, Loan)> {
     fn view<'a>(app: &'a App, id: &str) -> Option<&'a LendHostView> {
@@ -201,7 +170,7 @@ fn hosting(ui: &Ui, app: &App, flow: &mut Flow) -> Option<(View, Loan)> {
     let mut l = Loan { busy: app.lend_home_busy, ..of_host(app, h) };
     Some(match v.and_then(|v| v.code.as_ref()) {
         Some(c) => {
-            code_shown(&mut l, c, flow.copied.as_deref() == Some(&c.code));
+            l.give_code(c, flow.copied.as_deref() == Some(&c.code), crate::crystal_steps::qr);
             (View::HasCode, l)
         }
         None => (View::NewCode, l),
@@ -218,37 +187,6 @@ pub fn open(app: &App) -> bool {
 /// Une demande de l'écran n'est pas encore à l'app.
 fn waits(ui: &Ui) -> bool {
     ui.orders.iter().any(|o| matches!(o, Order::Lend(_) | Order::Cancel))
-}
-
-/// Montre la page, ou la met à jour : ce que l'on tape et ce que l'on a choisi restent.
-fn show(ui: &mut Ui, flow: &mut Flow, v: View, mut l: Loan) {
-    let refused = matches!(v, View::Password | View::Add | View::Invitation).then(|| l.told.take()).flatten().filter(|_| !l.busy);
-    if ui.loan_view() != Some(v) {
-        flow.told = None;
-        ui.show_loan(v, l);
-    } else if let Some(o) = ui.loan_mut() {
-        // Une seconde comptée d'un côté ou de l'autre ne fait pas sauter le décompte.
-        if v == View::Request && o.request == l.request || o.ends.zip(l.ends).is_some_and(|(a, b)| (b - a).abs() < 2000.0) { l.ends = o.ends }
-        if v == View::Add && o.near.is_empty() && o.address.is_empty() { o.address = l.address.clone() }
-        *o = Loan {
-            login: std::mem::take(&mut o.login),
-            password: std::mem::take(&mut o.password),
-            address: std::mem::take(&mut o.address),
-            reveal: o.reveal,
-            remember: o.remember,
-            duration: if o.duration == o.proposed { l.proposed } else { o.duration },
-            steam: o.steam,
-            wrong: o.wrong,
-            told: if l.told.is_some() { l.told.take() } else { o.told.take() },
-            ready: o.ready,
-            ..l
-        };
-        if o.busy { flow.told = None }
-    }
-    if refused.is_some() && refused != flow.told {
-        flow.told = refused.clone();
-        ui.loan_wrong(refused);
-    }
 }
 
 /// Ce que l'accueil, l'ajout ou « Rejoindre » ont du prêt à montrer. Vrai : l'écran est au prêt.
@@ -270,7 +208,7 @@ pub fn sync(ui: &mut Ui, app: &App, flow: &mut Flow) -> bool {
         ui.leave_loan();
         return false;
     };
-    show(ui, flow, v, l);
+    ui.follow_loan(v, l, &mut flow.told);
     true
 }
 
@@ -343,17 +281,6 @@ fn still_lent(app: &mut App, flow: &mut Flow) -> Vec<Action> {
     vec![Action::LoanCheck { session: id, borrowed }]
 }
 
-/// La session de l'hôte a fini : l'ordinateur est-il prêté ? Attendu, on laisse à la Station le temps de le dire.
-pub fn lent_after(expected: bool, every: Duration, mut ask: impl FnMut() -> Option<LendHostView>) -> Option<LendHostView> {
-    let mut last = None;
-    for i in 0..if expected { 8 } else { 1 } {
-        if i > 0 { std::thread::sleep(every) }
-        last = ask().or(last);
-        if last.as_ref().is_some_and(LendHostView::lent) { break }
-    }
-    last
-}
-
 fn reread(app: &mut App, flow: &mut Flow) -> Vec<Action> {
     let late = |t: &Option<Instant>| t.is_none_or(|t| t.elapsed().as_secs() >= 2);
     let Some((id, yours)) = &mut flow.taking else {
@@ -366,6 +293,11 @@ fn reread(app: &mut App, flow: &mut Flow) -> Vec<Action> {
     };
     let Some(v) = app.live.get(id).and_then(|l| l.lend_view.as_ref()) else { return Vec::new() };
     if !v.lent() { *yours = true }
+    if *yours && flow.yours.get_or_insert_with(Instant::now).elapsed().as_secs() >= 60 {
+        (flow.taking, flow.yours) = (None, None);
+        return Vec::new();
+    }
+    if !*yours { flow.yours = None }
     let over = *yours || v.notice.is_none_or(|n| n.1 > now_secs());
     if over || !late(&flow.polled) { return Vec::new() }
     flow.polled = Some(Instant::now());
@@ -507,11 +439,13 @@ pub fn obey(ui: &mut Ui, app: &mut App, session: Option<SessionId>, o: &Order, f
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::{Found, InviteUi, Layout, LendLive, LendSlotUi, Nav};
+    use std::time::Duration;
+
+    use crate::app::{Found, InviteUi, Layout, LendLive, LendSlotUi, LendState, Nav};
     use crate::crystal::owns as shown;
     use crate::crystal::tests::Test;
     use kybernow_ui::appli::{Event, Key};
-    use kybernow_ui::lend::{BorrowSessionUi, BorrowSource};
+    use kybernow_ui::lend::{BorrowSessionUi, LendCodeUi};
 
     const PLACES: [Layout; 3] = [Layout::Desktop, Layout::Handheld, Layout::Tv];
 

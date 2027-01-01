@@ -282,6 +282,16 @@ class Station:
         attends(lambda: self.etat()["rattachee"], "la Station rattachée")
 
 
+# Une adresse IPv4 (sauf 0.0.0.0, celle d'écoute), une adresse IPv6, un e-mail.
+ADRESSE = re.compile(r"(?<![\d.])(?!0\.0\.0\.0(?!\d))\d{1,3}(?:\.\d{1,3}){3}(?![\d.])|[0-9a-f]*::[0-9a-f]*|(?:[0-9a-f]{1,4}:){4,}|\S@\S", re.I)
+
+
+def journal_du_relais() -> str:
+    """Le journal du relais depuis son dernier démarrage."""
+    depuis = lance("docker", "inspect", "kybernow-relay-relay-1", "--format", "{{.State.StartedAt}}").strip()
+    return lance("docker", "compose", "logs", "--no-color", "--no-log-prefix", "--since", depuis, "relay")
+
+
 def verifie(version: str, n: Navigateur, station: Station, encore_dedans: bool = True):
     """L'étape 5, avec ce qu'un relais d'essai permet."""
     attends(sain, f"le relais {version} en bonne santé", 120)
@@ -293,10 +303,16 @@ def verifie(version: str, n: Navigateur, station: Station, encore_dedans: bool =
     assert n.dedans() == encore_dedans, "la session ouverte avant " + ("est perdue" if encore_dedans else "vaut encore")
     # Attendre l'ordinateur chez le relais, pas chez lui : c'est la page qui le montre.
     neuf = Navigateur().connecte("camille@exemple.org")
+    # Dans le journal depuis ce démarrage : la Station, elle, se croit jointe encore quelques secondes après un arrêt.
+    attends(lambda: "Station connectée" in journal_du_relais(), "« Station connectée » dans le journal, depuis ce démarrage", 90)
     attends(lambda: station.etat()["joint"] and "Ordinateur d" in neuf.va("/compte/ordinateurs")[2], "l'ordinateur de nouveau chez le relais", 60)
     journal = lance("docker", "compose", "logs", "--no-color", "--since", "2m", "relay")
     mauvais = [l for l in journal.splitlines() if " ERROR " in l or "plus ancien" in l or "panicked" in l]
     assert not mauvais, "\n".join(mauvais)
+    if version == APRES:
+        # Des Stations se sont connectées, des comptes aussi : ni leur adresse IP, ni leur e-mail.
+        adresses = [l for l in journal_du_relais().splitlines() if ADRESSE.search(l)]
+        assert not adresses, "une adresse dans le journal :\n" + "\n".join(adresses)
     dit(f"en {version} : santé, pages, " + ("session d'avant gardée" if encore_dedans else "session d'avant fermée") + ", connexion, ordinateur revenu, journal sans erreur")
 
 
@@ -339,6 +355,9 @@ def repete():
 
     bloc("4. Passer en 0.90")
     dit(f"étape 4 : relais en {APRES} ; coupure des étapes 3 et 4 : {coupure(t)}")
+    for f in ("docker-compose.yml", "update.sh", "lego.sh"):
+        assert (R / f).read_bytes() == (RELAIS / f).read_bytes(), f"{f} : pas repris de l'image de la {APRES}"
+    dit("fichiers du compose de la 0.90 en place")
     verifie(APRES, camille, station)
     # Ce qui n'existe qu'en 0.90 : « Ouvrir dans le navigateur », avec un certificat de l'autorité de test.
     certificat()

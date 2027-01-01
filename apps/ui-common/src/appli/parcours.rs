@@ -29,6 +29,12 @@ impl Ui {
         let from = self.journey.is_some().then(|| self.body.clone());
         self.close_all();
         let shown = ids(&form);
+        // L'accès est accepté, ou la demande échoue.
+        if from.is_some() { match view {
+            View::A9 | View::D3 => self.sound("key"),
+            View::A3 | View::D4 | View::J3 | View::J4 => self.sound("snag"),
+            _ => {}
+        } }
         self.journey = Some(Journey { view, form, shown, since: self.now });
         self.mode = Mode::Journey;
         self.ghost = from.filter(|_| !self.reduced).map(|b| (b, self.now));

@@ -76,6 +76,8 @@ static ACCESS: Mutex<Option<HashMap<String, Arc<StationAccess>>>> = Mutex::new(N
 /// La connexion en cours (en mémoire : une app relancée entre-temps écarte
 /// le retour, il suffit de recommencer).
 static SIGNING: Mutex<Option<SignIn>> = Mutex::new(None);
+/// « Annuler » compte aussi pendant l'échange final, quand `SIGNING` est déjà vide.
+static CANCELS: rules::Cancels = rules::Cancels::new();
 /// La fenêtre de connexion au compte (WebView2, page du relais).
 const SIGN_IN_WINDOW: &str = "compte";
 /// La fenêtre de connexion se ferme parce que la connexion a abouti ou passe
@@ -378,6 +380,7 @@ pub fn account_probe_checking() -> String {
 /// un retour arrivé ensuite est écarté, la fenêtre de connexion se ferme.
 #[tauri::command(async)]
 pub fn account_sign_in_cancel(app: AppHandle) {
+    CANCELS.cancel();
     *SIGNING.locked() = None;
     close_sign_in_window(&app);
 }
@@ -394,10 +397,20 @@ pub fn callback(app: &AppHandle, url: &str) {
         log::warn!("comptes : retour de la page de connexion sans connexion en cours, écarté");
         return;
     };
-    let (app, url) = (app.clone(), url.to_string());
+    let (app, url, turn) = (app.clone(), url.to_string(), CANCELS.turn());
     std::thread::spawn(move || {
         let lang = i18n::lang();
         let r = account::finish_sign_in(&sign_in, &url);
+        // Annulée pendant l'échange : la session d'appareil ouverte entre-temps se referme, rien n'est gardé ni dit.
+        if CANCELS.since(turn) {
+            log::info!("comptes : connexion annulée pendant l'échange");
+            if let Ok(a) = &r
+                && let Err(e) = account::sign_out(a)
+            {
+                log::warn!("comptes : session d'appareil pas refermée ({})", e.kind());
+            }
+            return;
+        }
         let outcome = match &r {
             Ok(a) if store::save_account(a) => {
                 remember_relay(&app, &a.relay);

@@ -132,6 +132,7 @@ const settings = {
   mbps: null,
   reliable: null,
   max_4k: false,
+  window: false,
   custom: null,
   displays: 'auto',
   vsync: true,
@@ -642,6 +643,7 @@ let openAtLogin = true
 let syncSettings = true
 /** « Rappel à chaque session » (rubrique « Raccourcis »). */
 let shortcutsReminder = true
+let interfaceSounds = true
 
 /**
  * La liste des raccourcis de Windows imitée (le cœur l'écrit : `kybernow_rules::shortcuts`, textes `shortcuts.*`) : une
@@ -1379,7 +1381,7 @@ const commands: Record<string, (a: Record<string, unknown>) => unknown> = {
     throw t('mock.bad_account')
   },
   save_settings: (a) => {
-    computers = computers.map((c) => (c.id === a.id ? { ...c, settings: a.settings as typeof settings } : c))
+    computers = computers.map((c) => (c.id === a.id ? ({ ...c, settings: { ...c.settings, ...(a.change as object) } } as typeof c) : c))
     emitComputers()
   },
   rename_computer: () => null,
@@ -1449,7 +1451,7 @@ const commands: Record<string, (a: Record<string, unknown>) => unknown> = {
       if (flags.has('ordinateurs')) return
       await sleep(1500)
       sessions = sessions.filter((s) => s !== id)
-      emit('session-ended', { id: a.id, summary: { error: null, median_ms: 9.1, p95_ms: 13, seconds: 60 } })
+      emit('session-ended', { id: a.id, summary: { error: null, median_ms: 9.1, p95_ms: 13, seconds: 60, requested: true } })
       emitSessions()
     })()
     return { screens, windowed: false } satisfies ConnectInfo
@@ -1600,6 +1602,7 @@ const commands: Record<string, (a: Record<string, unknown>) => unknown> = {
         ? 'Le profil, le format, le débit, le HDR et le mode immersif de chaque ordinateur vous suivent sur vos appareils.'
         : "Each computer's profile, format, bitrate, HDR and immersive mode follow you on your devices.",
     shortcuts_reminder: shortcutsReminder,
+    interface_sounds: interfaceSounds,
   }),
   set_sync_settings: (a) => (syncSettings = Boolean(a.on)),
   shortcuts_sheet: (a) => shortcutsSheet(typeof a.id === 'string' ? a.id : null),
@@ -1607,6 +1610,7 @@ const commands: Record<string, (a: Record<string, unknown>) => unknown> = {
   shortcuts_reminder: () => (shortcutsReminder ? { text: t('mock.shortcuts.reminder_keys', { shortcut: t('mock.shortcuts.mod') + '/' }), icon: 'keyboard' } : null),
   // La touche qui écrit « / » : celle d'un clavier QWERTY ou AZERTY (VK_OEM_2), dans un navigateur.
   shortcuts_list_key: (a) => a.vk === 191,
+  set_interface_sounds: (a) => (interfaceSounds = Boolean(a.on)),
   set_shortcuts_reminder: (a) => (shortcutsReminder = Boolean(a.on)),
   bar_cover: () => null,
   set_open_at_login: (a) => (openAtLogin = Boolean(a.on)),

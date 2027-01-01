@@ -459,11 +459,12 @@ impl App {
         }
     }
 
-    /// La connexion a abouti (code approuvé, retour de la page du relais) ou non. Réussie, le compte est gardé
-    /// (même après « Retour » : sa session d'appareil existe déjà), « Connecté à {compte}. », ses ordinateurs arrivent.
+    /// La connexion a abouti (code approuvé, retour de la page du relais) ou non. Réussie, le compte est gardé, « Connecté à {compte}. », ses ordinateurs arrivent.
     pub fn account_signed_in(&mut self, attempt: u32, r: Result<KnAccount, SignInFail>) -> Vec<Action> {
         let current = self.code_screen() && self.accounts.flow.attempt == attempt && matches!(self.accounts.flow.step, AccountStep::Code | AccountStep::Browser);
         match r {
+            // Annulé entre-temps : l'accès ouvert chez le relais se referme, et rien n'est gardé.
+            Ok(a) if self.accounts.flow.attempt != attempt => vec![Action::AccountSignOut(a)],
             Ok(a) => {
                 let label = a.label();
                 self.toast(signed_in_notice(&label));
@@ -563,6 +564,7 @@ impl App {
         for id in self.store.forget_account(key) {
             self.live.remove(&id);
             self.images.remove(&id);
+            crate::model::Store::drop_images(&id, true);
             self.accounts.origins.remove(&id);
         }
     }
@@ -572,6 +574,7 @@ impl App {
         for id in self.store.sync_account_hosts(added) {
             self.live.remove(&id);
             self.images.remove(&id);
+            crate::model::Store::drop_images(&id, true);
         }
         self.accounts.origins = origins;
     }

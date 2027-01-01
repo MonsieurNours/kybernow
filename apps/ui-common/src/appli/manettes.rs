@@ -37,6 +37,8 @@ pub(super) struct PadPage {
     under: Option<Mode>,
     /// Depuis quand le bouton Retour est tenu.
     leaving: Option<f64>,
+    /// Le réglage du HDR, ouvert depuis les réglages : Retour et la fin y ramènent, sans passer par les manettes.
+    direct: bool,
     /// Ce qui avait le foyer à l'accueil d'une télé.
     from: String,
 }
@@ -47,7 +49,8 @@ impl Ui {
         self.close_all();
         let computer = self.machine().name.clone();
         let calibrates = self.world.app.sections.iter().any(|s| s.rows.iter().any(|r| r.key == "hdrcal")) || self.world.app.sections.is_empty();
-        self.pads = Some(PadPage { board: Board { sheet, pads, computer, calibrates, ..Board::default() }, under: Some(self.mode).filter(|m| *m == Mode::Console), leaving: None, from: if self.mode == Mode::Home && !self.desk() { self.focus.clone() } else { String::new() } });
+        let direct = matches!(sheet, Sheet::Light(_)) && self.mode == Mode::Settings;
+        self.pads = Some(PadPage { direct, board: Board { sheet, pads, computer, calibrates, ..Board::default() }, under: Some(self.mode).filter(|m| *m == Mode::Console), leaving: None, from: if self.mode == Mode::Home && !self.desk() { self.focus.clone() } else { String::new() } });
         self.mode = Mode::Settings;
         self.pads_focus(FIRST);
     }
@@ -58,6 +61,10 @@ impl Ui {
     /// Une manette s'essaie : ses boutons ne pilotent plus rien.
     pub fn trying_pad(&self) -> bool {
         self.pads.as_ref().is_some_and(|p| p.board.sheet == Sheet::Try)
+    }
+    /// La mire du HDR est montrée par l'appareil, sous l'interface.
+    pub fn sees_through(&self) -> bool {
+        self.mode == Mode::Settings && self.pads.as_ref().is_some_and(|p| p.board.sees_through())
     }
     /// L'app referme la page : le test est fini, ou une session s'ouvre.
     pub fn close_pads(&mut self) {
@@ -102,7 +109,7 @@ impl Ui {
         let Some(p) = &mut self.pads else { return };
         let done = offer.is_some() && !matches!(&p.board.sheet, Sheet::Auto { offer: Some(_), .. });
         p.board.sheet = Sheet::Auto { steps, offer };
-        if done { self.sound("lamp"); self.pads_focus(".g-ar .t-it") }
+        if done { self.pads_focus(".g-ar .t-it") }
     }
     pub fn auto_failed(&mut self) {
         if let Some(p) = &mut self.pads { p.board.sheet = Sheet::Failed; self.pads_focus(FIRST) }
@@ -118,7 +125,6 @@ impl Ui {
     fn end_trial(&mut self) {
         let Some(p) = &mut self.pads else { return };
         (p.board.sheet, p.board.leaving, p.leaving) = (Sheet::List, 0.0, None);
-        self.sound("back");
         self.ask_pads(Pads::Trial(false));
         self.pads_focus("[data-id=essai]");
     }
@@ -127,7 +133,7 @@ impl Ui {
         let Some(p) = &mut self.pads else { return };
         match id {
             "essai" => { p.board.sheet = Sheet::Try; p.board.tried.clear(); self.ask_pads(Pads::Trial(true)) }
-            "vibre" => { let i = p.board.on; self.sound("knock"); self.ask_pads(Pads::Rumble(i)) }
+            "vibre" => { let i = p.board.on; self.ask_pads(Pads::Rumble(i)) }
             "hdr" => self.pads_sheet(Sheet::Light(1)),
             "suivant" => {
                 let Sheet::Light(n) = p.board.sheet else { return };
@@ -137,14 +143,21 @@ impl Ui {
                 self.pads_sheet(Sheet::Light(n + 1));
             }
             "recule" => { let Sheet::Light(n) = p.board.sheet else { return }; self.pads_sheet(if n == 1 { Sheet::List } else { Sheet::Light(n - 1) }) }
-            "refait" => { p.board.lights = LIGHTS; self.pads_sheet(Sheet::Light(1)) }
-            "autohdr" => { self.ask_pads(Pads::Calibrated(None)); self.pads_sheet(Sheet::List) }
-            "fini" => self.pads_sheet(Sheet::List),
+            "refait" => { p.board.lights = p.board.real.as_ref().map_or(LIGHTS, |r| r.start); self.pads_sheet(Sheet::Light(1)) }
+            "autohdr" => { self.ask_pads(Pads::Calibrated(None)); self.lights_off() }
+            "fini" => self.lights_off(),
             "encoreauto" => self.ask_pads(Pads::Test),
             "annuleauto" => { self.ask_pads(Pads::CancelTest); self.pads_back() }
-            "applique" => { self.sound("key"); self.ask_pads(Pads::ApplyTest); self.pads_back() }
+            "applique" => { self.ask_pads(Pads::ApplyTest); self.pads_back() }
             id => if let Some(i) = id.strip_prefix('j').and_then(|i| i.parse().ok()) { p.board.on = i }
         }
+    }
+    /// Le réglage du HDR est quitté : les manettes, ou les réglages dont il vient.
+    fn lights_off(&mut self) {
+        let Some(p) = self.pads.as_mut() else { return };
+        if !p.direct { return self.pads_sheet(Sheet::List) }
+        p.board.sheet = Sheet::List;
+        self.pads_back();
     }
     /// Retour : une étape en arrière, puis la page d'avant.
     fn pads_back(&mut self) {
@@ -152,7 +165,7 @@ impl Ui {
         match p.board.sheet {
             Sheet::Try => self.end_trial(),
             Sheet::Light(n @ 2..=4) => self.pads_sheet(Sheet::Light(n - 1)),
-            Sheet::Light(_) => self.pads_sheet(Sheet::List),
+            Sheet::Light(_) => self.lights_off(),
             _ => {
                 // Les réglages, s'ils étaient ouverts dessous ; sinon l'accueil.
                 if let Some(m) = p.under {
@@ -182,7 +195,7 @@ impl Ui {
                 if self.pads.as_ref().is_some_and(|p| p.board.sheet == Sheet::Try) { return true }
                 let (dx, dy) = match k { Key::Left => (-1, 0), Key::Right => (1, 0), Key::Up => (0, -1), _ => (0, 1) };
                 let now = id(win, here);
-                if now == "lumiere" && dx != 0 { self.pads_light(|v| v.saturating_add_signed(dx * 2)); return true }
+                if now == "lumiere" && dx != 0 { self.pads_nudge(dx); return true }
                 let l = win.all(".g-mu .t-it,.g-hc", 0);
                 let to = |q: &str| win.find(q);
                 let n = if here == NONE || !l.contains(&here) { l.first().copied().unwrap_or(NONE) }
@@ -206,6 +219,11 @@ impl Ui {
             _ => {}
         }
         true
+    }
+    /// Un cran du curseur : deux pour cent, ou le palier d'à côté.
+    fn pads_nudge(&mut self, dx: i32) {
+        let Some((Sheet::Light(n @ 1..=4), Some(r))) = self.pads.as_ref().map(|p| (p.board.sheet.clone(), p.board.real.clone())) else { return self.pads_light(|v| v.saturating_add_signed(dx * 2)) };
+        self.pads_light(|v| r.place(n, r.level(n, v).saturating_add_signed(dx as isize)))
     }
     fn pads_light(&mut self, f: impl FnOnce(u32) -> u32) {
         let Some(p) = &mut self.pads else { return };

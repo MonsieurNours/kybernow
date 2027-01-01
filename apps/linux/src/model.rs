@@ -108,6 +108,10 @@ pub struct HostSettings {
     pub mouse: String,
     /// Toutes les manettes vues comme des Xbox 360 par l'ordinateur.
     pub xbox360: bool,
+    /// « Manette vue par les jeux » : `auto`, `dualsense`, `xbox`, ou `asis`, l'ancien « Fidèle ». Vide : jamais choisi,
+    /// `xbox360` décide ; il reste écrit pour les apps d'avant.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub pad_view: String,
     /// L1 + R1 + Start + Select ouvrent le menu.
     pub combo: bool,
     /// « Ctrl agit comme ⌘ », face à une Station Mac seulement ; `None` : jamais changé, allumé
@@ -190,6 +194,7 @@ impl Default for HostSettings {
             audio: "auto".into(),
             mouse: "auto".into(),
             xbox360: true,
+            pad_view: String::new(),
             combo: true,
             ctrl_command: None,
             immersive: "fullscreen".into(),
@@ -217,6 +222,14 @@ impl Default for HostSettings {
 }
 
 impl HostSettings {
+    /// La manette que voient les jeux (`kybernow_ui::pad_view`).
+    pub fn pads_seen(&self) -> &'static str {
+        kybernow_ui::pad_view::key(&self.pad_view, self.xbox360)
+    }
+    pub fn see_pads(&mut self, key: &str) {
+        (self.pad_view, self.xbox360) = (key.into(), kybernow_ui::pad_view::former(key));
+    }
+
     /// Les réglages s'écartent du profil (« Personnalisé ») : format ou débit
     /// choisis, 4:4:4 en Jeu (Bureau et Max le prennent quand il est permis),
     /// transport fiable hors Bureau (Bureau l'est déjà). Auto : le 4:4:4 et le
@@ -500,6 +513,10 @@ pub struct AppSettings {
     /// « Rappel à chaque session » (Réglages de l'app › Raccourcis, docs/link-ui.md) : l'avis bref en bas de la première
     /// image dit comment ouvrir les raccourcis ; allumé par défaut (absent d'un fichier d'avant : allumé).
     pub shortcuts_reminder: bool,
+    /// « Sons de l'interface » (docs/sons.md), sur cet appareil ; allumés d'office.
+    pub sounds: bool,
+    /// Combien de sessions chaque ordinateur a ouvertes d'ici : les trois premières disent où est le menu.
+    pub arrivals: std::collections::HashMap<String, u8>,
     /// « Apparence » : `auto` (celle du bureau), `light`, `dark`.
     pub appearance: String,
     /// La fenêtre s'est déjà fermée une fois en laissant l'app près de l'horloge : on ne le redit pas.
@@ -510,7 +527,7 @@ pub struct AppSettings {
 
 impl Default for AppSettings {
     fn default() -> Self {
-        Self { language: "auto".into(), beta: false, interface: "auto".into(), legacy_keep_last_image: None, os_setup_done: false, os_cec: true, os_auto_update: true, os_hdmi: "auto".into(), os_country: String::new(), os_timezone: String::new(), share_name: String::new(), share_quality: String::new(), lend_warned: false, sync_settings: true, last_relay: String::new(), last_launched: String::new(), welcome: Default::default(), mic_device: String::new(), mic_echo: true, shortcuts_reminder: true, appearance: "auto".into(), closed_once: false, recent: Vec::new() }
+        Self { language: "auto".into(), beta: false, interface: "auto".into(), legacy_keep_last_image: None, os_setup_done: false, os_cec: true, os_auto_update: true, os_hdmi: "auto".into(), os_country: String::new(), os_timezone: String::new(), share_name: String::new(), share_quality: String::new(), lend_warned: false, sync_settings: true, last_relay: String::new(), last_launched: String::new(), welcome: Default::default(), mic_device: String::new(), mic_echo: true, shortcuts_reminder: true, sounds: true, arrivals: Default::default(), appearance: "auto".into(), closed_once: false, recent: Vec::new() }
     }
 }
 
@@ -1272,6 +1289,13 @@ impl Store {
             }
             None => false,
         }
+    }
+
+    /// Efface la dernière image gardée ; `all` : le fond d'écran aussi, l'ordinateur est retiré.
+    pub fn drop_images(id: &str, all: bool) {
+        let p = Self::image_path(id);
+        let _ = std::fs::remove_file(p.with_extension("png"));
+        if all { let _ = std::fs::remove_file(p); }
     }
 
     /// Dossier des dernières images de session (une par ordinateur).

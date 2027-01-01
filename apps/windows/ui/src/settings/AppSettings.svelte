@@ -6,6 +6,7 @@
   import { available } from '../cristal/available.svelte'
   import { appearance, setAppAppearance } from '../lib/appearance.svelte'
   import { invoke, psStatusText, type AccountView, type AppInfo, type Battery, type PsFound, type PsState, type ShortcutSheet, type ShortcutTexts, type ThisPc, type Update } from '../lib/api'
+  import { sounds } from '../lib/sounds'
   import { setLang, t } from '../lib/i18n/index.svelte'
   import Accounts from './Accounts.svelte'
   import { page } from './page.svelte'
@@ -57,7 +58,7 @@
     if (checkNow && !update) void search()
   })
   /** Un interrupteur de l'app : montré tout de suite, remis si l'app le refuse. */
-  async function flip(key: 'open_at_login' | 'sync_settings' | 'shortcuts_reminder', command: string, on: boolean) {
+  async function flip(key: 'open_at_login' | 'sync_settings' | 'shortcuts_reminder' | 'interface_sounds', command: string, on: boolean) {
     if (!info) return
     info[key] = on
     try {
@@ -132,7 +133,7 @@
       <ul class="rg-ls">
         <Row id="langue"><Choice label={T('setting.langue.label')} options={[{ value: 'auto' as const, label: t('settings.like_windows') }, { value: 'fr' as const, label: 'Français' }, { value: 'en' as const, label: 'English' }]} value={info?.language ?? 'auto'} onpick={language} /></Row>
         <Row id="apparence"><Choice label={T('setting.apparence.label')} options={[{ value: 'system' as Appearance, label: t('settings.like_windows') }, { value: 'light' as Appearance, label: T('value.apparence.0') }, { value: 'dark' as Appearance, label: T('value.apparence.1') }]} value={appearance.now} onpick={(a) => (setAppAppearance(a), saved++)} /></Row>
-        {#if available.sounds}<Row id="sons" on={false} onchange={() => {}} />{/if}
+        {#if available.sounds}<Row id="sons" on={!!info?.interface_sounds} onchange={(on) => void flip('interface_sounds', 'set_interface_sounds', on).then(() => (sounds.on = !!info?.interface_sounds))} />{/if}
         <Row id="ouverture" help={t('appsheet.open_at_login_help')} on={!!info?.open_at_login} onchange={(on) => flip('open_at_login', 'set_open_at_login', on)} />
         <Row id="accueil"><Button size="small" onclick={onwelcome}>{T('button.accueil.label')}</Button></Row>
       </ul>

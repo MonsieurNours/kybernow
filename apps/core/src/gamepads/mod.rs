@@ -79,6 +79,7 @@ struct Pad {
     motion: MotionTracker,
     /// Batterie : pour cent et charge.
     battery: Option<(u8, bool)>,
+    since: std::time::Instant,
 }
 
 #[derive(Default)]
@@ -100,6 +101,9 @@ pub struct Gamepads {
     /// La page « Manettes » ouverte, et depuis quand.
     page: Mutex<Option<(PadId, pad_zone::Page, std::time::Instant)>>,
 }
+
+/// Temps laissé à une manette immobile pour donner sa première position.
+const FIRST_POSITION: std::time::Duration = std::time::Duration::from_millis(500);
 
 /// Ce qu'une manette a au-delà de ses touches, d'après ce que SDL en dit : un
 /// gyroscope, un pavé tactile, une lumière. Gâchettes adaptatives, voyants et
@@ -164,7 +168,7 @@ impl Gamepads {
     /// Une manette branchée, avec ce qu'elle a au-delà de ses touches.
     pub fn plug_with(&self, id: PadId, vendor: Option<u16>, product: Option<u16>, name: String, features: u32) {
         let info = PadInfo { id, vendor, product, name, features };
-        let pad = Pad { info, pressed: HashSet::new(), axes: [0; 6], raw: [0; 6], touch: PadTouch::default(), motion: MotionTracker::default(), battery: None };
+        let pad = Pad { info, pressed: HashSet::new(), axes: [0; 6], raw: [0; 6], touch: PadTouch::default(), motion: MotionTracker::default(), battery: None, since: std::time::Instant::now() };
         self.state.lock().unwrap().pads.insert(id, pad);
         for t in self.targets() {
             t.gamepad_plug(id, vendor, product);
@@ -310,6 +314,17 @@ impl Gamepads {
     /// « Manettes », la mesure.
     pub fn raw_axes(&self, id: PadId) -> pad_zone::Axes {
         self.state.lock().unwrap().pads.get(&id).map(|p| p.raw).unwrap_or_default()
+    }
+
+    /// La position des sticks est connue (`None` : manette absente) : l'un
+    /// n'est pas à zéro, ou la manette a eu le temps de le dire.
+    pub fn heard(&self, id: PadId) -> Option<bool> {
+        self.state.lock().unwrap().pads.get(&id).map(|p| p.raw[..4].iter().any(|v| *v != 0) || p.since.elapsed() >= FIRST_POSITION)
+    }
+
+    /// Batterie : pour cent et charge ; `None` : inconnue.
+    pub fn battery_level(&self, id: PadId) -> Option<(u8, bool)> {
+        self.state.lock().unwrap().pads.get(&id)?.battery
     }
 
     /// Les manettes présentes.
@@ -481,6 +496,29 @@ pub(crate) fn hold_sdl() {
 pub(crate) fn release_sdl() {
     #[cfg(feature = "sdl")]
     sdl::release();
+}
+
+/// Une page montre les manettes hors session : le fil SDL tourne, et relit la
+/// position des sticks à chaque tour ([`sdl::watch`]). À rappeler au moins
+/// toutes les deux secondes, hors du fil de l'interface (SDL peut avoir à
+/// s'ouvrir). Faux : pas de lecteur SDL ici.
+pub fn keep_reading() -> bool {
+    #[cfg(feature = "sdl")]
+    {
+        sdl::watch()
+    }
+    #[cfg(not(feature = "sdl"))]
+    {
+        false
+    }
+}
+
+/// « Faire vibrer », hors session, par le fil SDL.
+pub fn shake(id: PadId, large_motor: u16, small_motor: u16, ms: u32) {
+    #[cfg(feature = "sdl")]
+    sdl::rumble(GamepadRumble { id, large_motor, small_motor, duration_ms: ms.min(5_000) as i32 });
+    #[cfg(not(feature = "sdl"))]
+    let _ = (id, large_motor, small_motor, ms);
 }
 
 /// Le cœur sait lire les manettes par SDL (feature `sdl` : Mac, Windows).

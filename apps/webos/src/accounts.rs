@@ -46,6 +46,8 @@ pub enum AccountStep {
     OtherRelay,
     /// « Gérer le compte » : le QR code de la page du compte (clé du compte).
     Manage(String),
+    /// Le compte vient d'être connecté (son nom) : ses ordinateurs arrivent.
+    Done(String),
 }
 
 /// La vérification d'un relais tapé, à « Continuer » (`account::probe` du cœur, textes du cœur).
@@ -174,6 +176,8 @@ pub struct AccountFlow {
     pub relay: String,
     pub code: Option<TvCodeUi>,
     pub denied: bool,
+    /// Relais privé : « Demander l'accès » est expliqué avant d'être envoyé.
+    pub asking: bool,
     /// Un code est demandé au relais.
     pub busy: bool,
     /// Un refus du relais (relais muet, trop d'essais…), à la place du code.
@@ -318,7 +322,7 @@ impl App {
     }
 
     /// Un code part vers `relay` (vide : le relais public).
-    fn account_start(&mut self, relay: String, typed: bool) -> Vec<Action> {
+    pub fn account_start(&mut self, relay: String, typed: bool) -> Vec<Action> {
         let f = &mut self.accounts.flow;
         f.attempt += 1;
         f.relay = relay.clone();
@@ -364,21 +368,29 @@ impl App {
         }
     }
 
-    /// La connexion a abouti ou non. Réussie, le compte est gardé (même après « Retour » : sa session d'appareil
-    /// existe déjà), « Connecté à {compte}. », ses ordinateurs arrivent.
+    /// La connexion a abouti ou non. Réussie, le compte est gardé, « Connecté à {compte}. », ses ordinateurs arrivent.
     pub fn account_signed_in(&mut self, attempt: u32, r: Result<KnAccount, SignInFail>) -> Vec<Action> {
         let shown = self.screen == Screen::Account || self.welcome_code_shown();
         let current = shown && self.accounts.flow.attempt == attempt && self.accounts.flow.step == AccountStep::Code;
         match r {
+            // Annulé entre-temps : l'accès ouvert chez le relais se referme, et rien n'est gardé.
+            Ok(a) if self.accounts.flow.attempt != attempt => vec![Action::AccountSignOut(a)],
             Ok(a) => {
-                self.toast(signed_in_notice(&a.label()));
+                let label = a.label();
+                self.toast(signed_in_notice(&label));
                 // Dernier relais : retenu à chaque connexion réussie (sur share.kybernow.app, le bouton redevient
                 // « Connecter un compte »).
                 self.store.app.last_relay = a.relay.clone();
                 self.store.put_account(a);
                 // Sur l'accueil : vu, l'écran 3 est passé.
                 if current && !self.welcome_signed_in() {
-                    self.account_leave();
+                    // Ouverte depuis l'accueil : une page dit que les ordinateurs arrivent. Depuis les réglages, on y revient.
+                    if self.accounts.flow.back_to == Some(Screen::Settings) {
+                        self.account_leave();
+                    } else {
+                        self.accounts.flow = AccountFlow { step: AccountStep::Done(label), attempt: self.accounts.flow.attempt + 1, back_to: Some(Screen::Home), ..AccountFlow::default() };
+                        self.go(Screen::Account);
+                    }
                 }
                 vec![Action::Save, Action::AccountsRefresh]
             }
@@ -473,7 +485,7 @@ impl App {
                 self.account_leave();
                 vec![Action::AccountCancel]
             }
-            AccountStep::Manage(_) => {
+            AccountStep::Manage(_) | AccountStep::Done(_) => {
                 self.account_leave();
                 Vec::new()
             }
@@ -520,7 +532,7 @@ impl App {
     }
 
     /// Le champ « Relais » a changé : ce qu'on en savait ne vaut plus (une réponse en route est écartée).
-    fn relay_edited(&mut self) {
+    pub fn relay_edited(&mut self) {
         let f = &mut self.accounts.flow;
         f.field_message = None;
         f.check = RelayCheck::None;
@@ -530,7 +542,7 @@ impl App {
 
     /// « Continuer » (inactif tant que le champ est vide) : le relais tapé est d'abord vérifié (`account::probe`, par
     /// le pilote) ; le code ne s'affiche que s'il a des comptes.
-    fn relay_go(&mut self) -> Vec<Action> {
+    pub fn relay_go(&mut self) -> Vec<Action> {
         // Relais privé sans comptes : le même bouton demande l'accès.
         if self.access_offered() {
             return self.request_access();
@@ -850,6 +862,8 @@ mod tests {
         assert_eq!(acts, vec![Action::AccountCode { attempt, relay: "share.kybernow.app".into() }]);
         let acts = app.account_signed_in(attempt, Ok(lea()));
         assert_eq!(acts, vec![Action::Save, Action::AccountsRefresh]);
+        assert!(matches!(&app.accounts.flow.step, AccountStep::Done(_)), "une page dit que ses ordinateurs arrivent");
+        app.back();
         assert_eq!(app.screen, Screen::Home);
         assert_eq!(app.toast.as_ref().map(|t| t.0.as_str()), Some("Connecté à Léa Martin."));
     }

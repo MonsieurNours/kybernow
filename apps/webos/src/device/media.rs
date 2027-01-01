@@ -298,6 +298,7 @@ impl Feeder {
         match ndl::play(bytes) {
             Ok(queued) => {
                 self.flow.fed(pts);
+                self.shared.shown.store(true, std::sync::atomic::Ordering::Relaxed);
                 let now = Instant::now();
                 self.queue.add(queued, now - call);
                 if self.queue.due(now) {
@@ -400,6 +401,7 @@ impl AudioSink {
     /// `surround` : le son 5.1 est demandé à l'ordinateur et décodé par l'app ;
     /// `dolby` : encodé en E-AC-3 pour la chaîne Dolby plutôt que donné en PCM à NDL.
     pub fn new(surround: bool, dolby: bool) -> Arc<Self> {
+        SINKS.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
         let engine = Arc::new(AudioEngine::with_order(Arc::new(MonotonicClock::new()), OutputOrder::Windows));
         Arc::new(Self {
             engine,
@@ -455,6 +457,10 @@ impl AudioSink {
         let frames = dec.decode(data, if data.is_some() { MAX_FRAMES } else { conceal.clamp(120, MAX_FRAMES) / 120 * 120 }, pcm);
         if frames == 0 {
             return;
+        }
+        // Coupé ici : du silence, au même rythme, pour que l'image et la chaîne Dolby gardent le leur.
+        if MUTED.load(std::sync::atomic::Ordering::Relaxed) {
+            pcm[..frames * 6].fill(0.0);
         }
         if self.dolby {
             // Même ordre de voies que le PCM de NDL, en flottant pour l'encodeur.
@@ -583,7 +589,7 @@ impl AudioSink {
     }
 }
 
-/// « Couper le son » d'une partie sur une console : la sortie SDL rend du silence (le son continue d'être décodé,
+/// « Couper le son ici », d'une session comme d'une partie sur une console : chaque sortie rend du silence (le son continue d'être décodé,
 /// pour revenir aussitôt).
 static MUTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -635,6 +641,12 @@ impl PacketHandler for AudioSink {
     }
 }
 
+/// Les sons de session ouverts : tant qu'il en reste un, la sortie n'est pas rendue (`sounds`).
+static SINKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+pub fn sounding() -> bool {
+    SINKS.load(std::sync::atomic::Ordering::Acquire) > 0
+}
+
 impl Drop for AudioSink {
     fn drop(&mut self) {
         let token = self.dolby_token.swap(0, std::sync::atomic::Ordering::AcqRel);
@@ -647,5 +659,6 @@ impl Drop for AudioSink {
             unsafe { sdl::SDL_CloseAudioDevice(id) };
         }
         self.holder.lock().unwrap().take();
+        SINKS.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
     }
 }

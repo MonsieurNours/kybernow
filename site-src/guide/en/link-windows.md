@@ -53,6 +53,7 @@ Then choose a profile (Game, Desktop, Max or Auto), and “Connect”: the sessi
 - The app's shortcuts are Ctrl+Alt+Shift followed by a letter: D to disconnect, F to switch between full screen and a window, M to switch between the desktop mouse and the gaming mouse, B to open or close the bar.
 - In “Controls”, “Keys” sends “Ctrl + Alt + Del”, “⊞ alone”, “Alt + Tab” and “Print Screen”.
 - With a controller, hold L1 + R1 + Start + Select: the d-pad goes from one control to the next, A chooses, B goes back one level. The game receives nothing while the bar is open.
+- Short sounds go with a session opening, an access request or a failure. They stay silent while your microphone is on. To turn them off: App settings, General, “Interface sounds”.
 - If the computer closes idle sessions, “Are you still there?” appears two minutes before the end. Any action is enough to stay.
 
 <!-- capture: session.bureau.pan.commandes | The “Controls” panel, with the keys to send. -->
