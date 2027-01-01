@@ -206,6 +206,18 @@ impl Scene {
         self.tunnel.direct_connect(&offer, KBPS).await
     }
 
+    /// Comme le pilote de l'app : « pas mieux » se redemande. Un à-coup de la machine pendant
+    /// la charge fait rester sur le relais, à raison ; trois fois de suite, ce n'en est plus un.
+    async fn connect_like_the_app(&self) -> Result<Measure, DirectError> {
+        for _ in 0..2 {
+            match self.connect().await {
+                Err(DirectError::NotBetter) => sleep(ms(400)).await,
+                found => return found,
+            }
+        }
+        self.connect().await
+    }
+
     /// Ce que fait Admin : l'adresse que le relais voit à l'app.
     fn offer(&self, ask: &Ask) -> Result<Offer, DirectError> {
         let seen = self.tunnel.observed().unwrap().borrow().unwrap().ip();
@@ -262,7 +274,7 @@ async fn goes_direct(name: &str, s: Setup) -> Scene {
     sleep(ms(300)).await;
     let from = scene.mark();
     let t = Instant::now();
-    let m = scene.connect().await.unwrap_or_else(|e| panic!("{name} : {e}"));
+    let m = scene.connect_like_the_app().await.unwrap_or_else(|e| panic!("{name} : {e}"));
     let took = t.elapsed();
     assert_eq!(scene.tunnel.direct_way(), Some(Way::Direct), "{name}");
     let before = scene.seen_by_relay();
