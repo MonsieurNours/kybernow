@@ -76,6 +76,8 @@ pub enum PsStep {
     Main,
     /// « Recevoir d'un autre appareil » : le code à 6 chiffres en grand, et « Saisir l'identifiant à la main ».
     Receive,
+    /// « Ajouter un compte » : le recevoir d'un autre appareil, ou l'écrire à la main.
+    Account,
     /// « Saisir l'identifiant à la main » : identifiant et nom (ou seulement le nom : « Renommer »).
     Manual,
     /// « Avec quel compte ? »
@@ -137,6 +139,18 @@ pub enum ManualField {
     Name,
 }
 
+/// Ce qui a échoué, pour que l'écran le dise à sa place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PsWhy {
+    /// L'identifiant du compte ne se lit pas.
+    Unread,
+    Code,
+    /// La console refuse ce compte.
+    Account,
+    /// La console, ou l'appareil, ne répond pas.
+    Silent,
+}
+
 /// L'écran « PlayStation » de l'ajout.
 #[derive(Clone, Debug, Default)]
 pub struct PsAdd {
@@ -159,6 +173,9 @@ pub struct PsAdd {
     pub send_code: String,
     /// Un avis (réussite) ou une erreur, sous l'étape.
     pub message: Option<(String, bool)>,
+    pub why: Option<PsWhy>,
+    /// Ce qui vient d'être reçu : comptes, consoles.
+    pub got: Option<(usize, usize)>,
     /// Une demande en cours (association, envoi, identifiant vérifié).
     pub busy: bool,
     /// D'où l'on vient (Retour à la première étape y ramène).
@@ -184,12 +201,14 @@ pub enum PsSetting {
     Hdr,
     Rumble,
     Triggers,
+    /// Associer la console avec un autre compte.
+    PairOther,
     Remove,
 }
 
 impl PsSetting {
     pub fn is_action(self) -> bool {
-        self == PsSetting::Remove
+        matches!(self, PsSetting::PairOther | PsSetting::Remove)
     }
 }
 
@@ -353,6 +372,10 @@ pub struct PsUi {
     pub add: PsAdd,
     /// Réveil envoyé depuis l'accueil (une partie qui démarre) : `host_id`.
     pub waking: Option<String>,
+    /// Pourquoi la dernière partie n'a pas eu lieu, ou a fini : la console, la raison (sa page le dit).
+    pub message: Option<(String, String)>,
+    /// La console de la partie se met en veille.
+    pub resting: bool,
     /// Le choix du compte ouvert sous la puce « {pseudo} ».
     pub account_menu: bool,
     /// Réglages d'une console : laquelle, la rubrique, d'où l'on vient.
@@ -457,15 +480,35 @@ impl App {
         self.store.playstation.accounts.iter().filter(|a| c.is_none_or(|c| !c.pairings.contains_key(&a.id))).map(|a| a.id.clone()).collect()
     }
 
-    /// Ouvre l'écran « PlayStation » de l'ajout : sans compte, directement « Recevoir d'un autre appareil » (une télé
-    /// n'a pas de navigateur pour la connexion Sony).
+    /// Ouvre l'écran « PlayStation » de l'ajout : comptes, consoles, envoyer, recevoir.
     pub fn ps_open(&mut self, from: Screen) -> Vec<Action> {
         self.ps.add = PsAdd { from: Some(from), ..Default::default() };
         self.screen = Screen::PlayStation;
-        if self.store.playstation.accounts.is_empty() {
-            return self.ps_step(PsStep::Receive);
-        }
         self.ps_step(PsStep::Main)
+    }
+
+    /// Passe à cette étape, d'où que l'on soit ; `pairing` : la console qu'on associe.
+    pub fn ps_go(&mut self, step: PsStep, pairing: Option<PsPairing>) -> Vec<Action> {
+        if self.screen != Screen::PlayStation {
+            self.ps.add = PsAdd { from: Some(Screen::Home), waiting: std::mem::take(&mut self.ps.add.waiting), ..Default::default() };
+            self.screen = Screen::PlayStation;
+        }
+        self.ps.add.pairing = pairing;
+        self.ps_step(step)
+    }
+
+    /// Cette console, à associer : ce que la recherche en dit, sinon ce que le téléviseur en a retenu.
+    pub fn ps_pairing_for(&self, host_id: &str) -> Option<PsPairing> {
+        let f = self.ps.found.iter().find(|f| f.host_id.eq_ignore_ascii_case(host_id));
+        let Some(c) = self.store.playstation.console(host_id) else { return f.map(|f| self.ps_pairing_of(f)) };
+        Some(PsPairing {
+            host_id: c.host_id.clone(),
+            name: c.name.clone(),
+            model: c.model.clone(),
+            address: f.map(|f| f.address.clone()).or_else(|| c.addresses.first().cloned()).unwrap_or_default(),
+            target: f.map(|f| f.target.clone()).unwrap_or_else(|| c.target.clone()),
+            account: None,
+        })
     }
 
     /// Passe à une étape de l'écran « PlayStation » (l'attente d'un envoi ne vit que le temps de son étape).
@@ -478,6 +521,7 @@ impl App {
         self.ps.add.step = step;
         self.ps.add.busy = false;
         self.ps.add.shift = false;
+        self.ps.add.why = None;
         self.focus = match step {
             PsStep::Main => {
                 if self.store.playstation.accounts.is_empty() {
@@ -489,6 +533,7 @@ impl App {
                 }
             }
             PsStep::Receive => Target::Ps(PsTarget::Manual),
+            PsStep::Account => Target::Ps(PsTarget::Receive),
             PsStep::Manual => Target::Key('1'),
             PsStep::Choose => Target::Ps(PsTarget::Choose(0)),
             PsStep::Code | PsStep::Send => Target::Key('1'),
@@ -497,6 +542,7 @@ impl App {
             PsStep::Receive => {
                 self.ps.add.receive_code = None;
                 self.ps.add.receive_expired = false;
+                self.ps.add.got = None;
                 out.push(Action::Ps(PsAction::ReceiveStart));
             }
             PsStep::Main => out.push(Action::Ps(PsAction::Discover)),
@@ -518,7 +564,7 @@ impl App {
         self.ps.add.code.clear();
         self.ps.add.pairing = Some(p);
         match candidates.len() {
-            0 => out.extend(self.ps_step(PsStep::Receive)),
+            0 => out.extend(self.ps_step(PsStep::Account)),
             1 => {
                 if let Some(pp) = self.ps.add.pairing.as_mut() {
                     pp.account = Some(candidates[0].clone());
@@ -585,7 +631,8 @@ impl App {
                 Vec::new()
             }
             PsTarget::OpenTab => self.ps_open(Screen::Add),
-            PsTarget::AddAccount | PsTarget::Receive => self.ps_step(PsStep::Receive),
+            PsTarget::AddAccount => self.ps_step(PsStep::Account),
+            PsTarget::Receive => self.ps_step(PsStep::Receive),
             PsTarget::Manual => {
                 self.ps.add.rename = None;
                 self.ps.add.manual_id.clear();
@@ -628,7 +675,7 @@ impl App {
                         self.ps.add.code.clear();
                         self.ps_step(PsStep::Code)
                     }
-                    None => self.ps_step(PsStep::Receive),
+                    None => self.ps_step(PsStep::Account),
                 }
             }
             PsTarget::ManualId => {
@@ -655,7 +702,7 @@ impl App {
                     return Vec::new();
                 }
                 self.ps.add.busy = true;
-                self.ps.add.message = None;
+                (self.ps.add.message, self.ps.add.why) = (None, None);
                 vec![Action::Ps(PsAction::Send { to, code: self.ps.add.send_code.clone() })]
             }
             PsTarget::Section(i) => {
@@ -690,29 +737,22 @@ impl App {
         }
         let state = self.ps_state(&c.host_id);
         if c.pairings.is_empty() || c.play_account(&self.store.playstation.accounts).is_none() {
-            let f = self.ps.found.iter().find(|f| f.host_id == c.host_id).cloned();
-            let p = PsPairing {
-                host_id: c.host_id.clone(),
-                name: c.name.clone(),
-                model: c.model.clone(),
-                address: f.as_ref().map(|f| f.address.clone()).or_else(|| c.addresses.first().cloned()).unwrap_or_default(),
-                target: f.map(|f| f.target).unwrap_or_else(|| c.target.clone()),
-                account: None,
-            };
+            let Some(p) = self.ps_pairing_for(&c.host_id) else { return Vec::new() };
             return self.ps_start_pairing(p);
         }
         if matches!(state, PsState::Offline | PsState::Unknown) {
-            // Une recherche de plus : l'état revient avec elle.
-            self.ps.live.entry(c.host_id.clone()).or_default().state = PsState::Unknown;
-            return vec![Action::Ps(PsAction::Discover)];
+            return self.ps_search(&c.host_id);
         }
         if !self.tv.decoder {
             self.toast(tr("Décodeur du téléviseur introuvable : webOS 5 (2020) au moins", "TV decoder not found: webOS 5 (2020) or later required"));
             return Vec::new();
         }
         let waking = state == PsState::Standby;
+        (self.ps.message, self.ps.resting) = (None, false);
         let mut ui = SessionUi::new(&c.key(), &c.name, crate::model::Profile::Jeu, false);
         ui.ps = Some(PsSessionUi { host_id: c.host_id.clone(), waking, ..Default::default() });
+        // Rien à réveiller : la connexion commence.
+        if !waking { ui.phase = Phase::Connecting }
         self.session = Some(ui);
         self.screen = Screen::Session;
         self.focus = Target::CancelConnect;
@@ -722,8 +762,15 @@ impl App {
         vec![Action::Ps(PsAction::Play { host_id: c.host_id })]
     }
 
+    /// Une recherche de plus : l'état de la console revient avec elle.
+    pub fn ps_search(&mut self, host_id: &str) -> Vec<Action> {
+        self.ps.live.entry(host_id.to_string()).or_default().state = PsState::Unknown;
+        self.ps.message = None;
+        vec![Action::Ps(PsAction::Discover)]
+    }
+
     /// « Continuer » de la saisie à la main (ou « Renommer »).
-    fn ps_manual_go(&mut self) -> Vec<Action> {
+    pub fn ps_manual_go(&mut self) -> Vec<Action> {
         let name = self.ps.add.manual_name.trim().to_string();
         if let Some(id) = self.ps.add.rename.take() {
             if let Some(a) = self.store.playstation.accounts.iter_mut().find(|a| a.id == id) {
@@ -738,13 +785,13 @@ impl App {
             self.ps.add.manual_field = ManualField::Id;
             return Vec::new();
         }
-        self.ps.add.busy = true;
+        (self.ps.add.busy, self.ps.add.why) = (true, None);
         let then_pair = self.ps.add.pairing.is_some();
         vec![Action::Ps(PsAction::AddManual { id, name, then_pair })]
     }
 
     /// « Associer » : le code à 8 chiffres part à la console.
-    fn ps_pair_go(&mut self) -> Vec<Action> {
+    pub fn ps_pair_go(&mut self) -> Vec<Action> {
         let Some(p) = self.ps.add.pairing.clone() else { return Vec::new() };
         let Some(psn) = p.account.as_ref().and_then(|id| self.store.playstation.account(id)).map(|a| a.psn_id.clone()) else { return Vec::new() };
         if self.ps.add.code.len() != 8 || self.ps.add.busy {
@@ -752,7 +799,7 @@ impl App {
         }
         let Ok(pin) = self.ps.add.code.parse::<u32>() else { return Vec::new() };
         self.ps.add.busy = true;
-        self.ps.add.message = None;
+        (self.ps.add.message, self.ps.add.why) = (None, None);
         vec![Action::Ps(PsAction::Pair { pairing: p, psn_id: psn, pin })]
     }
 
@@ -862,13 +909,13 @@ impl App {
         }
         match self.screen {
             Screen::PlayStation => {
-                let first = self.store.playstation.accounts.is_empty() && self.ps.add.step == PsStep::Receive;
+                let first = self.store.playstation.accounts.is_empty() && self.ps.add.step == PsStep::Account && self.ps.add.pairing.is_some();
                 match self.ps.add.step {
                     PsStep::Main => self.ps_leave(),
                     _ if first => self.ps_leave(),
                     // Une association en cours : le code revient au choix du compte, ou à la liste.
                     PsStep::Code if self.ps.add.pairing.is_some() && self.ps_candidates(&self.ps.add.pairing.as_ref().unwrap().host_id).len() > 1 => self.ps_step(PsStep::Choose),
-                    PsStep::Manual if self.ps.add.rename.is_none() => self.ps_step(PsStep::Receive),
+                    PsStep::Manual if self.ps.add.rename.is_none() => self.ps_step(PsStep::Account),
                     _ => {
                         self.ps.add.pairing = None;
                         self.ps.add.message = None;
@@ -895,7 +942,7 @@ impl App {
     }
 
     /// Quitte l'écran PlayStation vers l'écran d'où l'on vient (l'ajout, l'accueil).
-    fn ps_leave(&mut self) -> Vec<Action> {
+    pub fn ps_leave(&mut self) -> Vec<Action> {
         let out = if self.ps.add.step == PsStep::Receive { vec![Action::Ps(PsAction::ReceiveStop)] } else { Vec::new() };
         let to = self.ps.add.from.take().unwrap_or(Screen::Home);
         self.ps.add.pairing = None;
@@ -920,6 +967,9 @@ impl App {
     /// Change un réglage de la console (gauche, droite ; OK : la valeur suivante).
     pub fn ps_adjust(&mut self, s: PsSetting, dir: i32) -> Vec<Action> {
         let Some(id) = self.ps.settings.clone() else { return Vec::new() };
+        if s == PsSetting::PairOther {
+            return self.ps_pairing_for(&id).filter(|_| self.session.is_none()).map(|p| self.ps_start_pairing(p)).unwrap_or_default();
+        }
         if s == PsSetting::Remove {
             self.ps.dialog = Some(PsDialog::RemoveConsole(id));
             self.focus = Target::Ps(PsTarget::DialogCancel);
@@ -965,29 +1015,41 @@ impl App {
                     out.push(Action::Ps(PsAction::Intensities(st.rumble, st.triggers)));
                 }
             }
-            PsSetting::Remove => {}
+            PsSetting::PairOther | PsSetting::Remove => {}
         }
         out
+    }
+
+    /// Retire un compte et ses associations.
+    pub fn ps_remove_account(&mut self, id: &str) {
+        self.store.playstation.remove_account(id);
+        self.ps_unselect();
+    }
+
+    /// Retire une console et ses associations.
+    pub fn ps_forget(&mut self, host_id: &str) {
+        self.store.playstation.consoles.retain(|c| !c.host_id.eq_ignore_ascii_case(host_id));
+        self.ps_unselect();
+    }
+
+    /// La console choisie n'est plus là : l'accueil revient à un ordinateur.
+    fn ps_unselect(&mut self) {
+        if self.selected_console().is_none() && self.store.selected.as_deref().is_some_and(|s| s.starts_with("ps:")) {
+            self.store.selected = None;
+        }
     }
 
     /// Le bouton qui agit de la confirmation.
     fn ps_dialog_ok(&mut self) -> Vec<Action> {
         match self.ps.dialog.take() {
             Some(PsDialog::RemoveAccount(id)) => {
-                self.store.playstation.remove_account(&id);
-                if self.selected_console().is_none() && self.store.selected.as_deref().is_some_and(|s| s.starts_with("ps:")) {
-                    self.store.selected = None;
-                }
-                let mut out = if self.store.playstation.accounts.is_empty() { self.ps_step(PsStep::Receive) } else { self.ps_step(PsStep::Main) };
+                self.ps_remove_account(&id);
+                let mut out = self.ps_step(PsStep::Main);
                 out.push(Action::Save);
                 out
             }
             Some(PsDialog::RemoveConsole(id)) => {
-                let key = format!("ps:{}", id.to_ascii_uppercase());
-                self.store.playstation.consoles.retain(|c| !c.host_id.eq_ignore_ascii_case(&id));
-                if self.store.selected.as_deref() == Some(key.as_str()) {
-                    self.store.selected = None;
-                }
+                self.ps_forget(&id);
                 self.ps.settings = None;
                 self.ps.settings_from = None;
                 self.go(Screen::Home);
@@ -1077,6 +1139,34 @@ impl App {
         }
     }
 
+    /// « Par adresse » : la console trouvée est retenue et s'associe, ou se choisit si tous les comptes le sont déjà ; `None` :
+    /// rien n'y répond. L'écran quitté entre-temps, elle est seulement retenue.
+    pub fn ps_at_address(&mut self, address: String, found: Option<PsFound>) -> Vec<Action> {
+        let waiting = self.add.busy && self.screen == Screen::Add && self.add.step == crate::app::AddStep::Address;
+        self.add.busy = false;
+        let Some(f) = found else {
+            if waiting { self.add.message = Some(PairError::Unreachable.text().into()) }
+            return Vec::new();
+        };
+        self.add.message = None;
+        // L'adresse est retenue : la console y est cherchée en direct ensuite.
+        self.store.playstation.put_console(&f.host_id, &f.name, &f.model, &f.target, Some(&address));
+        if !self.ps.found.iter().any(|x| x.host_id == f.host_id) {
+            self.ps.found.push(f.clone());
+        }
+        if !waiting { return vec![Action::Save] }
+        let paired = self.store.playstation.console(&f.host_id).is_some_and(|c| !c.pairings.is_empty());
+        let mut acts = if paired && self.ps_candidates(&f.host_id).is_empty() {
+            self.store.selected = Some(format!("ps:{}", f.host_id));
+            self.go(Screen::Home);
+            Vec::new()
+        } else {
+            self.ps_start_pairing(PsPairing { host_id: f.host_id, name: f.name, model: f.model, address, target: f.target, account: None })
+        };
+        acts.push(Action::Save);
+        acts
+    }
+
     /// Une association a réussi : gardée pour ce compte ; l'accueil montre la console.
     pub fn ps_paired(&mut self, p: &PsPairing, registered: serde_json::Value) {
         let Some(account) = p.account.clone() else { return };
@@ -1086,20 +1176,19 @@ impl App {
             c.account = Some(account);
         }
         let key = c.key();
-        let name = c.name.clone();
         self.store.selected = Some(key);
         self.store.save();
         self.ps.add.pairing = None;
         self.ps.add.busy = false;
         self.ps.add.from = None;
         self.go(Screen::Home);
-        self.toast(if english() { format!("{name} is paired") } else { format!("{name} est associée") });
     }
 
     pub fn ps_pair_failed(&mut self, e: PairError) {
         self.ps.add.busy = false;
         self.ps.add.code.clear();
         self.ps.add.message = Some((e.text().into(), true));
+        self.ps.add.why = Some(match e { PairError::WrongCode => PsWhy::Code, PairError::Account => PsWhy::Account, _ => PsWhy::Silent });
     }
 
     /// Un compte saisi à la main, vérifié par le cœur (`psn_id` en base64), ou refusé.
@@ -1108,10 +1197,12 @@ impl App {
         let Ok(psn_id) = r else {
             self.ps.add.message = Some((tr("Identifiant du compte illisible : le numéro du compte, ou son identifiant en base64.", "Unreadable account ID: the account number, or its ID in base64.").into(), true));
             self.ps.add.manual_field = ManualField::Id;
+            self.ps.add.why = Some(PsWhy::Unread);
             return Vec::new();
         };
         let (id, existed) = self.store.playstation.put_account(&psn_id, Some(name).filter(|n| !n.trim().is_empty()));
         self.store.save();
+        if existed { self.toast(tr("Ce compte est déjà là.", "This account is already here.")) }
         let mut out = vec![Action::Save];
         if then_pair && let Some(p) = self.ps.add.pairing.as_mut() {
             p.account = Some(id);
@@ -1142,11 +1233,13 @@ impl App {
         {
             let p = self.ps.add.pairing.clone().unwrap();
             let mut out = self.ps_start_pairing(p);
+            self.toast(text.clone());
             self.ps.add.message = Some((text, false));
             out.push(Action::Save);
             return out;
         }
         let mut out = self.ps_step(PsStep::Main);
+        self.ps.add.got = Some((accounts, consoles));
         self.ps.add.message = Some((text, false));
         out.push(Action::Save);
         out
@@ -1155,6 +1248,7 @@ impl App {
     /// L'appareil qui envoie a reçu le paquet, ou non.
     pub fn ps_sent(&mut self, r: Result<(), bool>) {
         self.ps.add.busy = false;
+        self.ps.add.why = r.err().map(|code| if code { PsWhy::Code } else { PsWhy::Silent });
         let name = self.ps.add.send_to.as_ref().map(|w| w.name.clone()).unwrap_or_default();
         match r {
             Ok(()) => {

@@ -168,6 +168,8 @@ pub fn add_screen(app: &App, cv: &mut Canvas, f: &mut Frame) {
     match app.ps.add.step {
         PsStep::Main => main(app, cv, f),
         PsStep::Receive => receive(app, cv, f),
+        // Dessiné par les écrans de la 0.90 (`crystal_ps`).
+        PsStep::Account => {}
         PsStep::Manual => manual(app, cv, f),
         PsStep::Choose => choose(app, cv, f),
         PsStep::Code => code(app, cv, f),
@@ -617,6 +619,9 @@ fn rows(app: &App, cv: &mut Canvas, f: &mut Frame, c: &PsConsole) {
             y += widgets::row(cv, f, None, x, y, w, tr("Associée avec", "Paired with"), "", Value::Text(who)) + gap;
             if let Some(a) = c.addresses.first() {
                 y += widgets::row(cv, f, None, x, y, w, tr("Adresse", "Address"), "", Value::Text(a.clone())) + gap;
+            }
+            if app.session.is_none() {
+                y += widgets::row(cv, f, s(PsSetting::PairOther), x, y, w, tr("Associer avec un autre compte", "Pair with another account"), "", Value::Text(tr("Associer", "Pair").into())) + gap;
             }
             widgets::row(cv, f, s(PsSetting::Remove), x, y, w, tr("Retirer la console", "Remove the console"), "", Value::Danger(tr("Retirer", "Remove")));
         }

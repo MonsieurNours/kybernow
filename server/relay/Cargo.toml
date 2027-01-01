@@ -50,6 +50,7 @@ webpki-roots = "1"
 yamux = "0.13"
 
 [dev-dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 # Compter les lectures de la base dans les essais.
 rusqlite = { version = "0.37", features = ["bundled", "trace"] }
 kybernow-tunnel = { path = "tunnel", features = ["client", "station", "server", "test-webauthn", "test-net"] }

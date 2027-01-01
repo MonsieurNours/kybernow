@@ -62,6 +62,10 @@ En session, le bouton Retour, ou L1 + R1 + Start + Select tenus ensemble, ouvren
 
 <!-- capture : ajouter.tele.a2 | Le code à accepter dans Admin. -->
 
+## Vos jeux et vos apps
+
+Sous l'ordinateur choisi : celui que vous venez de quitter, vos favoris, puis les derniers ouverts. <kbd>OK</kbd> ouvre la session et lance le titre. Si l'ordinateur est en veille, l'app le réveille d'abord. « Tout voir » donne la liste entière, avec une recherche. La Station doit être à jour.
+
 ## Le mode développeur a une durée
 
 Elle s'affiche dans l'app Developer Mode. À zéro, le téléviseur quitte le mode développeur et les apps installées ainsi disparaissent. Le bouton Extend Session la remet au maximum : pensez-y de temps en temps. webOS Dev Manager peut aussi la prolonger.

@@ -38,7 +38,7 @@ release_chemins() {
         windows) printf '%s\n' "${RELEASE_COEUR[@]}" apps/windows "${RELEASE_PYROWAVE[@]}" scripts/release-verifie.py ;;
         android) printf '%s\n' "${RELEASE_COEUR[@]}" apps/android ;;
         webos) printf '%s\n' "${RELEASE_COEUR[@]}" apps/webos apps/ui-common ;;
-        app_mac) printf '%s\n' "${RELEASE_COEUR[@]}" apps/macos apps/apple scripts/identite.sh scripts/dependances-mac.sh ;;
+        app_mac) printf '%s\n' "${RELEASE_COEUR[@]}" apps/macos apps/apple scripts/identite.sh scripts/dependances-mac.sh scripts/chemins-neutres.py ;;
         notarisation) ;;
         # L'app Apple TV compile des sources de l'app Mac, et l'app iPhone/iPad
         # celles de l'Apple TV (apps/ios/project.yml : KyberKitTV).
@@ -47,7 +47,7 @@ release_chemins() {
         tvos) printf '%s\n' "${RELEASE_COEUR[@]}" apps/macos apps/apple apps/tvos apps/ios/KyberNowIOS/SessionRules.swift apps/ios/KyberNowIOS/Cristal ;;
         ios) printf '%s\n' "${RELEASE_COEUR[@]}" apps/macos apps/apple apps/tvos apps/ios ;;
         station_mac) release_server_sauf linux; printf '%s\n' apps/macos/kyber-patches apps/webos/kyber-patches "${RELEASE_PYROWAVE[@]}" \
-            "${RELEASE_KYBER[@]}" scripts/identite.sh brand LICENSE LICENSE.md ;;
+            "${RELEASE_KYBER[@]}" scripts/identite.sh scripts/dependances-mac.sh scripts/chemins-neutres.py brand LICENSE LICENSE.md ;;
         flatpak_aarch64 | flatpak_x86_64 | deb_pi) printf '%s\n' "${RELEASE_COEUR[@]}" "${RELEASE_LINUX[@]}" ;;
         link_os) printf '%s\n' apps/linux/os apps/linux/scripts/vm.sh ;;
         # build-kyber.sh pose aussi les correctifs des apps (stylet 0005, dont

@@ -102,6 +102,7 @@ pub fn apply(app: &AppHandle, id: &str, result: Option<AutoResult>) -> Result<Co
         c.settings.yuv444 = None;
         c.settings.mbps = None;
         c.settings.reliable = None;
+        c.settings.window = false;
         if mode == screen {
             c.settings.custom = None;
             c.settings.max_4k = false;

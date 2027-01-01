@@ -7,6 +7,13 @@ mod accounts;
 mod av_clock;
 mod app;
 mod autotest;
+mod crystal;
+mod crystal_lend;
+mod crystal_pads;
+mod crystal_ps;
+mod crystal_session;
+mod crystal_settings;
+mod crystal_steps;
 mod hdr;
 #[cfg(feature = "device")]
 mod device;
@@ -24,6 +31,8 @@ mod ps;
 mod station_offer;
 mod ui;
 mod welcome;
+
+use kybernow_ui::computer;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
