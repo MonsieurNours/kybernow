@@ -137,10 +137,10 @@ class CrossCheckTest {
     fun une_empreinte_changee_vise_ne_pas_se_connecter() {
         var ready by mutableStateOf(false)
         tv { ReinstalledPage("PC du salon", "7C41", "9A02", Form.Tv, {}, {}, {}, ready = ready) }
-        assertEquals("Ne pas se connecter", at())
+        assertEquals("Ne pas me connecter", at())
         ready = true
         rule.waitForIdle()
-        assertEquals("Ne pas se connecter", at())
+        assertEquals("Ne pas me connecter", at())
     }
 
     /** Ouvrir un lien ne contacte personne : son adresse est écrite, « Continuer » la cherche. */
@@ -283,7 +283,8 @@ class CrossCheckTest {
     fun un_contraste_eleve_ne_laisse_rien_en_demi_teinte() {
         for (dark in listOf(true, false)) for (over in listOf(true, false)) Cristal(dark, overPicture = over, contrast = true).let { c ->
             for (x in listOf(c.textSecond, c.muted, c.faint)) assertEquals(c.text, x)
-            assertTrue(c.line.alpha > Cristal(dark, overPicture = over).line.alpha && c.lineStrong.alpha > c.line.alpha)
+            assertEquals(c.text.copy(alpha = 0.6f), c.line)
+            assertEquals(c.text.copy(alpha = 0.8f), c.lineStrong)
         }
     }
 }

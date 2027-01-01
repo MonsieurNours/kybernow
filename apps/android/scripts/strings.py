@@ -474,6 +474,7 @@ S = [
 ("ps_input_button4", "Bouton 4", "Button 4"),
 ("ps_input_button5", "Bouton 5", "Button 5"),
 ("ps_input_space", "Espace", "Space"),
+("ps_keep_picture_help", "Elle sert de fond à cette console sur l'accueil, et reste sur cet appareil.", "It is this console's background on the home screen, and stays on this device."),
 # Caméra de l'appareil (docs/link-ui.md, « Caméra de l'appareil »)
 ("camera_indicator", "● Caméra", "● Camera"),
 ("camera_front", "Caméra avant", "Front camera"),

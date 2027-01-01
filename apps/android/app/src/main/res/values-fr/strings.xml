@@ -375,6 +375,7 @@
     <string name="ps_input_button4">Bouton 4</string>
     <string name="ps_input_button5">Bouton 5</string>
     <string name="ps_input_space">Espace</string>
+    <string name="ps_keep_picture_help">Elle sert de fond à cette console sur l\'accueil, et reste sur cet appareil.</string>
     <string name="camera_indicator">● Caméra</string>
     <string name="camera_front">Caméra avant</string>
     <string name="camera_back">Caméra arrière</string>

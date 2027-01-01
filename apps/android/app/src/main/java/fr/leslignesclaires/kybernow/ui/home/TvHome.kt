@@ -186,7 +186,7 @@ fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, 
                 ) {
                     var n = 0
                     // Une rangée plus longue que l'écran avance avec le focus : 260 points par ordinateur, 18 entre deux.
-                    items.forEachIndexed { i, x -> if (i != at) key(x.id) { val rank = n++; TvComputer(x, { a.go(i) }, mark(TvFocus.Others, rank)) { f -> if (f) slide = max(0f, rank * 278f + 260 - 1700) } } }
+                    items.forEachIndexed { i, x -> key(x.id) { if (i != at) { val rank = n++; TvComputer(x, { a.go(i) }, mark(TvFocus.Others, rank)) { f -> if (f) slide = max(0f, rank * 278f + 260 - 1700) } } } }
                 }
             }
         }

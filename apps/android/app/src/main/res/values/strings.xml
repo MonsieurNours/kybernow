@@ -375,6 +375,7 @@
     <string name="ps_input_button4">Button 4</string>
     <string name="ps_input_button5">Button 5</string>
     <string name="ps_input_space">Space</string>
+    <string name="ps_keep_picture_help">It is this console\'s background on the home screen, and stays on this device.</string>
     <string name="camera_indicator">● Camera</string>
     <string name="camera_front">Front camera</string>
     <string name="camera_back">Back camera</string>

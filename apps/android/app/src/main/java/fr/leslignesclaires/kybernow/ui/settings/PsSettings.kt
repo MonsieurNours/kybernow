@@ -163,7 +163,7 @@ fun ConsoleSettingsContent(
         kbps?.let { Setting("ps.debit.valeur", "", "", Control.Level(it / 1000, 2, 100, 1, "Mbit/s") { v -> save { o -> o.put("bitrate_kbps", v * 1000) } }) },
         if (c.ps5) Setting("ps.format", g("videoFormat"), g(when (codec) { "h264" -> "noHdr"; "h265" -> "sharperThanH264At"; else -> "h265IfThisDevice" }), Control.Choice(codecs.map { Option(it.second) }, codecs.indexOfFirst { it.first == codec }) { i -> save { it.put("codec", codecs[i].first) } })
         else Setting("ps.format", g("videoFormat"), g("thePs4OnlySendsH"), Control.Fact("H.264", mono = true)),
-        Setting("ps.garder", t.settings("setting.garder.label"), "", Control.Switch(c.keepPicture) { on -> update { it.copy(keepPicture = on) } }),
+        Setting("ps.garder", t.settings("setting.garder.label"), stringResource(R.string.ps_keep_picture_help), Control.Switch(c.keepPicture) { on -> update { it.copy(keepPicture = on) } }),
     ))), card = { TvFacts(g("picture"), listOf(g("resolution") to sizes.first { it.first == size }.second, g("framesPerSecond") to g("fps", "x" to "${settings.optInt("fps", 60)}"), g("bitrate") to if (kbps == null) g("auto") else g("mbitS", "x" to "${kbps / 1000}"))) })
 
     // Clavier et souris
