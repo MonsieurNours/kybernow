@@ -14,7 +14,7 @@ use kybernow_core::share::{self, DecoderCaps, Found, JoinRequest, JoinTarget, Sh
 
 use crate::{KN_ERROR, KN_OK, KnConsole, console_result, failure, give, give_to, optional, text};
 
-/// Refus de « Rejoindre » (`kn_share_join`), en plus des codes des autres
+/// Refus de « Rejoindre » (`kn_share_join_anywhere`), en plus des codes des autres
 /// appels : aucun partage avec ce code sur le réseau, partage complet (quatre
 /// invités au plus), trop d'essais (10 par minute et par adresse), format de
 /// l'image de l'hôte que l'appareil ne lit pas. `error` : le texte à montrer.
@@ -140,7 +140,7 @@ pub extern "C" fn kn_share_role_with_kbm(role_code: i32, kbm: bool) -> i32 {
 }
 
 /// « Qualité de l'image » d'un invité (`kn_session_set_share_quality`,
-/// `kn_share_quality_label`) ; dans `request_json` de `kn_share_join`, le
+/// `kn_share_quality_label`) ; dans `request_json` de `kn_share_join_anywhere`, le
 /// nom (`quality` : `auto`, `host`, `2160p60`, `1080p60`, `720p30`). Ordre
 /// des menus : Auto, comme l'hôte, 4K · 60 Hz, 1080p, 720p (les codes ne le
 /// suivent pas : 2160p60 est venu après).
@@ -163,7 +163,7 @@ pub extern "C" fn kn_share_quality_label(quality: i32) -> *mut c_char {
 }
 
 /// « Auto » : ce que l'appareil sait afficher et décoder, à mettre dans
-/// `auto` de `request_json` (`kn_share_join`) avec `"quality": "auto"`.
+/// `auto` de `request_json` (`kn_share_join_anywhere`) avec `"quality": "auto"`.
 /// `screen_json` : l'écran de l'appareil (celui de la fenêtre ; comme une
 /// entrée de `screens.list` : `pixel_width`, `pixel_height`, `refresh`) ;
 /// `decoder_json` : `{hevc, hevc444, av1, max_width, max_height, max_fps}`
@@ -195,10 +195,15 @@ pub unsafe extern "C" fn kn_share_image_label(image_json: *const c_char) -> *mut
 
 // MARK: - Rejoindre
 
-/// « Rejoindre » : envoie le code à ces Stations à la fois et rend la
-/// première qui l'accepte. `targets_json` : `[{"host", "port",
-/// "fingerprint"}]` (les ordinateurs trouvés sur le réseau, comme pour
-/// l'appairage, ou celui du lien ; `fingerprint` facultatif) ;
+/// « Rejoindre » avec un code tapé, sur le réseau **et hors de chez soi**
+/// (docs/relais.md). Les relais disent à quelle Station est ce code, et il ne
+/// part qu'à elle : sur le réseau, sinon par le tunnel. Sans réponse d'un
+/// relais, il ne part qu'aux ordinateurs déjà ajoutés.
+/// `targets_json` : `[{"host", "port", "fingerprint", "known"}]`, les
+/// ordinateurs trouvés sur le réseau, et ceux de l'app avec l'empreinte gardée
+/// et `"known": true` ; `relays_json` : `["relais.exemple.org:9443", …]`, ceux
+/// des ordinateurs connus (`info.relay.server`), le relais public,
+/// `share.kybernow.app`, étant toujours interrogé en plus ;
 /// `request_json` : `{"code" (six chiffres), "name" (le prénom), "device"
 /// (l'identifiant de l'appareil), "app" (mac, ios, tvos), "quality" (`auto`
 /// par défaut, `host`, `1080p60`, `720p30`), "auto" (pour `auto` :
@@ -207,59 +212,12 @@ pub unsafe extern "C" fn kn_share_image_label(image_json: *const c_char) -> *mut
 /// un format de l'hôte que l'appareil ne lit pas n'empêche pas d'entrer
 /// (Kyber lui fait une image à part dans un format qu'il lit) ; seul un
 /// appareil qui ne lit aucun format possible repart (`KN_SHARE_UNREADABLE`).
-/// `out` : `{"target": {host, port, fingerprint}, "joined": {…}}` : `target` donne
-/// `console_host`, `console_port` et `console_fingerprint` de la session,
-/// `joined` va tel quel dans `guest.joined` de `kn_session_start`. Bloquant
-/// (6 s au plus).
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn kn_share_join(
-    targets_json: *const c_char,
-    request_json: *const c_char,
-    capabilities_json: *const c_char,
-    out: *mut *mut c_char,
-    error: *mut *mut c_char,
-) -> i32 {
-    kybernow_core::ffi_guard!(crate::KN_ERROR => {
-        let targets: Vec<ShareTarget> = match serde_json::from_str(&text(targets_json)) {
-            Ok(t) => t,
-            Err(e) => {
-                give_to(error, e.to_string());
-                return KN_ERROR;
-            }
-        };
-        let request: JoinRequest = match serde_json::from_str(&text(request_json)) {
-            Ok(r) => r,
-            Err(e) => {
-                give_to(error, e.to_string());
-                return KN_ERROR;
-            }
-        };
-        let caps = optional(capabilities_json).and_then(|c| serde_json::from_str::<Capabilities>(&c).ok());
-        let result = match caps {
-            Some(caps) => share::join_checked(&targets, &request, caps),
-            None => share::join(&targets, &request),
-        };
-        match result {
-            Ok(found) => {
-                give_to(out, serde_json::to_string(&found).unwrap_or_default());
-                KN_OK
-            }
-            Err(e) => share_failure(e, out, error),
-        }
-    })
-}
-
-/// « Rejoindre » avec un code tapé, sur le réseau **et hors de chez soi**
-/// (docs/relais.md) : comme `kn_share_join`, plus `relays_json`
-/// (`["relais.exemple.org:9443", …]` : ceux des ordinateurs connus,
-/// `info.relay.server` ; le relais public, `share.kybernow.app`, est toujours
-/// interrogé en plus). Les relais disent à quelle Station est ce code, et il ne
-/// part qu'à elle : sur le réseau, sinon par le tunnel. Sans réponse d'un
-/// relais, il ne part qu'aux ordinateurs déjà ajoutés : dans `targets_json`,
-/// ceux qui ont `"known": true`, avec l'empreinte gardée. `out` :
-/// `{"joined": {target, joined}}` (comme `kn_share_join`) ou `{"pending":
-/// {route, guest, secret, expires}}` : « En attente de l'accord de l'hôte… »,
-/// à donner à `kn_share_wait` (ou `kn_share_cancel`). Bloquant (20 s au plus).
+/// `out` : `{"joined": {"target": {host, port, fingerprint}, "joined": {…}}}`
+/// (`target` donne `console_host`, `console_port` et `console_fingerprint` de
+/// la session, `joined` va tel quel dans `guest.joined` de
+/// `kn_session_start`) ou `{"pending": {route, guest, secret, expires}}` :
+/// « En attente de l'accord de l'hôte… », à donner à `kn_share_wait` (ou
+/// `kn_share_cancel`). Bloquant (20 s au plus).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kn_share_join_anywhere(
     targets_json: *const c_char,
@@ -361,9 +319,9 @@ fn watch_answer(r: Result<Found, ShareError>, out: *mut *mut c_char, error: *mut
 /// (Admin là où l'app le voit sur le réseau, nul sinon) ; `route_json` : par
 /// le relais (`kn_account_route`), nul sans ; `request_json` `{"app",
 /// "display" (facultatif : un `id` de `watch.screens`), "quality", "auto"}`
-/// (comme `kn_share_join`, sans code ni prénom) ; `capabilities_json` comme
-/// `kn_share_join`. Sur le réseau d'abord (1,5 s), sinon par le relais.
-/// `out` : `{"target", "joined"}` comme `kn_share_join` (`joined` va tel quel
+/// (comme `kn_share_join_anywhere`, sans code ni prénom) ; `capabilities_json` comme
+/// `kn_share_join_anywhere`. Sur le réseau d'abord (1,5 s), sinon par le relais.
+/// `out` : `{"target", "joined"}` comme `kn_share_join_anywhere` (`joined` va tel quel
 /// dans `guest.joined` de `kn_session_start`), avec `joined.watch` :
 /// `{"screens": [{id, index, width, height, refresh, primary}], "switch",
 /// "display"}`. Refus : `KN_SHARE_WATCH_UNSUPPORTED`, `KN_SHARE_LENT`,
@@ -440,7 +398,7 @@ pub unsafe extern "C" fn kn_share_cancel(pending_json: *const c_char) -> i32 {
 }
 
 /// L'invité repart avant d'avoir ouvert sa session (l'utilisateur annule) ;
-/// `found_json` : le `out` de `kn_share_join`. Une session d'invité, elle,
+/// `found_json` : le `joined` de `kn_share_join_anywhere`. Une session d'invité, elle,
 /// part seule. Bloquant.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kn_share_leave(found_json: *const c_char) -> i32 {
@@ -458,7 +416,7 @@ pub unsafe extern "C" fn kn_share_leave(found_json: *const c_char) -> i32 {
 /// Lit un lien de partage (`kybernow://join?host=…&port=…&fp=…&code=…`, ou
 /// le lien du client web) : `{"host", "port", "fingerprint", "code"}`, nul
 /// si ce n'en est pas un. `[{host, port, fingerprint}]` de ce JSON est la
-/// liste de `kn_share_join`.
+/// liste de `kn_share_join_anywhere`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kn_share_parse_link(url: *const c_char) -> *mut c_char {
     kybernow_core::ffi_guard!(null => {

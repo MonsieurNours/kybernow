@@ -514,7 +514,7 @@ An open share shows in the bar (a « 2 invités » / “2 guests” chip, from o
 | Incomplete code | « Le code a six chiffres. » | “The code has six digits.” |
 | Camera | denied: « KyberNow Link n'a pas accès à la caméra. Autorisez-la dans les Réglages, ou tapez le code. »; missing: « Pas de caméra disponible sur cet appareil. Tapez le code. » | “KyberNow Link can't access the camera. Allow it in Settings, or type the code.”; “No camera available on this device. Type the code.” |
 | Searching | « Recherche du partage… »: the code only goes to the Station that made it ([relais.en.md](relais.en.md#joining-with-a-code)) | “Looking for the share…” |
-| Unknown code | « Aucun partage avec ce code sur le réseau. » | “No share with this code on your network.” |
+| Unknown code | « Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite. » | “No share with this code. Ask for a new one, or open the link or QR code from the person inviting you.” |
 | Full | « Ce partage est complet (quatre invités au plus). » | “This share is full (four guests at most).” |
 | Too many tries (10 a minute) | « Trop d'essais de code : réessayez dans une minute. » | “Too many code attempts: try again in a minute.” |
 | Unreadable format (only if the device plays no possible format; otherwise it gets a picture it plays) | « Cet appareil ne lit pas l'image de cet ordinateur ({format}). » | “This device cannot play this computer's picture ({format}).” |

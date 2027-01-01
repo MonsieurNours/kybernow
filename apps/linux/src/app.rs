@@ -1408,7 +1408,7 @@ pub struct JoinState {
     /// Prêt de l'ordinateur : l'emprunt attend l'accord de l'hôte, dont c'est le prénom (« En attente de {hôte}… »,
     /// avec `waiting`).
     pub wait_host: Option<String>,
-    /// Le refus du cœur (« Aucun partage avec ce code sur le réseau. »…).
+    /// Le refus du cœur (« Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite. »…).
     pub message: Option<String>,
     /// Ouvert par un lien de partage : le code part à sa seule Station (et à son relais), tant que le code tapé est le
     /// sien.
@@ -9673,8 +9673,8 @@ pub(crate) mod tests {
         let attempt = app.join.attempt;
         app.join_failed(attempt + 1, "autre".into());
         assert!(app.join.busy && app.join.message.is_none());
-        app.join_failed(attempt, "Aucun partage avec ce code sur le réseau.".into());
-        assert!(!app.join.busy && app.join.message.as_deref() == Some("Aucun partage avec ce code sur le réseau."));
+        app.join_failed(attempt, "Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite.".into());
+        assert!(!app.join.busy && app.join.message.as_deref() == Some("Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite."));
         // Taper efface le message ; B abandonne : l'accueil, et la recherche en vol n'ouvre plus rien.
         app.nav(Nav::Erase);
         app.join.busy = true;

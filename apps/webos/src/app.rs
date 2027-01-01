@@ -1083,7 +1083,7 @@ pub struct JoinState {
     pub returning: bool,
     /// Prêt de l'ordinateur : l'emprunt attend l'accord de l'hôte, dont c'est le prénom (« En attente de {hôte}… »).
     pub wait_host: Option<String>,
-    /// Le refus du cœur (« Aucun partage avec ce code sur le réseau. »…).
+    /// Le refus du cœur (« Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite. »…).
     pub message: Option<String>,
     /// Ouvert par un lien de partage : le code part à sa seule Station (et à son relais), tant que le code tapé est le
     /// sien.

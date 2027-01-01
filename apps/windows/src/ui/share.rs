@@ -208,7 +208,7 @@ impl From<String> for Refusal {
 /// l'ordinateur avec le ticket, `invite_redeem`, même avec quatre sessions
 /// ouvertes), ou le texte du refus (« Quatre ordinateurs au plus… » pour un
 /// partage ou un prêt quand quatre sessions sont ouvertes ; sinon celui du cœur :
-/// « Aucun partage avec ce code sur le réseau. », « Ce partage est complet… »,
+/// « Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite. », « Ce partage est complet… »,
 /// « Trop d'essais… », « Le relais ne répond pas. », « Trop de demandes en
 /// attente… »). Le format de l'image de l'hôte n'en est plus un : un format que
 /// ce PC ne lit pas lui vaut une image à part. Bloque 8 s au plus, sans compter

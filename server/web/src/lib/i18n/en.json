@@ -1142,7 +1142,7 @@
       "name": "Your name",
       "submit": "Join",
       "looking": "Looking for the share…",
-      "noShare": "No share with this code on your network.",
+      "noShare": "No share with this code. Ask for a new one, or open the link or QR code from the person inviting you.",
       "invite": "This code adds the computer in the KyberNow Link app.",
       "full": "This share is full (four guests at most).",
       "tooMany": "Too many code attempts: try again in a minute.",

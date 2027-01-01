@@ -1104,7 +1104,7 @@ fn lenient_end<'de, D: Deserializer<'de>>(d: D) -> Result<Option<ShareEnd>, D::E
 #[derive(Debug)]
 pub enum ShareError {
     /// Aucune Station n'a ce code (404 `no_share`, ou personne n'a répondu) :
-    /// « Aucun partage avec ce code sur le réseau. »
+    /// « Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite. »
     NoShare,
     /// 409 `full` : « Ce partage est complet (quatre invités au plus). »
     Full,
@@ -1399,7 +1399,7 @@ const JOIN_TIMEOUT: Duration = Duration::from_secs(6);
 /// ne répond, ou qu'il n'y en a pas) ; une seule Station essayée : son
 /// erreur telle quelle (Admin injoignable, certificat changé). Bloquant
 /// (6 s au plus).
-pub fn join(targets: &[ShareTarget], req: &JoinRequest) -> Result<Found, ShareError> {
+fn join(targets: &[ShareTarget], req: &JoinRequest) -> Result<Found, ShareError> {
     join_with(targets, req, late_leave, |t, r| {
         let console = Console::guest(&t.host, t.port, t.fingerprint.clone());
         let joined = console.share_join(r);
@@ -2001,7 +2001,7 @@ mod tests {
         let u = ShareEnd::Unreadable { format: "HEVC".into() };
         assert_eq!(u.text(Lang::Fr, "Léa"), "Cet appareil ne lit pas l'image de cet ordinateur (HEVC).");
         assert_eq!(u.text(Lang::En, "Léa"), "This device cannot play this computer's picture (HEVC).");
-        assert_eq!(ShareError::NoShare.text(Lang::Fr), "Aucun partage avec ce code sur le réseau.");
+        assert_eq!(ShareError::NoShare.text(Lang::Fr), "Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite.");
         assert_eq!(ShareError::Full.text(Lang::En), "This share is full (four guests at most).");
         assert_eq!(ShareError::Unavailable.text(Lang::Fr), "Le partage n'est pas disponible pour le moment : réessayez dans un instant.");
         assert!(matches!(crate::console::share_refusal_for_tests(503, &serde_json::json!({})), ShareError::Unavailable));

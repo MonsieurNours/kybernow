@@ -514,7 +514,7 @@ Un partage ouvert se voit dans la barre (pastille « 2 invités » / “2 guests
 | Code incomplet | « Le code a six chiffres. » | “The code has six digits.” |
 | Caméra | refusée : « KyberNow Link n'a pas accès à la caméra. Autorisez-la dans les Réglages, ou tapez le code. » ; absente : « Pas de caméra disponible sur cet appareil. Tapez le code. » | “KyberNow Link can't access the camera. Allow it in Settings, or type the code.”; “No camera available on this device. Type the code.” |
 | Recherche | « Recherche du partage… » : le code ne part qu'à la Station qui l'a créé ([relais.md](relais.md#rejoindre-avec-un-code)) | “Looking for the share…” |
-| Code inconnu | « Aucun partage avec ce code sur le réseau. » | “No share with this code on your network.” |
+| Code inconnu | « Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite. » | “No share with this code. Ask for a new one, or open the link or QR code from the person inviting you.” |
 | Complet | « Ce partage est complet (quatre invités au plus). » | “This share is full (four guests at most).” |
 | Trop d'essais (10 par minute) | « Trop d'essais de code : réessayez dans une minute. » | “Too many code attempts: try again in a minute.” |
 | Format illisible (seulement si l'appareil ne lit aucun format possible ; sinon il reçoit une image qu'il lit) | « Cet appareil ne lit pas l'image de cet ordinateur ({format}). » | “This device cannot play this computer's picture ({format}).” |

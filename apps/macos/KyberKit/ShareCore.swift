@@ -490,7 +490,7 @@ public struct ShareWatch: Sendable, Equatable {
 
 /// Un refus de « Rejoindre », avec le texte du cœur à montrer tel quel.
 public enum ShareJoinError: LocalizedError, Sendable, Equatable {
-    /// Aucun partage avec ce code sur le réseau.
+    /// Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite.
     case noShare(String)
     /// Quatre invités au plus.
     case full(String)
