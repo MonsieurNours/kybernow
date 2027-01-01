@@ -86,6 +86,8 @@ struct HomeLent: View {
                 }
                 if low { LyingTitles(host: host, shelf: shelf, titles: app.titles, off: board.off, app: app) } else {
                     PhoneTitles(host: host, shelf: shelf, titles: app.titles, off: board.off, app: app, lent: board.lentOut)
+                        // D'un bord à l'autre, comme à l'accueil.
+                        .padding(.horizontal, -24 * u)
                 }
             }
             .padding(.top, 26 * u)
@@ -193,7 +195,7 @@ struct TouchLendColumn: View {
             .accessibilityElement(children: .combine)
             KNText(words(facts.title, c, now), .title(size, leading: 1.02, tracking: -0.03), wrap: .balance, align: align)
                 .padding(.top, 12 * u).padding(.bottom, 14 * u).accessibilityAddTraits(.isHeader)
-            if let t = facts.text { KNText(words(t, c, now), .body(phone ? 16.5 : 18), color: kn.textSecond, wrap: center ? .balance : .plain, align: align).frame(maxWidth: 576 * u) }
+            if let t = facts.text { KNText(words(t, c, now), .body(phone ? 16.5 : 18), color: kn.textSecond, wrap: center ? .balance : .plain, align: align).frame(maxWidth: 576 * u, alignment: center ? .center : .leading) }
             if let c, facts.bar { LendBar(part: c.part(now), warns: c.warns).frame(maxWidth: (phone ? 260 : 440) * u).frame(height: 12 * u).padding(.top, (phone ? 18 : 22) * u) }
             if facts.working { LendWorking().frame(maxWidth: (phone ? 220 : 300) * u).frame(height: 8 * u).padding(.top, (facts.text == nil ? 14 : 28) * u) }
             if let t = facts.small { KNText(t, .body(), color: kn.muted, align: align).padding(.top, 12 * u) }
