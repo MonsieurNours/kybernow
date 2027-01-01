@@ -15,7 +15,7 @@ Le 29/12/2026, un écran 4K à 160 Hz s'est bloqué pendant une session. La caus
 5. Le pointeur de l'ordinateur, en mode jeu, est posé à sa dernière place connue avec chaque image. Au départ d'une session, l'image du bloc s'efface dans la vidéo : sa couche attend au-dessus, le temps que deux images la portent, puis s'en va.
 6. Tant que le bloc est là (connexion, plongée, échec, fin), c'est lui qui porte les textes. Il se dessine au plus à 1 920 pixels de large : sur Mac, son image est agrandie dans une surface à la définition de l'écran, puis les textes s'y posent au pixel près (`OverlayTop`, `CrystalBlock.setTop`). L'iPhone et l'Apple TV, qui partagent ce bloc, gardent leur chemin d'avant.
 7. D'une page à l'autre, le fondu des maquettes (180 ms) est fait par la puce graphique. La vue dit elle-même quelle page elle vient de dessiner (`StagePageKey`) : jamais l'ancien texte sous le nouveau nom.
-8. Une connexion qui se coupe ou qui reprend en session garde la dernière image de la vidéo, et c'est elle qui porte la fenêtre ou la capsule.
+8. Une connexion qui se coupe ou qui reprend en session garde la dernière image de la vidéo, et c'est elle qui porte la fenêtre ou la capsule. Le nouveau flux ne prend la couche qu'à sa première image : d'ici là, l'ancien rendu continue de tracer.
 9. La vidéo mène. L'image affichée n'est redessinée que si la vidéo n'en a pas donné depuis un soixantième de seconde.
 
 Allumé d'office dès qu'un écran de la session est à cadence variable, éteint ailleurs ; une fenêtre qui change d'écran suit. Un repli sans ligne dans les réglages : `defaults write <app> surfacesPeintes -bool NO` rend l'ancien affichage et l'ancien ordre du plein écran, `YES` trace sur tous les écrans, `defaults delete <app> surfacesPeintes` rend le choix à l'écran. Au lancement, `-surfacesPeintes YES` vaut pour cette fois. Le journal dit au départ de chaque session lequel sert, sur quel écran et à quelle cadence. Si le bloc ne peut pas se dessiner (pas de Metal) ou si l'image s'arrête (écran bloqué), la vue de cet écran se montre de nouveau ; le bouton flottant reste dans l'image du sien.
@@ -31,6 +31,8 @@ Le pointeur de l'ordinateur part avec les images de la vidéo. Seul, il ne fait 
 ## Le plein écran dès le clic
 
 Les textes étant dans l'image, la fenêtre passe en plein écran dès le clic, comme sur un écran fixe, et la plongée est celle des maquettes. À la fin, l'image se referme dans le bloc en plein écran, puis la fenêtre en sort. Les consoles font de même.
+
+Si l'écran n'affiche plus rien pendant deux secondes alors que le bloc lui envoie des images (connexion, échec, fin), le bloc s'arrête, la fenêtre sort du plein écran, puis il reprend dans la fenêtre. La connexion, elle, continue. Jamais quand l'écran dort, que le Mac est verrouillé ou que la fenêtre est cachée : ce sont les règles de la vidéo.
 
 ## Le repli : l'ancien dessin
 

@@ -203,6 +203,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
             if self?.phase == .streaming { self?.scene.isHidden = true }
         }
         scene.onFall = { [weak self] in self?.followPainter() }
+        scene.onStuck = { [weak self] in self?.scene.leaveStuckScreen(self?.window) }
         scene.prepare(BlockScene(id: console.id, stele: true, tint: .rubis, dark: stageDark, picture: picture), kind: .console)
         input.frame = container.bounds
         input.autoresizingMask = [.width, .height]
@@ -698,6 +699,12 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
                     if note.name == NSApplication.didResignActiveNotification { self?.input.releaseAll() }
                     self?.updateChrome()
                 }
+            })
+        }
+        // L'écran ou sa cadence change : le tracé dans l'image en dépend.
+        for (name, object) in [(NSApplication.didChangeScreenParametersNotification, nil), (NSWindow.didChangeScreenNotification, window)] as [(Notification.Name, Any?)] {
+            observers.append(center.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.followPainter() }
             })
         }
         for name in [Notification.Name.GCControllerDidConnect, .GCControllerDidDisconnect] {

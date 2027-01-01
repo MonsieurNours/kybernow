@@ -69,6 +69,10 @@ final class CrystalBlock: @unchecked Sendable {
     private var top: Top?
     /// Le bloc ne se dessine plus (images fixes) : il ne porte plus rien. Sur le fil de l'interface.
     var onFall: (() -> Void)?
+    /// Chaque image qui part, ou nil quand l'écran n'a pas rendu de surface : pour savoir s'il les montre. Sur le fil du bloc.
+    var onDrawable: ((CAMetalDrawable?) -> Void)?
+    /// L'écran ne montre plus rien : plus d'image vers lui. Les phases avancent quand même.
+    private var halted = false
     #endif
     /// Le dessin est en panne : l'image fixe est là pour de bon, pas seulement le temps que la vignette grandisse.
     private var failed = false
@@ -197,6 +201,7 @@ final class CrystalBlock: @unchecked Sendable {
     #if os(macOS)
     /// Nil : le bloc seul, comme sur les autres appareils.
     func setTop(_ t: Top?) { change { $0.top = t } }
+    func setHalted(_ on: Bool) { change { $0.halted = on } }
     #endif
     func setAlive(_ on: Bool) { change { kn_block_set_alive($0.state, on) } }
     /// À demi éteint, pour les pages d'attente et d'échec : de 0, éteint, à 1, en ligne ; même courbe que `setAlive`.
@@ -325,7 +330,7 @@ final class CrystalBlock: @unchecked Sendable {
             leave()
         } else if Self.single, now == .handing, metal != nil || last != nil {
             hand(f)
-        } else if draws, size.width > 0 {
+        } else if draws, drawing, size.width > 0 {
             if let last { CrystalBlockStill.quietly { last.removeFromSuperlayer() }; self.last = nil }
             do { try paint(f, now) } catch { NSLog("bloc : %@", String(describing: error)); fall(); dirty = true }
         }
@@ -338,6 +343,14 @@ final class CrystalBlock: @unchecked Sendable {
         if metal != nil, top?.moving() == true { return }
         #endif
         if !f.moving, !dirty { sleep() }
+    }
+
+    private var drawing: Bool {
+        #if os(macOS)
+        return !halted
+        #else
+        return true
+        #endif
     }
 
     /// Prépare l'image et demande une surface ; `got` l'y dessine.
@@ -379,6 +392,9 @@ final class CrystalBlock: @unchecked Sendable {
         asking = false
         guard surface === metal, let engine, let f = latest else { return }
         let s = pixels(f)
+        #if os(macOS)
+        if d == nil { onDrawable?(nil) }
+        #endif
         guard let d, d.texture.width == Int(s.width), d.texture.height == Int(s.height) else {
             if d != nil { dirty = true; wake() }
             return
@@ -387,6 +403,7 @@ final class CrystalBlock: @unchecked Sendable {
         do {
             #if os(macOS)
             let over = top?.draw
+            onDrawable?(d)
             #else
             let over: CrystalBlockEngine.Over? = nil
             #endif

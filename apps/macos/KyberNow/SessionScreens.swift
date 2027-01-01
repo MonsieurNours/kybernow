@@ -151,6 +151,17 @@ enum FullScreenForPicture {
     }
 }
 
+extension DiveScene {
+    /// Le bloc n'affiche plus rien depuis 2 s (connexion, échec, fin) : la règle de la vidéo. En plein écran, la
+    /// fenêtre en sort, puis le bloc reprend dans la fenêtre ; la connexion, elle, n'a pas cessé.
+    func leaveStuckScreen(_ window: NSWindow?) {
+        let verdict = window.map { ScreenState.now($0).verdict }
+        guard !isHidden, let window, verdict == .stop else { return again(rearm: verdict == .wait) }
+        KyberLog.app.error("bloc : rien d'affiché en 2 s (\(OverlayLog.place(window), privacy: .public)), sortie du plein écran")
+        FullScreenLine.shared.leave(window) { [weak self] in self?.again(rearm: true) }
+    }
+}
+
 /// Un écran de ce Mac dans la session.
 @MainActor
 final class ScreenSurface {

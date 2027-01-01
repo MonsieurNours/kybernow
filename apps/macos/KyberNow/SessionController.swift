@@ -1104,6 +1104,7 @@ final class SessionController: NSObject, ObservableObject {
         chrome.frame = container.bounds
         chrome.autoresizingMask = [.width, .height]
         scene.onFall = { [weak self] in self?.updateCompositing() }
+        scene.onStuck = { [weak self] in self?.scene.leaveStuckScreen(self?.window) }
         mount(chrome, in: container, painted: SurfacePainter.possible)
         // Le bouton flottant, au-dessus de tout, caché tant qu'il n'a pas lieu d'être.
         let button = FloatingMenuButton(hostID: host.id, tint: host.crystal)
@@ -1533,6 +1534,7 @@ final class SessionController: NSObject, ObservableObject {
         phase = .connecting
         mount(chrome, in: container, painted: true)
         painter?.scale = { scale }
+        scene.onStuck = { [weak self] in self?.scene.leaveStuckScreen(container.window) }
         compositing = objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.updateCompositing() }
         steps.at(.connecting)
         updateCompositing()
@@ -1540,10 +1542,13 @@ final class SessionController: NSObject, ObservableObject {
         return (chrome, scene)
     }
     private var trialPixels: CGFloat?
+    private var retried: (() -> Void)?
     func trialStep(_ s: CrystalSteps.Stage) { steps.at(s) }
     /// La première image, l'image coupée, l'échec.
     func trialReveal() { revealedAt = Date(); enter() }
     func trialPage(_ page: StagePage) { lendPage = page; phase = .failed("") }
+    /// « Réessayer » d'un essai : jamais une vraie session.
+    var trialRetry: (() -> Void)? { get { retried } set { retried = newValue } }
     func trialCut() { phase = .reconnecting(1) }
     func trialFail(_ text: String) { showProblem(text); phase = .failed(text) }
     /// L'ancien affichage, pour comparer.
@@ -3031,6 +3036,8 @@ final class SessionController: NSObject, ObservableObject {
     private func screensChanged() {
         // HDR : tout de suite (fenêtre glissée sur un autre écran, écran branché).
         if isLive { updateDeviceHDR() }
+        // Le tracé aussi : il dépend de la cadence de l'écran, et la connexion peut durer sans rien annoncer.
+        updateCompositing()
         screenCheck?.cancel()
         screenCheck = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(800))
@@ -4217,6 +4224,9 @@ final class SessionController: NSObject, ObservableObject {
 
     /// « Réessayer » : la même connexion, dans une nouvelle session.
     func retry() {
+        #if DEBUG
+        if let trialRetry { return trialRetry() }
+        #endif
         // Un titre jamais arrivé jusqu'à l'image est encore voulu.
         let again = host, title = revealedAt == nil ? wantedTitle : nil
         finish()

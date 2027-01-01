@@ -15,7 +15,7 @@ On 29/12/2026, a 160 Hz 4K display froze during a session. The cause is not prov
 5. The computer's pointer, in game mode, is placed at its last known position with each picture. At the start of a session, the block's picture fades inside the video: its layer waits above until two pictures carry it, then leaves.
 6. While the block is there (connection, dive, failure, end), it carries the text. It is drawn at 1,920 pixels wide at most: on the Mac, its picture is enlarged into a surface at the display's own definition, then the text is placed on it pixel for pixel (`OverlayTop`, `CrystalBlock.setTop`). The iPhone and the Apple TV, which share this block, keep their former path.
 7. From one page to the next, the mockups' fade (180 ms) is done by the GPU. The view itself says which page it has just drawn (`StagePageKey`): never the old text under the new name.
-8. A connection that drops or resumes during a session keeps the video's last picture, which carries the window or the capsule.
+8. A connection that drops or resumes during a session keeps the video's last picture, which carries the window or the capsule. The new stream takes the layer only with its first picture: until then, the former renderer keeps drawing.
 9. The video leads. The picture on screen is redrawn only if the video has not provided one for a sixtieth of a second.
 
 On by default as soon as one of the session's displays has a variable rate, off elsewhere; a window that changes display follows. A fallback with no line in the settings: `defaults write <app> surfacesPeintes -bool NO` brings back the former display and the former full-screen order, `YES` draws in the picture on every display, `defaults delete <app> surfacesPeintes` lets the display decide again. At launch, `-surfacesPeintes YES` counts for that run only. When each session starts, the log says which one is in use, on which display and at what rate. If the block cannot be drawn (no Metal) or the picture stops (frozen display), that display's view shows again; the floating button stays in the picture of its own.
@@ -31,6 +31,8 @@ The computer's pointer leaves with the video's pictures. On its own, it has the 
 ## Full screen from the click
 
 With the text in the picture, the window goes full screen from the click, as on a fixed display, and the dive is the mockups' own. At the end, the picture closes back into the block in full screen, then the window leaves it. Consoles do the same.
+
+If the display shows nothing for two seconds while the block is sending it pictures (connection, failure, end), the block stops, the window leaves full screen, then the block resumes in the window. The connection itself goes on. Never when the display is asleep, the Mac is locked or the window is hidden: these are the video's rules.
 
 ## The fallback: the former drawing
 

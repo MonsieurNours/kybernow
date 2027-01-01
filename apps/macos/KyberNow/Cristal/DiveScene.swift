@@ -50,6 +50,15 @@ final class DiveScene: NSView {
         let top = top
         block.setTop(on ? .init(scale: { top.scale }, moving: { top.moving }, draw: { top.draw($0, $1, $2) }) : nil)
     }
+    /// La garde de la vidéo, pour le bloc : deux secondes sans rien d'affiché, et il s'arrête. À qui l'écoute de
+    /// dire la suite : sortir du plein écran, ou reprendre (`again`).
+    let watch = PresentWatch()
+    var onStuck: (() -> Void)?
+    func again(rearm: Bool) {
+        if rearm { watch.rearm() }
+        block.setHalted(false)
+    }
+
     func lay(_ pieces: [OverlayPiece]) {
         top.set(carries ? pieces : [])
         if carries { block.refresh() }
@@ -69,6 +78,12 @@ final class DiveScene: NSView {
         surface.frame = bounds
         surface.autoresizingMask = [.width, .height]
         addSubview(surface)
+        let watch = watch
+        block.onDrawable = { watch.drew($0) }
+        watch.onStuck = { [weak self, weak block] in
+            block?.setHalted(true)
+            DispatchQueue.main.async { self?.onStuck?() }
+        }
         block.onFall = { [weak self] in MainActor.assumeIsolated { self?.fallen = true; self?.onFall?() } }
         block.onPhase = { [weak self] phase in MainActor.assumeIsolated { self?.phaseChanged(phase) } }
     }
