@@ -572,15 +572,24 @@ fn screens_file() -> PathBuf {
     home.join(".local/share/kybernow/station/kyber-screens.toml")
 }
 
-struct Owed {
-    slot: usize,
+struct Wanted {
     width: u32,
     height: u32,
     refresh: u32,
     hidpi: bool,
     place: (i32, i32),
+}
+
+struct Owed {
+    slot: usize,
+    wanted: Wanted,
     /// Ce que l'app montre en attendant.
     curtain: curtain::Curtain,
+}
+
+/// GNOME refuse toute capture tant que la session est verrouillée.
+fn refused(error: &str) -> bool {
+    error.contains("Session creation inhibited")
 }
 
 struct Agent {
@@ -601,6 +610,8 @@ struct Agent {
     /// Des écrans de l'ordinateur n'ont pas pu être capturés : à reprendre.
     missing: bool,
     tried: Instant,
+    /// Images d'attente faites : chacune a son tube.
+    curtains: u32,
 }
 
 impl Agent {
@@ -619,6 +630,7 @@ impl Agent {
             owed: Vec::new(),
             missing: false,
             tried: Instant::now(),
+            curtains: 0,
         })
     }
 
@@ -735,7 +747,15 @@ impl Agent {
         self.remove_virtual(slot);
         // Les écrans de l'ordinateur ne sont plus capturés pendant la session.
         self.stop_physicals();
-        self.add_virtual(slot, width, height, refresh, hidpi)
+        match self.add_virtual(slot, width, height, refresh, hidpi) {
+            // Connexion à un ordinateur déjà verrouillé : dû lui aussi.
+            Err(e) if refused(&e) => {
+                self.owe(slot, Wanted { width, height, refresh, hidpi, place: (0, 0) });
+                self.write_sources();
+                Ok(json!({ "id": VIRTUAL_ID_BASE + slot as u32 }))
+            }
+            made => made,
+        }
     }
 
     /// Un écran de plus à côté de ceux de l'ordinateur, qui restent allumés et
@@ -779,7 +799,7 @@ impl Agent {
             Err(e) => {
                 // Kyber garde les écrans de l'ordinateur s'il n'y a pas
                 // d'autre écran virtuel.
-                if self.virtuals.iter().all(Option::is_none) {
+                if !refused(&e) && self.virtuals.iter().all(Option::is_none) {
                     let _ = self.ensure_sources();
                 }
                 return Err(e);
@@ -826,13 +846,18 @@ impl Agent {
                 placed.push(Value::Null);
                 continue;
             };
-            let Some(v) = self.virtuals[slot].as_ref() else {
+            let (x, y) = (s["x"].as_i64().unwrap_or(0) as i32, s["y"].as_i64().unwrap_or(0) as i32);
+            let there = self.virtuals[slot].as_ref().map(|v| (v.width, v.height, v.refresh, v.hidpi));
+            let owed = self.owed.iter_mut().find(|o| o.slot == slot).map(|o| {
+                o.wanted.place = (x, y);
+                (o.wanted.width, o.wanted.height, o.wanted.refresh, o.wanted.hidpi)
+            });
+            let Some((width, height, refresh, hidpi)) = there.or(owed) else {
                 placed.push(Value::Null);
                 continue;
             };
-            let (x, y) = (s["x"].as_i64().unwrap_or(0) as i32, s["y"].as_i64().unwrap_or(0) as i32);
-            screens.push(LayoutScreen { slot, width: v.width, height: v.height, x, y, hidpi: v.hidpi });
-            placed.push(json!({ "id": id, "width": v.width, "height": v.height, "refresh": v.refresh, "x": x, "y": y }));
+            screens.push(LayoutScreen { slot, width, height, x, y, hidpi });
+            placed.push(json!({ "id": id, "width": width, "height": height, "refresh": refresh, "x": x, "y": y }));
         }
         let layout = Layout { screens, keep_others, beside: None, sized: false };
         self.layout = Some(layout.clone());
@@ -886,7 +911,7 @@ impl Agent {
                 let slot = id.wrapping_sub(VIRTUAL_ID_BASE) as usize;
                 let Some(v) = self.virtuals.get(slot).and_then(Option::as_ref) else {
                     // Verrouillé : il revient avec le même mode, Admin n'a rien à réparer.
-                    let o = self.owed.iter().find(|o| o.slot == slot);
+                    let o = self.owed.iter().find(|o| o.slot == slot).map(|o| &o.wanted);
                     return o.map_or(json!({ "width": 0, "height": 0, "refresh": 0 }), |o| json!({ "width": o.width, "height": o.height, "refresh": o.refresh }));
                 };
                 // Pas encore sur le bureau (pas de flux) : le mode demandé.
@@ -915,6 +940,16 @@ impl Agent {
             // nouvel écran, au même rang, à la nouvelle taille.
             let hidpi = hidpi.or(self.virtuals.get(slot).and_then(Option::as_ref).map(|v| v.hidpi)).unwrap_or(width >= HIDPI_FROM_WIDTH);
             self.create(&json!({ "slot": slot, "width": width, "height": height, "refresh": refresh, "hidpi": hidpi }))?;
+            return Ok(json!({ "width": width, "height": height, "refresh": refresh }));
+        }
+        // Verrouillé : il reviendra à cette taille.
+        if let Some(o) = self.owed.iter_mut().find(|o| o.slot == slot) {
+            let hidpi = hidpi.unwrap_or(o.wanted.hidpi);
+            (o.wanted.width, o.wanted.height, o.wanted.refresh, o.wanted.hidpi) = (width, height, refresh, hidpi);
+            if let Some(ls) = self.layout.as_mut().and_then(|l| l.screens.iter_mut().find(|ls| ls.slot == slot)) {
+                (ls.width, ls.height, ls.hidpi) = (width, height, hidpi);
+            }
+            self.write_sources();
             return Ok(json!({ "width": width, "height": height, "refresh": refresh }));
         }
         let v = self.virtuals.get_mut(slot).and_then(Option::as_mut).ok_or("écran virtuel inconnu")?;
@@ -995,7 +1030,7 @@ impl Agent {
                 let mut cast = self.recorder.monitor(&name);
                 // Déjà refusée (ordinateur verrouillé) : une fois par tour suffit.
                 for _ in 0..if self.missing { 0 } else { 6 } {
-                    if cast.is_ok() {
+                    if cast.as_ref().map_or_else(|e| refused(e), |_| true) {
                         break;
                     }
                     std::thread::sleep(Duration::from_millis(500));
@@ -1050,8 +1085,10 @@ impl Agent {
             gone += 1;
         } else {
             for slot in 0..self.virtuals.len() {
-                if self.virtuals[slot].as_ref().is_some_and(|v| lost.contains(&v.cast.key)) {
-                    self.owe(slot);
+                if self.virtuals[slot].as_ref().is_some_and(|v| lost.contains(&v.cast.key))
+                    && let Some(v) = self.virtuals[slot].take()
+                {
+                    self.owe(slot, Wanted { width: v.width, height: v.height, refresh: v.refresh, hidpi: v.hidpi, place: v.place });
                     gone += 1;
                 }
             }
@@ -1065,14 +1102,14 @@ impl Agent {
         }
     }
 
-    fn owe(&mut self, slot: usize) {
-        let Some(v) = self.virtuals[slot].take() else { return };
+    fn owe(&mut self, slot: usize, wanted: Wanted) {
         {
             let mut sh = self.shared.lock().unwrap();
             (sh.connectors[slot], sh.places[slot]) = (None, None);
         }
-        match curtain::Curtain::new(self.file.with_file_name(format!("verrou-{slot}"))) {
-            Ok(curtain) => self.owed.push(Owed { slot, width: v.width, height: v.height, refresh: v.refresh, hidpi: v.hidpi, place: v.place, curtain }),
+        self.curtains += 1;
+        match curtain::Curtain::new(self.file.with_file_name(format!("{}{slot}-{}", curtain::NAME, self.curtains))) {
+            Ok(curtain) => self.owed.push(Owed { slot, wanted, curtain }),
             Err(e) => log(&format!("image d'attente : {e}")),
         }
     }
@@ -1092,10 +1129,11 @@ impl Agent {
         }
         let (mut back, mut waiting) = (Vec::new(), Vec::new());
         for o in std::mem::take(&mut self.owed) {
-            match self.recorder.virtual_output(o.slot, o.width, o.height, o.hidpi) {
+            let w = &o.wanted;
+            match self.recorder.virtual_output(o.slot, w.width, w.height, w.hidpi) {
                 Ok((cast, connector)) => {
                     self.shared.lock().unwrap().connectors[o.slot] = connector;
-                    self.virtuals[o.slot] = Some(Virtual { cast, width: o.width, height: o.height, refresh: o.refresh, hidpi: o.hidpi, place: o.place });
+                    self.virtuals[o.slot] = Some(Virtual { cast, width: w.width, height: w.height, refresh: w.refresh, hidpi: w.hidpi, place: w.place });
                     back.push(o);
                 }
                 Err(_) => waiting.push(o),
@@ -1167,7 +1205,7 @@ impl Agent {
             }
         }
         for o in &self.owed {
-            entry(VIRTUAL_ID_BASE + o.slot as u32, &named(o.slot), &o.curtain.source(), curtain::FRAMERATE, o.width, o.height, o.place);
+            entry(VIRTUAL_ID_BASE + o.slot as u32, &named(o.slot), &o.curtain.source(), curtain::FRAMERATE, o.wanted.width, o.wanted.height, o.wanted.place);
         }
         let tmp = self.file.with_extension("toml.tmp");
         if let Some(dir) = self.file.parent() {
@@ -1245,6 +1283,8 @@ fn main() {
     }
     // Kyber a ses écrans dès le lancement (ceux de l'ordinateur).
     let started = Instant::now();
+    // Un agent tombé pendant un verrouillage laisse ses tubes.
+    curtain::clear(&agent.file);
     if let Err(e) = agent.ensure_sources() {
         log(&format!("écrans de l'ordinateur : {e}"));
     }

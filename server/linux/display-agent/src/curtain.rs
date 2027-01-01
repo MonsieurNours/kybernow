@@ -2,13 +2,13 @@
 //!
 //! GNOME ferme toutes les captures en se verrouillant, et en refuse de
 //! nouvelles jusqu'au déverrouillage. Kyber reçoit à la place un fond uni et
-//! un texte (correctif 0108) ; refermer le tube arrête ce flux, et l'app
-//! reprend l'image de l'écran revenu.
+//! un texte (correctif 0108). Refermer le tube finit l'image d'attente : Kyber
+//! passe alors à l'écran revenu dans le même flux, sans rien demander à l'app.
 
 use std::io::Write;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::OpenOptionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -18,6 +18,17 @@ const SIDE: usize = 16;
 const GREY: u8 = 26;
 const EVERY: Duration = Duration::from_millis(250);
 pub const FRAMERATE: &str = "4/1";
+/// Le début du nom des tubes, à côté du fichier des écrans.
+pub const NAME: &str = "verrou-";
+
+/// Les tubes d'un agent d'avant.
+pub fn clear(screens: &Path) {
+    for old in screens.parent().and_then(|d| std::fs::read_dir(d).ok()).into_iter().flatten().flatten() {
+        if old.file_name().to_string_lossy().starts_with(NAME) {
+            let _ = std::fs::remove_file(old.path());
+        }
+    }
+}
 
 pub struct Curtain {
     path: PathBuf,
@@ -98,5 +109,18 @@ mod tests {
         assert!(!path.exists());
         let mut rest = Vec::new();
         assert!(reader.read_to_end(&mut rest).is_ok(), "fermé, pas bloqué");
+    }
+
+    #[test]
+    fn les_tubes_d_avant_s_effacent() {
+        let dir = std::env::temp_dir().join(format!("kn-tubes-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for f in ["verrou-0-3", "verrou-1", "kyber-screens.toml"] {
+            std::fs::write(dir.join(f), "").unwrap();
+        }
+        clear(&dir.join("kyber-screens.toml"));
+        let left: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name()).collect();
+        assert_eq!(left, ["kyber-screens.toml"]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

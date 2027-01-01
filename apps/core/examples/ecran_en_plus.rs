@@ -37,6 +37,8 @@ struct Count {
     keys: u32,
     bytes: usize,
     holes: u32,
+    /// En-têtes de flux : un de plus quand la Station refait sa chaîne.
+    heads: u32,
     /// Écarts entre deux images, en millisecondes.
     gaps: Vec<f64>,
 }
@@ -69,8 +71,8 @@ impl App {
         g.sort_by(f64::total_cmp);
         let at = |q: f64| g.get(((g.len().max(1) - 1) as f64 * q) as usize).copied().unwrap_or(0.0);
         self.say(format!(
-            "bilan : {} images en {secs:.1} s ({:.1}/s), {} clés, {:.2} Mbit/s, {} trous ; écart médian {:.1} ms, 99 % {:.1} ms, pire {:.1} ms ; {sound} paquets de son",
-            c.frames, f64::from(c.frames) / secs, c.keys, c.bytes as f64 * 8.0 / 1e6 / secs, c.holes, at(0.5), at(0.99), at(1.0)
+            "bilan : {} images en {secs:.1} s ({:.1}/s), {} clés, {:.2} Mbit/s, {} trous, {} en-têtes ; écart médian {:.1} ms, 99 % {:.1} ms, pire {:.1} ms ; {sound} paquets de son",
+            c.frames, f64::from(c.frames) / secs, c.keys, c.bytes as f64 * 8.0 / 1e6 / secs, c.holes, c.heads, at(0.5), at(0.99), at(1.0)
         ));
     }
 }
@@ -105,6 +107,7 @@ impl PacketHandler for Video {
             let _ = f.write_all(data);
         }
         if is_config {
+            self.0.count.lock().unwrap().heads += 1;
             return;
         }
         if is_key && !self.0.first.swap(true, Ordering::Relaxed) {
