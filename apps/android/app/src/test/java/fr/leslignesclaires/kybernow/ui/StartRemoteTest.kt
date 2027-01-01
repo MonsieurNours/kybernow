@@ -222,7 +222,7 @@ class StartRemoteTest {
         val flow = fr.leslignesclaires.kybernow.ui.gamepads.StickFlow(desk)
         page { GamepadsContent(lea, { null }, { _, _ -> }, {}, sticks = flow) }
         flow.tick(fr.leslignesclaires.kybernow.model.PadAxes.REST); flow.adjust(); rule.waitForIdle()
-        rule.onNodeWithText("Vaut pour toutes vos Manette de Léa sur cette télé.", substring = true).assertExists()
+        rule.onNodeWithText("Vaut pour toutes vos manettes «\u202fManette de Léa\u202f» sur cette télé.", substring = true).assertExists()
         rule.runOnUiThread { flow.onePad = true }; rule.waitForIdle()
         rule.onNodeWithText("Gardé pour cette manette, sur cette télé.", substring = true).assertExists()
     }

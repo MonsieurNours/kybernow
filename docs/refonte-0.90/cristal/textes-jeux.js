@@ -351,7 +351,7 @@ z.sain|Il revient bien au centre. Rien à corriger.|It comes back to the centre.
 z.use|Ce stick est usé|This stick is worn out
 z.useT|Au repos, il s'arrête trop loin du centre pour qu'un réglage suffise. Il faut réparer la manette, ou en changer.|At rest, it stops too far from the centre for a setting to be enough. The controller needs repairing, or replacing.
 z.garde|Gardé pour cette manette, sur {a}.|Kept for this controller, on {a}.
-z.modele|Vaut pour toutes vos {n} sur {a}.|Applies to all your {n} controllers on {a}.
+z.modele|Vaut pour toutes vos manettes « {n} » sur {a}.|Applies to all your “{n}” controllers on {a}.
 z.sous.g|Corrigé. Ce qui bouge dans le cercle ne compte plus ; au-delà, il garde toute sa course.|Fixed. Whatever moves inside the circle no longer counts; beyond it, it keeps its full range.
 z.essai|Essayer la manette|Try the controller
 z.essaiT|Appuyez : la touche s'allume. Penchez-la : le dessin la suit.|Press: the button lights up. Tilt it: the drawing follows.

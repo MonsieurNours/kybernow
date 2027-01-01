@@ -384,7 +384,7 @@
     "thisStickIsWornOut": "Ce stick est usé",
     "atRestItStopsToo": "Au repos, il s’arrête trop loin du centre pour qu’un réglage suffise. Il faut réparer la manette, ou en changer.",
     "keptForThisControllerOn": "Gardé pour cette manette, sur {a}.",
-    "appliesToAllYourControllers": "Vaut pour toutes vos {n} sur {a}.",
+    "appliesToAllYourControllers": "Vaut pour toutes vos manettes « {n} » sur {a}.",
     "sous": {
       "fixedWhateverMovesInsideThe": "Corrigé. Ce qui bouge dans le cercle ne compte plus ; au-delà, il garde toute sa course."
     },

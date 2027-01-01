@@ -441,7 +441,7 @@ class StartUiTest {
         assertEquals(listOf("mesure"), asked)
         bits = 2 shl 2 or 0x80 or (18 shl 16); tick(); bits = 18 shl 16; tick()
         rule.onNodeWithText("Le stick gauche est corrigé", substring = true).assertExists()
-        rule.onNodeWithText("Vaut pour toutes vos Manette de Léa sur ce téléphone.", substring = true).assertExists()
+        rule.onNodeWithText("Vaut pour toutes vos manettes «\u202fManette de Léa\u202f» sur ce téléphone.", substring = true).assertExists()
         said("Taille du cercle").performScrollTo().performTouchInput { click(centerRight) }
         rule.waitForIdle()
         assertEquals("40", asked.last())
