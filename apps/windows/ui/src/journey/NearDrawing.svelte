@@ -27,7 +27,7 @@
     width: 250px;
     height: 80px;
     overflow: visible;
-    font: 600 14px var(--kn-font);
+    font: 600 14px var(--kn-font-text);
   }
   .tight {
     width: 214px;

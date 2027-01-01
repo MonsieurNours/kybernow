@@ -182,11 +182,12 @@ const recue = (g: Gestes, screen: boolean) => {
 /** L'écran s'ouvre ; la barre « Arrêter » est celle de la session, posée par-dessus. */
 async function devient(g: Gestes, cote: 0 | 1) {
   const n = g.modele.computers[0].name as string
+  // Vite : l'accueil est caché pendant la session, et l'avis ne dure que 3,4 s.
   g.dit('near-open', { id: 'near', computer: 'main', name: n, place: cote ? 'right' : 'left' })
   await g.attend(400)
   g.dit('near-picture', image('pro2'))
   g.dit('session-picture', 'near')
-  await g.attend(900)
+  await g.attend(300)
   g.dit('session-shown', 'near')
   const { mount } = await import('svelte')
   const { default: AsDisplay } = await import('../session/AsDisplay.svelte')
@@ -228,7 +229,6 @@ Object.assign(ECRANS, {
       recue(g, true)
       await g.attend(700)
       g.clic('.near-ask .acts button:nth-of-type(2)')
-      await g.attend(400)
       await devient(g, 1)
     },
   },

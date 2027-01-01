@@ -60,7 +60,7 @@
   </div>
   <div class="side">
     <NearDrawing {place} />
-    <div><Choice label={d('place')} wide options={[{ value: 'left' as const, label: d('cotes.0') }, { value: 'right' as const, label: d('cotes.1') }]} value={place} onpick={(v) => (place = v)} /></div>
+    <div><Choice label={d('place')} options={[{ value: 'left' as const, label: d('cotes.0') }, { value: 'right' as const, label: d('cotes.1') }]} value={place} onpick={(v) => (place = v)} /></div>
   </div>
   <div class="acts">
     <Button kind="primary" size="large" disabled={!current} onclick={go}>{d('add')}</Button>

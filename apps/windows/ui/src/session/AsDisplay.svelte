@@ -3,7 +3,7 @@
   geste, et s'effacent ; ils restent tant que le pointeur est dessus.
 -->
 <script lang="ts">
-  import { onMount, tick } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import { Button, Dot } from '$cristal'
   import { close, open } from '../../../../../brand/v3/produits/web/mouvement.js'
 
@@ -57,7 +57,7 @@
   $effect(() => {
     void stirred
     void leaving
-    void show()
+    untrack(() => void show())
   })
   onMount(() => {
     const seen = new ResizeObserver(() => there && onrect(el.getBoundingClientRect()))
