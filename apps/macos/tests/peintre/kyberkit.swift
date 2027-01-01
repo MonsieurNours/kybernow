@@ -1,7 +1,11 @@
 // Ce que le peintre demande à KyberKit, sans le cœur : l'essai tourne sans aucune bibliothèque de Kyber.
 import CoreGraphics
+import Metal
 
 public enum SessionEngine { public static var overlaysWork: Bool { true } }
+
+/// Le tracé lui-même est essayé avec la vraie interface (tests/peinture).
+enum VideoRenderer { static func compose(_ below: MTLTexture, _ pieces: [OverlayPiece], scale: Float, now: Double, into target: MTLTexture, _ commands: MTLCommandBuffer) {} }
 
 public struct MotionFront: Equatable, Sendable {
     public let size: CGSize, duration: Double, fromEnd: Bool, opening: Bool

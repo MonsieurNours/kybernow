@@ -10,7 +10,7 @@
 # KYBERNOW_ESSAI_NUMERO l'impose), et son dossier : un essai ouvert n'est jamais
 # remplacé. Même identifiant d'un essai à l'autre : réglages et ordinateurs restent.
 #
-# KYBERNOW_ESSAI_SURFACES=1 : barre, panneaux et avis tracés dans l'image, d'office.
+# KYBERNOW_ESSAI_SURFACES=1 : pose aussi l'essai d'écran à côté de l'app.
 # KYBERNOW_ESSAI_SIGN choisit l'identité (« Developer ID Application… » par
 # défaut). Rien n'est notarisé ni publié.
 set -euo pipefail
@@ -49,8 +49,6 @@ for f in "$APP"/Contents/Resources/*.lproj/InfoPlist.strings; do
 done
 /usr/libexec/PlistBuddy -c "Set :CFBundleName $NAME" "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :KNTrial string $NUMBER" "$APP/Contents/Info.plist"
-# Le nouveau dessin au-dessus de l'image (docs/surimpressions-mac.md), allumé d'office dans cet essai seulement.
-[ "${KYBERNOW_ESSAI_SURFACES:-0}" != 1 ] || /usr/libexec/PlistBuddy -c "Add :KNSurfacesPeintes bool true" "$APP/Contents/Info.plist"
 
 # Micro et caméra seulement : pas d'iCloud, pas de trousseau partagé.
 RIGHTS="$DD/essai.entitlements"

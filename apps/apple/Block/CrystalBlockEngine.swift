@@ -176,6 +176,8 @@ final class CrystalBlockEngine {
     private var picture: MTLTexture?
     private var snapshot: MTLTexture?
     private var before: (frame: KnBlockFrame, look: Look)?
+    /// L'image du bloc seul, quand quelque chose se pose par-dessus (Mac).
+    private var under: MTLTexture?
 
     init(_ library: CrystalBlockLibrary) { self.library = library }
 
@@ -195,17 +197,36 @@ final class CrystalBlockEngine {
         snapshot = t
     }
 
+    /// Ce qui se pose sur l'image du bloc : il la reçoit, et remplit la cible, à la définition qu'il veut.
+    typealias Over = (_ block: MTLTexture, _ target: MTLTexture, _ commands: MTLCommandBuffer) -> Void
+
     /// Dessine une image. `present` : la surface de la fenêtre ; `timed` reçoit la durée du rendu sur la carte, en ms.
     @discardableResult
-    func draw(_ frame: KnBlockFrame, _ look: Look, to target: MTLTexture, present: MTLDrawable? = nil, timed: ((Double) -> Void)? = nil) throws -> MTLCommandBuffer? {
+    func draw(_ frame: KnBlockFrame, _ look: Look, to target: MTLTexture, over: Over? = nil, present: MTLDrawable? = nil, timed: ((Double) -> Void)? = nil) throws -> MTLCommandBuffer? {
         guard let c = library.queue.makeCommandBuffer() else { return nil }
-        try encode(frame, look, to: target, in: c)
+        if let over, let sheet = sheet(frame) {
+            try encode(frame, look, to: sheet, in: c)
+            over(sheet, target, c)
+        } else {
+            under = nil
+            try encode(frame, look, to: target, in: c)
+        }
         if let present { c.present(present) }
         if let timed { c.addCompletedHandler { timed(($0.gpuEndTime - $0.gpuStartTime) * 1000) } }
         c.commit()
         if frame.fade <= 0 { snapshot = nil }
         before = (frame, look)
         return c
+    }
+
+    private func sheet(_ frame: KnBlockFrame) -> MTLTexture? {
+        let w = Int(frame.width), h = Int(frame.height)
+        if let under, under.width == w, under.height == h { return under }
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: CrystalBlockLibrary.pixelFormat, width: w, height: h, mipmapped: false)
+        d.usage = [.renderTarget, .shaderRead]
+        d.storageMode = .private
+        under = library.device.makeTexture(descriptor: d)
+        return under
     }
 
     private func encode(_ frame: KnBlockFrame, _ look: Look, to target: MTLTexture, in c: MTLCommandBuffer) throws {
@@ -236,5 +257,6 @@ final class CrystalBlockEngine {
         picture = nil
         snapshot = nil
         before = nil
+        under = nil
     }
 }

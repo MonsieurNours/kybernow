@@ -83,10 +83,10 @@ struct Screen: View {
         }
 
         let d = UserDefaults.standard, asked = ["YES": true, "NO": false, "1": true]
-        expect(!SurfacePainter.asked, "le nouveau dessin est éteint d'office")
+        expect(SurfacePainter.asked == nil && SurfacePainter.traces(variable: true) && !SurfacePainter.traces(variable: false), "d'office : allumé sur un écran à cadence variable, éteint ailleurs")
         for (text, on) in asked {
             d.setVolatileDomain(["surfacesPeintes": text], forName: UserDefaults.argumentDomain)
-            expect(SurfacePainter.asked == on, "-surfacesPeintes \(text) au lancement : \(on ? "allumé" : "éteint")")
+            expect(SurfacePainter.asked == on && SurfacePainter.traces(variable: !on) == on, "-surfacesPeintes \(text) au lancement : \(on ? "allumé" : "éteint") sur tous les écrans")
         }
         d.setVolatileDomain([:], forName: UserDefaults.argumentDomain)
         await wait(0.5)
