@@ -29,7 +29,10 @@ import java.nio.ByteOrder
 data class BlockPlace(val x: Double, val y: Double, val side: Double) {
     companion object {
         /** À cheval sur un bord de l'écran, celui qui touche l'ordinateur : l'image d'un écran en plus entre par là. */
-        fun edge(right: Boolean, width: Double, height: Double): BlockPlace { fun at(what: Int) = NativeBlock.edge(right, width, height, what); return BlockPlace(at(0), at(1), at(2)) }
+        fun edge(right: Boolean, width: Double, height: Double): BlockPlace {
+            val (x, y, side) = List(3) { NativeBlock.edge(right, width, height, it) }
+            return BlockPlace(x, y, side)
+        }
         val edgeMove: Double get() = NativeBlock.edge(false, 0.0, 0.0, 3)
     }
 }

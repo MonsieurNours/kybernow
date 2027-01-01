@@ -1,7 +1,6 @@
 package fr.leslignesclaires.kybernow
 
 import android.app.Application
-import android.view.KeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,14 +10,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import fr.leslignesclaires.kybernow.core.FormFactor
@@ -60,6 +66,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /** L'écran en plus à l'écran : la demande, se proposer, « Arrêter », « Ajouter un écran » ; captures dans `build/proches/`. */
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = Application::class, qualifiers = "fr-w390dp-h844dp-port-xhdpi")
@@ -79,8 +86,12 @@ class NearUiTest {
         words.getString("ask_screen").replace("{computer}", "Atelier"), words.getString("ask_screen_right"), words.getString("ask_here"),
     )
     private fun show(form: FormFactor, content: @Composable () -> Unit) = rule.setContent {
+        if (form == FormFactor.TV) LocalInputModeManager.current.requestInputMode(InputMode.Keyboard)
         KnTheme(form) { AppFrame(form, if (form == FormFactor.TABLET) Appearance.LIGHT else Appearance.DARK) { Box(Modifier.fillMaxSize().background(LocalCristal.current.background)) { content() } } }
     }
+    private fun name(n: SemanticsNode): String = n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: n.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text } ?: n.children.joinToString(" ") { name(it) }
+    private fun at() = rule.onAllNodes(isFocused()).fetchSemanticsNodes().joinToString { name(it) }.trim()
+    private fun press(k: Key, times: Int = 1) = repeat(times) { rule.onNode(isFocused()).performKeyInput { pressKey(k) }; rule.waitForIdle() }
     private fun shot(name: String) { rule.waitForIdle(); rule.onRoot().captureRoboImage("build/proches/$name.png") }
 
     private fun asking(form: FormFactor, name: String): MutableList<NearCenter.Answer> {
@@ -88,6 +99,9 @@ class NearUiTest {
         show(form) { NearPages(request(), false, hosts, "a", NearPlace.RIGHT, { said += it }, { _, _ -> }, {}) }
         rule.mainClock.advanceTimeBy(1500)
         shot(name)
+        // Un appui déjà parti quand la demande arrive ne répond pas.
+        if (form != FormFactor.TV) { rule.onNodeWithText("Refuser").performClick(); assertTrue(said.isEmpty()) }
+        afterHold()
         return said
     }
 
@@ -106,8 +120,10 @@ class NearUiTest {
 
     @Test @Config(qualifiers = "fr-w960dp-h540dp-land-television-xhdpi") fun demande_a_la_tele() {
         val said = asking(FormFactor.TV, "demande-tele")
-        rule.onNodeWithText("Accepter une fois").assertExists()
-        assertTrue(said.isEmpty())
+        assertEquals("Toujours accepter", at())
+        press(Key.DirectionRight); assertEquals("Accepter une fois", at())
+        press(Key.DirectionCenter)
+        assertEquals(listOf(NearCenter.Answer.ONCE), said)
     }
 
     private fun offering(form: FormFactor, name: String, list: List<NearHost> = hosts): MutableList<Pair<String, NearPlace>> {
@@ -127,7 +143,17 @@ class NearUiTest {
     }
 
     @Test @Config(qualifiers = "fr-w1280dp-h800dp-land-mdpi") fun se_proposer_a_la_tablette() { offering(FormFactor.TABLET, "proposer-tablette") }
-    @Test @Config(qualifiers = "fr-w960dp-h540dp-land-television-xhdpi") fun se_proposer_a_la_tele() { offering(FormFactor.TV, "proposer-tele") }
+    @Test @Config(qualifiers = "fr-w960dp-h540dp-land-television-xhdpi") fun se_proposer_a_la_tele() {
+        val went = offering(FormFactor.TV, "proposer-tele")
+        // D'abord l'ordinateur, puis le côté.
+        assertEquals("Atelier", at())
+        press(Key.DirectionDown); assertEquals("PC du salon", at()); press(Key.DirectionCenter)
+        press(Key.DirectionDown); if (at() == "À droite") press(Key.DirectionLeft)
+        assertEquals("À gauche", at()); press(Key.DirectionCenter)
+        press(Key.DirectionDown); if (at() == "Annuler") press(Key.DirectionLeft)
+        assertEquals("Ajouter cet écran", at()); press(Key.DirectionCenter)
+        assertEquals(listOf("s" to NearPlace.LEFT), went)
+    }
     /** Grands textes : tout reste lisible, la feuille défile. */
     @Test @Config(fontScale = 1.6f) fun se_proposer_en_grands_textes() {
         offering(FormFactor.PHONE, "proposer-grands-textes")
@@ -136,7 +162,7 @@ class NearUiTest {
 
     private fun display(form: FormFactor, name: String, board: DisplayBoard = DisplayBoard()): () -> Int {
         var stopped = 0
-        rule.setContent { KnTheme(form) { AppFrame(form, Appearance.DARK, alwaysDark = true) { Box(Modifier.fillMaxSize().background(Color(0xFF35506B))) { AsDisplay(board, "Atelier", NearPlace.RIGHT, form == FormFactor.TV, {}) { stopped++ } } } } }
+        rule.setContent { if (form == FormFactor.TV) LocalInputModeManager.current.requestInputMode(InputMode.Keyboard); KnTheme(form) { AppFrame(form, Appearance.DARK, alwaysDark = true) { Box(Modifier.fillMaxSize().background(Color(0xFF35506B))) { AsDisplay(board, "Atelier", NearPlace.RIGHT, form == FormFactor.TV, {}) { stopped++ } } } } }
         rule.mainClock.advanceTimeBy(400)
         shot(name)
         return { stopped }
@@ -151,8 +177,8 @@ class NearUiTest {
 
     @Test @Config(qualifiers = "fr-w960dp-h540dp-land-television-xhdpi") fun arreter_a_la_telecommande() {
         val stopped = display(FormFactor.TV, "ecran-tele")
-        rule.onNodeWithText("Arrêter").performKeyPress(androidx.compose.ui.input.key.KeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
-        rule.onNodeWithText("Arrêter").performKeyPress(androidx.compose.ui.input.key.KeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER)))
+        assertEquals("Arrêter", at())
+        press(Key.DirectionCenter)
         assertEquals(1, stopped())
     }
 

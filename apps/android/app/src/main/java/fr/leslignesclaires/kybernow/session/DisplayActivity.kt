@@ -72,7 +72,7 @@ class DisplayActivity : AppCompatActivity(), SurfaceHolder.Callback {
     private lateinit var stylus: StylusInput
     private lateinit var stage: SessionStage
     private val board = DisplayBoard()
-    private val top = TopSwipe(::stir)
+    private val topSwipe = TopSwipe(::stir)
     private val keys = UiKeys()
     private var tv = false
     private var refresh = 60
@@ -106,7 +106,7 @@ class DisplayActivity : AppCompatActivity(), SurfaceHolder.Callback {
             setOnTouchListener { _, e ->
                 if (stylus.claims(e)) stylus.onTouch(e)
                 else if (!e.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)) false
-                else top.take(e, resources.displayMetrics.density, touch::onTouch)
+                else topSwipe.take(e, resources.displayMetrics.density, touch::onTouch)
             }
         }
         root.addView(surfaceView, FrameLayout.LayoutParams(full, full, Gravity.CENTER))
@@ -114,7 +114,7 @@ class DisplayActivity : AppCompatActivity(), SurfaceHolder.Callback {
         root.addView(pointerView, FrameLayout.LayoutParams(full, full))
         overlay = ComposeView(this).apply {
             visibility = View.GONE
-            setContent { KnTheme(app.form) { AppFrame(app.form, app.appearance.current.value) { AsDisplay(board, host.name, opened.place, tv, hidden = { board.frame = androidx.compose.ui.geometry.Rect.Zero; overlay.visibility = View.GONE }, stop = ::quit) } } }
+            setContent { KnTheme(app.form) { AppFrame(app.form, app.appearance.current.value) { AsDisplay(board, host.name, opened.place, tv, hidden = { board.frame = androidx.compose.ui.geometry.Rect.Zero; this@DisplayActivity.overlay.visibility = View.GONE }, stop = ::quit) } } }
         }
         root.addView(overlay, FrameLayout.LayoutParams(full, full))
         setContentView(root)

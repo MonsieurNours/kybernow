@@ -134,7 +134,7 @@ fun BoxScope.NearAsking(request: NearRequest?, form: Form, bottom: Dp = 0.dp, an
     fun say(key: String, vararg v: Pair<String, String>) = t.link("titles.request.$key", *v)
     Held(r.id) {
         Dialog(
-            request != null, r.title, { answer(Answer.NO) }, form, bottom = bottom,
+            request != null, r.title, { answer(Answer.NO) }, form, bottom = bottom, tight = true,
             acts = listOf(JourneyAct(say("toujours"), Kind.Primary) { answer(Answer.ALWAYS) }, JourneyAct(say("une")) { answer(Answer.ONCE) }, JourneyAct(say("non"), Kind.Bare) { answer(Answer.NO) }),
             head = { NearDrawing(r.place, t.link("titles.useAsDisplay.ici"), height = if (form == Form.Tv) 140.dp else 80.dp) },
             foot = {
