@@ -6,7 +6,8 @@
 //! (`screens::session_plan_for` : les réglages du flux, ce que décode cette
 //! machine, ce que la Station sait créer) : l'app ne décide de rien.
 
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use kybernow_core::console::Mode;
 use kybernow_core::profile::{Capabilities, StreamSettings};
@@ -40,13 +41,20 @@ pub fn real_pixels(at: (i32, i32), sdl_mode: (u32, u32)) -> (u32, u32) {
 /// Pixels de l'interface par pixel de SDL : sous X11, où la fenêtre est en pixels, l'échelle du bureau ; ailleurs 1.
 static X11: AtomicU32 = AtomicU32::new(1f32.to_bits());
 
+/// L'app est une fenêtre de bureau, à l'échelle du bureau (`echelle::follows`).
+static FOLLOWS: AtomicBool = AtomicBool::new(false);
+
+pub fn follow_desktop_scale(on: bool) {
+    FOLLOWS.store(on, Ordering::Relaxed);
+}
+
 pub fn x11_scale() -> f32 {
     f32::from_bits(X11.load(Ordering::Relaxed))
 }
 
 /// Relit l'échelle du bureau sous X11, pour l'écran de cette fenêtre (`None` : le principal). Vrai si elle a changé.
 pub fn read_x11_scale(window: Option<*mut sdl::SDL_Window>) -> bool {
-    let to = if sdl::video_driver() != "x11" || super::system::gamescope() { 1.0 } else {
+    let to = if sdl::video_driver() != "x11" || !FOLLOWS.load(Ordering::Relaxed) { 1.0 } else {
         let i = window.map_or(0, |w| unsafe { sdl::SDL_GetWindowDisplayIndex(w) }.max(0));
         let mut m = sdl::SDL_DisplayMode::default();
         if unsafe { sdl::SDL_GetCurrentDisplayMode(i, &mut m) } != 0 { return false }
@@ -57,10 +65,14 @@ pub fn read_x11_scale(window: Option<*mut sdl::SDL_Window>) -> bool {
     X11.swap(to.to_bits(), Ordering::Relaxed) != to.to_bits()
 }
 
+/// Les écrans de SDL à la dernière lecture : cadre, mode, fréquence.
+#[allow(clippy::type_complexity)]
+static SEEN: Mutex<Vec<(i32, i32, i32, i32, i32, i32, i32)>> = Mutex::new(Vec::new());
+
 /// Lit les écrans de SDL : cadre, définition native, fréquence.
 pub fn detect() -> Detected {
     let n = unsafe { sdl::SDL_GetNumVideoDisplays() }.max(0);
-    let mut all = Vec::new();
+    let (mut all, mut raw) = (Vec::new(), Vec::new());
     for i in 0..n {
         let mut r = sdl::SDL_Rect::default();
         if unsafe { sdl::SDL_GetDisplayBounds(i, &mut r) } != 0 || r.w <= 0 || r.h <= 0 {
@@ -68,13 +80,21 @@ pub fn detect() -> Detected {
         }
         let mut m = sdl::SDL_DisplayMode::default();
         let known = unsafe { sdl::SDL_GetCurrentDisplayMode(i, &mut m) } == 0 && m.w > 0 && m.h > 0;
-        let (pixel_w, pixel_h) = real_pixels((r.x, r.y), if known { (m.w as u32, m.h as u32) } else { (r.w as u32, r.h as u32) });
+        raw.push((r.x, r.y, r.w, r.h, m.w, m.h, m.refresh_rate));
+        let (pixel_w, pixel_h) = if known { (m.w as u32, m.h as u32) } else { (r.w as u32, r.h as u32) };
         let refresh = displays::refresh_of(known, m.refresh_rate);
         let name = unsafe {
             let p = sdl::SDL_GetDisplayName(i);
             if p.is_null() { String::new() } else { std::ffi::CStr::from_ptr(p).to_string_lossy().into_owned() }
         };
         all.push(Display { sdl: i, name, x: r.x, y: r.y, w: r.w, h: r.h, pixel_w, pixel_h, refresh });
+    }
+    // Une autre disposition : les sorties de Wayland sont relues avec elle.
+    if std::mem::replace(&mut *SEEN.lock().unwrap(), raw.clone()) != raw {
+        hdr_wl::reprobe();
+    }
+    for d in &mut all {
+        (d.pixel_w, d.pixel_h) = real_pixels((d.x, d.y), (d.pixel_w, d.pixel_h));
     }
     let grouped = displays::group(all.clone());
     Detected { all, grouped }
