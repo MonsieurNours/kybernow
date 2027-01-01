@@ -268,12 +268,16 @@ private struct BorrowPassword: View {
     @State private var error: String?
     @State private var busy = false
     @State private var asked = AskTurn()
+    @State private var proof: BorrowProof?
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
     var body: some View {
         let c = app.borrowPassword ?? last, h = c?.hostName ?? ""
         LendDialog(shown: app.borrowPassword != nil, cancel: close) {
+            if case let .compare(print)? = proof, let c {
+                LendCompare(name: c.title, fingerprint: print, who: h.isEmpty ? nil : h) { app.borrowed.compared(c, print); proof = .sure } different: { close(); app.show(Ecran.link("start.wrongComputer.thisIsntTheComputerYou"), warning: true) }
+            } else {
             DialogTitle(lend("borrowFrom", ["h": h]))
             DialogWords(lend("withTheAccountGaveYou", ["h": h]))
             VStack(alignment: .leading, spacing: 14 * u) {
@@ -288,12 +292,15 @@ private struct BorrowPassword: View {
                 .padding(.top, 4 * u)
             }
             .padding(.top, 18 * u).knItem()
+            }
         }
         .onChange(of: app.borrowPassword?.id, initial: true) { _, _ in
             asked.leave()
             guard let n = app.borrowPassword else { return }
             (last, login, password, remember, busy) = (n, n.login, "", n.rememberPassword, false)
             error = nil
+            proof = n.invite.fingerprint == nil ? nil : .sure
+            if proof == nil { prove(n) }
             #if DEBUG
             if Available.everything { (password, error) = ("meridien", app.demoLendError) }
             #endif
@@ -302,8 +309,25 @@ private struct BorrowPassword: View {
     }
 
     private func close() { app.borrowPassword = nil }
+    /// L'empreinte d'abord : comparée ou connue, et le mot de passe peut partir.
+    private func prove(_ c: BorrowedComputer) {
+        (busy, error) = (true, nil)
+        let asked = asked, mine = asked.ask()
+        Task {
+            let p = await app.borrowed.proof(of: c.invite)
+            guard asked.current(mine), app.borrowPassword?.id == c.id else { return }
+            busy = false
+            switch p {
+            case .changed: close(); app.show(Ecran.link("start.wrongComputer.thisIsntTheComputerYou"), warning: true)
+            case .silent: error = Ecran.link("start.address.nothingAnswersAtThisAddress")
+            default: proof = p
+            }
+        }
+    }
     private func borrow() {
-        guard !busy, !password.isEmpty, let c = app.borrowPassword else { return }
+        guard !busy, let c = app.borrowPassword else { return }
+        guard proof == .sure else { return prove(c) }
+        guard !password.isEmpty else { return }
         busy = true
         let asked = asked, mine = asked.ask()
         Task {
@@ -410,18 +434,7 @@ private struct LendAccount: View {
 
     /// La forme de « Est-ce bien {nom} ? », dans la fenêtre. Rien n'est parti encore.
     @ViewBuilder private func check(_ i: LendInvite) -> some View {
-        DialogTitle(Ecran.link("start.checkComputer.isThisReally", ["n": i.host]))
-        DialogWords(Ecran.link("start.checkComputer.lookAtAdminOnThe"))
-        VStack(alignment: .leading, spacing: 10 * u) {
-            FingerprintGroups(fingerprint: i.fingerprint)
-            KNText(PairText.compare, .body(15), color: kn.muted)
-        }
-        .padding(.top, 20 * u).knItem()
-        DialogActions {
-            KNButton(Ecran.link("start.checkComputer.theyMatch"), kind: .primary, size: .large) { compare = nil; send(i) }
-            KNButton(Ecran.link("start.checkComputer.theyreDifferent"), size: .large) { close(); app.show(Ecran.link("start.wrongComputer.thisIsntTheComputerYou"), warning: true) }
-        }
-        .padding(.top, 22 * u).knItem()
+        LendCompare(name: i.host, fingerprint: i.fingerprint) { compare = nil; send(i) } different: { close(); app.show(Ecran.link("start.wrongComputer.thisIsntTheComputerYou"), warning: true) }
     }
 
     private func close() { journey.lentAccount = false }
@@ -429,17 +442,17 @@ private struct LendAccount: View {
     private func add() {
         guard !busy, !login.trimmed.isEmpty, !password.isEmpty else { return }
         let nothing = Ecran.link("start.address.nothingAnswersAtThisAddress")
-        if let p = picked, p.candidate.expected != nil { return send(LendInvite(host: p.candidate.address, port: p.candidate.port, fingerprint: p.candidate.expected, login: login.trimmed)) }
         guard let (host, port) = picked.map({ ($0.candidate.address, Int($0.candidate.port)) }) ?? CoreAddress.parse(address.trimmed, defaultPort: Int(Host.adminPort)) else { return error = nothing }
         let invite = LendInvite(host: host, port: UInt16(clamping: port), fingerprint: nil, login: login.trimmed)
         // Déjà connu : son empreinte aussi.
         if let known = app.borrowed.existing(for: invite)?.invite.fingerprint { return send(invite.with(fingerprint: known)) }
         (busy, error) = (true, nil)
-        let asked = asked, mine = asked.ask()
+        let asked = asked, mine = asked.ask(), announced = picked?.candidate.expected
         Task {
             let seen = await BorrowedStore.probe(invite.host, invite.port)
             guard asked.current(mine), journey.lentAccount else { return }
             busy = false
+            if let announced, let seen, !Fingerprint.same(announced, seen) { close(); return app.show(Ecran.link("start.wrongComputer.thisIsntTheComputerYou"), warning: true) }
             if let seen { compare = invite.with(fingerprint: seen) } else { error = nothing }
         }
     }
@@ -462,6 +475,34 @@ private struct LendAccount: View {
             case let .failure(e): error = BorrowFlow.text(e)
             }
         }
+    }
+}
+
+/// « Est-ce bien {nom} ? » : l'empreinte vue d'ici, à comparer avec Admin, avant tout mot de passe.
+private struct LendCompare: View {
+    let name: String
+    let fingerprint: String?
+    /// Celui qui prête, s'il dit son prénom : il lit les groupes dans son Admin.
+    let who: String?
+    let same: () -> Void
+    let different: () -> Void
+    @State private var gate = ListGate()
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+    init(name: String, fingerprint: String?, who: String? = nil, same: @escaping () -> Void, different: @escaping () -> Void) { (self.name, self.fingerprint, self.who, self.same, self.different) = (name, fingerprint, who, same, different) }
+    var body: some View {
+        DialogTitle(Ecran.link("start.checkComputer.isThisReally", ["n": name])).onAppear { gate.show([fingerprint ?? ""]) }
+        DialogWords(who.map { Ecran.link("start.checkComputer.askToReadYouThese", ["n": $0]) } ?? Ecran.link("start.checkComputer.askThePersonWhoInvited"))
+        VStack(alignment: .leading, spacing: 10 * u) {
+            FingerprintGroups(fingerprint: fingerprint)
+            KNText(PairText.compare, .body(15), color: kn.muted)
+        }
+        .padding(.top, 20 * u).knItem()
+        DialogActions {
+            KNButton(Ecran.link("start.checkComputer.theyMatch"), kind: .primary, size: .large) { gate.run(same) }
+            KNButton(Ecran.link("start.checkComputer.theyreDifferent"), size: .large) { gate.run(different) }
+        }
+        .padding(.top, 22 * u).knItem()
     }
 }
 
@@ -513,19 +554,32 @@ private struct LendRedeemPage: View {
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     var body: some View {
+        if case let .compare(print)? = invite.proof {
+            LendCompare(name: invite.computer, fingerprint: print, same: invite.same, different: invite.different)
+        } else { form }
+    }
+
+    @ViewBuilder private var form: some View {
         DialogTitle(lend("add2", ["n": invite.computer]))
         DialogWords(lend("thisInvitationAddsTheComputer"))
         VStack(alignment: .leading, spacing: 14 * u) {
             LendField(lend("password"), text: $invite.password, prompt: InviteText.placeholder, error: invite.failure != nil, secret: true, starts: true) { invite.add(to: app.store) }
             if let e = invite.failure { KNText(e, .body(16, weight: 550), color: kn.bad) }
             DialogActions {
-                KNButton(lend("addTheComputer"), kind: .primary, size: .large) { invite.add(to: app.store) }.disabled(!invite.canAdd && !Available.everything).keyboardShortcut(.defaultAction)
+                if invite.proof == .silent {
+                    KNButton(Ecran.session("connectionLost.tryAgain"), kind: .primary, size: .large) { invite.look(in: app.store) }.keyboardShortcut(.defaultAction)
+                } else {
+                    KNButton(lend("addTheComputer"), kind: .primary, size: .large) { invite.add(to: app.store) }.disabled(!invite.canAdd && !Available.everything).keyboardShortcut(.defaultAction)
+                }
                 KNButton(lend("cancel"), kind: .bare, size: .large, action: cancel).keyboardShortcut(.cancelAction)
             }
             .padding(.top, 4 * u)
         }
         .padding(.top, 18 * u)
-        .onChange(of: invite.password) { _, _ in invite.passwordChanged() }
+        .onChange(of: invite.password) { _, _ in if invite.proof == .sure { invite.passwordChanged() } }
+        .onChange(of: invite.proof == .changed) { _, wrong in
+            if wrong { cancel(); app.show(Ecran.link("start.wrongComputer.thisIsntTheComputerYou"), warning: true) }
+        }
     }
 }
 

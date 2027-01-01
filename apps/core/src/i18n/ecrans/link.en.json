@@ -440,6 +440,10 @@
     "checkComputer": {
       "isThisReally": "Is this really {n}?",
       "lookAtAdminOnThe": "Look at Admin on the computer, on the Access page. These four groups should be there, in the same order.",
+      "askToReadYouThese": "Ask {n} to read you these four groups, shown in Admin. They should be in the same order.",
+      "askThePersonWhoInvited": "Ask the person who invited you to read you these four groups, shown in Admin. They should be in the same order.",
+      "willAskYouForThese": "{n} will ask you for these four groups: read them out in this order.",
+      "youllBeAskedForThese": "You’ll be asked for these four groups: read them out in this order.",
       "onThisDevice": "On this device",
       "inAdmin": "In Admin",
       "theyMatch": "They match",

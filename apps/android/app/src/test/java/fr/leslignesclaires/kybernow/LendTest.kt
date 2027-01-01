@@ -453,4 +453,41 @@ class LendTest {
         org.junit.Assert.assertEquals(LendDuration.OPEN, of("""{"proposed_duration":null}"""))
         org.junit.Assert.assertEquals(LendDuration.TWO_HOURS, of("""{"proposed_duration":10800}"""))
     }
+
+    /** Une invitation se compare avant que son mot de passe parte. */
+    @org.junit.Test
+    fun une_invitation_se_compare_avant_le_mot_de_passe() = withCore {
+        fun code(fp: String?, relay: String? = null) = fr.leslignesclaires.kybernow.core.InviteCode.parse(org.json.JSONObject().put("code", "123456").put("computer", "PC")
+            .put("target", org.json.JSONObject().put("host", "10.0.0.5").put("port", 9443).put("fingerprint", fp ?: org.json.JSONObject.NULL))
+            .apply { if (relay != null) put("route", org.json.JSONObject().put("server", "s").put("station", "a").put("admin_fp", relay)) })!!
+        val host = fr.leslignesclaires.kybernow.model.Host(name = "PC", address = "10.0.0.5", port = 9443, fingerprint = "sha256:aa", user = "")
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Compare("sha256:aa"), code("sha256:aa").check("sha256:aa", emptyList()))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Changed, code("sha256:aa").check("sha256:bb", emptyList()))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Changed, code(null).check("sha256:bb", listOf(host)))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Sure("sha256:aa"), code("sha256:aa").check("sha256:aa", listOf(host)))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Silent, code("sha256:aa").check(null, emptyList()))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Compare("sha256:aa"), code(null, "sha256:aa").check(null, emptyList()))
+        org.junit.Assert.assertEquals("sha256:aa", org.json.JSONObject(code("sha256:aa").compared("sha256:aa").json).getString("compared"))
+    }
+
+    /** Le lien d'un prêt se vérifie comme les autres. */
+    @org.junit.Test
+    fun un_lien_de_pret_se_verifie_comme_les_autres() = withCore {
+        val (a, b) = "sha256:aa" to "sha256:bb"
+        fun check(said: String?, seen: String?, known: String? = null, sure: Boolean = false, relay: Boolean = false) = fr.leslignesclaires.kybernow.core.friendCheck(said, seen, known, sure, relay)
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Compare(a), check(a, a))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Compare(a), check(null, a))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Changed, check(a, b))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Changed, check(b, null, known = a))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Sure(a), check(null, null, known = a))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Sure(a), check(a, null, sure = true))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Silent, check(a, null))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Compare(a), check(a, null, relay = true))
+    }
+
+    /** Les empreintes se comparent avec le faux cœur. */
+    private fun withCore(body: () -> Unit) {
+        FakeCore.install()
+        try { body() } finally { FakeCore.reset() }
+    }
 }

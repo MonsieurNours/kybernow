@@ -10,6 +10,7 @@
   import { invoke, type Friend, type LendSheetKind, type LendWaitOutcome, type LoanReady } from '../lib/api'
   import { t } from '../lib/i18n/index.svelte'
   import Entry from './Entry.svelte'
+  import Compare from './Compare.svelte'
   import Loan, { type LoanFacts } from '../cristal/Loan.svelte'
   import LoanEnd from './LoanEnd.svelte'
   import { show } from './look.svelte'
@@ -27,6 +28,7 @@
   const s = untrack(() => sheet)
   const L = (k: string, v = {}) => tx('settings', `lend.${k}`, v)
   const f = (k: string) => tx('link', `start.common.${k}`)
+  const A = (k: string, v = {}) => tx('link', `start.${k}`, v)
 
   let open = $state(true)
   function leave() {
@@ -41,6 +43,21 @@
   let remember = $state(s.kind === 'password' ? s.friend.remember : true)
   let working = $state(false)
   let error = $state<string | null>(s.kind === 'password' ? (s.refused ?? null) : null)
+  /** Un lien se vérifie comme les autres : l'empreinte vue d'ici, comparée à l'œil, avant de garder l'ordinateur. */
+  let seen = $state<{ fingerprint: string; computer: string | null } | null>(null)
+  let wrong = $state(false)
+  async function add(compared: string | null) {
+    if (s.kind !== 'invite') return
+    working = true
+    error = null
+    try {
+      onadded(await invoke<string>('lend_add', { link: s.link, candidate: null, compared, login, password, remember }))
+    } catch (x) {
+      error = String(x)
+    } finally {
+      working = false
+    }
+  }
   async function submit(e: SubmitEvent) {
     e.preventDefault()
     if (working || (!password && s.kind !== 'invite')) return
@@ -49,7 +66,10 @@
     working = true
     error = null
     try {
-      onadded(await invoke<string>('lend_add', { link: s.link, candidate: null, login, password, remember }))
+      const r = await invoke<{ kind: 'known' | 'compare' | 'wrong'; fingerprint: string | null; computer: string | null }>('lend_look', { link: s.link })
+      if (r.kind === 'known') await add(null)
+      else if (r.kind === 'wrong') wrong = true
+      else seen = { fingerprint: r.fingerprint!, computer: r.computer }
     } catch (x) {
       error = String(x)
     } finally {
@@ -119,7 +139,17 @@
   </Surface>
 {/snippet}
 
-{#if s.kind === 'invite'}
+{#if wrong}
+  <Surface {open} onclose={leave} place="dialog" class="borrow" labelledby="borrow-t">
+    <h2 id="borrow-t">{A('wrongComputer.dontGoAnyFurther')}</h2>
+    <p>{A('wrongComputer.thisIsntTheComputerYou')}</p>
+    <div class="acts"><Button kind="primary" size="large" onclick={leave}>{f('backToHome')}</Button></div>
+  </Surface>
+{:else if seen}
+  <Surface {open} onclose={leave} place="dialog" class="borrow" labelledby="borrow-t">
+    <Compare id="borrow-t" name={seen.computer ?? theirs} who={host} fingerprint={seen.fingerprint} {error} {working} onsame={() => add(seen!.fingerprint)} onwrong={() => (wrong = true)} />
+  </Surface>
+{:else if s.kind === 'invite'}
   {@render account(host ? L('isLendingYouTheirComputer', { h: host }) : L('withAFriendAccount'), L('itsAddedToYourHome', { identifiant: s.invite.login }), L('add'))}
 {:else if s.kind === 'password'}
   {@render account(L('borrowFrom', { h: host }), L('withTheAccountGaveYou', { h: host }), L('borrow'))}

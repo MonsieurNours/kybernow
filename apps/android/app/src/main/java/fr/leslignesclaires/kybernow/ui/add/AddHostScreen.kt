@@ -30,7 +30,9 @@ import fr.leslignesclaires.kybernow.core.PairState
 import fr.leslignesclaires.kybernow.core.Reply
 import fr.leslignesclaires.kybernow.core.Share
 import fr.leslignesclaires.kybernow.core.ShareLink
+import fr.leslignesclaires.kybernow.core.FriendCheck
 import fr.leslignesclaires.kybernow.core.ShareTarget
+import fr.leslignesclaires.kybernow.core.friendCheck
 import fr.leslignesclaires.kybernow.model.BorrowedComputer
 import fr.leslignesclaires.kybernow.model.Host
 import fr.leslignesclaires.kybernow.playstation.PsConsole
@@ -87,7 +89,7 @@ private sealed class Step {
     /** [friend] : l'ordinateur d'un ami, qui n'est pas dans la liste ; [typed] : l'adresse d'un lien, à confirmer. */
     data class Address(val friend: Boolean = false, val typed: String = "") : Step()
     /** Premier contact par adresse, ou sans être devant : l'empreinte vue, à confirmer. */
-    data class Verify(val target: Target, val seen: String, val friend: Boolean = false) : Step()
+    data class Verify(val target: Target, val seen: String, val friend: Boolean = false, val invite: Friend? = null) : Step()
     data object Wrong : Step()
     data class Account(val target: Target, val known: Boolean = false) : Step()
     data class Added(val host: Host) : Step()
@@ -97,9 +99,13 @@ private sealed class Step {
     /**
      * Un compte d'ami (prêt de l'ordinateur, docs/pret.md) : la Station d'un ami, son identifiant (donné par le lien
      * d'invitation), le relais du lien ; [name] : le nom annoncé sur le réseau, à défaut l'adresse ; [invitedBy] : le prénom
-     * de l'hôte donné par le lien.
+     * de l'hôte donné par le lien. [sure] : l'empreinte est comparée ; sinon elle se compare avant que le mot de passe
+     * parte, annonce du réseau, lien et QR code compris.
      */
-    data class Friend(val target: ShareTarget, val name: String, val login: String = "", val relay: String? = null, val sid: String? = null, val route: String? = null, val invitedBy: String? = null) : Step() {
+    data class Friend(
+        val target: ShareTarget, val name: String, val login: String = "", val relay: String? = null, val sid: String? = null, val route: String? = null, val invitedBy: String? = null,
+        val sure: Boolean = false,
+    ) : Step() {
         companion object {
             fun of(invite: LendInvite) = Friend(invite.target, invite.target.host, invite.login, invite.relay, invite.sid, invite.route, invite.name)
         }
@@ -245,7 +251,7 @@ fun AddHostScreen(
             )
         }
         is Step.Address -> AddressPage(block, st.typed, busy, error, { typed -> busy = true; error = null; scope.launch { find(typed, { f -> from(st) { psStep = startPairing(app.ps, f); to(Step.PlayStation) } }, { g, seen -> from(st) { to(Step.Verify(g, seen, st.friend)) } }) { from(st) { busy = false; error = t.link("start.address.nothingAnswersAtThisAddress") } } } }, back)
-        is Step.Verify -> CheckPage(block, st.target.name, Core.shortFingerprint(st.seen), { to(if (st.friend) Step.Friend(ShareTarget(st.target.address, st.target.port, st.seen), st.target.name) else Step.Account(st.target.copy(fingerprint = st.seen))) }, { to(Step.Wrong) }, back)
+        is Step.Verify -> CheckPage(block, st.target.name, Core.shortFingerprint(st.seen), { to(if (st.invite != null) st.invite.copy(target = st.invite.target.copy(fingerprint = st.seen), sure = true) else if (st.friend) Step.Friend(ShareTarget(st.target.address, st.target.port, st.seen), st.target.name, sure = true) else Step.Account(st.target.copy(fingerprint = st.seen))) }, { to(Step.Wrong) }, back, away = st.friend, who = st.invite?.invitedBy)
         Step.Wrong -> WrongPage(block, list, back)
         is Step.Account -> { // Sans empreinte (un lien abîmé ou recopié à la main) : la comparer d'abord. Aucun mot de passe ne part vers un inconnu.
             val unknown = st.target.fingerprint.isNullOrBlank()
@@ -285,19 +291,40 @@ fun AddHostScreen(
         )
         is Step.Friend -> {
             var keep by remember(st) { mutableStateOf(true) }
+            // L'empreinte d'abord, comme pour tout ordinateur : le mot de passe ne part que vers celle qu'on a comparée.
+            val old = app.hosts.borrowed.value.firstOrNull { (it.address == st.target.host && it.port == st.target.port || Core.sameFingerprint(it.fingerprint, st.target.fingerprint)) && it.login == st.login }?.fingerprint
+            var tries by remember(st) { mutableIntStateOf(0) }
+            var silent by remember(st) { mutableStateOf(false) }
+            val before = friendCheck(st.target.fingerprint, null, old, st.sure, false)
+            val sure = before is FriendCheck.Sure
+            if (!sure) LaunchedEffect(st, tries) {
+                silent = false
+                val seen = if (before == FriendCheck.Changed) null else ConsoleClient(st.target.host, st.target.port).use { c -> c.probe(); c.fingerprintSeen }
+                if (step !== st) return@LaunchedEffect
+                when (val now = friendCheck(st.target.fingerprint, seen, old, st.sure, st.route != null)) {
+                    FriendCheck.Changed -> to(Step.Wrong)
+                    FriendCheck.Silent -> { silent = true; error = unreachable }
+                    is FriendCheck.Compare -> to(Step.Verify(Target(st.target.host, st.target.port, st.name, now.fingerprint), now.fingerprint, friend = true, invite = st))
+                    is FriendCheck.Sure -> {}
+                }
+            }
+            val target = (before as? FriendCheck.Sure)?.let { st.target.copy(fingerprint = it.fingerprint) } ?: st.target
             AccessPage(
                 block, st.invitedBy?.let { stringResource(R.string.lend_invited, it).trimEnd('.') } ?: t.link("start.credentials.yourAccessTo", "n" to st.name), stringResource(R.string.lend_account_way),
-                if (busy) stringResource(R.string.add_contacting) else stringResource(R.string.add_continue), st.login, busy, error,
+                if (busy || !sure && !silent) stringResource(R.string.add_contacting) else stringResource(R.string.add_continue), st.login, busy || !sure && !silent, error,
                 { login, password ->
+                    // Muette tout à l'heure : on la cherche de nouveau, et rien ne part d'ici là.
+                    if (!sure) { error = null; tries++ } else {
                     busy = true; error = null
                     scope.launch {
-                        val reply = Lend.status(st.target, st.route, login, password)
+                        val reply = Lend.status(target, st.route, login, password)
                         if (step !== st) return@launch
                         busy = false
                         when (reply) {
-                            is Reply.Ok -> to(Step.FriendConfirm(st, login, password, keep, reply.value))
+                            is Reply.Ok -> to(Step.FriendConfirm(st.copy(target = target, sure = true), login, password, keep, reply.value))
                             is Reply.Failed -> error = reply.message.ifBlank { unreachable }
                         }
+                    }
                     }
                 }, back, keep = keep, onKeep = { keep = it },
             )

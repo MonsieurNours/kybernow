@@ -83,6 +83,8 @@ pub struct Form {
     pub friends: bool,
     /// L'ordinateur dont on parle.
     pub name: String,
+    /// Il est loin : la personne qui lit ses quatre groupes (vide : on ne sait pas son prénom).
+    pub ask: Option<String>,
     pub detail: bool,
     pub reveal: bool,
     pub user: String,
@@ -384,7 +386,11 @@ pub fn page(v: View, f: &Form, place: Place) -> Page {
             // Jamais l'empreinte reçue dans la vignette : les deux côtés seraient toujours identiques.
             let hidden = vec!["••••".to_string(); f.now.len()];
             (p.back, p.scene.beam) = (Some("a1"), 0.35);
-            (p.title, p.lead) = (txv("link.start.checkComputer.isThisReally", &[("n", n)]), tx("link.start.checkComputer.lookAtAdminOnThe").into());
+            (p.title, p.lead) = (txv("link.start.checkComputer.isThisReally", &[("n", n)]), match f.ask.as_deref() {
+                None => tx("link.start.checkComputer.lookAtAdminOnThe").into(),
+                Some("") => tx("link.start.checkComputer.askThePersonWhoInvited").into(),
+                Some(who) => txv("link.start.checkComputer.askToReadYouThese", &[("n", who)]),
+            });
             p.body = Some(html!("<div class=\"q-comp\"><div><small>{}</small>{}{}</div><div class=\"la\"><small>{}</small><div class=\"q-mini\"><span></span><p><i></i><i></i><i></i></p>{}</div></div></div>", tx("link.start.checkComputer.onThisDevice"), groups(&f.now, ""), when(!tv, || html!("<small class=\"q-vois\">{}</small>", tr("Comparez avec ce qu’affiche Admin", "Compare with what Admin shows"))), tx("link.start.checkComputer.inAdmin"), groups(&hidden, "mi")));
             p.acts = vec![k.b(tx("link.start.checkComputer.theyMatch"), "va", main_to("a8")), k.b(tx("link.start.checkComputer.theyreDifferent"), "va", to("a7"))];
             p.foot = Some((tx("link.start.checkComputer.adminCallsThemTheFingerprint").into(), None));

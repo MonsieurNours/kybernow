@@ -440,6 +440,10 @@
     "checkComputer": {
       "isThisReally": "Est-ce bien {n} ?",
       "lookAtAdminOnThe": "Regardez Admin sur l’ordinateur, page Accès. Ces quatre groupes doivent y être, dans le même ordre.",
+      "askToReadYouThese": "Demandez à {n} de vous lire ces quatre groupes, affichés dans Admin. Ils doivent être dans le même ordre.",
+      "askThePersonWhoInvited": "Demandez à la personne qui vous invite de vous lire ces quatre groupes, affichés dans Admin. Ils doivent être dans le même ordre.",
+      "willAskYouForThese": "{n} vous demandera ces quatre groupes : lisez-les dans cet ordre, de vive voix.",
+      "youllBeAskedForThese": "On vous demandera ces quatre groupes : lisez-les dans cet ordre, de vive voix.",
       "onThisDevice": "Sur cet appareil",
       "inAdmin": "Dans Admin",
       "theyMatch": "Ce sont les mêmes",

@@ -22,6 +22,23 @@ private fun JSONObject.text(key: String): String? = if (isNull(key)) null else o
 class InviteCode(val code: String, val target: ShareTarget, val route: String?, val computer: String, val json: String) {
     override fun toString() = "InviteCode(${target.host}:${target.port}, $computer)"
 
+    /** L'empreinte annoncée : celle que le relais exigera, sinon celle du lien ou du réseau. */
+    val claimed: String? get() = route?.let { runCatching { JSONObject(it).text("admin_fp") }.getOrNull() } ?: target.fingerprint
+
+    /** L'empreinte comparée à l'œil, ou déjà connue : sans elle, le cœur n'envoie pas le mot de passe. */
+    fun compared(fingerprint: String) = InviteCode(code, target, route, computer, JSONObject(json).put("compared", fingerprint).toString())
+
+    /**
+     * Ce qu'il faut faire avant de demander le mot de passe. [seen] : l'empreinte vue d'ici (nulle par le relais) ;
+     * [hosts] : les ordinateurs de cet appareil.
+     */
+    fun check(seen: String?, hosts: List<Host>): FriendCheck {
+        val known = hosts.firstOrNull { Core.sameFingerprint(it.fingerprint, seen ?: claimed) } ?: hosts.firstOrNull { route == null && it.address == target.host && it.port == target.port }
+        if (route == null && seen.isNullOrBlank()) return FriendCheck.Silent
+        if (seen != null && !claimed.isNullOrBlank() && !Core.sameFingerprint(claimed, seen)) return FriendCheck.Changed
+        return friendCheck(seen ?: claimed, seen, known?.fingerprint, sure = false, relay = route != null)
+    }
+
     companion object {
         fun parse(o: JSONObject): InviteCode? {
             val code = o.text("code") ?: return null

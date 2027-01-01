@@ -14,6 +14,7 @@
   import { session } from './live.svelte'
   import { go, href } from './nav.svelte'
   import { accept, refuse, requestLine, steady, waiting } from './pairing.svelte'
+  import Prints from './Prints.svelte'
   import Qr from './Qr.svelte'
   import { a } from './text'
   import Title from './Title.svelte'
@@ -172,6 +173,7 @@
         <div><dt>{a('addDevice.password')}</dt><dd class="kn-code-text">{shown.password}</dd></div>
       </dl>
       <p class="w-note">{a('addDevice.writeItDownNowIt')}</p>
+      <Prints />
       <p class="w-aide">{a('addDevice.validUntilForFiveDevices', { date: dayOf(invite.expires) })}</p>
       {#if joining}<p class="w-aide" role="status">{t('share.relayPreparing')}</p>{:else if !shown.relay.set}<p class="w-aide">{t('devices.invites.noRelay')}</p>{/if}
       <div class="act"><Button kind="primary" href={href('acces')}>{a('common.done')}</Button><Button icon="lien" disabled={joining} onclick={() => copy(invite.link)}>{a(copied ? 'common.linkCopied' : 'common.copyTheLink')}</Button></div>

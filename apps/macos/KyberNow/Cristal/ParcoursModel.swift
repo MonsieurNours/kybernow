@@ -252,15 +252,19 @@ final class JourneyModel: ObservableObject {
         }
     }
 
-    /// L'empreinte vue : connue d'avance, on passe ; différente, on arrête ; inconnue, on compare.
-    private func verified(_ c: Candidate, _ print: String?) {
+    /// L'empreinte vue : différente de celle annoncée, on arrête ; sinon on la compare une fois. Seul le QR code
+    /// d'Admin, lu devant l'ordinateur (`there`), s'en passe.
+    private func verified(_ c: Candidate, _ print: String?, there: Bool = false) {
         guard let print else {
             app?.show(words("address.nothingAnswersAtThisAddress"), warning: true)
             return list()
         }
         seen = print
-        guard let expected = c.expected else { if page != .check { go(.check) }; return }
-        go(Fingerprint.same(expected, print) ? .credentials : .wrong)
+        if let expected = c.expected {
+            guard Fingerprint.same(expected, print) else { return go(.wrong) }
+            if there { return go(.credentials) }
+        }
+        if page != .check { go(.check) }
     }
 
     func same() { go(.credentials) }
@@ -297,7 +301,7 @@ final class JourneyModel: ObservableObject {
             let print = await ConsoleClient(host: c.address, port: c.port, username: "", password: "", fingerprint: nil).probeFingerprint()
             guard mine == turn else { return }
             busy = false
-            if print == nil { error = words("address.nothingAnswersAtThisAddress") } else { verified(c, print) }
+            if print == nil { error = words("address.nothingAnswersAtThisAddress") } else { verified(c, print, there: true) }
         }
     }
 
@@ -448,6 +452,7 @@ final class JourneyModel: ObservableObject {
             go(.added)
         }
         invite = m
+        if let store = app?.store { m.look(in: store) }
     }
 
     /// L'ordinateur qu'un ami prête : son lien, ou son compte d'ami.
