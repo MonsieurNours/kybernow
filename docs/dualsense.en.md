@@ -18,7 +18,7 @@ No setting is needed. In a session, “Controller seen by games: Auto, DualSense
 | Light bar | yes | yes | yes | yes |
 | Player lights, microphone button | yes | yes | no | yes |
 | Battery | yes | yes | yes | yes |
-| HD haptics, speaker | with the whole controller on | no | no | depends on the driver |
+| HD haptics, speaker | with the whole controller on | yes, never tried | no | depends on the driver |
 
 | Device | Gyroscope | Touchpad | Adaptive triggers | Light bar | Battery |
 |---|---|---|---|---|---|
@@ -79,7 +79,7 @@ Nothing is sent without an announcement because a 0.13.5 Station stops on an unk
 
 ## The controller's sound
 
-Written and tried without a controller or a game (`kynput/src/dualsense_sound.rs`, patch `0113`; in the apps, `apps/core/src/playstation/dualsense.rs`). **Only the Linux Station can send it**, once the whole controller is turned on (below).
+Written and tried without a controller or a game (`kynput/src/dualsense_sound.rs`, patch `0113`; in the apps, `apps/core/src/playstation/dualsense.rs`). **The Linux and Mac Stations can send it** (below); not yet the Windows one.
 
 The Station takes what a game plays on its DualSense's sound card (48 kHz, four channels), 10 ms at a time:
 
@@ -117,6 +117,21 @@ uhid only creates the controller, not its sound card. The kernel has a virtual U
 **Security.** Nothing listens on the network: a pair of sockets and a local socket, and the helper has no network (`PrivateNetwork`). Plugging in any USB device would give a drive or a network card to a program without rights: the helper can only present a DualSense, and only takes 64-byte reports. A message too large or a USB request out of bounds closes the connection.
 
 **Sound card.** A WirePlumber rule (`60-kybernow-gamepad.conf`) keeps the four channels together and puts this card last, so that the computer's sound never goes there by itself. It only targets the virtual controller, not a real DualSense. **To check**: that both rules apply, and what Proton sees.
+
+### Mac Station, the sound card apart
+
+CoreHID's virtual controller stays; the Station's sound module (`server/macos/audio-driver/KyberNowPad.h`) shows a four-channel “DualSense Wireless Controller” card next to it, with the real one's identifiers. No driver nor right to add: this module already is the one for the Station's sound and microphone.
+
+**Written, tried by calling the module as the system would; never installed, nor tried in a game.**
+
+- **For the length of a session.** kynput reads a hidden input, “KyberNow Manette (retour)” (Mac patch `0116`): that reading makes the card appear, its end removes it, even if the Station stops dead.
+- **Never the Mac's output**: the module refuses it, and Link does not take it for a real controller.
+- **One card only**, for the first DualSense of the first session: nothing says which controller a game speaks to. The others rumble as before.
+- **Older module** (Station updated, its module not yet replaced): no card, nothing else changes.
+
+**The limit**: macOS announces no rumble for a virtual controller. A Mac game that only goes through GameController will not rumble, card or not. A game that looks for the controller's sound card (a Windows game run on a Mac, for example) may.
+
+**Why not a whole USB controller**, as on Linux: macOS can create a virtual USB controller (`IOUSBHostControllerInterface`), with a right to ask Apple for, but a project that uses it says sound transfers do not go through.
 
 ## Latency
 
@@ -166,6 +181,8 @@ Study of 29/12/2026, on documents only; **no driver was installed or tried**. Wi
 ViGEmBus stays in every case, and the “Xbox” choice goes back. No driver should be promised for online games: two games refuse to start with a similar driver, and anti-cheat vendors publish no rule.
 
 ## Still to try
+
+**The controller's sound, Mac Station**: sound module installed, a session with a DualSense; the card appears in Audio MIDI Setup, the Mac's output does not change, it goes away at the end. Then a game that uses it.
 
 **The controller's sound, Linux Station**: in a virtual machine first (`kybernow-station-gamepad on`), without a controller: the four-channel card appears, the default output does not move, a sound played on channels 3 and 4 reaches the app. Then with a real DualSense plugged in over USB on a Mac, a PC or a Linux computer: fine haptics and speaker in a game that uses them, cable removed in the middle of a game, one hour in a row.
 

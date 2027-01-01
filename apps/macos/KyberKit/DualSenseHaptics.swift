@@ -77,7 +77,9 @@ final class DualSenseHaptics: @unchecked Sendable {
         for id in ids {
             let name = string(id, kAudioObjectPropertyName) ?? ""
             let model = string(id, kAudioDevicePropertyModelUID) ?? ""
-            guard uint32(id, kAudioDevicePropertyTransportType) == kAudioDeviceTransportTypeUSB,
+            // La carte que la Station de ce Mac montre aux jeux n'est pas une manette.
+            let ours = (string(id, kAudioDevicePropertyDeviceUID) ?? "").hasPrefix("fr.leslignesclaires.kybernow")
+            guard !ours, uint32(id, kAudioDevicePropertyTransportType) == kAudioDeviceTransportTypeUSB,
                   isDualSense(name: name, modelUID: model) else { continue }
             let n = outputChannels(id)
             guard n >= 4 else {

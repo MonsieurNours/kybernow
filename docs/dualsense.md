@@ -18,7 +18,7 @@ Aucun réglage n'est nécessaire. En session, « Manette vue par les jeux : Auto
 | Lumière | oui | oui | oui | oui |
 | Voyants, touche du micro | oui | oui | non | oui |
 | Batterie | oui | oui | oui | oui |
-| Vibrations HD, haut-parleur | manette complète allumée | non | non | selon le pilote |
+| Vibrations HD, haut-parleur | manette complète allumée | oui, jamais essayé | non | selon le pilote |
 
 | Appareil | Gyroscope | Pavé tactile | Gâchettes adaptatives | Lumière | Batterie |
 |---|---|---|---|---|---|
@@ -79,7 +79,7 @@ Rien n'est envoyé sans annonce parce qu'une Station 0.13.5 s'arrête sur un bou
 
 ## Son de la manette
 
-Écrit et essayé sans manette ni jeu (`kynput/src/dualsense_sound.rs`, correctif `0113` ; côté app, `apps/core/src/playstation/dualsense.rs`). **Seule la Station Linux a de quoi l'envoyer**, une fois la manette complète allumée (plus bas).
+Écrit et essayé sans manette ni jeu (`kynput/src/dualsense_sound.rs`, correctif `0113` ; côté app, `apps/core/src/playstation/dualsense.rs`). **Les Stations Linux et Mac ont de quoi l'envoyer** (plus bas) ; pas encore celle de Windows.
 
 La Station reçoit ce qu'un jeu joue sur la carte son de sa DualSense (48 kHz, quatre voies), par tranches de 10 ms :
 
@@ -117,6 +117,21 @@ uhid ne crée que la manette, pas sa carte son. Le noyau a un contrôleur USB vi
 **Sécurité.** Rien n'écoute sur le réseau : une paire de sockets et un socket local, et l'aide n'a pas de réseau (`PrivateNetwork`). Brancher n'importe quel périphérique USB donnerait une clé ou une carte réseau à un programme sans droits : l'aide ne sait présenter qu'une DualSense, et ne reçoit que des rapports de 64 octets. Un message trop grand ou une demande USB hors bornes ferme la connexion.
 
 **Carte son.** Une règle de WirePlumber (`60-kybernow-gamepad.conf`) garde les quatre voies ensemble et met cette carte en dernier, pour que le son de l'ordinateur n'y parte jamais de lui-même. Elle ne vise que le contrôleur virtuel, pas une vraie DualSense. **À vérifier** : que les deux règles prennent, et ce que Proton voit.
+
+### Station Mac, la carte son à part
+
+La manette virtuelle de CoreHID reste ; le module son de la Station (`server/macos/audio-driver/KyberNowPad.h`) montre à côté une carte « DualSense Wireless Controller » à quatre voies, avec les identifiants de la vraie. Aucun pilote ni droit de plus : ce module est déjà celui du son et du micro de la Station.
+
+**Écrit, essayé en appelant le module comme le ferait le système ; jamais installé, ni essayé dans un jeu.**
+
+- **Le temps d'une session.** kynput lit une entrée cachée, « KyberNow Manette (retour) » (correctif Mac `0116`) : cette lecture fait apparaître la carte, son arrêt la retire, même si la Station s'arrête d'un coup.
+- **Jamais la sortie du Mac** : le module le refuse, et Link ne la prend pas pour une vraie manette.
+- **Une seule carte**, à la première DualSense de la première session : rien n'y dit à quelle manette un jeu s'adresse. Les autres vibrent comme avant.
+- **Module d'avant** (Station mise à jour, son pas encore remplacé) : pas de carte, rien d'autre ne change.
+
+**La limite** : macOS n'annonce pas de vibrations pour une manette virtuelle. Un jeu Mac qui ne passe que par GameController ne vibrera pas, carte ou pas. Un jeu qui cherche la carte son de la manette (un jeu Windows lancé sur Mac, par exemple) le pourra peut-être.
+
+**Pourquoi pas une manette USB entière**, comme sous Linux : macOS sait créer un contrôleur USB virtuel (`IOUSBHostControllerInterface`), avec un droit à demander à Apple, mais un projet qui s'en sert dit que les transferts du son n'y passent pas.
 
 ## Latence
 
@@ -166,6 +181,8 @@ Avec un flux à part, une touche n'attend pas plus qu'avant, et moins quand le r
 ViGEmBus reste dans tous les cas, et le choix « Xbox » ramène en arrière. Aucun pilote ne doit être promis pour les jeux en ligne : deux jeux refusent de démarrer avec un pilote voisin, et les éditeurs d'anti-triche ne publient pas de règle.
 
 ## Reste à essayer
+
+**Son de la manette, Station Mac** : module son installé, une session avec une DualSense ; la carte apparaît dans Configuration audio et MIDI, la sortie du Mac ne change pas, elle disparaît à la fin. Puis un jeu qui s'en sert.
 
 **Son de la manette, Station Linux** : dans une machine virtuelle d'abord (`kybernow-station-gamepad on`), sans manette : la carte à quatre voies apparaît, la sortie par défaut ne bouge pas, un son joué sur les voies 3 et 4 arrive à l'app. Puis avec une vraie DualSense branchée en USB sur un Mac, un PC ou un Linux : vibrations fines et haut-parleur dans un jeu qui s'en sert, câble retiré en pleine partie, une heure de suite.
 
