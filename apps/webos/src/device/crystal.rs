@@ -72,7 +72,7 @@ impl ecran::Card for Card {
 }
 
 pub struct Front {
-    crystal: Crystal,
+    pub crystal: Crystal,
     sheet: Sheet,
     card: Card,
     /// La taille de ce que la carte dessine, en pixels.

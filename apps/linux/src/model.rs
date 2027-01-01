@@ -501,6 +501,8 @@ pub struct AppSettings {
     pub shortcuts_reminder: bool,
     /// « Sons de l'interface » (docs/sons.md), sur cet appareil ; allumés d'office.
     pub sounds: bool,
+    /// Les sticks corrigés, manette par manette (`pad_zone::Table::json`). Reste sur cet appareil.
+    pub stick_zones: String,
     /// Combien de sessions chaque ordinateur a ouvertes d'ici : les trois premières disent où est le menu.
     pub arrivals: std::collections::HashMap<String, u8>,
     /// « Apparence » : `auto` (celle du bureau), `light`, `dark`.
@@ -513,7 +515,7 @@ pub struct AppSettings {
 
 impl Default for AppSettings {
     fn default() -> Self {
-        Self { language: "auto".into(), beta: false, interface: "auto".into(), legacy_keep_last_image: None, os_setup_done: false, os_cec: true, os_auto_update: true, os_hdmi: "auto".into(), os_country: String::new(), os_timezone: String::new(), share_name: String::new(), share_quality: String::new(), lend_warned: false, sync_settings: true, last_relay: String::new(), last_launched: String::new(), welcome: Default::default(), mic_device: String::new(), mic_echo: true, shortcuts_reminder: true, sounds: true, arrivals: Default::default(), appearance: "auto".into(), closed_once: false, recent: Vec::new() }
+        Self { language: "auto".into(), beta: false, interface: "auto".into(), legacy_keep_last_image: None, os_setup_done: false, os_cec: true, os_auto_update: true, os_hdmi: "auto".into(), os_country: String::new(), os_timezone: String::new(), share_name: String::new(), share_quality: String::new(), lend_warned: false, sync_settings: true, last_relay: String::new(), last_launched: String::new(), welcome: Default::default(), mic_device: String::new(), mic_echo: true, shortcuts_reminder: true, sounds: true, stick_zones: String::new(), arrivals: Default::default(), appearance: "auto".into(), closed_once: false, recent: Vec::new() }
     }
 }
 

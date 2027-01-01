@@ -2,7 +2,7 @@
 
 English · [Français](manettes.md)
 
-A 0.90 feature: the “Controllers” page shows a drifting stick and fixes it, asking for nothing but to let go of it. **The computation, the measuring and the per-controller storage are in the core ([`pad_zone.rs`](../apps/core/src/input/pad_zone.rs)). The page is written for Android TV; the other apps follow. In an app without it, nothing changes.** Drawing approved by the author, in the mock-ups: “Manettes” scene, on TV. See also [latence-manettes.en.md](latence-manettes.en.md) and [dualsense.en.md](dualsense.en.md).
+A 0.90 feature: the “Controllers” page shows a drifting stick and fixes it, asking for nothing but to let go of it. **The computation, the measuring and the per-controller storage are in the core ([`pad_zone.rs`](../apps/core/src/input/pad_zone.rs)). The page is written for Android TV, Linux and LG; the other apps follow. In an app without it, nothing changes.** Drawing approved by the author, in the mock-ups: “Manettes” scene, on TV. See also [latence-manettes.en.md](latence-manettes.en.md) and [dualsense.en.md](dualsense.en.md).
 
 ## What the person goes through
 
@@ -114,6 +114,8 @@ Android: `model/StickZones.kt` and `ui/gamepads/StickPage.kt`. A controller whos
 Written, in the core: computation, measuring, held or worn stick, growing circle, a game's zone, two controllers of the same model with and without a number, plugging in again, damaged setting, value corrected only once towards the computer and towards a console, “Xbox” chosen.
 
 Written, on Android: offering, measuring, adjusting and putting back with the remote; cancelled measuring; setting stored, read again, controller in another slot; on-screen controller ignored; a single zone for the controller as a mouse.
+
+Linux and LG: the page and its path are in `apps/ui-common` (`vues/manettes.rs`, `appli/manettes.rs`), and the link with the core in `sticks.rs`, the same for both. SDL says nothing about a stick that doesn't move: its position has to be asked for (`Pads::position`), and nothing is measured before the first one. With the app set aside or the device asleep, SDL no longer follows the sticks: measuring stops, and waits for the stick to move once you're back. Menus and the controller used as a mouse get the corrected value (`Pads::corrected`), without the pointer's fixed zone; the game gets the raw value, which the core corrects once. The setting is written one second after the slider's last step. Tried with a remote, without a real controller.
 
 Still to come, with the other pages: the menus and the mouse of each app.
 
