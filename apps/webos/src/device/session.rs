@@ -296,6 +296,10 @@ impl Platform for WebOsPlatform {
         self.0.set_hdr_expected(on);
     }
 
+    fn on_stream_lost(&self, text: &str) {
+        self.0.send(Event::Notice(text.to_string()));
+    }
+
     fn on_game_fullscreen(&self, game: bool) {
         self.0.send(Event::GameFullscreen(game));
     }
@@ -699,6 +703,7 @@ pub fn start(host: &Host, profile: Profile, codec: &str, mode: (u32, u32, u32), 
             settings: stream,
             auto_reconnect: host.settings.reconnect,
             gamepad_xbox360: host.settings.xbox360,
+            pad_view: None,
             clipboard: false,
             recovery,
             role: SessionRole::Host,
@@ -725,6 +730,7 @@ pub fn start(host: &Host, profile: Profile, codec: &str, mode: (u32, u32, u32), 
             settings: stream,
             auto_reconnect: host.settings.reconnect,
             gamepad_xbox360: host.settings.xbox360,
+            pad_view: None,
             clipboard: false,
             recovery,
             role: SessionRole::Host,

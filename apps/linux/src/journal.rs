@@ -273,7 +273,8 @@ fn purge_in(temp: &Path, now: SystemTime) {
 
 /// Le dossier Téléchargements du compte qui lance l'app. En root, celui de root : rien ne s'écrit en root dans le
 /// dossier d'un autre compte.
-fn downloads_dir() -> Option<PathBuf> {
+#[cfg_attr(not(feature = "device"), allow(dead_code))]
+pub fn downloads_dir() -> Option<PathBuf> {
     let home = std::env::home_dir().filter(|h| h.is_absolute())?;
     let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|c| c.is_absolute());
     Some(downloads_in(&home, config))

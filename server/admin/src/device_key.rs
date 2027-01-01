@@ -12,6 +12,7 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::{HeaderMap, Method, StatusCode};
 use kybernow_tunnel::device::{self, CHALLENGE_HEADER, Call, PROOF_HEADER};
+use kybernow_tunnel::direct::Window;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -33,28 +34,9 @@ struct Challenge {
     user: String,
     key: String,
     until: Instant,
-    /// Le plus grand numéro vu, et les 64 derniers : deux appels faits en
-    /// même temps peuvent arriver dans le désordre, jamais deux fois.
-    last: u64,
-    seen: u64,
-}
-
-impl Challenge {
-    /// Ce numéro sert pour la première fois.
-    fn take(&mut self, number: u64) -> bool {
-        if number > self.last {
-            let by = number - self.last;
-            self.seen = if by >= 64 { 0 } else { self.seen << by } | 1;
-            self.last = number;
-            return true;
-        }
-        let back = self.last - number;
-        if number == 0 || back >= 64 || self.seen & (1 << back) != 0 {
-            return false;
-        }
-        self.seen |= 1 << back;
-        true
-    }
+    /// Deux appels faits en même temps peuvent arriver dans le désordre,
+    /// jamais deux fois.
+    seen: Window,
 }
 
 #[derive(Default)]
@@ -69,14 +51,14 @@ impl Challenges {
         keep_under(&mut all, MAX_PER_USER, |c| c.user == user);
         keep_under(&mut all, MAX, |_| true);
         let id = kybernow_tunnel::id::random_id();
-        all.insert(id.clone(), Challenge { user: user.into(), key: key.into(), until: now + LIFE, last: 0, seen: 0 });
+        all.insert(id.clone(), Challenge { user: user.into(), key: key.into(), until: now + LIFE, seen: Window::default() });
         id
     }
 
     /// Ce numéro de ce défi, pour ce compte et cette clé : une seule fois.
     fn take(&self, id: &str, number: u64, user: &str, key: &str) -> bool {
         let mut all = self.0.lock().unwrap();
-        all.get_mut(id).is_some_and(|c| c.until > Instant::now() && c.user == user && c.key == key && c.take(number))
+        all.get_mut(id).is_some_and(|c| c.until > Instant::now() && c.user == user && c.key == key && c.seen.take(number))
     }
 }
 

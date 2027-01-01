@@ -52,7 +52,7 @@ yamux = "0.13"
 [dev-dependencies]
 # Compter les lectures de la base dans les essais.
 rusqlite = { version = "0.37", features = ["bundled", "trace"] }
-kybernow-tunnel = { path = "tunnel", features = ["client", "station", "server", "test-webauthn"] }
+kybernow-tunnel = { path = "tunnel", features = ["client", "station", "server", "test-webauthn", "test-net"] }
 rcgen = { version = "0.13", default-features = false, features = ["ring", "pem"] }
 
 # Argon2 (comptes) : lent exprès, très lent sans optimisation ; optimisé aussi pour les essais.

@@ -134,6 +134,7 @@
 		8AB4E5875F84C0173A08DAF4 /* DualSenseHaptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C12D0D2EAF9A7B6E0BCE50B /* DualSenseHaptics.swift */; };
 		8B60C2873D3C6F86840E6538 /* petite-eteinte-jour.webp in Resources */ = {isa = PBXBuildFile; fileRef = 8062EFDBE32A3738AFC0C294 /* petite-eteinte-jour.webp */; };
 		8C61C2B7FC5A7243B34F5DB2 /* Item.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA905C71F4C599A3A6174245 /* Item.swift */; };
+		8F9F8370D5364000E27E5B6B /* PretRegles.swift in Sources */ = {isa = PBXBuildFile; fileRef = B518196BB51E5BD5CB9E2C1B /* PretRegles.swift */; };
 		92420F6CCDD10F6A98DDE02D /* PlayStationSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 441458A2A168094CBFEEEC75 /* PlayStationSession.swift */; };
 		9317ADE9B243D5553A3ABD76 /* VitrineTV.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFAB01159A03D72A1CA6A04A /* VitrineTV.swift */; };
 		938108F90C3E9AD833A6B2AA /* CrystalStepMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D783B4153B2D58EFAC5B80 /* CrystalStepMark.swift */; };
@@ -442,6 +443,7 @@
 		B2D26FF0F070B7151F94C27E /* RealNetwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealNetwork.swift; sourceTree = "<group>"; };
 		B2D5ED315240F6A8851AADDB /* KNPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KNPalette.swift; sourceTree = "<group>"; };
 		B402649FEAC20512B33ED82C /* Moment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Moment.swift; sourceTree = "<group>"; };
+		B518196BB51E5BD5CB9E2C1B /* PretRegles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PretRegles.swift; sourceTree = "<group>"; };
 		B5380CA3A902E075CEA62BB4 /* Borrowed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Borrowed.swift; sourceTree = "<group>"; };
 		B5DDFEE3126E3594F63BA6C6 /* HDRShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HDRShader.swift; sourceTree = "<group>"; };
 		B5F933505AA41A6122515B30 /* CoreBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoreBridge.swift; sourceTree = "<group>"; };
@@ -884,6 +886,7 @@
 				017C49EDBEAD78A9379AB01E /* ManetteRegles.swift */,
 				A94CC66AFA110D69CC8AA09C /* ParcoursRegles.swift */,
 				47AD53AD807C60BEEB894776 /* Pret.swift */,
+				B518196BB51E5BD5CB9E2C1B /* PretRegles.swift */,
 				5DF517D3E6ECDD1A454B59AA /* SessionBar.swift */,
 				38539F2E470CC694A8555FBD /* SessionBoard.swift */,
 				F2C422C55E100E7EA53BC77D /* SessionDeskView.swift */,
@@ -1255,6 +1258,7 @@
 				92420F6CCDD10F6A98DDE02D /* PlayStationSession.swift in Sources */,
 				EC954577BE303462B0DC3AC3 /* PlayStationSync.swift in Sources */,
 				A4D7F6634C8C5B65A6DCD2A5 /* Pret.swift in Sources */,
+				8F9F8370D5364000E27E5B6B /* PretRegles.swift in Sources */,
 				BE4756034652684CDF84ABFE /* Question.swift in Sources */,
 				808630722DB7C61356C206BA /* SessionBar.swift in Sources */,
 				A72B54802CF2FC8C5E42B6AF /* SessionBarTV.swift in Sources */,

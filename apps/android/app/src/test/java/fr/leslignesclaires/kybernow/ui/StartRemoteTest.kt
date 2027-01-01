@@ -1,5 +1,8 @@
 package fr.leslignesclaires.kybernow.ui
 
+import fr.leslignesclaires.kybernow.ui.connection.Connecting
+import fr.leslignesclaires.kybernow.ui.connection.ConnectionScreen
+import fr.leslignesclaires.kybernow.ui.cristal.Form
 import android.app.Application
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -153,6 +156,116 @@ class StartRemoteTest {
         "manettes" to { GamepadsContent(listOf(Gamepad(1, "a", "Manette de Léa", 0x045E, 0, 2, 47, 0, false)), { null }, { _, _ -> }, {}) },
             )
 
+    /** L'app s'ouvre à froid : la page est là avant la télécommande (mode tactile), que l'appareil ne passe qu'ensuite. Rend le bouton qui a le focus. */
+    private fun cold(vararg pages: Pair<String, @Composable () -> Unit>): List<String> {
+        var at by mutableStateOf(0)
+        lateinit var input: androidx.compose.ui.input.InputModeManager
+        lateinit var view: android.view.View
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+        rule.setContent {
+            input = LocalInputModeManager.current
+            view = androidx.compose.ui.platform.LocalView.current
+            KnTheme(FormFactor.TV, motion = false) { AppFrame(FormFactor.TV, Appearance.DARK) { androidx.compose.runtime.key(at) { pages[at].second() } } }
+        }
+        return pages.indices.map { i ->
+            rule.runOnIdle { view.clearFocus(); at = i }
+            rule.mainClock.advanceTimeBy(2_000)
+            rule.waitForIdle()
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+            // Ce que fait Android : le focus au premier bouton venu.
+            rule.runOnIdle { input.requestInputMode(InputMode.Keyboard); view.requestFocus() }
+            rule.waitForIdle()
+            at().also { println("${pages[i].first} : $it"); androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(true) }
+        }
+    }
+
+    /** « Continuer », jamais « Passer » : un OK machinal ne saute pas les premiers pas. */
+    @Test
+    fun a_froid_les_premiers_pas_arrivent_sur_continuer() {
+        val at = cold(*(0..2).map { p -> "bienvenue $p" to @Composable { WelcomePages(null, WelcomeUi(p, found), WelcomeActions()) } }.toTypedArray())
+        assertEquals("Continuer", at[0])
+        assertEquals("Continuer sans compte", at[1])
+        assertTrue(at[2], at[2].startsWith("PC du salon"))
+    }
+
+    /** D'une page à la suivante, le bouton appuyé s'en va : le focus passe au bouton principal, pas à « Passer ». */
+    @Test
+    fun d_une_page_a_l_autre_le_focus_suit() {
+        var p by mutableStateOf(0)
+        page { WelcomePages(null, WelcomeUi(p, found), WelcomeActions(next = { p++ })) }
+        assertEquals("Continuer", at())
+        press(Key.DirectionCenter)
+        assertEquals("Continuer sans compte", at())
+        fr.leslignesclaires.kybernow.afterHold()
+        press(Key.DirectionCenter)
+        assertTrue(at(), at().startsWith("PC du salon"))
+    }
+
+    /** Un ordinateur apparaît pendant qu'on lit : le focus reste où il était, et OK ne lui envoie pas le code. */
+    @Test
+    fun un_ordinateur_qui_apparait_ne_prend_pas_le_focus() {
+        val seen = mutableStateOf(emptyList<Announced>())
+        val done = mutableListOf<String>()
+        page { WelcomePages(null, WelcomeUi(2, seen.value), WelcomeActions(join = { done += "code" }, addAnnounced = { done += it.name })) }
+        assertTrue(at(), at().startsWith("Un ami vous a donné un code"))
+        val salon = found[0]
+        for (list in listOf(listOf(salon), listOf(Announced("b", "Atelier", "192.168.1.31", 47990, "sha256:bb"), salon))) {
+            seen.value = list
+            rule.waitForIdle()
+            assertTrue("${list.size} : ${at()}", at().startsWith("Un ami vous a donné un code"))
+        }
+        fr.leslignesclaires.kybernow.afterHold()
+        press(Key.DirectionCenter)
+        assertEquals(listOf("code"), done)
+        // Sur un ordinateur : un autre qui se range devant ne le remplace pas sous le focus.
+        repeat(3) { if (!at().startsWith("PC du salon")) press(Key.DirectionUp) }
+        assertTrue(at(), at().startsWith("PC du salon"))
+        seen.value = listOf(Announced("a", "Acier", "192.168.1.32", 47990, "sha256:cc")) + seen.value
+        rule.waitForIdle()
+        assertTrue(at(), at().startsWith("PC du salon"))
+    }
+
+    /** « Se connecter » appuyé deux fois : le second OK n'annule pas la connexion qui commence. */
+    @Test
+    fun un_double_ok_n_annule_pas_la_connexion() {
+        var stops = 0
+        var open by mutableStateOf(false)
+        page { if (open) ConnectionScreen(Connecting("PC du salon", null), Form.Tv, { stops++ }) }
+        open = true
+        rule.waitForIdle()
+        assertEquals("Annuler", at())
+        press(Key.DirectionCenter)
+        assertEquals(0, stops)
+        fr.leslignesclaires.kybernow.afterHold()
+        press(Key.DirectionCenter)
+        assertEquals(1, stops)
+    }
+
+    /** Deux OK de suite : le second ne répond pas à la page qui vient d'arriver, jamais lue. */
+    @Test
+    fun un_double_ok_n_accepte_pas_l_empreinte() {
+        var step by mutableStateOf(0)
+        var same = 0
+        page { if (step == 0) WelcomePages(null, WelcomeUi(0, found), WelcomeActions(next = { step = 1 })) else CheckPage(null, "PC du salon", "7F3A 09C2 E41B 5D60", { same++ }, {}, {}) }
+        press(Key.DirectionCenter)
+        assertEquals("Ce sont les mêmes", at())
+        press(Key.DirectionCenter)
+        assertEquals(0, same)
+        fr.leslignesclaires.kybernow.afterHold()
+        press(Key.DirectionCenter)
+        assertEquals(1, same)
+    }
+
+    @Test
+    fun a_froid_les_autres_pages_arrivent_sur_leur_commande() {
+        val at = cold(
+            "ajouter" to { AddListPage(null, listOf(Seen("s", "PC du salon", "192.168.1.31", false)), {}, AddWays(null, {}, null, {}, {}, {}), {}) },
+            "empreinte" to { CheckPage(null, "PC du salon", "7F3A 09C2 E41B 5D60", {}, {}, {}) },
+            "gérer" to { ManagePage(null, AccountSummary("a", "Camille", "camille@exemple.org", "share.kybernow.app", "https://share.kybernow.app/compte"), {}, {}) },
+        )
+        assertTrue("$at", at[0].startsWith("PC du salon") && at[1] == "Ce sont les mêmes" && at[2].startsWith("Se déconnecter"))
+    }
+
     // Les fenêtres et OK
 
     private fun page(content: @Composable () -> Unit) {
@@ -161,7 +274,7 @@ class StartRemoteTest {
             KnTheme(FormFactor.TV, motion = false) { AppFrame(FormFactor.TV, Appearance.DARK) { content() } }
         }
         rule.waitForIdle()
-        android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 600)
+        fr.leslignesclaires.kybernow.afterHold()
     }
     private fun at() = rule.onAllNodes(isFocused()).fetchSemanticsNodes().joinToString { name(it) }
     private fun press(k: Key) { rule.onNode(isFocused()).performKeyInput { pressKey(k) }; rule.waitForIdle() }

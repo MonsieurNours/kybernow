@@ -300,6 +300,8 @@ private struct LoginForm: View {
     @EnvironmentObject private var app: AppModel
     @State private var username = ""
     @State private var password = ""
+    /// La page quittée, la réponse qui arrive ne compte plus.
+    @State private var turn = AskTurn()
     @State private var checking = false
     @State private var error: String?
     @State private var seen: String?
@@ -342,6 +344,7 @@ private struct LoginForm: View {
                     .buttonStyle(ChoiceButton(selected: false, height: 72, light: true))
             }
         }
+        .onDisappear { turn.leave() }
         .task {
             seen = await ConsoleClient(host: candidate.address, port: candidate.port, username: "", password: "", fingerprint: nil).probeFingerprint()
         }
@@ -359,6 +362,7 @@ private struct LoginForm: View {
     private func add() {
         checking = true
         error = nil
+        let mine = turn.ask()
         Task {
             defer { checking = false }
             // L'empreinte annoncée (Bonjour, lien) doit être celle vue.
@@ -369,11 +373,19 @@ private struct LoginForm: View {
             let console = ConsoleClient(host: candidate.address, port: candidate.port, username: username, password: password, fingerprint: seen)
             do {
                 let info = try await console.info()
-                var host = Host(name: info.hostname ?? candidate.name, address: candidate.address, consolePort: candidate.port, username: username)
-                host.consoleFingerprint = console.fingerprint ?? seen
-                app.store.add(host, password: password)
-                app.selected = host.id
-                app.welcome.paired(host)
+                // Page quittée pendant la vérification : rien ne s'ajoute.
+                guard turn.current(mine) else { return }
+                if let known = app.store.same(console.fingerprint ?? seen) {
+                    // Déjà là : il prend cette adresse et ce compte, et garde ses réglages.
+                    _ = app.store.renew(known, address: candidate.address, port: candidate.port, username: username, password: password, byCode: false)
+                    app.selected = known.id
+                } else {
+                    var host = Host(name: info.hostname ?? candidate.name, address: candidate.address, consolePort: candidate.port, username: username)
+                    host.consoleFingerprint = console.fingerprint ?? seen
+                    app.store.add(host, password: password)
+                    app.selected = host.id
+                    app.welcome.paired(host)
+                }
                 app.screen = .home
             } catch ConsoleError.http(401, _) {
                 error = String(localized: "Identifiant ou mot de passe refusé.")
@@ -586,15 +598,16 @@ private struct CodePane: View {
             app.selected = known.id
         } else {
             let info = try? await ConsoleClient(host: c.address, port: c.port, username: username, password: password, fingerprint: fingerprint).info()
+            // Accepté, il est ajouté ; mais la page quittée entre-temps, l'écran ne bouge plus.
             var host = Host(name: info?.hostname ?? c.name, address: c.address, consolePort: c.port, username: username)
             host.consoleFingerprint = fingerprint
             // Compte créé par Admin pour cette Apple TV, à l'accord.
             host.pairedByCode = true
             app.store.add(host, password: password)
-            app.selected = host.id
+            if app.screen == .addHost { app.selected = host.id }
             app.welcome.paired(host)
         }
-        app.screen = .home
+        if app.screen == .addHost { app.screen = .home }
     }
 
     private var deviceName: String { UIDevice.current.name }
@@ -678,6 +691,8 @@ private struct AddressPane: View {
     @State private var port = ""
     @State private var candidate: Candidate?
     /// Une console cherchée à l'adresse (1,5 s), avant la Station.
+    /// La page quittée, la réponse qui arrive ne compte plus.
+    @State private var turn = AskTurn()
     @State private var looking = false
     /// Une adresse seule (sans port d'Admin) où rien n'a répondu.
     @State private var nothing = false
@@ -741,10 +756,12 @@ private struct AddressPane: View {
             return
         }
         looking = true
+        let mine = turn.ask()
         Task {
             // La découverte en direct répond aussi pour les consoles du réseau local : seule celle de cette adresse compte.
             let list = await Task.detached(priority: .userInitiated) { PlayStation.search(direct: [a], wait: 1500) }.value
             looking = false
+            guard turn.current(mine) else { return }
             if let console = list.first(where: { $0.address == a }) {
                 app.playstation.remember(address: a, found: console)
                 app.screen = .consolePair(AppModel.PairRequest(hostID: console.hostID, fromAdd: true))

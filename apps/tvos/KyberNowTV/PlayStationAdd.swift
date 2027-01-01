@@ -303,6 +303,8 @@ struct ConsolePairView: View {
     @State private var account: PSNAccount?
     @State private var already = false
     @State private var code = ""
+    /// La page quittée, la réponse qui arrive ne compte plus.
+    @State private var turn = AskTurn()
     @State private var busy = false
     @State private var error: String?
     @FocusState private var focus: Target?
@@ -534,9 +536,12 @@ struct ConsolePairView: View {
         guard code.count == 8, !busy, let found, let account, let id = playstation.accountID(account), let pin = UInt32(code) else { return }
         busy = true
         error = nil
+        let mine = turn.ask()
         Task {
             let result = await Task.detached { PlayStation.regist(address: found.address, target: found.target, account: id, pin: pin) }.value
             busy = false
+            // Page quittée pendant l'association : l'accueil ne change pas tout seul.
+            guard turn.current(mine) else { return }
             switch result {
             case let .success(registered):
                 let console = playstation.paired(found, registered: registered, account: account.id)

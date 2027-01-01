@@ -108,7 +108,7 @@ struct TVSessionBar: View {
                 .padding(.horizontal, side * u)
                 .frame(height: 122 * u)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background { on ? r.fill(KN.color(0xF2F5F6)) : r.fill(open == p ? SessionInk.medium : .clear) }
+                .background { on ? r.fill(KN.color(0xF2F5F6)) : r.fill(open == p && p != .end ? SessionInk.medium : .clear) }
         }
         .disabled(!reach(p))
         .accessibilityLabel(Text(verbatim: spoken(p)))

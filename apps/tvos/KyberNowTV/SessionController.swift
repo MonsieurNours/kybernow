@@ -137,6 +137,50 @@ final class SessionController: SessionModel {
         StreamView(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
     }
 
+    /// L'hôte vient d'accepter un emprunt ici : la session va se fermer pour lui.
+    var lendAccepted = false
+    /// La session a fini sans raison : on demande si l'ordinateur est prêté.
+    private var askingLoan = false
+
+    // MARK: « Le réseau ralentit »
+
+    /// Ce que le débit visait, et ce qu'il est (Mbit/s).
+    @Published private(set) var weakNotice: (from: Int, to: Int)?
+    private var weakSince: Date?
+    private var weakToldAt = Date.distantPast
+    /// L'image a été allégée pour cette session.
+    private var lightened = false
+
+    /// Le débit visé reste sous les deux tiers de celui voulu depuis trois
+    /// secondes : dit une fois toutes les dix minutes, avec de quoi y répondre.
+    private func followNetwork(_ s: VideoStats) {
+        guard !isVisitor, let aim = s.target, aim.reason == 1, aim.profile > 0, Double(aim.bitrate) < 0.67 * Double(aim.profile) else { weakSince = nil; return }
+        let since = weakSince ?? Date()
+        weakSince = since
+        guard Date().timeIntervalSince(since) >= 3, Date().timeIntervalSince(weakToldAt) > 600, panel == nil, noticeShown == nil else { return }
+        weakToldAt = Date()
+        tellWeak(Int(aim.profile / 1_000_000), Int(aim.bitrate / 1_000_000))
+    }
+    func tellWeak(_ from: Int, _ to: Int) {
+        weakNotice = (from, to)
+        let told = weakToldAt
+        DispatchQueue.main.asyncAfter(deadline: .now() + 14) { [weak self] in if self?.weakToldAt == told { self?.weakNotice = nil } }
+    }
+    func seeWhy() { weakNotice = nil; openPanel(.state) }
+    /// L'image peut encore s'alléger : plus grande que 1080p à 60 images par seconde, sur un écran fait pour la session.
+    var canLighten: Bool {
+        let m = streamMode
+        return !lightened && host.settings.display != .physical && m.width * m.height * max(m.refresh, 60) > 1920 * 1080 * 60
+    }
+    /// « Alléger l'image » : 1920 × 1080 à 60 Hz, pour cette session seulement.
+    func lighten() {
+        weakNotice = nil
+        guard canLighten else { return }
+        lightened = true
+        engine?.setMode(SessionEngine.Mode(width: 1920, height: 1080, refresh: 60))
+        show(notice: Ecran.session("weakNetwork.pictureAt19201080And"))
+    }
+
     // MARK: PyroWave
 
     /// Images montrées et perdues des 30 dernières secondes (« Images perdues »).
@@ -170,6 +214,7 @@ final class SessionController: SessionModel {
         lossWindow.append((stats.fps, stats.lostFrames))
         if lossWindow.count > 30 { lossWindow.removeFirst(lossWindow.count - 30) }
         followCodec()
+        followNetwork(stats)
     }
 
     /// Le débit que l'Apple TV tient vers l'ordinateur : en Ethernet, le
@@ -510,6 +555,7 @@ final class SessionController: SessionModel {
         }
         if isBorrower {
             let back = HomeAction(id: "back", title: LendText.comeBack, kind: .primary) { [weak self] in self?.comeBack() }
+            if canComeBack { watchLoan() }
             if let text = lendEndText {
                 problem = .ended(name, sentence: text, lead: canComeBack ? LendText.comeBackHint : nil, actions: canComeBack ? [back, home] : [home])
             } else {
@@ -1067,6 +1113,7 @@ final class SessionController: SessionModel {
     }
 
     override func finish() {
+        loanWatch.stop()
         if let linkWatch { NotificationCenter.default.removeObserver(linkWatch) }
         linkWatch = nil
         guard phase != .ended else { return }
@@ -1082,7 +1129,55 @@ final class SessionController: SessionModel {
 
     /// Jamais un retour muet à l'accueil : ce qui a pu se passer, et de quoi reprendre.
     override func closedElsewhere() {
-        fail(Ecran.session("openElsewhere.anotherDeviceTookOverOr"))
+        let taken = Ecran.session("openElsewhere.anotherDeviceTookOverOr")
+        guard !askingLoan else { return }
+        guard store.status[host.id]?.info?.lend?.available != false, let console = store.demo ? nil : store.console(for: host) else { return demoLoan() ? end() : fail(taken) }
+        let expected = LendRules.expected(lend.view, accepted: lendAccepted)
+        lendAccepted = false
+        askingLoan = true
+        Task {
+            // Un ami arrive (accord donné ici ou dans Admin, code, créneau) : l'accueil dit « Prêté à {prénom} ».
+            let view = await LendRules.lent(expected: expected) {
+                await withTaskGroup(of: LendView?.self) { g in
+                    g.addTask { try? await console.lendState() }
+                    g.addTask { try? await Task.sleep(for: .milliseconds(1500)); return nil }
+                    defer { g.cancelAll() }
+                    return await g.next() ?? nil
+                }
+            }
+            askingLoan = false
+            guard isLive else { return }
+            guard let view else { return fail(taken) }
+            store.setLend(view, for: host.id)
+            end()
+        }
+    }
+
+    private let loanWatch = LoanWatch()
+    /// La Station dit si le prêt de cet ami tient encore ; fini, « Revenir » s'en va.
+    /// Venu par un code, elle n'en dit rien : le quart d'heure décide.
+    private func watchLoan() {
+        guard !store.demo else { return }
+        loanWatch.start(ask: { [weak self] in
+            guard let source = self?.borrowSource, case let .account(login, password) = source.credentials else { return nil }
+            return (try? await Lend.status(source.target, login: login, password: password))?.mine
+        }, over: { [weak self] in
+            guard let self, self.canComeBack, case .failed = self.phase else { return }
+            let text = String(localized: "Le prêt est terminé.")
+            self.lendEndText = text
+            self.problem = .ended(self.title, sentence: text, lead: nil, actions: [SessionProblem.backHome(true) { [weak self] in self?.dismissFailure() }])
+        })
+    }
+
+    /// `-demoEnd lent` : l'ordinateur vient d'être prêté à Léa.
+    private func demoLoan() -> Bool {
+        #if DEBUG
+        guard store.demo, UserDefaults.standard.string(forKey: "demoEnd") == "lent" else { return false }
+        store.setDemoLend(LendView(state: .lent, borrower: LendBorrower(name: "Léa", until: Date().addingTimeInterval(3 * 3600)), notice: nil), for: host.id)
+        return true
+        #else
+        return false
+        #endif
     }
 
     override func fail(_ message: String) {

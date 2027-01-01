@@ -206,6 +206,9 @@ pub struct Accounts {
     verifier: Mutex<Option<Arc<Verifier>>>,
     /// Lot 4 : « Se connecter avec KyberNow » en cours, par `nonce` (et leur échéance).
     web_logins: Mutex<HashMap<String, Instant>>,
+    /// Par compte (`None` : tous), l'heure du relais au dernier changement de
+    /// droits : un jeton d'avant ne vaut plus pour la connexion directe.
+    changed: Mutex<Changes>,
     /// Les clés d'Admin à distance de la Station (STWIN-17, docs/relais.md).
     pub remote_keys: crate::remote_keys::RemoteKeys,
 }
@@ -221,6 +224,7 @@ impl Accounts {
             relay_marks: Mutex::new(HashMap::new()),
             verifier: Mutex::new(None),
             web_logins: Mutex::new(HashMap::new()),
+            changed: Mutex::default(),
             remote_keys: crate::remote_keys::RemoteKeys::load(data_dir),
         }
     }
@@ -723,7 +727,11 @@ fn set_relay_locally(s: &AppState, relay: Option<&str>) -> Result<(), Response> 
     }
     let before = s.settings.lock().unwrap().relay.server();
     if before != server {
-        s.update_settings(|st| st.relay.server = if server == crate::relay::DEFAULT_SERVER { None } else { Some(server.clone()) })
+        s.update_settings(|st| {
+            st.relay.server = if server == crate::relay::DEFAULT_SERVER { None } else { Some(server.clone()) };
+            // L'accord pour la connexion directe valait avec l'ancien relais.
+            st.relay.direct = false;
+        })
             .map_err(|e| crate::api::ApiError::from(e).into_response())?;
         tracing::info!("relais : adresse réglée à « {server} » (installateur)");
         s.relay.wake();
@@ -1099,6 +1107,66 @@ fn check(s: &AppState, token: &str, need: Option<Right>, use_: Use, relay_guard:
         s.activity.event("info", Msg::new("events.accountNewDevice").with("name", grant.label()));
     }
     Ok(grant)
+}
+
+/// Les derniers changements de droits, et le relais qui les a dits.
+#[derive(Default)]
+struct Changes {
+    relay: String,
+    at: HashMap<Option<String>, i64>,
+}
+
+/// Ceux du relais réglé : ce qu'un autre a dit, à son heure, ne vaut plus.
+fn changes(s: &AppState) -> std::sync::MutexGuard<'_, Changes> {
+    let relay = s.settings.lock().unwrap().relay.server();
+    let mut c = s.accounts.changed.lock().unwrap();
+    if c.relay != relay {
+        *c = Changes { relay, at: HashMap::new() };
+    }
+    c
+}
+
+/// Un droit ou un compte a changé au relais à cette heure, la sienne
+/// (`access_check`, `None` : tous) : ses canaux directs se ferment, et n'en
+/// rouvrent qu'avec un jeton délivré depuis. La session, elle, suit la règle
+/// de toujours par le relais.
+pub fn access_changed(s: &AppState, account: Option<&str>, at: i64) {
+    {
+        let now = now_secs() as i64;
+        // L'heure du relais, à une minute près : plus loin, elle fermerait la
+        // connexion directe pour longtemps.
+        let at = at.min(now + 60);
+        let mut changed = changes(s);
+        let last = changed.at.entry(account.map(str::to_owned)).or_insert(at);
+        *last = at.max(*last);
+        // Un jeton d'avant n'existe plus depuis longtemps.
+        changed.at.retain(|_, t| now.saturating_sub(*t) < 3600);
+    }
+    let user = account.map(kyber_user);
+    let ids: Vec<String> = s.accounts.entries().iter().filter(|e| account.is_none_or(|x| x == e.account)).map(|e| format!("kn-{}", e.id)).collect();
+    s.relay.close_direct_of(|u| user.as_deref().map_or(u.starts_with(KYBER_USER), |x| x == u), |h| ids.iter().any(|i| i == h));
+}
+
+/// Le jeton de cette requête est-il d'après le dernier changement de droits ?
+/// Toujours, pour un compte de la Station : elle seule en décide.
+pub fn fresh(s: &AppState, headers: &HeaderMap) -> bool {
+    match authorize(s, headers, None, Use::Reusable, false) {
+        None => true,
+        Some(Ok(g)) => {
+            let changed = changes(s);
+            [None, Some(g.claims.account.clone())].iter().all(|who| changed.at.get(who).is_none_or(|at| g.claims.iat as i64 > *at))
+        }
+        Some(Err(_)) => false,
+    }
+}
+
+/// Secondes avant l'échéance exacte du jeton de cette requête, sans tolérance
+/// d'horloge ; `None` : un compte de la Station.
+pub fn token_left(s: &AppState, headers: &HeaderMap) -> Option<u64> {
+    match authorize(s, headers, None, Use::Reusable, false)? {
+        Ok(g) => Some((g.claims.exp as u64).saturating_sub(now_secs())),
+        Err(_) => Some(0),
+    }
 }
 
 /// Dernier avis « horloge en retard » (au plus un toutes les 10 minutes).
@@ -1619,6 +1687,24 @@ mod tests {
 
     fn signer() -> Signer {
         Signer::from_pkcs8(&Signer::generate_pkcs8().unwrap()).unwrap()
+    }
+
+    /// L'heure d'un changement vient du relais : une minute d'avance au plus, et
+    /// ce qu'un autre relais a dit ne vaut plus.
+    #[tokio::test]
+    async fn l_heure_d_un_changement_est_bornee() {
+        let st = crate::rights_tests::station();
+        let s = &st.s;
+        let now = now_secs() as i64;
+        for far in [now + 86_400, i64::MAX] {
+            access_changed(s, Some("acc_lea"), far);
+        }
+        access_changed(s, None, i64::MIN);
+        let at = changes(s).at.clone();
+        assert!(at[&Some("acc_lea".to_string())] <= now + 62);
+        assert!(!at.contains_key(&None), "bien trop vieux");
+        s.settings.lock().unwrap().relay.server = Some("relais.exemple.org".into());
+        assert!(changes(s).at.is_empty());
     }
 
     #[test]

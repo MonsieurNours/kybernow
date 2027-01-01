@@ -47,6 +47,8 @@ struct TVSessionBoard: View {
     @Environment(\.dynamicTypeSize) private var type
     /// Le menu se retire encore.
     @State private var menuLeaves = false
+    /// Un bouton déjà parti vers le jeu ne répond pas à la question qui arrive : une demi-seconde sans rien prendre.
+    @State private var gate = ListGate()
 
     var body: some View {
         let kn = KNPalette(dark: true, tint: session.host.crystal), scale = type.tvScale
@@ -85,12 +87,14 @@ struct TVSessionBoard: View {
             SessionCut()
             KNSurface(shown: true, space: SessionBoardSpace.name, radius: 0) {
                 SessionDialog(title: t("connectionLost.theConnectionDropped"), text: t("connectionLost.yourComputerKeepsRunningThe"), status: t("connectionLost.reconnecting"), actions: [
-                    NoticeAction("leave", session.isWatching ? Share.watchWord(.stop) : session.isGuest ? t("leave.leave") : t("common.disconnect"), primary: session.isVisitor) { session.end() },
-                    NoticeAction("again", t("connectionLost.tryAgain"), primary: true) { session.connectAgain() },
+                    NoticeAction("leave", session.isWatching ? Share.watchWord(.stop) : session.isGuest ? t("leave.leave") : t("common.disconnect"), primary: session.isVisitor) { gate.run { session.end() } },
+                    NoticeAction("again", t("connectionLost.tryAgain"), primary: true) { gate.run { session.connectAgain() } },
                 ].filter { $0.id != "again" || !session.isVisitor })
             }
         }
         .frame(width: 1920, height: 1080)
+        .onAppear { gate.show(["coupée"]) }
+        .onDisappear { gate.show([]) }
     }
 }
 
@@ -131,6 +135,8 @@ private struct TVSessionMenu: View {
             .frame(width: 1920, height: 1080 - 26 - TVPanelPlace.floor(unit), alignment: .bottom)
             // Les deux zones du focus ne se recouvrent pas : le panneau au-dessus, la barre dessous.
             .focusSection()
+            // Tout en bas du panneau, même de biais, on revient sur sa commande.
+            .defaultFocus($focus, (inside ? home : nil)?.focusID ?? TVBarPart.resume.focusID, priority: .userInitiated)
             .padding(.top, TVPanelPlace.floor(unit))
             // La barre compte en points de la télé, les panneaux à la taille de texte de 15.
             .environment(\.knUnit, unit)
@@ -207,14 +213,17 @@ private struct TVSessionMenu: View {
     /// Le choix en place de ce panneau ; nil : tvOS prend le plus proche.
     private func first(_ part: SessionBarPart) -> String? {
         switch part {
-        case .computer: session.shownDisplay.map { "écran/\($0)" }
+        case .computer:
+            // Un seul écran : pas de choix d'écran, la première commande qui a un nom à elle.
+            if session.computerFacts.displays.isEmpty { session.computerFacts.offers.first?.title ?? t("displays.yourComputer") }
+            else { session.computerFacts.shown.map { "écran/\($0)" } }
         case .state: t("statistics.keepOnScreen")
         case .picture:
             if session.isGuest { "qualité/\(ShareQuality.allCases.firstIndex(of: session.shareQuality) ?? 0)" }
             else if session.isBorrower { t("common.hdr") }
             else { session.pictureOffers.isEmpty ? "profil/\(session.pictureFacts.profile ?? 0)" : session.pictureOffers[0].title }
         case .sound: session.isVisitor ? t("common.muteHere") : "\(t("common.sound"))/\(t("channels.\(["auto", "stereo", "51", "71", "onTheComputer"][AudioChoice.allCases.firstIndex(of: session.host.settings.audio) ?? 0])"))"
-        case .controls: session.controlsFacts.keys.first.map { "touche/\($0.id)" }
+        case .controls: session.controlsFacts.keys.first.map { "touche/\($0.id)" } ?? session.controlsFacts.padPage ?? t("common.shortcuts")
         case .share: "\(t("group.share"))/\(t(session.sharingTab == .share ? "sharePages.share" : session.sharingTab == .lend ? "sharePages.lend" : "sharePages.record"))"
         default: nil
         }

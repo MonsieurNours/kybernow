@@ -129,6 +129,11 @@ extension SessionController {
                 NoticeAction("yes", t("common.accept"), primary: true) { [weak self] in self?.answer(q, true) },
             ])
         }
+        if let w = weakNotice {
+            var actions = [NoticeAction("why", t("weakNetwork.seeWhy")) { [weak self] in self?.seeWhy() }]
+            if canLighten { actions.append(NoticeAction("lighten", t("weakNetwork.lightenThePicture"), primary: true) { [weak self] in self?.lighten() }) }
+            return NoticeFacts(id: "weak", icon: .sessionStats, warns: true, title: t("weakNetwork.theNetworkIsSlowingDown"), text: t("weakNetwork.theBitrateWentFromTo", ["n": "\(w.from)", "m": "\(w.to)"]), actions: actions)
+        }
         if pyrowaveBanner {
             return NoticeFacts(id: "pyrowave", icon: .alerte, warns: true, title: pyrowaveBannerTitle, text: [PyroWaveText.bannerBody, loweredText].compactMap { $0 }.joined(separator: " "),
                                actions: isVisitor ? [] : [NoticeAction("hevc", PyroWaveText.switchToHEVC, primary: true) { [weak self] in self?.switchToHEVC() }])
@@ -148,7 +153,11 @@ extension SessionController {
     }
 
     private func answer(_ g: ShareGuest, _ yes: Bool) { Task { await share.answer(g, accept: yes) } }
-    private func answer(_ q: LendRequest, _ yes: Bool) { Task { await lend.answer(q, accept: yes) } }
+    private func answer(_ q: LendRequest, _ yes: Bool) { answerLend(q, yes) }
+    func answerLend(_ q: LendRequest, _ yes: Bool) {
+        lendAccepted = yes
+        Task { if await lend.answer(q, accept: yes) != nil { lendAccepted = false } }
+    }
 
     /// À l'arrivée : par où le menu s'ouvre, selon les réglages.
     private var arrival: NoticeFacts? {

@@ -227,12 +227,16 @@ struct PanelScroll<Content: View>: View {
                             .onChange(of: g.size.height) { _, h in full = h }
                             .onChange(of: g.frame(in: .named("panel.scroll")).minY, initial: true) { _, y in top = y }
                     })
+                    #if os(tvOS)
+                    // Vitrine : le focus remonterait la page ; la fin se montre en décalant le contenu.
+                    .offset(y: atEnd ? -hidden : 0)
+                    #endif
                 Color.clear.frame(height: 0).id("fin")
             }
             .coordinateSpace(.named("panel.scroll"))
             #if os(tvOS)
             // Vitrine : le focus ne fait pas défiler ce que la maquette montre d'en haut.
-            .scrollDisabled(still)
+            .scrollDisabled(still || atEnd)
             #endif
             .scrollIndicators(hidden > 1 ? .automatic : .never)
             .scrollBounceBehavior(.basedOnSize)
@@ -244,16 +248,8 @@ struct PanelScroll<Content: View>: View {
                     LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: fade)
                 }
             }
+            #if !os(tvOS)
             .onChange(of: hidden, initial: true) { _, _ in if atEnd { DispatchQueue.main.async { reader.scrollTo("fin", anchor: .bottom) } } }
-            #if os(tvOS) && DEBUG
-            // Le focus, en arrivant, remonte la page : la vitrine la redescend.
-            .task {
-                guard atEnd else { return }
-                for _ in 0 ..< 10 {
-                    do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
-                    reader.scrollTo("fin", anchor: .bottom)
-                }
-            }
             #endif
         }
     }
@@ -512,7 +508,7 @@ struct PanelSwitch: View {
     /// La place, le fond, le rond et sa course : 48 × 44 à la souris et au doigt, 84 × 62 à la télé.
     private var box: (size: CGSize, ground: CGRect, round: CGFloat, knob: CGRect, knobRound: CGFloat, run: CGFloat) {
         guard sizes.tele else { return (CGSize(width: 48, height: 44), CGRect(x: 1, y: 9, width: 46, height: 26), 7, CGRect(x: 5, y: 13, width: 18, height: 18), 4, 20) }
-        let s = sizes.control / 62
+        let s = sizes.step / 62
         func r(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect { CGRect(x: x * s, y: y * s, width: w * s, height: h * s) }
         return (CGSize(width: 84 * s, height: 62 * s), r(1, 9, 82, 44), 11 * s, r(8, 16, 30, 30), 7 * s, 37 * s)
     }

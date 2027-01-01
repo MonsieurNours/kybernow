@@ -4,10 +4,7 @@
 //! que le test donne en cours de route (étapes, mesures, choix et raisons) arrivent déjà traduits par le cœur
 //! (`device/autotest.rs`). Sans SDL ni cœur : les captures s'en servent.
 
-pub use kybernow_ui::autotest::{
-    adaptive, adaptive_help, again, apply, cancel, chosen_by, other_network, other_network_text, phrase, retry, subtitle, summary, title,
-    unreachable, waiting_steps, Choice, Step, StepState, BANNER_SECONDS,
-};
+pub use kybernow_ui::autotest::{adaptive, adaptive_help, again, chosen_by, other_network, other_network_text, phrase, unreachable, waiting_steps, Choice, Step, StepState, BANNER_SECONDS};
 
 /// Le panneau du test.
 #[derive(Clone, Debug, PartialEq)]
@@ -21,7 +18,7 @@ pub enum State {
     Failed(String),
 }
 
-/// Le panneau du test d'un ordinateur (par-dessus l'accueil ou les réglages).
+/// Le test d'un ordinateur ; `crystal_pads` le montre.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Panel {
     pub host: String,
