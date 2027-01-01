@@ -101,10 +101,11 @@ reference is missing without reporting anything. So the web engine learns it
 twice (0112): from its transport, which tells where it gave up on a picture
 (every format, every Station, even one that does not number its pictures,
 like the Linux one), and from the pictures' numbers (HEVC, H.264). It then
-asks for a keyframe, and again every second until it arrives; two requests
-for two different losses are at least 300 ms apart, so as not to load a line
-that is already tight. It goes on decoding meanwhile: the picture is damaged
-for a moment, never frozen.
+asks for a keyframe, and again every second until it arrives. For losses that
+follow one another, it waits 300 ms, then 600 ms, then a second between two
+requests, so as not to load a line that is already tight; a guest, at least
+2 s, as in the apps. It goes on decoding meanwhile: the picture is damaged for
+a moment, never frozen.
 
 Limit: on a still screen, a loss only shows with the next picture. With the
 Linux Station (libavconv engine), the keyframe also waits for the picture
