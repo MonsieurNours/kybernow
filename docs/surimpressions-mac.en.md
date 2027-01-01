@@ -9,7 +9,7 @@ On 29/12/2026, a 160 Hz 4K display froze during a session. The cause is not prov
 ## How
 
 1. The SwiftUI views stay in the window, inside an envelope (`PaintVeil`) that detaches their layers: macOS no longer receives them, whereas at opacity 0 it still would. Clicks, keyboard and VoiceOver go to them.
-2. `SurfacePainter` (`apps/macos/KyberNow/Cristal/SurfacesPeintes.swift`) paints the view into a texture when it changes: one request, then two identical paintings in a row, and it stops.
+2. `SurfacePainter` (`apps/macos/KyberNow/Cristal/SurfacesPeintes.swift`) paints the view into a texture when it changes: one request, then a quarter of a second with nothing new, and it stops; one last look half a second later.
 3. Notices, cards, the figures kept on screen and shortcuts are found by what shows in the view: any new surface goes into the picture by itself. The floating button and consoles take the same path.
 4. `VideoRenderer` places the texture pixel for pixel, with the video frame. The 45° front, its line of light and the mockups' blur (26 points) are computed in that pass.
 5. The computer's pointer, in game mode, is placed at its last known position with each picture. At the start of a session, the block's picture fades inside the video: its layer waits above until two pictures carry it, then leaves.
@@ -25,9 +25,13 @@ Sync stays on in full screen on a variable-rate display, even if the setting tur
 
 The computer's pointer leaves with the video's pictures. On its own, it has the picture redrawn only if the video has been silent for one and a half times its pace: otherwise a variable display would receive pictures close together, then far apart.
 
+## Full screen is only for the picture
+
+On a variable-rate display, the connection takes place in the window: while it progresses, SwiftUI text changes above the block, a Metal layer. When the first picture arrives, the text fades, the window goes full screen, then the dive starts. At the end, the window leaves full screen with the last picture held still and alone (bar and panels go at once), then the picture closes back into the block. Consoles do the same. On a fixed display, nothing changes: full screen from the click.
+
 ## The former drawing, meanwhile
 
-In full screen on a variable-rate display, with the former drawing, nothing changes by itself above the video: figures stop when the bar opens and resume once everything is closed, figures kept on screen go silent, countdowns, recording time and microphone level freeze. What follows a click still changes, and a surface fades in and out. Elsewhere, nothing changes.
+In full screen on a variable-rate display, with the former drawing, almost nothing changes by itself above the video. Brief notices and the shortcuts reminder still appear and leave. Figures stop when the bar opens and resume once everything is closed, figures kept on screen go silent, countdowns, recording time and microphone level freeze. What follows a click still changes, and a surface fades in and out. Elsewhere, nothing changes.
 
 ## Measurements (M4 Max, off screen, 3840 × 2160)
 
@@ -49,7 +53,7 @@ CPU time, optimised code, Mac not quite at rest. Between two slices, mouse and k
 - The connection, the cut picture and the end: no video is moving, the SwiftUI view shows as before.
 - The staggered arrival of a panel's items while it opens.
 - Tooltips are macOS windows, which would make it compose the picture: removed when this is on, their text stays with the screen reader. To be drawn in the picture.
-- During the connection and at the end, the block is a Metal layer with SwiftUI text above it. On a variable display in full screen, this is the same situation, for a shorter time. To decide: a block in still pictures there.
+- In a window, or if you switch to full screen yourself during the connection, the SwiftUI steps stay above the block.
 - On screen: all of this remains to be seen. Clicks, screen reader and mouse-free control are verified, in a window placed off the displays.
 
 Tests: `apps/macos/tests/peintre` (the painter alone, on every PR), `apps/macos/tests/peinture` (the real interface, off screen, app built first), `apps/macos/tests/surimpression` (on screen, with its user's agreement; `suite.sh` plays `temoin` at 60 then 160 frames per second, `integree` and `transparente`, the last two for 20 s (`--immediat`: unsynced picture, stops at the first sign), with the app's envelope).
