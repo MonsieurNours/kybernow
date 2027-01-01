@@ -501,7 +501,7 @@ fn receive(app: &AppHandle, computer: &str, ask: &str, ticket: &str, place: Plac
         other => {
             drop(launching);
             log::warn!("écran en plus : {other:?} pas demandé par cette version");
-            Err(kybernow_core::i18n::tr(i18n::lang(), "near.too_old", &[]))
+            Err(kybernow_core::i18n::tr(i18n::lang(), "near.failed", &[("device", &station.name)]))
         }
     };
     if let Err(e) = started {
