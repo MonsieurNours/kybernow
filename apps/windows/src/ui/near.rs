@@ -495,7 +495,16 @@ fn receive(app: &AppHandle, computer: &str, ask: &str, ticket: &str, place: Plac
     state.near.desk.locked().opened(computer, &opened.near);
     let display = Arc::new(Display { computer: computer.to_string(), name: station.name.clone(), place, ask: opened.near.clone(), leaving: AtomicBool::new(false), end: Mutex::new(None) });
     *state.near.session.locked() = Some(display.clone());
-    if let Err(e) = start(app, opened, &display, launching) {
+    // Le seul endroit où l'usage choisit la suite (docs/envoyer.md) : une session reçue s'ouvrira ici, comme celle d'un hôte.
+    let started = match opened.what {
+        What::Screen => start(app, opened, &display, launching),
+        other => {
+            drop(launching);
+            log::warn!("écran en plus : {other:?} pas demandé par cette version");
+            Err(kybernow_core::i18n::tr(i18n::lang(), "near.too_old", &[]))
+        }
+    };
+    if let Err(e) = started {
         *state.near.session.locked() = None;
         state.near.desk.locked().stopped(computer);
         give_up(&e);
