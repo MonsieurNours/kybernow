@@ -188,7 +188,7 @@ struct TVDialFace: View {
         .accessibilityLabel(Text(verbatim: spoken))
     }
 
-    private static let wander = KN.path("M-8 4C10 -22 34 -8 22 14S52 34 30 22")
+    private static let wander = KN.path("M-8 4C10 -22 34 -8 22 14C10 36 52 34 30 22")
     private var spoken: String {
         guard far >= 0.02 else { return g("centred", ["s": name]) }
         let turn = (Int((atan2(-at.y, at.x) / .pi * 2).rounded()) + 4) % 4
@@ -258,7 +258,7 @@ struct TVSticksPage: View {
             KNText(g(sticks.muted ? "thisControllerHasntSentAnything" : sticks.held ? "putTheControllerDownWithout" : "putTheControllerDownOne"), .body(32), color: kn.textSecond, align: .center).padding(.top, 20)
                 .accessibilityAddTraits(.updatesFrequently)
         }
-        .frame(width: 1500)
+        .frame(width: 1800)
         .frame(width: 1920, height: 1080)
         // Rien à choisir pendant la mesure ; Retour l'annule.
         .overlay { TVPress(id: "mesure", focus: focus, action: {}) { _ in Color.clear.frame(width: 1, height: 1) }.accessibilityHidden(true) }
@@ -333,7 +333,7 @@ struct TVSticksPage: View {
                 }
                 .accessibilityLabel(Text(verbatim: g("circleSize"))).accessibilityValue(Text(verbatim: TVNumbers.percent(z)))
                 .accessibilityAdjustableAction { sticks.turn($0 == .increment ? 1 : -1) }
-                KNText(TVNumbers.percent(z), .custom(32, weight: 500, mono: true), maxLines: 1).fixedSize().frame(minWidth: 102, alignment: .trailing)
+                KNText(TVNumbers.percent(z), .custom(27.5, weight: 500, mono: true), maxLines: 1).fixedSize().frame(width: 88, alignment: .trailing)
             }
             .padding(.horizontal, -14)
             .focusSection()
