@@ -400,13 +400,13 @@ struct TabletTitles: View {
         }
     }
 
-    private var lent: Bool { app.store.lends[host.id]?.isLent == true }
-    private var opens: Bool { titles.opens(host.id) && !lent }
+    private var lent: Bool { app.titlesLent(host.id) }
+    private var opens: Bool { app.titlesOpen(host.id) }
     /// À côté du nom de la rangée : ce que l'on attend, ou ce que l'on peut faire.
     private var note: String? {
         switch shelf {
         case .reading: Ecran.link("titles.lecture", ["n": host.name])
-        case let .titles(all): all.isEmpty ? nil : !titles.opens(host.id) ? Ecran.link("titles.inviteT", ["personne": host.name]) : lent ? Ecran.link("titles.prete") : off ? Ecran.link("titles.eteint") : nil
+        case let .titles(all): all.isEmpty ? nil : app.titlesLent(host.id) ? Ecran.link("titles.prete") : !opens ? Ecran.link("titles.inviteT", ["personne": host.name]) : off ? Ecran.link("titles.eteint") : nil
         }
     }
 }
@@ -419,13 +419,19 @@ struct LyingTitles: View {
     let app: AppModel
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
-    private var lent: Bool { app.store.lends[host.id]?.isLent == true }
-    private var opens: Bool { titles.opens(host.id) && !lent }
+    private var lent: Bool { app.titlesLent(host.id) }
+    private var opens: Bool { app.titlesOpen(host.id) }
 
     var body: some View {
         switch shelf {
         case .reading: ReadingTiles(host: host, first: CGSize(width: 212, height: 120), next: CGSize(width: 80, height: 120), count: 5, gap: 35.6).padding(.top, 6 * u)
-        case let .titles(list): if list.isEmpty { NoTitles(host: host, low: true).padding(.top, 6 * u) } else { row }
+        case let .titles(list):
+            if list.isEmpty { NoTitles(host: host, low: true).padding(.top, 6 * u) } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    if app.titlesLent(host.id) { KNText(Ecran.link("titles.prete"), .body(15), color: kn.muted).padding(.top, 4 * u) }
+                    row
+                }
+            }
         }
     }
 

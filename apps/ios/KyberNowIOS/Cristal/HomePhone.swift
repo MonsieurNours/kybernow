@@ -610,8 +610,6 @@ struct PhoneTitles: View {
     @ObservedObject var titles: TitleStore
     let off: Bool
     let app: AppModel
-    /// Prêté à quelqu'un : les titres se voient, sans s'ouvrir.
-    var lent = false
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -623,20 +621,28 @@ struct PhoneTitles: View {
             if all.isEmpty { empty } else {
                 VStack(spacing: 0) {
                     head(Ecran.link(all.allSatisfy(\.isApp) ? "titles.apps" : "titles.mixte"), enabled: !lent)
+                    if lent {
+                        KNText(Ecran.link("titles.prete"), .body(15), color: kn.muted)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(EdgeInsets(top: 0, leading: 20 * u, bottom: 8 * u, trailing: 20 * u))
+                    }
                     row(Array(all.prefix(8)))
                 }
             }
         }
     }
 
-    private func headRow(_ name: String, all: Bool, arrow: Bool = true) -> some View {
+    private var lent: Bool { app.titlesLent(host.id) }
+
+    private func headRow(_ name: String, all: Bool) -> some View {
         HStack(spacing: 0) {
             KNText(name, .custom(17, weight: 620, leading: 1.06), maxLines: all ? 1 : 2).fixedSize(horizontal: all, vertical: false).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8 * u)
             HStack(spacing: 4 * u) {
                 if all { KNText(Ecran.link("titles.tout"), .body(15, weight: 550), color: kn.muted, maxLines: 1).fixedSize() }
-                if arrow { KNIcon(.suite, side: KNIcon.side(for: 12) * u, color: kn.muted) }
+                KNIcon(.suite, side: KNIcon.side(for: 12) * u, color: kn.muted)
             }
+            .opacity(lent ? 0 : 1)
         }
     }
 
@@ -645,17 +651,18 @@ struct PhoneTitles: View {
             // « Tout voir » ne tient pas à côté : sa flèche le dit.
             ViewThatFits(in: .horizontal) {
                 if !lent { headRow(name, all: true) }
-                headRow(name, all: false, arrow: !lent)
+                headRow(name, all: false)
             }
             .padding(.horizontal, 20 * u)
             .frame(height: 44 * u)
         }
         .disabled(!enabled)
         .accessibilityLabel(Text(verbatim: lent ? name : "\(name), \(Ecran.link("titles.tout"))"))
+        .accessibilityRemoveTraits(lent ? .isButton : [])
     }
 
     private func row(_ all: [GameTitle]) -> some View {
-        let opens = titles.opens(host.id) && !lent
+        let opens = app.titlesOpen(host.id)
         return ScrollView(.horizontal) {
             HStack(spacing: 10 * u) {
                 ForEach(Array(all.enumerated()), id: \.element.id) { i, t in PhoneCover(title: t, first: i == 0 && opens && titles.resumes(host.id), favorite: opens && titles.isFavorite(t, of: host.id), off: off || lent) {

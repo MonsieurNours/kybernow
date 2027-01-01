@@ -14,11 +14,17 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 SETUP="$HERE/setup"
 TARGET=x86_64-pc-windows-gnu
+# Les compilations vont toujours dans setup/target, lu plus bas.
+unset CARGO_TARGET_DIR
 export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
 export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
 
+# Une version d'essai (KYBERNOW_ESSAI=1, scripts/essai.sh) : ses dossiers, son programme et son nom.
+APP_DIR="" EXE=kybernow.exe NAME=KyberNow-Link-Setup
+[ -n "${KYBERNOW_ESSAI:-}" ] && APP_DIR=KyberNow-Link-essai- EXE="KyberNow Link essai.exe" NAME=KyberNow-Link-essai-Setup
+
 for arch in x64 arm64; do
-    [ -f "$HERE/dist/$arch/kybernow.exe" ] || { echo "$HERE/dist/$arch/kybernow.exe absent : lancez d'abord scripts/build.sh --arch $arch" >&2; exit 1; }
+    [ -f "$HERE/dist/$APP_DIR$arch/$EXE" ] || { echo "$HERE/dist/$APP_DIR$arch/$EXE absent : lancez d'abord scripts/build.sh --arch $arch" >&2; exit 1; }
 done
 command -v zstd >/dev/null || { echo "zstd absent : brew install zstd" >&2; exit 1; }
 
@@ -26,7 +32,7 @@ STAGE="$SETUP/target/stage"
 rm -rf "$STAGE" && mkdir -p "$STAGE"
 FOOTER=()
 for arch in x64 arm64; do
-    src="$HERE/dist/$arch"
+    src="$HERE/dist/$APP_DIR$arch"
     files=$(find "$src" -type f | wc -l | tr -d ' ')
     bytes=$(find "$src" -type f -exec stat -f %z {} + | awk '{s+=$1} END {print s}')
     COPYFILE_DISABLE=1 tar --no-mac-metadata --format ustar -cf - -C "$src" . | zstd -q -19 -T0 -f -o "$STAGE/$arch.tar.zst"
@@ -52,7 +58,7 @@ KYBERNOW_SETUP_UI_EXE="$SETUP/target/$TARGET/release/kybernow-client-setup-ui.ex
 KYBERNOW_WEBVIEW2_LOADER="$LOADER" \
     cargo build --release --target $TARGET --bin KyberNow-Link-Setup
 
-OUT="$HERE/dist/KyberNow-Link-Setup.exe"
+OUT="$HERE/dist/$NAME.exe"
 mkdir -p "$HERE/dist"
 cat "$SETUP/target/$TARGET/release/KyberNow-Link-Setup.exe" "$STAGE/x64.tar.zst" "$STAGE/arm64.tar.zst" > "$OUT"
 python3 - "$OUT" "${FOOTER[@]}" <<'EOF'

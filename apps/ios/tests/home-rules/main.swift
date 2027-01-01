@@ -54,6 +54,11 @@ check(HomeRules.showsTitles(available: true, page: true, lent: false, some: true
 check(!HomeRules.showsTitles(available: true, page: true, lent: false, some: false), "rendu, sans titres : rien sous le message")
 check(HomeRules.showsTitles(available: true, page: false, lent: false, some: false), "la rangée, sinon")
 check(!HomeRules.showsTitles(available: false, page: false, lent: false, some: true), "titres coupés")
+
+// Un ordinateur prêté : ses titres se voient, aucun n'ouvre de session.
+check(!HomeRules.touchesTitles(allowed: true, lent: true), "prêté : à voir seulement")
+check(!HomeRules.touchesTitles(allowed: false, lent: false), "un partage : à voir seulement")
+check(HomeRules.touchesTitles(allowed: true, lent: false), "rendu : ils s'ouvrent")
 check(!HomeRules.opensTitle(session: false, console: false, allowed: true, lent: true), "un titre n'ouvre rien")
 check(!HomeRules.opensTitle(session: false, console: false, allowed: false, lent: false), "un invité voit sans ouvrir")
 check(!HomeRules.opensTitle(session: true, console: false, allowed: true, lent: false), "une session à la fois")
@@ -77,6 +82,22 @@ steps.now(failed)
 check(steps.take(picture: true) == failed, "une étape de plus se dit")
 steps.now(opening); steps.now(nil)
 check(steps.take(picture: true) == nil, "ouvert avant son tour : plus rien à dire")
+
+// Le même ordinateur, publié par iCloud avec un autre mot de passe.
+do {
+    var access = ["salon": "celui d'ici"], refuses = Set<String>()
+    func arrives(_ name: String, _ password: String?) -> Bool {
+        HomeRules.fromCloud(known: access[name] == nil ? nil : name, password: password, refused: { refuses.contains($0) },
+                            add: { access[name] = $0 }, renew: { access[$0] = $1 })
+    }
+    check(arrives("salon", "un ancien") && access == ["salon": "celui d'ici"], "l'accès qui marche reste")
+    check(arrives("salon", nil) && access == ["salon": "celui d'ici"], "même sans mot de passe dans iCloud")
+    refuses = ["salon"]
+    check(arrives("salon", nil) && access["salon"] == "celui d'ici", "refusé, mais rien de mieux dans iCloud")
+    check(arrives("salon", "le nouveau") && access == ["salon": "le nouveau"], "refusé : celui d'iCloud le remplace, sans deuxième ordinateur")
+    check(arrives("bureau", "le sien") && access["bureau"] == "le sien", "inconnu : il arrive")
+    check(!arrives("atelier", nil) && access["atelier"] == nil, "inconnu et sans mot de passe : il n'arrive pas")
+}
 
 // Un ordinateur trouvé sur le réseau disparaît : la place ne revient pas au premier.
 check(HomeRules.index(["a", "b", "c"], selected: "b", last: 0) == 1, "celui qui est choisi")

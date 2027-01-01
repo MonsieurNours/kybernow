@@ -70,6 +70,14 @@ public enum PadSticks {
 
     static func unplug(_ pad: UInt32) { kn_sticks_unplug(pad) }
 
+    #if DEBUG
+    /// Démonstration : une manette qui n'existe pas, sans réglage gardé.
+    public static func demo(_ pad: UInt32, name: String) {
+        plug(pad, vendor: nil, product: nil, name: "démonstration " + name)
+        for s in Side.allCases { set(pad, s, 0) }
+    }
+    #endif
+
     public static func zone(_ pad: UInt32, _ side: Side) -> Int { Int(kn_sticks_zone(pad, side.isRight)) }
 
     /// La barre, ou 0 pour « Remettre comme avant » : vaut tout de suite.

@@ -33,4 +33,18 @@ done
 TV="$APP/../tvos/KyberNowTV/AppModel.swift"
 grep -qF "playstation.staying = " "$TV" && grep -qF "playstation.mayOpen = { [weak self] in self?.session == nil && self?.consoleSession == nil }" "$TV" || { echo "ÉCHEC : l'Apple TV ouvre une partie par-dessus une session"; exit 1; }
 grep -qF "covered: screen != .home || homeCovered)" "$TV" && grep -qF "private var covered: Bool { app.homeCovered }" "$APP/../tvos/KyberNowTV/Cristal/Home.swift" || { echo "ÉCHEC : une question ouverte à l'accueil de l'Apple TV ne compte plus"; exit 1; }
+# Le dernier passage : un contrat par écart fermé.
+grep -qF 'maxWidth: 576 * u, alignment: center ? .center : .leading' "$APP/KyberNowIOS/Cristal/TouchLend.swift" || { echo "ÉCHEC : téléphone couché, le texte du prêt est centré dans une page calée à gauche"; exit 1; }
+tient() { grep -qF "$2" "$APP/KyberNowIOS/$1" || { echo "ÉCHEC : $3"; exit 1; }; }
+tient Cristal/TouchLend.swift "initial: true) { _, now in gate.show(now) }" "un double appui sur « Reprendre » coupe l'ami"
+for f in HomePhone HomeTablet; do tient Cristal/$f.swift 'Ecran.link("titles.prete")' "les titres d'un ordinateur prêté ne disent plus pourquoi"; done
+tient Cristal/TouchLend.swift "app.titlesLent(id) { app.panel = nil }" "« Tout voir » reste ouvert pendant un prêt"
+tient AppModel.swift "store.same(c.consoleFingerprint) == nil" "iCloud ajoute deux fois le même ordinateur"
+tient AppModel.swift "HomeRules.fromCloud(known: store.host(c.id) ?? store.same(c.consoleFingerprint)" "l'ordinateur d'iCloud déjà là est ajouté de nouveau"
+tient AppModel.swift "refused: { store.status[\$0.id]?.problem == .passwordRefused }" "iCloud remplace un accès qui marche"
+tient Cristal/Pages.swift "app.homePage == .password(host.id), app.journey.page == nil" "un mot de passe accepté ferme un parcours"
+suit "$APP/KyberNowIOS/Cristal/Pages.swift" "await app.store.replacePassword" 1 "checking = false"
+tient Cristal/Pages.swift "layout: layout, keys: false)" "Entrée choisit « Je l'ai réinstallé »"
+tient Cristal/Stage.swift "!stage.homeShown || stage.launching" "⌘N agit pendant le départ"
+tient Cristal/Stage.swift "if stage.launching { Color.clear.contentShape(Rectangle()).onTapGesture { stage.skip() }" "un appui pendant le départ touche l'accueil"
 echo "home-rules : tout est bon"

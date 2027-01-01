@@ -1,0 +1,182 @@
+diff --git a/kynput/src/linux/host_cursor.rs b/kynput/src/linux/host_cursor.rs
+index d55155038..a999fb77c 100644
+--- a/kynput/src/linux/host_cursor.rs
++++ b/kynput/src/linux/host_cursor.rs
+@@ -20,6 +20,7 @@
+ 
+ use std::os::unix::io::{AsRawFd, RawFd};
+ use std::sync::{Arc, Mutex, Weak};
++use std::sync::mpsc::{Receiver, Sender, channel};
+ 
+ use log::warn;
+ use xcb;
+@@ -55,6 +56,7 @@ impl Backend {
+     fn create(
+         consumer: Weak<dyn InputConsumer>,
+         display_list: Arc<Mutex<Vec<Display>>>,
++        started: Receiver<()>,
+     ) -> Result<Box<dyn RawFdHandlerBackend>> {
+         let (conn, screen_num) =
+             xcb::Connection::connect_with_extensions(None, &[xcb::Extension::XFixes], &[])?;
+@@ -92,12 +94,22 @@ impl Backend {
+         });
+         conn.flush()?;
+ 
+-        // Start handler
+-        Ok(Box::new(Backend {
++        let backend = Box::new(Backend {
+             consumer,
+             conn,
+             display_list,
+-        }))
++        });
++
++        // The current cursor first: a game that is already running may have hidden it. Once the
++        // pipeline has started, on this thread, so that a later change never goes out before it.
++        // A failure is no reason to stop following the cursor.
++        if started.recv().is_ok()
++            && let Err(e) = backend.send_cursor()
++        {
++            warn!("Couldn't read the current cursor: {e}");
++        }
++
++        Ok(backend)
+     }
+ 
+     fn get_display_id(&self, x: i32, y: i32) -> Result<Option<u32>> {
+@@ -120,7 +132,13 @@ impl Backend {
+         let x = reply.x() as i32;
+         let y = reply.y() as i32;
+ 
+-        let Some(display_id) = self.get_display_id(x, y)? else {
++        // Under Xwayland, the pointer has no position while it is over a Wayland window, and a new
++        // cursor may come before the position: any display then, rather than losing the change.
++        let mut display = self.get_display_id(x, y)?;
++        if display.is_none() {
++            display = self.display_list.lock()?.first().map(|d| d.id);
++        }
++        let Some(display_id) = display else {
+             warn!("Couldn't find display at {x}x{y}");
+ 
+             return Ok(());
+@@ -129,7 +147,9 @@ impl Backend {
+         let width: u32 = reply.width().into();
+         let height: u32 = reply.height().into();
+ 
+-        let hidden = width == 1 && height == 1;
++        // One pixel, or an image with nothing but transparent pixels (ARGB)
++        let transparent = reply.cursor_image().iter().all(|p| p >> 24 == 0);
++        let hidden = (width == 1 && height == 1) || transparent;
+ 
+         let cursor = if hidden {
+             Cursor {
+@@ -162,11 +182,16 @@ impl Backend {
+ 
+ impl RawFdHandlerBackend for Backend {
+     fn on_ready(&mut self) -> Result<()> {
+-        let event = self.conn.poll_for_event()?;
+-        if let Some(xcb::Event::XFixes(xcb::xfixes::Event::CursorNotify(_))) = event {
+-            self.send_cursor()
+-        } else {
+-            Ok(())
++        // Until the queue is empty: an event that xcb reads along with a reply does not wake us again
++        loop {
++            let mut changed = false;
++            while let Some(event) = self.conn.poll_for_event()? {
++                changed |= matches!(event, xcb::Event::XFixes(xcb::xfixes::Event::CursorNotify(_)));
++            }
++            if !changed {
++                return Ok(());
++            }
++            self.send_cursor()?;
+         }
+     }
+ }
+@@ -180,6 +205,8 @@ impl AsRawFd for Backend {
+ pub struct HostCursorHandler {
+     handler: RawFdHandler,
+     display_list: Arc<Mutex<Vec<Display>>>,
++    /// Until the pipeline starts; dropped without a word if it stops before.
++    start: Mutex<Option<Sender<()>>>,
+ }
+ 
+ impl HostCursorHandler {
+@@ -187,21 +214,30 @@ impl HostCursorHandler {
+         let display_list = Arc::new(Mutex::new(host_config.display_list.clone()));
+         let display_list_builder = display_list.clone();
+ 
+-        let builder = Box::new(move || Backend::create(consumer, display_list_builder));
++        let (start, started) = channel();
++
++        let builder = Box::new(move || Backend::create(consumer, display_list_builder, started));
+ 
+         Ok(Self {
+             handler: RawFdHandler::new(builder)?,
+             display_list,
++            start: Mutex::new(Some(start)),
+         })
+     }
+ }
+ 
+ impl InputHandler for HostCursorHandler {
+     fn start(self: Arc<Self>) -> Result<()> {
++        if let Some(start) = self.start.lock()?.take() {
++            // The thread is gone: no X server, already in the log
++            let _ = start.send(());
++        }
++
+         Ok(())
+     }
+ 
+     fn stop(self: Arc<Self>) -> Result<()> {
++        self.start.lock()?.take();
+         self.handler.stop()?;
+ 
+         Ok(())
+@@ -237,6 +273,46 @@ mod tests {
+         }
+     }
+ 
++    /// The cursor of a game already running: nothing before the pipeline starts, then at once,
++    /// without waiting for a change.
++    #[test]
++    #[cfg(feature = "ostests")]
++    fn current_cursor_once_started() {
++        use std::sync::atomic::{AtomicUsize, Ordering};
++
++        #[derive(Default)]
++        struct Counter(AtomicUsize);
++
++        impl InputConsumer for Counter {
++            fn consume(&self, _pkt: InputPacket) -> Result<()> {
++                self.0.fetch_add(1, Ordering::SeqCst);
++                Ok(())
++            }
++        }
++
++        let counter = Arc::new(Counter::default());
++        let input_consumer: Arc<dyn InputConsumer> = counter.clone();
++        let host_config = Arc::new(HostConfig {
++            display_list: vec![Display {
++                id: 0,
++                width: 1920,
++                height: 1080,
++                x: 0,
++                y: 0,
++            }],
++        });
++
++        let handler =
++            Arc::new(HostCursorHandler::new(Arc::downgrade(&input_consumer), host_config).unwrap());
++        thread::sleep(time::Duration::from_millis(300));
++        assert_eq!(counter.0.load(Ordering::SeqCst), 0);
++
++        handler.clone().start().unwrap();
++        thread::sleep(time::Duration::from_millis(300));
++        assert!(counter.0.load(Ordering::SeqCst) >= 1);
++        handler.stop().unwrap();
++    }
++
+     #[test]
+     #[cfg(feature = "ostests")]
+     fn start_stop() {

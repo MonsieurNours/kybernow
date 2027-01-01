@@ -16,24 +16,33 @@ use windows_sys::Win32::System::Registry::{
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, IsWow64Process2, OpenMutexW};
 
 use crate::payload::Arch;
+use crate::space::apart;
 
 /// Dossiers de l'app et de ses données : ceux des installations existantes,
 /// à ne pas renommer.
-pub const PRODUCT: &str = "KyberNow";
+pub const PRODUCT: &str = apart!("KyberNow", "KyberNow essai");
 /// Nom affiché (« Applications installées », fenêtres et messages).
-pub const DISPLAY_NAME: &str = "KyberNow Link";
+pub const DISPLAY_NAME: &str = apart!("KyberNow Link", "KyberNow Link essai");
 /// Raccourcis du menu Démarrer et du Bureau (posés par l'app, `--setup-shell`).
-const SHORTCUT: &str = "KyberNow Link.lnk";
+const SHORTCUT: &str = apart!("KyberNow Link.lnk", "KyberNow Link essai.lnk");
 /// Nom des raccourcis posés par les versions 0.3.1 et avant : retiré à
 /// l'installation et à la désinstallation.
-const OLD_SHORTCUT: &str = "KyberNow.lnk";
+const OLD_SHORTCUT: &str = apart!("KyberNow.lnk", "KyberNow essai.lnk");
 /// Mutex de l'app ouverte (apps/windows/src/instance.rs).
-const APP_MUTEX: &str = r"Local\KyberNow.App";
+const APP_MUTEX: &str = apart!(r"Local\KyberNow.App", r"Local\KyberNow.Essai");
 /// Tenu pendant l'installation : l'app rouverte entre-temps attend sa fin.
-const SETUP_MUTEX: &str = r"Local\KyberNow.Setup";
-pub const APP_EXE: &str = "kybernow.exe";
+const SETUP_MUTEX: &str = apart!(r"Local\KyberNow.Setup", r"Local\KyberNow.Essai.Setup");
+pub const APP_EXE: &str = apart!("kybernow.exe", "KyberNow Link essai.exe");
 pub const UNINSTALLER: &str = "uninstall.exe";
-pub const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\KyberNow";
+pub const UNINSTALL_KEY: &str = apart!(
+    r"Software\Microsoft\Windows\CurrentVersion\Uninstall\KyberNow",
+    r"Software\Microsoft\Windows\CurrentVersion\Uninstall\KyberNow essai"
+);
+/// Identité des notifications (apps/windows/src/shell.rs).
+pub const AUMID_KEY: &str = apart!(
+    r"Software\Classes\AppUserModelId\LesLignesClaires.KyberNow",
+    r"Software\Classes\AppUserModelId\LesLignesClaires.KyberNow.Essai"
+);
 const SYNCHRONIZE: u32 = 0x0010_0000;
 pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const DETACHED_PROCESS: u32 = 0x0000_0008;
@@ -56,7 +65,7 @@ pub fn data_dirs() -> [PathBuf; 3] {
     [
         env_dir("APPDATA").join(PRODUCT),
         env_dir("LOCALAPPDATA").join(PRODUCT),
-        env_dir("LOCALAPPDATA").join("fr.leslignesclaires.kybernow"),
+        env_dir("LOCALAPPDATA").join(apart!("fr.leslignesclaires.kybernow", "fr.leslignesclaires.kybernow.essai")),
     ]
 }
 
