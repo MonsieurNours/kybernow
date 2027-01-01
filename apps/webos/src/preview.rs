@@ -3384,7 +3384,12 @@ mod tests {
         app.focus = Target::InvitationPassword;
         let acts = app.nav(Nav::Ok);
         let first = app.invitation.attempt;
-        assert_eq!(acts, vec![Action::RedeemInvite { attempt: first, password: "k7mq-p2x".into() }]);
+        assert!(matches!(&acts[..], [Action::InviteLook { attempt, .. }] if *attempt == first), "l'empreinte d'abord");
+        assert!(app.invitation_looked(first, crate::app::InviteSeen::Compare("sha256:aa".into())).is_empty());
+        assert!(matches!(&app.add.step, AddStep::InviteVerify { .. }) && app.focus == Target::VerifyOk);
+        let acts = app.activate(Target::VerifyOk);
+        let first = app.invitation.attempt;
+        assert_eq!(acts, vec![Action::RedeemInvite { attempt: first, compared: "sha256:aa".into(), password: "k7mq-p2x".into() }]);
         app.invitation_failed(first, "Mot de passe refusé.".into());
         assert_eq!((app.invitation.busy, app.invitation.message.as_deref()), (false, Some("Mot de passe refusé.")));
         // Retour pendant l'appel : « Rejoindre avec un code », le code toujours là ; la réponse n'y change rien.
