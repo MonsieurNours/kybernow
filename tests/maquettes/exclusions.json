@@ -875,6 +875,7 @@
   {"apps": ["windows"], "ecrans": "link.ecran,link.ecran.gauche,link.ecran.mac", "rect": [455, 325, 70, 152], "raison": "même place au centième dans les deux pages ; le navigateur arrondit d’un pixel un dialogue centré par un décalage de moitié"},
   {"apps": ["windows"], "ecrans": "link.ecran*", "rect": [884, 330, 396, 40], "raison": "derrière la fenêtre et son voile, l’accueil, comparé avec link.accueil"},
   {"apps": ["windows"], "ecrans": "link.demande.ecran,link.demande.suite", "rect": [600, 560, 288, 50], "raison": "« Ne plus demander » (docs/ecran-en-plus.md), absent de la maquette"},
+  {"apps": ["windows"], "ecrans": "link.demande.expire", "rect": [464, 240, 184, 80], "raison": "anneau de focus : la question partie sans geste rend le focus à cette commande, et le banc l’enlève dans l’app"},
   {"apps": ["windows"], "ecrans": "link.demande.refus,link.demande.expire", "rect": [940, 480, 16, 188], "raison": "bord d’une jaquette posé à une fraction de pixel (la place libre se partage en six) : un voile d’un pixel, pas un décalage"},
   {"apps": ["windows"], "ecrans": "link.demande.refus,link.demande.expire", "rect": [526, 480, 12, 188], "raison": "bord d’une jaquette posé à une fraction de pixel (la place libre se partage en six) : un voile d’un pixel, pas un décalage"},
   {"apps": ["windows"], "ecrans": "link.ecran,link.ecran.gauche,link.ecran.mac", "rect": [672, 500, 216, 16], "raison": "même place au centième dans les deux pages ; le navigateur arrondit d’un pixel un dialogue centré par un décalage de moitié"},
