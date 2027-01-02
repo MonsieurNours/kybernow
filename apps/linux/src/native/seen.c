@@ -13,13 +13,16 @@
 
 // D'une réponse à la question suivante.
 #define EVERY_MS 1000
+// Ce qu'un tour de boucle peut compter au plus : si l'app elle-même s'est figée, la réponse est peut-être là, pas encore lue.
+#define TURN_MS 250
 
 typedef struct {
     struct wl_display *dpy;
     struct wl_event_queue *queue;
     struct wl_surface *surface, *wrapper;
     struct wl_callback *cb;
-    uint64_t asked, heard;
+    uint64_t heard, turned;
+    uint32_t waited;
 } kn_seen;
 
 static uint64_t now_ms(void) {
@@ -58,18 +61,19 @@ kn_seen *kn_seen_open(SDL_Window *window) {
     return s;
 }
 
-// Depuis combien de temps le bureau ne répond plus, en ms ; 0 : il répond.
+// Depuis combien de temps le bureau ne répond plus, en ms, boucle en marche ; 0 : il répond.
 uint32_t kn_seen_turn(kn_seen *s) {
     wl_display_dispatch_queue_pending(s->dpy, s->queue);
-    uint64_t now = now_ms();
-    if (s->cb) return (uint32_t)(now - s->asked);
+    uint64_t now = now_ms(), since = now - s->turned;
+    s->turned = now;
+    if (s->cb) return s->waited += (uint32_t)(since < TURN_MS ? since : TURN_MS);
     if (now - s->heard < EVERY_MS) return 0;
     s->cb = wl_surface_frame(s->wrapper);
     if (!s->cb) return 0;
     wl_callback_add_listener(s->cb, &listener, s);
     wl_surface_commit(s->surface);
     wl_display_flush(s->dpy);
-    s->asked = now;
+    s->waited = 0;
     return 0;
 }
 
