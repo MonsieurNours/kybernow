@@ -2,6 +2,8 @@ package fr.leslignesclaires.kybernow.ui.home
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import android.os.SystemClock
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.res.stringResource
@@ -28,6 +30,7 @@ import fr.leslignesclaires.kybernow.ui.StationAction
 import fr.leslignesclaires.kybernow.ui.StationTask
 import fr.leslignesclaires.kybernow.ui.account.signInLabel
 import fr.leslignesclaires.kybernow.ui.cristal.Dot
+import fr.leslignesclaires.kybernow.ui.cristal.HOLD_MS
 import fr.leslignesclaires.kybernow.ui.cristal.Texts
 import fr.leslignesclaires.kybernow.ui.cristal.texts
 import fr.leslignesclaires.kybernow.ui.playstation.psStatusLabel
@@ -67,6 +70,9 @@ private fun host(h: Host, state: HomeState, a: HomeActions, t: Texts): StageItem
     val there = state.elsewhere[h.id]?.takeIf { st.online == true && lent == null && !updating && !connecting && !st.accountRefused && !st.certificateChanged && watch != true }
     // La Station ne nomme l'autre qu'une fois d'accord ; s'il est à soi, l'accueil le connaît déjà.
     val sent = state.bringing[h.id]?.takeIf { there != null }
+    // Ces boutons se remplacent sous le doigt : un double appui sur « Reprendre ici » n'annule pas la demande.
+    val since = remember(h.id, sent?.id, there != null) { SystemClock.uptimeMillis() }
+    fun settled(go: () -> Unit) = { if (SystemClock.uptimeMillis() - since >= HOLD_MS) go() }
     val stateText = when {
         lent != null -> {
             val b = lent.borrower
@@ -116,8 +122,8 @@ private fun host(h: Host, state: HomeState, a: HomeActions, t: Texts): StageItem
         off && h.wakeTargets.isNotEmpty() -> StageAct(t.link("titles.reveiller"), Icons.power) { a.wake(h) }
         off -> StageAct(t.link("home.retry")) { a.retry(h) }
         watch == true -> StageAct(state.watchWord) { a.watch(h) }
-        sent != null -> StageAct(t.session("addDisplay.cancel"), plain = true) { a.stopBring(h, sent) }
-        there != null -> StageAct(Near.word("bring")) { a.bring(h) }
+        sent != null -> StageAct(t.session("addDisplay.cancel"), plain = true, go = settled { a.stopBring(h, sent) })
+        there != null -> StageAct(Near.word("bring"), go = settled { a.bring(h) })
         else -> StageAct(t.link("home.connect")) { a.connect(h) }
     }
     return StageItem(
@@ -125,7 +131,7 @@ private fun host(h: Host, state: HomeState, a: HomeActions, t: Texts): StageItem
         dot = when { st.accountRefused || st.certificateChanged || refusal != null || !state.lendErrors[h.id].isNullOrBlank() -> Dot.Warning; lent != null -> Dot.Waiting; waking || updating || st.online == null -> Dot.Waiting; off -> Dot.Off; else -> Dot.On },
         state = stateText, note = note, wake = if (waking) ((state.wakeNotes[h.id] as? WakeNote.Asked) ?: WakeNote.Asked(null)).copy(opens = planned) else silent, picture = state.images[h.id]?.asAndroidBitmap(),
         tag = if (state.offers[h.id]?.chip == true) t.link("start.update.update") else "", more = if (watch == false && !off) listOf(StageAct(state.watchWord) { a.watch(h) }) else emptyList(),
-        profile = if (lent != null) null else if (h.settings.custom) CUSTOM else h.settings.profile.ordinal, primary = primary, second = computer, also = if (there != null && sent == null) StageAct(t.session("openElsewhere.takeBackControl")) { a.connect(h) } else null, shelf = shelf(titles, lent != null, why),
+        profile = if (lent != null) null else if (h.settings.custom) CUSTOM else h.settings.profile.ordinal, primary = primary, second = computer, also = if (there != null && sent == null) StageAct(t.session("openElsewhere.takeBackControl"), go = settled { a.connect(h) }) else null, shelf = shelf(titles, lent != null, why),
     )
 }
 

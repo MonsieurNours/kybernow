@@ -161,7 +161,7 @@ fun Notices(ui: SessionUi, modifier: Modifier = Modifier) = CompositionLocalProv
         if (tv) SideEffect { ui.noticeAsks = answers }
         if (asks && quiet) return@BoxWithConstraints
         Box(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = if (tv) 44.dp else 14.dp).padding(end = if (asks) aside else 0.dp).then(if (tv && answers) Modifier.focusRequester(ui.notice).focusGroup() else Modifier), if (low && !asks) Alignment.BottomCenter else Alignment.TopCenter) { when {
-            next != null -> NoticeCard(Near.word("moves_title", "device" to next.name), icon = Icons.suite, detail = Near.word("moves_text"), offers = listOf(Offer(t.session("addDisplay.cancel")) { ui.near?.let { it.center.end(it.computer, next.id) } }))
+            next != null -> Held(next.id) { NoticeCard(Near.word("moves_title", "device" to next.name), icon = Icons.suite, detail = Near.word("moves_text"), offers = listOf(Offer(t.session("addDisplay.cancel")) { ui.near?.let { it.center.end(it.computer, next.id) } })) }
             // C'est à qui se sert de l'ordinateur d'y répondre, sans que l'image soit couverte.
             near != null -> Held(near.id) {
                 val say = { a: Answer -> ui.near?.center?.answer(near.id, a); Unit }

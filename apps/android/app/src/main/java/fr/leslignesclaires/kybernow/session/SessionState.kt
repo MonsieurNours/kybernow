@@ -709,7 +709,10 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
 
     override fun onMoved(json: String) {
         moved = runCatching { org.json.JSONObject(json).getJSONObject("to") }.getOrNull()?.let(fr.leslignesclaires.kybernow.core.NearWho::of)?.label.orEmpty()
+        main.post { onLeaving?.invoke() }
     }
+    /** La session part ailleurs, et son image est encore là : à copier maintenant. Sur le fil principal. */
+    var onLeaving: (() -> Unit)? = null
 
     override fun onIdleEnd(json: String) {
         idleEnd = IdleEnd.parse(json)

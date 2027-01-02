@@ -84,12 +84,13 @@ fun sessionProblem(ui: SessionUi, e: Ended, s: ProblemState, a: ProblemActions):
     val reason = listOf(sentence(e.error.orEmpty()), left).filter { it.isNotBlank() }.joinToString(" ")
     val seen = ui.state.firstImageAt.get() != 0L
     if (ui.borrower && ui.state.idleEnd == null) return borrowProblem(ui, e, a)
-    // Partie sur un autre appareil, ou pas venue d'un autre : rien ne s'est arrêté (docs/envoyer.md).
+    // Partie sur un autre appareil (et le titre le suit, si elle repart), ou pas venue d'un autre : rien ne s'est arrêté (docs/envoyer.md).
     ui.state.moved?.let { to ->
         val here by (ui.near?.center?.sessions ?: none).collectAsState()
         // L'autre ne répond plus : il n'y a personne à qui demander.
-        val asks = here[ui.near?.computer] != null
-        return p.ended(t.session("continueOn.theSessionContinuesOn", "n" to to), Near.word("moved_text", "computer" to name), JourneyAct(if (asks) Near.word("bring") else t.session("openElsewhere.takeBackControl"), Kind.Primary, go = if (asks) a.bring else a.again))
+        val there = here[ui.near?.computer]
+        val asks = there != null
+        return p.ended(t.session("continueOn.theSessionContinuesOn", "n" to (there?.device ?: to)), Near.word("moved_text", "computer" to name), JourneyAct(if (asks) Near.word("bring") else t.session("openElsewhere.takeBackControl"), Kind.Primary, go = if (asks) a.bring else a.again))
     }
     ui.state.notPassed?.let { return p.ended(Near.word("on_hold"), it, JourneyAct(t.session("openElsewhere.takeBackControl"), Kind.Primary, go = a.again)) }
     // Fermée faute d'activité : ce n'est pas une panne, « Revenir » refait la même connexion.

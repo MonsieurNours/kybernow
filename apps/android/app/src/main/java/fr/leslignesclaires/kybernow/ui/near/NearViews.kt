@@ -171,7 +171,7 @@ fun BoxScope.NearAsking(request: NearRequest?, form: Form, bottom: Dp = 0.dp, an
             },
         ) {
             KText(r.text, KnStyle.body(if (form == Form.Tv) 28f else 16f), color = p.textSecond)
-            r.stops.forEach { KText(it, KnStyle.body(if (form == Form.Tv) 28f else 16f), Modifier.padding(top = 4.dp), p.warn) }
+            (r.stops + if (r.costs) listOf(Near.word("mobile")) else emptyList()).forEach { KText(it, KnStyle.body(if (form == Form.Tv) 28f else 16f), Modifier.padding(top = 4.dp), p.warn) }
             KText(r.origin, KnStyle.body(if (form == Form.Tv) 28f else 16f), Modifier.padding(top = 4.dp), p.muted)
         }
     }

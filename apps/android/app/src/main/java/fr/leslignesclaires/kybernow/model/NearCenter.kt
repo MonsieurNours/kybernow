@@ -109,6 +109,8 @@ class NearCenter(
     private val silent: (String) -> String = { "" },
     /** Ce que cet appareil décode, face à cet ordinateur (`{hevc, hevc444, av1, hdr, pyrowave}`) ; nul : tout s'essaie. */
     private val decodes: (String) -> JSONObject? = { null },
+    /** Le forfait paierait une session, et la personne n'a pas dit « Toujours autoriser » ([MobileData.asks]). */
+    private val costs: () -> Boolean = { false },
 ) {
     enum class Answer(val id: String) { ALWAYS("always"), ONCE("once"), NO("no"), NEVER("never") }
 
@@ -164,6 +166,10 @@ class NearCenter(
     private var looking = false
     /** Chaque demande a sa réponse une fois, même si l'ordinateur la redit. */
     private val answered = HashSet<String>()
+    /** Chaque billet sert une fois : ouvert, ou rendu. À part des réponses : celle d'« Accepter » peut se perdre, et le billet arriver par les nouvelles. */
+    private val spent = HashSet<String>()
+    /** Une session acceptée ici : les départs comptés à ce geste, même si sa réponse s'est perdue. */
+    private val agreed = HashMap<String, Int>()
     /** Finies avant que l'on sache leur numéro : l'attente en cours y cherche la sienne quand il arrive. */
     private val over = HashMap<String, NearAsk>()
     private val receiving = HashMap<String, Set<String>>()
@@ -261,9 +267,10 @@ class NearCenter(
             val leaving = news.leaving intersect news.receiving
             if (!warned.containsAll(leaving)) { warned += leaving; _events.tryEmit(Event.Leaving(id)) }
         }
-        val ask = NearRequest.of(news?.ask, id, computer.name, now(), call)
+        val ask = NearRequest.of(news?.ask, id, computer.name, now(), call)?.let { if (it.what == NearWhat.SESSION && costs()) it.copy(costs = true) else it }
         if (ask != null && ask.id !in answered) {
-            if (covers(computer, ask)) {
+            // Le forfait paierait : un accord gardé ne répond pas pour la personne.
+            if (!ask.costs && covers(computer, ask)) {
                 answered += ask.id
                 reply(ask, computer, Answer.ALWAYS)
             } else if (_request.value.let { it == null || it.computerId == id && it.id != ask.id }) _request.value = ask
@@ -272,8 +279,8 @@ class NearCenter(
         val opening = _opening.value?.takeIf { it.computer == id }
         for (a in news?.asked.orEmpty()) {
             if (a.what.moves) moving(a, computer)
-            else if (a.stage == NearAsk.Stage.ACCEPTED && a.ticket != null && a.id !in answered) {
-                answered += a.id
+            else if (a.stage == NearAsk.Stage.ACCEPTED && a.ticket != null && a.id !in spent) {
+                spent += a.id
                 if (opening != null && (opening.ask == null || opening.ask == a.id)) scope.launch { open(a, computer, opening) } else end(id, a.id)
             } else if (a.stage == NearAsk.Stage.ENDED && opening != null) {
                 if (opening.ask == a.id) finished(opening, a, computer) else if (opening.ask == null) over[a.id] = a
@@ -299,9 +306,9 @@ class NearCenter(
     /** Une session demandée d'ici, telle que l'ordinateur la dit. « Reprendre ici » accepté là-bas arrive seul, sans écran qui se prépare. */
     private fun moving(a: NearAsk, computer: NearComputer) {
         if (a.stage == NearAsk.Stage.ENDED) { if (a.id in pending) tell(a, computer); return }
-        if (a.id !in answered) pending += a.id
-        if (a.stage != NearAsk.Stage.ACCEPTED || a.ticket == null || !answered.add(a.id)) return
-        val since = departures
+        if (a.id !in answered && a.id !in spent) pending += a.id
+        if (a.stage != NearAsk.Stage.ACCEPTED || a.ticket == null || !spent.add(a.id)) return
+        val since = agreed[a.id] ?: departures
         scope.launch { follow(a, computer, since) }
     }
 
@@ -374,6 +381,7 @@ class NearCenter(
         // Rendre sa session, ou laisser un autre appareil s'ajouter, n'ouvre rien ici.
         val opening = if (yes && r.what == NearWhat.SCREEN && !r.adds) begin(computer).also { it.ask = r.id } else null
         val since = departures
+        if (yes && r.what == NearWhat.SESSION) agreed[r.id] = since
         scope.launch {
             val said = ask(computer, "answer", "ask" to r.id, "reply" to answer.id)
             // « Toujours » ne se garde, et ne se dit, qu'une fois l'ordinateur d'accord.
@@ -382,8 +390,10 @@ class NearCenter(
                 _events.tryEmit(Event.Kept(r.who))
             }
             val ready = (said.getOrNull() as? JSONObject)?.let(NearAsk::of)?.takeIf { it.ticket != null }
-            if (opening == null) { if (yes) { said.exceptionOrNull()?.let(::said); if (ready != null && r.what == NearWhat.SESSION) follow(ready, computer, since) } }
-            else if (ready != null) open(ready, computer, opening)
+            // Son billet est déjà arrivé par les nouvelles : elle s'ouvre, il n'y a rien à dire.
+            if (r.id in spent) return@launch
+            if (opening == null) { if (yes) { said.exceptionOrNull()?.let(::said); if (ready != null && r.what == NearWhat.SESSION && spent.add(r.id)) follow(ready, computer, since) } }
+            else if (ready != null) { spent += r.id; open(ready, computer, opening) }
             else if (_opening.value === opening) { done(opening); said.exceptionOrNull()?.let(::said) }
         }
     }
@@ -418,8 +428,8 @@ class NearCenter(
         if (a.stage == NearAsk.Stage.ENDED) return tell(a, c)
         if (mine.what == NearWhat.BRING && departures != since) return end(c.id, mine.id)
         if (seen == null) _asked.value += c.id to (_asked.value[c.id].orEmpty() + mine)
-        if (mine.id !in answered) pending += mine.id
-        if (mine.stage == NearAsk.Stage.ACCEPTED && mine.ticket != null && answered.add(mine.id)) follow(mine, c, since)
+        if (mine.id !in spent) pending += mine.id
+        if (mine.stage == NearAsk.Stage.ACCEPTED && mine.ticket != null && spent.add(mine.id)) follow(mine, c, since)
     }
 
     /** « Utiliser cet appareil comme écran » : rien à accepter ici ; si un autre appareil est en session, c'est lui qui accepte. */
@@ -432,7 +442,7 @@ class NearCenter(
             opening.ask = mine?.id
             if (_opening.value !== opening) { mine?.let { end(c.id, it.id) }; return@launch }
             mine?.let { over[it.id] }?.let { return@launch finished(opening, it, c) }
-            if (mine?.ticket != null) { if (answered.add(mine.id)) open(mine, c, opening) }
+            if (mine?.ticket != null) { if (spent.add(mine.id)) open(mine, c, opening) }
             else if (mine == null || mine.stage == NearAsk.Stage.ENDED) { done(opening); said.exceptionOrNull()?.let(::said) }
         }
     }
@@ -447,6 +457,7 @@ class NearCenter(
     fun end(computer: String, ask: String) {
         val c = computers[computer] ?: return
         answered += ask
+        spent += ask
         pending -= ask
         returned += ask
         _asked.value[computer]?.let { l -> if (l.any { it.id == ask && it.waits }) _asked.value += computer to l.filter { it.id != ask } }

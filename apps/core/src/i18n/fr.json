@@ -647,6 +647,7 @@
     "on_hold": "La session n’est pas passée ici",
     "continue_help": "Votre session passe sur un autre appareil. Rien ne se ferme sur l’ordinateur.",
     "on": "En session sur {device}",
+    "mobile": "En données mobiles, elle peut consommer plusieurs gigaoctets par heure sur votre forfait.",
     "accepted_never": "Sur {computer}, toujours refusé"
   }
 }

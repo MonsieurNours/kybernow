@@ -647,6 +647,7 @@
     "on_hold": "The session didn’t move here",
     "continue_help": "Your session moves to another device. Nothing closes on the computer.",
     "on": "In session on {device}",
+    "mobile": "On mobile data, it can use several gigabytes of your plan per hour.",
     "accepted_never": "On {computer}, always declined"
   }
 }

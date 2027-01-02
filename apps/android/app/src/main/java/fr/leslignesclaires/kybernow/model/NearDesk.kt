@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import fr.leslignesclaires.kybernow.KyberNowApp
 import fr.leslignesclaires.kybernow.core.ConsoleClient
+import fr.leslignesclaires.kybernow.core.FormFactor
 import fr.leslignesclaires.kybernow.core.HostInfo
 import fr.leslignesclaires.kybernow.core.Near
 import fr.leslignesclaires.kybernow.core.NearPlace
@@ -38,7 +39,8 @@ class NearDesk(private val app: KyberNowApp) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val prefs = app.getSharedPreferences("near", Context.MODE_PRIVATE)
     val center = NearCenter(scope, { prefs.getString("consents", "").orEmpty() }, { prefs.edit().putString("consents", it).apply() }, SystemClock::elapsedRealtime, silent = { Texts.of(app).games("send.isntAnsweringAnyMore", "a" to it) },
-        decodes = { id -> app.hosts.get(id)?.let { Hdr.capabilities(it, app.decoders) } })
+        decodes = { id -> app.hosts.get(id)?.let { Hdr.capabilities(it, app.decoders) } },
+        costs = { app.form != FormFactor.TV && app.mobile.asks() })
 
     private val _able = MutableStateFlow<Set<String>>(emptySet())
     /** Ceux à qui proposer cet appareil comme écran ; vide, la commande ne se montre pas. */

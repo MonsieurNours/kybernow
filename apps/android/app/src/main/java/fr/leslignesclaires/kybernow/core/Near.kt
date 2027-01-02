@@ -71,6 +71,8 @@ data class NearRequest(
     val known: Boolean = false,
     /** Ce qui s'arrêtera si la session passe ; une phrase par chose. */
     val stops: List<String> = emptyList(),
+    /** Une session qui arrive en données mobiles, que la personne n'a pas autorisées : la question le dit, et se pose toujours. */
+    val costs: Boolean = false,
 ) {
     fun json(): JSONObject = json(id, what, place, from, adds).put("known", known)
 

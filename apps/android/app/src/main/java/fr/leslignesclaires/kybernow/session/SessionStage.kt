@@ -60,6 +60,16 @@ fun Activity.noTransition() {
     } else @Suppress("DEPRECATION") overridePendingTransition(0, 0)
 }
 
+/** Plus d'image : l'appareil peut s'endormir sur la page qui reste. */
+internal fun Activity.letsSleep() = window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+/**
+ * La fin d'une session quittée d'ici : [copy] sa dernière image, puis [stop], puis [leave]. [atOnce] : elle n'est pas encore à
+ * cet appareil, et le deviendrait pendant la copie ; l'arrêter alors la finirait sur l'ordinateur.
+ */
+internal fun endSession(atOnce: Boolean, stop: () -> Unit, copy: ((Bitmap?) -> Unit) -> Unit, leave: (Bitmap?) -> Unit) =
+    if (atOnce) { stop(); leave(null) } else copy { b -> stop(); leave(b) }
+
 object Handovers {
     var toSession: Handover? = null
         private set

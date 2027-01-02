@@ -463,6 +463,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         // Affichée : elle prend sa place de joueur avant la première annonce des manettes.
         if (ui.padShown) app.gamepads.setOnScreen(true)
 
+        state.onLeaving = ::copyMoved
         state.onIdleNotice = { n -> main.post { idle(n) } }
         state.onCombo = { if (host.settings.combo) toggleMenu(fromPad = true) }
         pads.mouse.onCombo = { if (host.settings.combo) toggleMenu(fromPad = true) }
@@ -1137,7 +1138,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     /** L'app cachée ou l'appareil verrouillé avant que la session ne soit ici : rien ne s'ouvre, et elle reste où elle est. */
     override fun onStop() {
         super.onStop()
-        if (::state.isInitialized && state.arriving && !isFinishing && !isChangingConfigurations) quit()
+        if (::state.isInitialized && state.arriving && !isFinishing && !isChangingConfigurations) quit(atOnce = true)
     }
 
     override fun onDestroy() {
@@ -1186,7 +1187,10 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     // MARK: - Fin
 
-    override fun quit() {
+    override fun quit() = quit(state.arriving)
+
+    /** [atOnce] : la session d'un autre appareil n'est pas encore ici ; lu une fois, avant tout le reste. */
+    private fun quit(atOnce: Boolean) {
         // « Fermer » sur la carte de l'ordinateur rendu (la session a déjà fini).
         if (quitting) {
             if (state.ended.value != null) leave()
@@ -1211,18 +1215,14 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             return
         }
         ui.leaving = true
-        // Jamais entré dans l'image : rien à garder ni à attendre.
-        if (state.firstImageAt.get() == 0L) {
-            Native.sessionStop(h)
-            leave()
-            return
-        }
-        saveLast()
+        // Jamais entré dans l'image, ou pas encore chez soi : rien à garder ni à attendre.
+        val now = atOnce || state.firstImageAt.get() == 0L
+        if (!now) saveLast()
         // Un invité (ou un emprunt) ne garde pas d'image : elle n'appartient à aucun ordinateur de l'appareil. Fermer un
         // emprunt ne rend pas l'ordinateur : l'ami peut y revenir pendant 15 min.
         // L'image se referme aussitôt dans le bloc ; l'ordinateur remet son écran et son son pendant ce temps, et la session
         // finit en arrière-plan (onDestroy).
-        captureLastImage { b -> Native.sessionStop(h); leave(b) }
+        endSession(now, { Native.sessionStop(h) }, ::captureLastImage) { b -> leave(b) }
     }
 
     /** Le retour à l'accueil : la dernière image se referme dans le bloc. [then] : ce que l'accueil fera ensuite. */
@@ -1258,6 +1258,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     /** Elle continue sur un autre appareil : l'image se referme dans le bloc, et se reprend d'ici. Une demande s'y voit comme à l'accueil. */
     private fun moved(e: Ended) {
         gone = true
+        letsSleep()
         // Plus rien de la session ne se pose ici : ses avis diraient deux fois la même demande.
         overlay.visibility = View.GONE
         stage.over = {
@@ -1266,8 +1267,22 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             val opening by center.opening.collectAsState()
             NearPages(request, false, emptyList(), null, app.near.place, answer = center::answer, go = { _, _ -> }, cancel = {}, opening = opening, stop = center::cancel)
         }
-        failed(e)
-        over()
+        // L'image que l'on quitte, pas celle d'une session d'avant.
+        copyMoved()
+        val show = { failed(e, movedPicture); over() }
+        if (copying) copied = show else show()
+    }
+    private var movedPicture: Bitmap? = null
+    private var copyAsked = false
+    private var copying = false
+    /** Ce qui attend la copie, huit dixièmes de seconde au plus. */
+    private var copied: (() -> Unit)? = null
+    /** Une fois : dès que le départ se sait, l'image encore là. */
+    private fun copyMoved() {
+        if (copyAsked || left) return
+        copyAsked = true
+        copying = true
+        captureLastImage { b -> copying = false; movedPicture = b; copied?.also { copied = null }?.invoke() }
     }
     /** « Ouvrir » un autre ordinateur : il suit cette session. */
     private var going: String? = null
@@ -1322,7 +1337,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     private var loanWatch: Job? = null
 
     /** La session n'a pas abouti, ou s'est arrêtée : la page qui dit quoi faire, affinée par ce que répond l'ordinateur. */
-    private fun failed(e: Ended) {
+    private fun failed(e: Ended, picture: Bitmap? = null) {
         val a = ProblemActions(
             home = { leave() }, again = { leave(then = Handovers.Then.AGAIN) }, join = { leave(then = Handovers.Then.JOIN) }, password = { leave(then = Handovers.Then.PASSWORD) },
             compare = { leave(then = Handovers.Then.REINSTALLED) }, wake = { leave(then = Handovers.Then.WAKE) },
@@ -1331,7 +1346,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         ui.closeAll()
         pads.capture()
         if (left) return
-        val last = if (hostSession && state.firstImageAt.get() != 0L) runCatching { android.graphics.BitmapFactory.decodeFile(app.hosts.imageFile(host.id).path) }.getOrNull() else null
+        val last = picture ?: if (hostSession && state.firstImageAt.get() != 0L) runCatching { android.graphics.BitmapFactory.decodeFile(app.hosts.imageFile(host.id).path) }.getOrNull() else null
         if (loan != null && state.lendEnd == null && state.idleEnd == null && state.firstImageAt.get() != 0L) watchLoan()
         // Une fin voulue par quelqu'un n'est pas une panne : le bloc se referme, sans Accroc.
         val calm = problems.elsewhere || state.idleEnd != null || state.shareEndText != null || state.lendEnd != null || state.moved != null || state.notPassed != null

@@ -48,6 +48,8 @@ import fr.leslignesclaires.kybernow.session.SessionUi
 import fr.leslignesclaires.kybernow.session.bar.AddDisplay
 import fr.leslignesclaires.kybernow.session.bar.LocalEm
 import fr.leslignesclaires.kybernow.session.bar.SessionNear
+import fr.leslignesclaires.kybernow.session.endSession
+import fr.leslignesclaires.kybernow.session.letsSleep
 import fr.leslignesclaires.kybernow.session.sessionProblem
 import fr.leslignesclaires.kybernow.ui.AppFrame
 import fr.leslignesclaires.kybernow.ui.HostStatus
@@ -111,6 +113,24 @@ class PassageUiTest {
     private fun shot(name: String) { rule.waitForIdle(); rule.onRoot().captureRoboImage("build/passage/$name.png") }
     private fun text(s: String) = rule.onNodeWithText(s, useUnmergedTree = true)
 
+    // La fin
+
+    /** Pas encore à cet appareil : arrêtée tout de suite, sans copier l'image ; sinon, l'image d'abord. */
+    @Test fun quitter_avant_le_passage_n_attend_pas_l_image() {
+        val did = mutableListOf<String>()
+        fun end(atOnce: Boolean) = endSession(atOnce, { did += "arrêt" }, { next -> did += "copie"; next(null) }) { did += "retour" }
+        end(true); assertEquals(listOf("arrêt", "retour"), did)
+        did.clear(); end(false); assertEquals(listOf("copie", "arrêt", "retour"), did)
+    }
+
+    @Test fun la_page_du_depart_laisse_dormir_l_appareil() {
+        val keep = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        rule.runOnUiThread {
+            rule.activity.window.addFlags(keep); rule.activity.letsSleep()
+            assertEquals(0, rule.activity.window.attributes.flags and keep)
+        }
+    }
+
     // L'accueil
 
     private val host = Host(id = "a", name = "Atelier", address = "192.0.2.20", port = 41234, fingerprint = "sha256:ab", user = "m")
@@ -132,6 +152,9 @@ class PassageUiTest {
         home(FormFactor.PHONE, "accueil-tel", ipad)
         text("En session sur iPad").assertExists()
         text("Se connecter").assertDoesNotExist()
+        // Un appui déjà parti ne choisit rien.
+        text("Reprendre ici").performClick(); assertTrue(did.isEmpty())
+        afterHold()
         text("Reprendre ici").performClick(); text("Reprendre la main").performClick()
         assertEquals(listOf("ici", "main"), did)
     }
@@ -144,6 +167,8 @@ class PassageUiTest {
     @Test fun la_demande_partie_se_voit_et_s_annule() {
         home(FormFactor.PHONE, "accueil-demande", ipad, asked)
         text("Demande envoyée à iPad").assertExists(); text("Reprendre la main").assertDoesNotExist()
+        text("Annuler").performClick(); assertTrue("le second appui de « Reprendre ici »", did.isEmpty())
+        afterHold()
         text("Annuler").performClick()
         assertEquals(listOf("annuler s1"), did)
     }
@@ -175,10 +200,14 @@ class PassageUiTest {
         val before = drawn
         repeat(3) { news("""{"session":{"id":"i","name":"iPad"}}""") }; rule.waitForIdle()
         assertEquals("rien n'a changé, rien ne se refait", before, drawn)
+        // Elle repart sur un troisième : le titre suit.
+        news("""{"session":{"id":"t","name":"Télé"}}"""); rule.waitForIdle()
+        assertEquals("La session continue sur Télé", p!!.title)
+        val third = drawn
         // Plus aucun ordinateur ne répond, l'accueil le redit en boucle.
         repeat(5) { rule.runOnUiThread { center.alone() } }; rule.waitForIdle()
         assertEquals("Reprendre la main", p!!.acts[0].title); p!!.acts[0].go()
-        assertEquals("une fois, pas sans fin", before + 1, drawn)
+        assertEquals("une fois, pas sans fin", third + 1, drawn)
         assertEquals(listOf("ici", "main"), went)
     }
 
@@ -198,10 +227,10 @@ class PassageUiTest {
     /** « Continuer la session ici ? » : ce qui s'arrêtera se lit, et le bouton mis en avant n'accorde pas pour toujours. */
     private fun demande(form: FormFactor, name: String) {
         val said = mutableListOf<NearCenter.Answer>()
-        val r = NearRequest("q", NearWhat.SESSION, NearPlace.RIGHT, NearWho("m", "Mac", null, null), false, "a", "Atelier", android.os.SystemClock.elapsedRealtime() + 42_000, words.getString("ask_session"), "Atelier s’affiche sur Mac.", "Demande envoyée depuis Mac.", stops = listOf(words.getString("stops_recording")))
+        val r = NearRequest("q", NearWhat.SESSION, NearPlace.RIGHT, NearWho("m", "Mac", null, null), false, "a", "Atelier", android.os.SystemClock.elapsedRealtime() + 42_000, words.getString("ask_session"), "Atelier s’affiche sur Mac.", "Demande envoyée depuis Mac.", stops = listOf(words.getString("stops_recording")), costs = true)
         rule.setContent { if (form == FormFactor.TV) LocalInputModeManager.current.requestInputMode(InputMode.Keyboard); KnTheme(form) { AppFrame(form, Appearance.DARK) { Box(Modifier.fillMaxSize().background(Color(0xFF05070A))) { NearPages(r, false, emptyList(), null, NearPlace.RIGHT, { _, a -> said += a }, { _, _ -> }, {}) } } } }
         rule.mainClock.advanceTimeBy(1500); rule.waitForIdle(); afterHold(); shot(name)
-        text(words.getString("stops_recording")).assertExists()
+        text(words.getString("stops_recording")).assertExists(); text(words.getString("mobile")).assertExists()
         if (form == FormFactor.TV) rule.onNode(androidx.compose.ui.test.isFocused()).performKeyInput { pressKey(androidx.compose.ui.input.key.Key.DirectionCenter) } else rule.onNodeWithText("Accepter une fois").performClick()
         assertEquals(listOf(NearCenter.Answer.ONCE), said)
     }
@@ -227,7 +256,9 @@ class PassageUiTest {
 
     @Test @Config(qualifiers = "fr-w914dp-h411dp-land-xhdpi") fun l_autre_prend_la_suite_et_cela_s_annule() {
         session(FormFactor.PHONE, ui().also { it.nearAsks = true })
-        news("""{"watched":[{"id":"q","what":"session","name":"iPad"}]}"""); rule.waitForIdle(); afterHold(); shot("prend-la-suite")
+        news("""{"watched":[{"id":"q","what":"session","name":"iPad"}]}"""); rule.waitForIdle()
+        rule.onNodeWithText("Annuler").performClick(); assertTrue(calls.none { it.first == "stop" })
+        afterHold(); shot("prend-la-suite")
         text("iPad prend la suite").assertExists()
         rule.onNodeWithText("Annuler").performClick()
         assertEquals("q", calls.single { it.first == "stop" }.second["ask"])

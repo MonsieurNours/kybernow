@@ -425,6 +425,45 @@ class NearTest {
         assertTrue("plus aucun ordinateur ne répond", center.sessions.value.isEmpty())
     }
 
+    /** La réponse à « Accepter » se perd : le billet arrive par les nouvelles, et sert une fois. */
+    @Test fun une_reponse_perdue_n_empeche_pas_la_session_de_venir() {
+        start(); news("""{"ask":{"id":"r1","what":"session","from":{"id":"m","name":"Mac"},"expires_in":60}}""")
+        answers["answer"] = Result.failure(NearFailure("", "failed")); replies("open", session("r1"))
+        center.answer("r1", NearCenter.Answer.ONCE)
+        repeat(2) { says(mine("r1", "accepted", ",\"ticket\":\"t4\"", "session")) }
+        assertEquals(listOf("r1"), opens()); assertEquals(1, count("open"))
+        // L'app partie entre-temps : elle est rendue, pas ouverte au retour.
+        news("""{"ask":{"id":"r2","what":"session","from":{"id":"m","name":"Mac"},"expires_in":60}}""")
+        center.answer("r2", NearCenter.Answer.ONCE); center.leave(); start()
+        says(mine("r2", "accepted", ",\"ticket\":\"t5\"", "session"))
+        assertTrue(count("open") == 1 && "r2" in stopped())
+    }
+
+    /** Le billet passe devant la réponse : rien ne s'ouvre deux fois, session ou écran. */
+    @Test fun le_billet_arrive_avant_la_reponse() {
+        answers["answer"] = Result.success(ticket); answers["open"] = Result.success(opened)
+        start(); news(ask())
+        during["answer"] = { news("""{"asked":[$ticket]}""") }
+        center.answer("q1", NearCenter.Answer.ONCE)
+        assertEquals(1, count("open")); assertEquals(listOf("q1"), opens()); assertTrue(stopped().isEmpty())
+    }
+
+    /** En données mobiles non autorisées, l'accord gardé ne répond plus pour une session ; un écran, si. */
+    @Test fun le_forfait_se_demande_malgre_un_accord() {
+        var mobile = true
+        covers = true
+        val c = NearCenter(scope, { "" }, {}, { 0 }, { _, n, f -> calls += n to f; Result.success(if (n == "covers") true else null) }, waiting, Dispatchers.Unconfined, costs = { mobile })
+        c.start(listOf(atelier), "{}")
+        fun session(id: String) = news("""{"ask":{"id":"$id","what":"session","from":{"id":"m","name":"Mac"},"known":true,"expires_in":60}}""")
+        session("r1")
+        assertTrue(c.request.value!!.costs); assertEquals(0, count("answer"))
+        c.answer("r1", NearCenter.Answer.ONCE); assertEquals(1, count("answer"))
+        news("""{"ask":{"id":"q1","what":"screen","from":null,"known":true,"expires_in":60}}""")
+        assertNull(c.request.value); assertEquals(2, count("answer"))
+        mobile = false; session("r2")
+        assertNull(c.request.value); assertEquals(3, count("answer"))
+    }
+
     /** Une autre session s'est ouverte entre-temps : personne ne prend celle-ci, l'ordinateur la reprend. */
     @Test fun ce_que_personne_n_ouvre_est_rendu() {
         replies("ask", mine("s1", "accepted", ",\"ticket\":\"t1\"")); replies("open", session())
