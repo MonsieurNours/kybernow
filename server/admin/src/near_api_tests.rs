@@ -6,6 +6,9 @@ use super::*;
 use crate::cut;
 use crate::rights_tests::{Path as Way, Station, basic, call, refused, station};
 
+#[path = "passage_tests.rs"]
+mod passage;
+
 const PRINT: &str = "sha256:AB:CD";
 const NEAR: &str = "/api/stream/near";
 const ASKS: &str = "/api/stream/near/asks";
@@ -21,17 +24,25 @@ fn ready() -> Station {
 struct Phone {
     key: DeviceKey,
     user: &'static str,
+    /// Un compte KyberNow ; sinon, son compte de l'ordinateur.
+    login: Option<HeaderMap>,
 }
 
 impl Phone {
     fn new(seed: u8, user: &'static str) -> Phone {
-        Phone { key: DeviceKey::from_seed(&[seed; 32]).unwrap(), user }
+        Phone { key: DeviceKey::from_seed(&[seed; 32]).unwrap(), user, login: None }
+    }
+    /// Un appareil d'un compte KyberNow.
+    fn account(s: &AppState, signer: &kybernow_tunnel::access::Signer, seed: u8) -> Phone {
+        let p = Phone::new(seed, crate::accounts::kyber_user("acc_lea").leak());
+        let h = crate::accounts::token_headers(s, signer, "acc_lea", "dev-ipad", &[kybernow_tunnel::access::Right::Session]);
+        Phone { login: Some(crate::rights_tests::proven(h, &p.key)), ..p }
     }
     fn id(&self) -> String {
         party_id(self.user, &base64::engine::general_purpose::STANDARD.encode(self.key.public()))
     }
     async fn signed(&self, s: &AppState, way: Way, method: Method, path: &str, body: &str) -> HeaderMap {
-        let mut h = basic(self.user);
+        let mut h = self.login.clone().unwrap_or_else(|| basic(self.user));
         let ask = json!({ "key": base64::engine::general_purpose::STANDARD.encode(self.key.public()) }).to_string();
         let (code, v) = call(s, way, &Method::POST, "/api/device/challenge", &h, &ask).await;
         assert_eq!(code, StatusCode::OK, "{v}");
@@ -162,7 +173,7 @@ async fn les_voies_et_les_roles() {
             }
         }
     }
-    assert_eq!(routes, 7);
+    assert_eq!(routes, 8);
 }
 
 #[tokio::test]
@@ -386,6 +397,10 @@ async fn un_ecran_rendu_puis_suspendu_reste_suspendu() {
     assert!(s.near.is_suspended(id) && s.near.is_open(id) && s.cuts.closes(&kyber_user(id)));
 }
 
+fn change(v: Value) -> NearChange {
+    serde_json::from_value(v).unwrap()
+}
+
 /// « Appareils comme écrans » coupé dans Admin : plus rien ne se montre, ce qui
 /// était ouvert se ferme, les accords restent.
 #[tokio::test]
@@ -394,16 +409,20 @@ async fn admin_coupe_toute_la_fonction() {
     let s = &st.s;
     let p = Phone::new(1, "added");
     let v = as_display(s, &p, "right").await;
-    let Json(off) = admin_settings(State(s.clone()), Json(NearSettings { displays: false })).await.unwrap_or_else(|_| panic!("réglage"));
+    let Json(off) = admin_settings(State(s.clone()), Json(change(json!({ "displays": false })))).await.unwrap_or_else(|_| panic!("réglage"));
     assert_eq!(off["displays"], false);
     assert!(s.display.extra().is_none() && s.cuts.closes(&kyber_user(v["near"].as_str().unwrap())));
+    assert_eq!(info(s)["can"], json!(["session"]), "l'autre fonction reste");
+    let Json(off) = admin_settings(State(s.clone()), Json(change(json!({ "sessions": false })))).await.unwrap_or_else(|_| panic!("réglage"));
+    assert_eq!(off["displays"], false, "un réglage à la fois");
     assert!(info(s).is_null() && for_icon(s).is_null(), "ni dans les apps, ni dans l'icône");
+    admin_settings(State(s.clone()), Json(change(json!({ "sessions": true })))).await.unwrap_or_else(|_| panic!("réglage"));
     p.hello(s, "").await;
     assert_eq!(p.ask(s, json!({ "what": "screen" })).await.1["code"], "unable");
-    let Json(on) = admin_settings(State(s.clone()), Json(NearSettings { displays: true })).await.unwrap_or_else(|_| panic!("réglage"));
-    assert!(on["displays"] == true && info(s)["can"] == json!(["screen"]));
+    let Json(on) = admin_settings(State(s.clone()), Json(change(json!({ "displays": true })))).await.unwrap_or_else(|_| panic!("réglage"));
+    assert!(on["displays"] == true && info(s)["can"] == json!(["screen", "session"]));
     let old: NearSettings = serde_json::from_str("{}").unwrap();
-    assert!(old.displays, "allumé sur une Station qui ne connaissait pas le réglage");
+    assert!(old.displays && old.sessions, "allumé sur une Station qui ne connaissait pas le réglage");
 }
 
 /// Un autre compte ne suspend rien : l'écran part. Une session qui n'a pas lieu le rend.

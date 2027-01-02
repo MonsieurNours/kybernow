@@ -1178,6 +1178,14 @@ pub struct KnPlatform {
     /// L'avis bref du changement de chemin (« Connexion directe : l'image
     /// arrive {n} ms plus tôt. »), une fois par session chacun.
     pub on_direct_notice: Option<unsafe extern "C" fn(userdata: *mut c_void, text: *const c_char)>,
+    /// La session d'un autre appareil vient à celui-ci (`near` avec `what` à
+    /// `session` ou `bring`, docs/envoyer.md) : `step` 0, son image se
+    /// prépare ; 1, la session est ici ; 2, rien n'a changé là-bas, et `text`
+    /// dit pourquoi (la session finit ensuite avec ce texte).
+    pub on_passage: Option<unsafe extern "C" fn(userdata: *mut c_void, step: i32, text: *const c_char)>,
+    /// La session continue sur un autre appareil : `{"near", "to": {"id",
+    /// "name", "code"}}`, avant que l'image s'arrête. Elle finit ensuite sans erreur.
+    pub on_moved: Option<unsafe extern "C" fn(userdata: *mut c_void, moved_json: *const c_char)>,
 }
 
 struct ApplePlatform {
@@ -1273,6 +1281,23 @@ impl Platform for ApplePlatform {
         let Some(f) = self.cb.on_lend_end else { return };
         let c = CString::new(text.replace('\0', " ")).unwrap_or_default();
         unsafe { f(self.cb.userdata, end.code(), c.as_ptr()) };
+    }
+
+    fn on_passage(&self, step: &kybernow_core::passage::Step) {
+        use kybernow_core::passage::Step;
+        let Some(f) = self.cb.on_passage else { return };
+        let (step, text) = match step {
+            Step::Watching => (0, None),
+            Step::Taken => (1, None),
+            Step::Failed(text) => (2, Some(CString::new(text.replace('\0', " ")).unwrap_or_default())),
+        };
+        unsafe { f(self.cb.userdata, step, text.as_ref().map_or(std::ptr::null(), |c| c.as_ptr())) };
+    }
+
+    fn on_moved(&self, moved: &kybernow_core::near::Moved) {
+        let Some(f) = self.cb.on_moved else { return };
+        let json = CString::new(serde_json::to_string(moved).unwrap_or_default()).unwrap_or_default();
+        unsafe { f(self.cb.userdata, json.as_ptr()) };
     }
 
     fn on_recording(&self, state: &kybernow_core::recording::RecordingState, notice: Option<&str>, computer: Option<&str>) {

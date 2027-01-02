@@ -12,12 +12,18 @@ extension NearDesk {
     func attach(_ app: AppModel) {
         guard Available.extraDisplay else { return }
         screen = { [weak app] in (app?.homeWindow?.screen ?? NSScreen.main).map { DisplayInfo.mode(for: $0) }.map { .init(width: $0.width, height: $0.height, refresh: $0.refresh) } }
-        free = { [weak app] in app?.sessions.isEmpty ?? false }
+        free = { [weak app] in app?.sessions.all.allSatisfy(\.hasLeft) ?? false }
         center.objectWillChange.sink { [weak app] _ in
             for s in app?.sessions.all ?? [] where !s.isVisitor { s.objectWillChange.send() }
+            // L'accueil dit qui est en session, et où en est « Reprendre ici ».
+            app?.objectWillChange.send()
         }.store(in: &watchers)
         center.onLeaving = { [weak app] id in app?.sessions.all.first { $0.near?.computerID == id }?.withdraw() }
-        center.onOpen = { [weak app] in app?.openAsDisplay($0) }
+        center.onOpen = { [weak app] in $0.moves ? app?.openPassage($0) : app?.openAsDisplay($0) }
+        ended = { [weak app] id, text in
+            if let s = app?.sessions.all.first(where: { $0.host.id.uuidString == id && !$0.isVisitor && $0.phase == .streaming }) { s.nearHint(text) } else { app?.show(text, warning: true) }
+        }
+        center.sessionChanges.receive(on: DispatchQueue.main).sink { [weak app] _ in for s in app?.sessions.all ?? [] { s.movedChanged() } }.store(in: &watchers)
         center.onEnd = { [weak app] id in app?.sessions.all.first { $0.near?.computerID == id }?.end() }
         center.$extras.sink { [weak app] extras in
             for s in app?.sessions.all ?? [] where !s.isVisitor { s.extraDisplayChanged(extras[s.host.id.uuidString]) }
@@ -40,7 +46,9 @@ extension NearDesk {
 
 extension AppModel {
     func openAsDisplay(_ opened: NearOpened) {
-        guard let id = UUID(uuidString: opened.computerID), let host = store.host(id), sessions.isEmpty else { return near.center.end(opened.computerID, opened.id) }
+        guard let id = UUID(uuidString: opened.computerID), let host = store.host(id), sessions.all.allSatisfy(\.hasLeft) else { return near.center.end(opened.computerID, opened.id) }
+        // « La session continue sur… » se lisait encore ici : elle laisse la place.
+        sessions.all.forEach { $0.dismissFailure() }
         near.offering = false
         let session = SessionController(near: opened, host: host, store: store, opening: .first(home: homeWindow)) { [weak self] in self?.sessionFinished($0) }
         session.onWindowClosed = { [weak self] in self?.sessionWindowClosed($0) }
@@ -52,6 +60,18 @@ extension AppModel {
         sessions.add(session)
         sessions.refresh()
         hideHomeForFirstSession(true)
+    }
+}
+
+extension AppModel {
+    /// La session d'un autre appareil vient ici : une session ordinaire, qui commence par son image.
+    func openPassage(_ opened: NearOpened) {
+        guard let id = UUID(uuidString: opened.computerID), let host = store.host(id), sessions.all.allSatisfy(\.hasLeft) else { return near.center.end(opened.computerID, opened.id) }
+        // « La session continue sur… » se lisait encore ici : elle laisse la place.
+        sessions.all.forEach { $0.dismissFailure() }
+        homePage = .home
+        homeWindow?.makeKeyAndOrderFront(nil)
+        openSession(host, passage: opened)
     }
 }
 
@@ -67,7 +87,7 @@ struct NearDialogs: View {
     @State private var memory = NearMemory<NearRequest>()
 
     var body: some View {
-        let page = NearPage.now(session: !app.sessions.isEmpty, busy: busy || auto.panel != nil, opening: near.center.opening, offering: near.offering, request: near.center.request?.id)
+        let page = NearPage.now(session: !app.sessions.all.allSatisfy(\.hasLeft), busy: busy || auto.panel != nil, opening: near.center.opening, offering: near.offering, request: near.center.request?.id)
         let _ = memory.sees(page, near.center.request)
         KNDialog(shown: page != nil, cancel: { near.close(page, memory.gate) }) {
             KNNearPages(near: near, page: page, memory: memory, chosen: app.selectedID?.uuidString)
@@ -80,7 +100,7 @@ struct NearDialogs: View {
 extension NearDialogs {
     static func surface(_ app: AppModel) {
         // Ce que l'on tapait reste à l'écran : la demande attend.
-        guard app.sessions.isEmpty, let home = app.homeWindow, !home.isKeyWindow, !(home.firstResponder is NSText) else { return }
+        guard app.sessions.all.allSatisfy(\.hasLeft), let home = app.homeWindow, !home.isKeyWindow, !(home.firstResponder is NSText) else { return }
         app.route = .home
         home.makeKeyAndOrderFront(nil)
         NSApp.requestUserAttention(.informationalRequest)

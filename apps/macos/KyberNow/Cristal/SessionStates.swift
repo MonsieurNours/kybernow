@@ -50,7 +50,13 @@ struct SessionNotice: View {
             if wraps {
                 card { VStack(alignment: .leading, spacing: 9 * u) { line { buttons(actions.prefix(beside)) }; if actions.count > beside { Flow(spacing: 9 * u, line: 9 * u) { buttons(actions.dropFirst(beside)) } } } }.frame(width: room - 28)
             } else {
-                NoticeWidth(most: min(690 * u, room - 28, max(room / 2, touch == nil ? 460 : actions.count > 1 ? 690 : 480))) { card { line { buttons(actions[...]) } } }
+                NoticeWidth(most: min(690 * u, room - 28, max(room / 2, touch == nil ? 460 : actions.count > 1 ? 690 : 480))) {
+                    card {
+                        if many {
+                            VStack(alignment: .trailing, spacing: 9 * u) { line {}; HStack(spacing: 9 * u) { buttons(actions[...]) } }.padding(.vertical, 4.5 * u)
+                        } else { line { buttons(actions[...]) } }
+                    }
+                }
             }
         }
         .accessibilityElement(children: .contain)
@@ -58,7 +64,9 @@ struct SessionNotice: View {
     }
 
     /// Les boutons à droite du texte ; les autres passent dessous.
-    private var beside: Int { paired ? 0 : 1 }
+    private var beside: Int { paired || many ? 0 : 1 }
+    /// Trois réponses : le texte a toute la largeur, elles se suivent dessous.
+    private var many: Bool { actions.count > 2 }
 
     private func buttons(_ some: ArraySlice<NoticeAction>) -> some View {
         ForEach(Array(some)) { a in PanelButton(title: a.title, kind: a.primary ? .primary : .outline, action: a.run) }

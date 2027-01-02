@@ -52,6 +52,7 @@
     "image_refused": "the computer rejected the picture request",
     "pipeline": "picture pipeline error ({kind})",
     "not_responding": "the computer is no longer responding",
+    "moved": "The session continues on {device}.",
     "interrupted": "session interrupted ({reason})",
     "no_display": "no usable display on the computer",
     "start_image": "starting the picture: {error}",
@@ -634,6 +635,18 @@
     "ask_live_text": "Its home screen will show the live picture, without sound or controls.",
     "busy": "Already busy",
     "never": "Stop asking",
+    "stops_share": "The current sharing will stop.",
+    "stops_recording": "The current recording will stop; the video is kept.",
+    "take_failed": "The session stays here: {device} didn’t show the picture.",
+    "take_failed_here": "{computer}’s picture didn’t arrive. The session continues on {from}.",
+    "take_format": "This device can’t read the current picture. “Take back control” will open it another way, with a short break.",
+    "session_gone": "The session ended before it could move here.",
+    "nobody_session": "Open KyberNow Link on the device to continue on.",
+    "bring_sent": "Request sent to the device in session.",
+    "someone": "the device in session",
+    "on_hold": "The session didn’t move here",
+    "continue_help": "Your session moves to another device. Nothing closes on the computer.",
+    "on": "In session on {device}",
     "accepted_never": "On {computer}, always declined"
   }
 }

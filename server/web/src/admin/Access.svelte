@@ -119,7 +119,7 @@
       if (data.near) put('near', { ...data.near, consents: data.near.consents.filter((x) => x.id !== c.id) })
       notify('ok', t('cristal.near.removed'))
     })
-  const nearDisplays = (on: boolean) => run(async () => put('near', await api.setNearDisplays(on)))
+  const setNear = (changes: { displays?: boolean; sessions?: boolean }) => run(async () => put('near', await api.setNear(changes)))
 
   let deleting = $state<string | null>(null)
   const removeInvite = (i: Invite) =>
@@ -240,13 +240,14 @@
       </section>
     {/if}
 
-    {#if data.near && (data.near.displays !== null || data.near.consents.length)}
+    {#if data.near}
       <section>
         <h2>{t('cristal.near.title')}</h2>
         <ul class="w-liste reg">
           {#if data.near.displays !== null}
-            <li><div><b>{t('cristal.near.displays')}</b><small>{t('cristal.near.displaysHelp')}</small></div><Toggle label={t('cristal.near.displays')} on={data.near.displays} disabled={busy} onchange={nearDisplays} /></li>
+            <li><div><b>{t('cristal.near.displays')}</b><small>{t('cristal.near.displaysHelp')}</small></div><Toggle label={t('cristal.near.displays')} on={data.near.displays} disabled={busy} onchange={(on) => setNear({ displays: on })} /></li>
           {/if}
+          <li><div><b>{t('cristal.near.sessions')}</b><small>{t('cristal.near.sessionsHelp')}</small></div><Toggle label={t('cristal.near.sessions')} on={data.near.sessions} disabled={busy} onchange={(on) => setNear({ sessions: on })} /></li>
           {#each data.near.consents as c (c.id)}
             {@const line = t(`cristal.near.${c.never ? 'never' : c.use}`, { name: whoIs(c.other) })}
             <li>

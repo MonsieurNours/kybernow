@@ -1,0 +1,191 @@
+diff --git a/kycontroller/src/auth/jwt.rs b/kycontroller/src/auth/jwt.rs
+--- a/kycontroller/src/auth/jwt.rs
++++ b/kycontroller/src/auth/jwt.rs
+@@ -157,6 +157,11 @@ struct Claims {
+     /// and its keyboard stay in it (kynputservice). Absent: no.
+     #[serde(default)]
+     kn_held: bool,
++
++    /// KyberNow (0115): the host's image or nothing: the device the session
++    /// is about to move to. Absent: no.
++    #[serde(default)]
++    kn_only_host: bool,
+ }
+ 
+ pub struct Jwt {
+@@ -223,6 +228,7 @@ impl Backend for Jwt {
+                 hdr: jwt.claims.kn_hdr,
+                 mic: jwt.claims.kn_mic,
+                 held: jwt.claims.kn_held,
++                only_host: jwt.claims.kn_only_host,
+             }),
+             (Some(_), None) => {
+                 return Err(Error::MissingField {
+@@ -366,6 +372,7 @@ mod tests {
+                 hdr: false,
+                 mic: false,
+                 held: false,
++                only_host: false,
+             })
+         );
+         assert!(!session.admin);
+diff --git a/kycontroller/src/auth/mod.rs b/kycontroller/src/auth/mod.rs
+--- a/kycontroller/src/auth/mod.rs
++++ b/kycontroller/src/auth/mod.rs
+@@ -193,6 +193,8 @@ pub struct GuestShare {
+     /// KyberNow: its device is one more display of the computer: what it
+     /// sends stays in that display (`kn_held`).
+     pub held: bool,
++    /// KyberNow (0115): it only ever gets the host's image (`kn_only_host`).
++    pub only_host: bool,
+ }
+ 
+ /// Configuration for authentication backends loaded from TOML.
+diff --git a/kycontroller/src/guest_image.rs b/kycontroller/src/guest_image.rs
+--- a/kycontroller/src/guest_image.rs
++++ b/kycontroller/src/guest_image.rs
+@@ -360,6 +360,9 @@ pub(crate) struct Ask {
+     /// it (a lent display: its token's `kn_hdr`). With a host image, the
+     /// host's HDR counts.
+     pub(crate) source_hdr: bool,
++    /// KyberNow (0115): the host's image or nothing (`kn_only_host`), for a
++    /// device about to take the session over.
++    pub(crate) only_host: bool,
+ }
+ 
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+@@ -472,6 +475,9 @@ fn target(quality: ShareQuality, reference: Mode) -> (Mode, Reason) {
+ /// allows; beyond, the closest open image the guest reads, lighter (or
+ /// else the lightest one), with `Limit`. None: `Refused`.
+ pub(crate) fn choose(s: &Situation, ask: &Ask) -> Result<Choice, Refused> {
++    if ask.only_host {
++        return host_or_nothing(s, ask);
++    }
+     let quality = lowered(ask.quality, ask.steps);
+     let reference = s.host.map_or(s.screen, |h| h.mode);
+     let (mut mode, mut reason) = target(quality, reference);
+@@ -514,6 +520,30 @@ pub(crate) fn choose(s: &Situation, ask: &Ask) -> Result<Choice, Refused> {
+     }
+ }
+ 
++/// KyberNow (0115): the image already encoded for the host, never one of its
++/// own, however late it gets. One exception: the host in HDR and a display
++/// that is not, for the few seconds before the session moves and leaves HDR.
++fn host_or_nothing(s: &Situation, ask: &Ask) -> Result<Choice, Refused> {
++    let choice = |placement| Choice {
++        placement,
++        reason: Reason::Asked,
++    };
++    match &s.host {
++        Some(host) if ask.reader.reads(host) => Ok(choice(Placement::FollowHost)),
++        Some(host)
++            if host.hdr
++                && ask.reader.reads(&HostImage {
++                    hdr: false,
++                    ..*host
++                }) =>
++        {
++            place(s, ask, host.mode, Reason::Asked, ShareQuality::Host, false)
++        }
++        None if s.host_session => Ok(choice(Placement::Wait)),
++        _ => Err(Refused),
++    }
++}
++
+ /// An image of the guest's own: joined, opened, or the closest one open.
+ fn place(
+     s: &Situation,
+@@ -707,6 +737,7 @@ mod tests {
+             reader,
+             bitrate: 50_000_000,
+             source_hdr: false,
++            only_host: false,
+         }
+     }
+ 
+@@ -748,6 +779,49 @@ mod tests {
+         }
+     }
+ 
++    /// KyberNow (0115): the device the session is about to move to.
++    fn heir(reader: Reader) -> Ask {
++        Ask {
++            only_host: true,
++            ..ask(ShareQuality::Host, reader)
++        }
++    }
++
++    #[test]
++    fn the_next_device_gets_the_host_image_or_nothing() {
++        let host = host(UHD160, ImageCodec::Hevc, false);
++        let reads = reader(ImageCodec::Hevc, false);
++        let other = reader(ImageCodec::H264, false);
++        // Late or not, whatever is open: the host's image.
++        for steps in 0..4 {
++            let late = Ask { steps, ..heir(reads) };
++            let c = choose(&with_host(host, &[], 0), &late).unwrap();
++            assert_eq!((c.placement, c.reason), (Placement::FollowHost, Reason::Asked));
++        }
++        // A codec it does not read: nothing, though a slot is free.
++        assert_eq!(choose(&with_host(host, &[], 0), &heir(other)), Err(Refused));
++        // The host restarts its image: it waits. No host: nothing.
++        let gone = Situation { host: None, ..with_host(host, &[], 0) };
++        assert_eq!(choose(&gone, &heir(reads)).unwrap().placement, Placement::Wait);
++        let nobody = Situation { host_session: false, ..gone };
++        assert_eq!(choose(&nobody, &heir(reads)), Err(Refused));
++    }
++
++    #[test]
++    fn the_next_device_without_hdr_sees_an_hdr_host_in_sdr() {
++        let hdr = with_host(hdr_host(), &[], 0);
++        let c = choose(&hdr, &heir(hdr_reader(true))).unwrap();
++        assert_eq!(c.placement, Placement::FollowHost);
++        let c = choose(&hdr, &heir(hdr_reader(false))).unwrap();
++        let Placement::Open { image, .. } = c.placement else {
++            panic!("{c:?}");
++        };
++        assert!(!image.hdr && image.hdr_source);
++        assert_eq!((image.width, image.height), (hdr_host().mode.width, hdr_host().mode.height));
++        // The codec still counts.
++        assert_eq!(choose(&hdr, &heir(reader(ImageCodec::H264, false))), Err(Refused));
++    }
++
+     #[test]
+     fn an_hdr_guest_follows_an_hdr_host() {
+         let c = choose(
+diff --git a/kycontroller/src/kybernow.rs b/kycontroller/src/kybernow.rs
+--- a/kycontroller/src/kybernow.rs
++++ b/kycontroller/src/kybernow.rs
+@@ -433,6 +433,7 @@ fn guest_ask(ctrl: &Controller, uid: &Uuid, request: &GuestRequest) -> crate::er
+             },
+             bitrate: request.bitrate,
+             source_hdr: s.share.as_ref().is_some_and(|share| share.hdr),
++            only_host: s.share.as_ref().is_some_and(|share| share.only_host),
+         })
+     })
+ }
+@@ -802,6 +803,8 @@ fn plan(
+             let follows = choice.placement == Placement::FollowHost;
+             (waiting || retired || follows).then_some((choice, ask.steps))
+         }
++        // KyberNow (0115): late, it skips frames of the host's image.
++        Relocation::Lag if ask.only_host => None,
+         Relocation::Lag => {
+             // Waiting: nothing to lighten.
+             let weight = current_weight(context, current?);
+@@ -1835,6 +1838,7 @@ mod tests {
+             hdr: false,
+             mic: false,
+             held: false,
++            only_host: false,
+         })
+     }
+ 
+@@ -2148,6 +2152,7 @@ mod tests {
+             },
+             bitrate: 40_000_000,
+             source_hdr: false,
++            only_host: false,
+         }
+     }
+ 

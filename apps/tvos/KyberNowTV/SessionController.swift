@@ -154,6 +154,8 @@ final class SessionController: SessionModel {
     /// « Ajouter un écran », en session (SessionNear.swift).
     @Published var addingDisplay = false
     @Published var addPlace = NearPlace.right
+    /// « Continuer sur… » n'est pas encore proposé ici (SessionNear.swift).
+    var continuing = false
     var asking = false
     var stirred = 0
     var lastStir = 0.0
@@ -662,6 +664,11 @@ final class SessionController: SessionModel {
         let reason = message.prefix(1).uppercased() + message.dropFirst(), name = isVisitor ? title : host.name
         steps.stop()
         stage?.trouble()
+        // Passée à un autre appareil : rien ne s'est arrêté. L'Apple TV ne sait pas encore la demander : seulement la reprendre.
+        if let moved {
+            problem = .moved(name, to: moved.name, gone: true, back: again, home: home)
+            return
+        }
         // Le jeton n'a servi qu'une fois : on recommence d'ici, ou de l'ordinateur.
         if near != nil {
             problem = SessionProblem(name: name, title: revealedAt != nil ? Ecran.link("start.sessionStopped.theSessionStopped") : String(localized: "La connexion a échoué"), lead: String(reason), actions: [home])

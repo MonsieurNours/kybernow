@@ -67,6 +67,16 @@ enum VitrineNear {
         case "ajouter.attente": return panel { $0.waiting = $0.devices[0] }
         case "ajouter.refus": return panel { $0.problem = Near.word("refused", ["device": tablet]) }
         case "session.demande": return notice(NearNotice.asks(NearRequest(id: "1", what: .screen, place: .right, from: .init(id: "2", name: d.device("phone"), code: "KQ7M-4XPA"), adds: true, computerID: "1", computer: name, until: Date())) { _ in })
+        case "continuer": return panel { $0.continues = true }
+        case "continuer.vide": return panel { $0.continues = true; $0.devices = [] }
+        case "continuer.attente": return panel { $0.continues = true; $0.waiting = $0.devices[0] }
+        case "session.reprendre": return notice(NearNotice.asks(NearRequest(id: "1", what: .bring, place: .right, from: .init(id: "2", name: tablet), computerID: "1", computer: name, until: Date())) { _ in })
+        case "session.reprendre.partage": return notice(NearNotice.asks(NearRequest(id: "1", what: .bring, place: .right, from: .init(id: "2", name: tablet), computerID: "1", computer: name, until: Date(), stops: ["share", "recording"])) { _ in })
+        case "session.pas.passee": return stage(.notPassed(name, why: Near.word("take_failed_here", ["computer": name, "from": other]), again: {}, home: SessionProblem.backHome(true) {}))
+        case "recevoir":
+            app.near.center.show(request: NearRequest(id: "1", what: .session, place: .right, from: .init(id: "2", name: other), computerID: d.id("main").uuidString, computer: name, until: Date().addingTimeInterval(41.5), stops: ["share"]))
+            return home()
+        case "accueil": app.near.center.show(sessions: [d.id("main").uuidString: NearSession(device: other)]); return home()
         case "session.suite": return notice(NearNotice.moves(to: tablet) {})
         case "session.regarde": return notice(NearNotice.watches(tablet) {})
         case "session.ailleurs": return stage(.moved(name, to: tablet, back: {}, home: SessionProblem.backHome(true) {}))

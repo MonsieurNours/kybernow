@@ -1063,6 +1063,18 @@ impl Share {
     }
 
     /// Le partage est-il celui de cet appareil hôte ?
+    /// L'hôte devient cet appareil : ses invités et leurs demandes restent.
+    pub fn given(&self, from: &str, to: Origin) -> bool {
+        let mut s = self.state.lock().unwrap();
+        match s.open.as_mut().filter(|o| matches!(&o.origin, Origin::Host { device_id, .. } if device_id == from)) {
+            Some(o) => {
+                o.origin = to;
+                true
+            }
+            None => false,
+        }
+    }
+
     pub fn hosted_by(&self, device_id: &str) -> bool {
         let s = self.state.lock().unwrap();
         matches!(s.open.as_ref().map(|o| &o.origin), Some(Origin::Host { device_id: d, .. }) if d == device_id)

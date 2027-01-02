@@ -52,7 +52,7 @@ Mouvement réduit : fondu de 220 ms. Une télé fait la même chose ; le focus v
 Les nouvelles de `POST /api/stream/near` portent en plus, pour un appareil qui a le droit de voir l'ancien ([« Qui apparaît »](ecran-en-plus.md#qui-apparaît)) :
 
 ```json
-"session": { "id": "<l'ancien>", "name": "Mac", "code": null, "kind": "laptop", "since": 1798830000, "gives": true, "live": false }
+"session": { "id": "<l'ancien>", "name": "Mac", "code": null, "kind": "laptop", "gives": true, "live": false }
 ```
 
 `gives` : l'accord de reprendre existe déjà. `live` : celui de regarder aussi (lot b). L'appareil en session ne se voit pas lui-même. **Un appareil ajouté qui n'a pas le droit de le voir** reçoit `"session": { "can_ask": true }`, sans nom ni identifiant : c'est par « Reprendre ici » que deux appareils ajoutés par code se font connaître. Sans ce champ, la carte garde ce qu'elle montre aujourd'hui.
@@ -71,7 +71,8 @@ Celle de l'écran en plus : `what` vaut `session` (l'ancien envoie, le nouveau a
 | `ended`, autre `end` | rien n'a changé : la session est toujours à l'ancien | |
 
 - **Rien ne prolonge les 10 secondes**, pas même un signe de vie.
-- **Un passage ouvert puis abandonné compte comme une demande sans réponse** : l'attente avant de redemander s'allonge, pour cet appareil et pour son compte.
+- **Un passage ouvert puis abandonné, ou annulé de l'un ou l'autre côté, compte comme une demande sans réponse** : l'attente avant de redemander s'allonge, pour cet appareil et pour son compte. Un « oui » ne l'efface pas ; une session passée pour de bon, si. Ouvert puis arrêté avec `format` compte aussi ; avant l'ouverture, non.
+- **« Reprendre ici » ne dit rien de l'autre avant son accord** : dans la demande vue par celui qui l'a faite, `to` et `to_name` sont vides et `stops` manque. Accepté, ils nomment l'appareil que la session quitte. L'app attend sans nom, ou avec celui que l'accueil montre déjà (`News::session`).
 - **Une session ne passe qu'à un appareil à la fois.** Le jeton ne vaut que pour la session en cours au moment de la demande.
 - **Le format se donne avant l'ouverture** : acceptée, la demande porte à côté de son jeton `"image": { "codec": "hevc", "yuv444": false, "hdr": false }`, avec l'en-tête de PyroWave s'il y a lieu. L'app n'ouvre rien qu'elle ne saurait lire : elle arrête la demande et propose « Reprendre la main » (`near.take_format`).
 - **La question dit ce qui s'arrêtera** (`stops` : `share`, `recording`), avant que la personne réponde.
@@ -83,7 +84,7 @@ Le nouveau échange son jeton. La réponse est celle de l'écran en plus, avec :
 
 ```json
 { "near": "…", "secret": "…", "what": "session", "display": { "id": 101, "width": 2560, "height": 1440, "refresh": 120, "hdr": false },
-  "take_within": 10,
+  "take_within": 10, "from": "Mac", "image": { "codec": "hevc", "yuv444": false, "hdr": false },
   "kyber": { "port": 8080, "fingerprint": "…", "token": "…", "expires": 120, "holder": null } }
 ```
 
@@ -94,7 +95,7 @@ Le jeton de Kyber est celui d'un **spectateur tenu**, sous un nom propre à cett
 - **l'image de l'hôte, ou rien** : jamais un second encodage pour lui, même en retard ou après des pertes. Trop lent, il saute des images. Seule exception : un appareil sans HDR face à une session en HDR reçoit une image à lui, le temps du passage ;
 - ses pertes et ses retards ne changent rien au débit, à la définition ni à la cadence de l'ancien.
 
-« L'image de l'hôte, ou rien » demande un petit correctif de Kyber : aujourd'hui, un spectateur en retard reçoit une image à part.
+« L'image de l'hôte, ou rien » est le correctif 0115 de Kyber (`kn_only_host` du jeton) : sans lui, un spectateur en retard reçoit une image à part.
 
 ### Prendre la suite : `POST /api/stream/near/take`
 
@@ -107,6 +108,7 @@ Dès que sa première image est **affichée**, le nouveau l'appelle, signé comm
 `session` suit une **liste de champs permis**, ceux de l'exemple ; tout autre champ est ignoré. Le nouvel hôte est **celui que sa clé désigne** : son nom et son identifiant annoncés ne servent qu'à l'affichage.
 
 - **Seulement pour une app** : une page web, servie par la Station ou par le relais, n'y a pas accès.
+- **« Annuler » pendant cet appel** ne finit pas la session : elle reste ouverte sur l'ordinateur, et l'ancien peut la reprendre.
 - **Redemandé**, il rend la même réponse avec un jeton neuf, tant que cette session dure. Sans réponse, le nouveau redemande avant de conclure à un échec.
 
 **La Station passe la session d'un seul geste.** Deux verrous, toujours dans cet ordre : les demandes, puis la session en cours. Ce qui demande un calcul (noms, droits, événements) est prêt avant de les prendre.
@@ -139,6 +141,7 @@ L'ancien peut encore dire `POST /api/stream/end` : la session n'est plus à lui,
 
 Kyber connaît un nom, pas un appareil. La session passée porte un nom à elle, `kn-suite-…`, tiré au hasard à chaque passage : couper l'ancien ne coupe donc pas le nouveau, même sous le même compte.
 
+- **Deux appareils qui se servent du même compte d'appareil** (des accès partagés entre les siens) restent deux appareils : au premier passage de l'un à l'autre, la Station donne au second un identifiant à lui, d'après sa clé, et le garde. Sous un compte tapé à la main, deux appareils qui annoncent le **même identifiant** ne se distinguent pas : le passage est refusé (`unable`), et la session reste où elle est.
 - Ce nom n'a pas de mot de passe. Tant que la session le porte, `prepare` et chaque signe de vie donnent un `kyber_token` neuf, comme à un compte KyberNow. **Le cœur s'en sert dès qu'il est là**, quel que soit le compte.
 - **Partout où un nom de Kyber décide d'un droit, celui-ci se ramène au compte et à l'appareil de la session en cours** : réglages devant l'ordinateur, retrait d'un seul appareil d'un compte.
 - Retirer ou bloquer l'appareil, ou couper son compte, ferme ce nom et celui du compte.
@@ -149,11 +152,11 @@ Kyber connaît un nom, pas un appareil. La session passée porte un nom à elle,
 
 | | Dans le même geste | Ensuite |
 |---|---|---|
-| Écran virtuel | il appartient au nouveau ; il n'est ni retiré ni refait | il prend sa taille comme « [L'écran suit la fenêtre](ecran-fenetre.md) » (`resize` : `live`, `on_request`, `none`) |
+| Écran virtuel | il appartient au nouveau ; il n'est ni retiré ni refait | il prend sa taille comme « [L'écran suit la fenêtre](ecran-fenetre.md) » (`resize` : `live`, `on_request`, `none`), tout de suite si l'ordinateur peut le faire sans le refaire ; sinon il garde celle de l'ancien, et la personne choisit dans « Définition » |
 | Son | la sortie virtuelle reste en place, avec ses voies | l'ancien se tait, le nouveau l'ouvre avec sa connexion d'hôte |
 | Partage, **même compte personnel** | l'hôte devient le nouveau ; les invités et leurs demandes restent | le nouveau reçoit `share` au signe de vie suivant |
 | Enregistrement, **même compte personnel** | il continue | le nouveau peut l'arrêter |
-| Les deux, **autre compte ou compte partagé** | le partage s'arrête, l'enregistrement se ferme et la vidéo est gardée | la question l'avait dit |
+| Les deux, **autre compte ou compte partagé** | le partage s'arrête, l'enregistrement se ferme et la vidéo est gardée | la question l'avait dit ; ce qui a commencé depuis s'arrête aussi |
 | Écran en plus | il reste seulement si le nouveau est l'un des deux de son accord ; sinon il se retire | un appareil qui sert d'écran ne peut pas recevoir la session (`near.is_display`) |
 | Débit et réglages de l'image | ceux de l'ancien restent tant qu'il est là | ceux du nouveau dès que l'ancien est coupé |
 | App ou titre ouvert | il reste ouvert, et se fermera à la fin de la session du nouveau si c'était réglé ainsi | le nouveau n'ouvre rien de lui-même : ses `prepare` suivants disent `title_opened` |
@@ -211,7 +214,7 @@ Les apps n'ont **ni seconde session, ni second décodeur** à gérer. Le cœur t
 | dire que l'image est affichée | `frame_displayed`, comme aujourd'hui ; le cœur appelle `take` |
 | savoir où en est le passage | `Platform::on_passage(step)` : `Watching`, `Taken`, `Failed(texte)` |
 | dire ce qui s'arrêtera | `Asked::stops`, à montrer sous la question |
-| savoir si le format se lit | `Mine::image`, comparé par le cœur aux `capabilities` ; sinon `Failed`, sans rien ouvrir |
+| savoir si le format se lit | `Mine::readable(capabilities)`, **avant** `near_open` ; non : `near_unreadable(demande)`, et `near.take_format` à la personne. Si le format n'est connu qu'à l'ouverture, le cœur fait les deux lui-même |
 | ne pas reprendre la session tout seul | rien : le cœur marque lui-même ses `prepare` automatiques |
 | l'ancien apprend le départ | `Platform::on_moved(moved)`, puis `Status::Ended { error: None }` |
 | la carte de l'accueil | `News::session` ; `near_ask(Some(id), What::Bring, …)` |

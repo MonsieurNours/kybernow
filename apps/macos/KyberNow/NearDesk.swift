@@ -43,6 +43,8 @@ final class NearDesk: ObservableObject {
     func begin(_ changes: [AnyPublisher<Void, Never>]) {
         center.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watchers)
         center.$request.sink { [gate] r in gate.show([r?.id ?? ""]) }.store(in: &watchers)
+        // Une demande d'ici qui n'aboutit pas dit pourquoi.
+        center.onEnding = { [weak self] computer, text in self?.ended(computer, text) }
         // Une demande frappe, comme celles d'un partage ou d'un prêt (docs/sons.md).
         center.$request.compactMap { $0?.id }.removeDuplicates().sink { UISounds.shared.play(.knock, id: "near." + $0) }.store(in: &watchers)
         Publishers.MergeMany(changes + [store.objectWillChange.map { _ in () }.eraseToAnyPublisher()])
@@ -52,14 +54,16 @@ final class NearDesk: ObservableObject {
         refresh()
     }
 
+    /// Une demande de session finie sans aboutir ; l'app la dit, en session ou à l'accueil.
+    var ended: (_ computer: String, _ text: String) -> Void = { _, _ in }
+
     /// La réponse de la personne à la demande montrée.
     func answer(_ a: NearCenter.Answer, for id: String? = nil) { gate.run { center.answer(a, for: id) } }
 
     func leave(_ on: Bool) {
         away = on
         guard on else { return refresh() }
-        center.abandon()
-        center.stop()
+        center.leave()
     }
 
     /// Les ordinateurs qui savent le faire, en ligne et à soi.
@@ -83,17 +87,18 @@ final class NearDesk: ObservableObject {
         known = now
     }
 
-    private func refresh() {
+    /// Ce que l'appareil peut recevoir a changé, ou les ordinateurs.
+    func refresh() {
         forgetRemoved()
         guard !away else { return }
         let list = store.ordered.filter { h in NearWhat.offered.contains { able(h, $0) } }.compactMap { h -> NearComputer? in
-            guard let fp = h.consoleFingerprint, let console = console(h) else { return nil }
+            guard let fp = h.consoleFingerprint, !store.demo || h.id == store.trialHost, let console = console(h) else { return nil }
             return NearComputer(id: h.id.uuidString, name: h.name, fingerprint: fp, console: console)
         }
         consoles = consoles.filter { id, _ in list.contains { $0.id == id.uuidString } }
         guard !list.isEmpty else { return center.stop() }
         // En session, l'appareil ne reçoit rien : il répond seulement pour la sienne.
-        center.start(list, NearHello(screen: screen(), can: free() ? [.screen] : []))
+        center.start(list, NearHello(screen: screen(), can: free() ? NearWhat.offered : []))
     }
 
     private func console(_ h: Host) -> ConsoleClient? {
@@ -107,7 +112,12 @@ final class NearDesk: ObservableObject {
 
 extension NearWhat {
     /// Ce que l'app sait faire aujourd'hui.
+    #if os(tvOS)
+    // L'Apple TV rend la session, et ne la reçoit pas encore (docs/envoyer.md).
     static let offered: [NearWhat] = [.screen]
+    #else
+    static let offered: [NearWhat] = [.screen, .session]
+    #endif
 }
 
 #if !os(tvOS)

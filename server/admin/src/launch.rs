@@ -1153,6 +1153,18 @@ impl Launcher {
         s.keep = next.map(|l| (l.target.clone(), next_name.to_string(), Instant::now()));
     }
 
+    /// La session passe à un autre appareil : ce qu'elle a ouvert reste ouvert,
+    /// et se fermera à la fin de celle du nouveau.
+    pub fn given(&self, from: &str, to: &str, to_name: &str) {
+        let mut s = self.state.lock().unwrap();
+        for r in s.running.iter_mut().filter(|r| r.device_id == from) {
+            (r.device_id, r.device_name) = (to.to_string(), to_name.to_string());
+        }
+        if let Some(t) = s.title.as_mut().filter(|t| t.device_id == from) {
+            t.device_id = to.to_string();
+        }
+    }
+
     /// Fin de la session d'un appareil : son app est fermée si elle le demande.
     pub fn session_ended(&self, device_id: &str) {
         let ended = self.state.lock().unwrap().title.take_if(|t| t.device_id == device_id);

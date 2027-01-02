@@ -359,6 +359,7 @@ extension SessionController {
         })
         if let o = modeRestoreOffer { facts.offers.append(("restore", o)) }
         facts.canAdd = canAddDisplay && addedDisplay == nil
+        facts.canContinue = canContinue
         if let a = addedDisplay, a.stage == .open { facts.added = (a.name, t(a.place == .left ? "side.left" : "side.right")) }
         return facts
     }
@@ -369,7 +370,7 @@ extension SessionController {
         case .offer: restoreMode()
         case .addDisplay: setAddingDisplay(true)
         case .removeDisplay: removeAddedDisplay()
-        case .elsewhere: break
+        case .elsewhere: setAddingDisplay(true, continuing: true)
         case let .other(id):
             guard let h = store.host(id) else { return }
             // Une session à la fois : ouvrir l'autre termine celle-ci.

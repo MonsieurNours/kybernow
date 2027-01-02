@@ -155,8 +155,12 @@ final class Notifier: NSObject {
     /// `evenInForeground` : d'autres sessions continuent (plusieurs
     /// ordinateurs) et sa fenêtre a disparu, dite même app au premier plan,
     /// même si c'était la session active.
-    func sessionEnded(_ host: Host, error: String?, evenInForeground: Bool = false) {
-        if let error {
+    /// `moved` : elle continue sur cet appareil.
+    func sessionEnded(_ host: Host, error: String?, moved: String? = nil, evenInForeground: Bool = false) {
+        if let moved {
+            // Sans bouton : la reprendre se demande à l'autre appareil, depuis l'app.
+            post(.shareEnded, host: host.id, title: Ecran.session("continueOn.theSessionContinuesOn", ["n": moved]), body: Near.word("moved_text", ["computer": host.name]), always: evenInForeground)
+        } else if let error {
             post(.sessionStopped, host: host.id, title: String(localized: "La session sur \(host.name) s'est arrêtée"), body: Self.sentence(error),
                  always: evenInForeground)
         } else {

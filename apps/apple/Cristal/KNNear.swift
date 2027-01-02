@@ -118,6 +118,7 @@ struct KNNearRequest: View {
             .padding(.bottom, 16 * u).knItem()
             KNText(request.title, .title(26), wrap: .balance).accessibilityAddTraits(.isHeader).knItem()
             KNText(request.text, .body(), color: kn.textSecond).padding(.top, 10 * u).knItem()
+            ForEach(request.stops, id: \.self) { KNText($0, .body(), color: kn.warn).padding(.top, 4 * u).knItem() }
             KNText(request.origin, .body(), color: kn.muted).padding(.top, 4 * u).knItem()
             buttons.padding(.top, 26 * u).knItem()
             foot.padding(.top, 18 * u).knItem()
