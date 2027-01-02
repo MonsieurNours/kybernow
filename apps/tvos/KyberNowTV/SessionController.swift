@@ -154,8 +154,8 @@ final class SessionController: SessionModel {
     /// « Ajouter un écran », en session (SessionNear.swift).
     @Published var addingDisplay = false
     @Published var addPlace = NearPlace.right
-    /// « Continuer sur… » n'est pas encore proposé ici (SessionNear.swift).
-    var continuing = false
+    /// Le même panneau, pour « Continuer sur… ».
+    @Published var continuing = false
     var asking = false
     var stirred = 0
     var lastStir = 0.0
@@ -652,21 +652,37 @@ final class SessionController: SessionModel {
                                       actions: [HomeAction(id: "back", title: lendWords("comeBack"), kind: .primary) { [weak self] in self?.comeBack() }, close]), farewell)
     }
 
+    /// L'appareil qui a la session ne répond plus, ou de nouveau : le bouton le suit, le bloc ne bouge pas.
+    func movedChanged() {
+        if let moved, case .failed = phase, problem != nil { problem = movedPage(moved) }
+    }
+
+    private func movedPage(_ moved: NearWho) -> SessionProblem {
+        movedPage(moved, again: { [weak self] in self?.again() }, close: { [weak self] in self?.dismissFailure() }, home: SessionProblem.backHome(true) { [weak self] in self?.dismissFailure() })
+    }
+
+    /// La même connexion, dans une nouvelle session.
+    private func again() {
+        let host = host
+        dismissFailure()
+        AppModel.shared?.reconnect(host)
+    }
+
     /// Un échec : ce que l'on sait tout de suite, puis ce que l'ordinateur en dit, une fois interrogé.
     private func showProblem(_ message: String) {
         let home = SessionProblem.backHome(true) { [weak self] in self?.dismissFailure() }
-        let again: () -> Void = { [weak self] in
-            guard let self else { return }
-            let host = self.host
-            self.dismissFailure()
-            AppModel.shared?.reconnect(host)
-        }
+        let again: () -> Void = { [weak self] in self?.again() }
         let reason = message.prefix(1).uppercased() + message.dropFirst(), name = isVisitor ? title : host.name
         steps.stop()
         stage?.trouble()
-        // Passée à un autre appareil : rien ne s'est arrêté. L'Apple TV ne sait pas encore la demander : seulement la reprendre.
+        // Passée à un autre appareil : rien ne s'est arrêté, et elle se redemande d'ici (docs/envoyer.md).
         if let moved {
-            problem = .moved(name, to: moved.name, gone: true, back: again, home: home)
+            problem = movedPage(moved)
+            return
+        }
+        // Elle n'est pas venue : rien n'a changé là-bas.
+        if let notPassed {
+            problem = .notPassed(name, why: notPassed, again: again, home: home)
             return
         }
         // Le jeton n'a servi qu'une fois : on recommence d'ici, ou de l'ordinateur.

@@ -158,6 +158,28 @@ Pendant une partie, les réglages ne montrent pas ce qui la quitterait : associe
 
 Ni son, ni manette, ni HDR sur cet écran. Une souris et un clavier branchés à l'Apple TV y servent. Les gestes sont ceux d'Android TV et des téléviseurs LG.
 
+## Continuer sur un autre appareil
+
+Le contrat est dans [envoyer.md](../envoyer.md), les règles communes dans `docs/link-ui.md` (« Continuer sur un autre appareil »). Seule la session passe ; l'image en direct viendra avec son lot, et rien ne l'annonce ici.
+
+| Moment | Où |
+|---|---|
+| L'envoyer | « Continuer sur… », « Choisir », dans le panneau de l'ordinateur ; puis les appareils prêts, le focus sur le premier libre, sinon sur « Annuler ». Acceptée, le menu se referme : l'image entière, et l'avis « … prend la suite » |
+| On la demande ici | la fenêtre des demandes, sur l'accueil, dans les réglages et sur la page d'un départ ; ce qui s'arrêtera en couleur d'avertissement ; le focus sur « Accepter une fois », Retour refuse |
+| On la demande pendant la session | un avis, qui ne prend pas le focus : ses trois réponses s'atteignent par le menu, vers le haut. Répondu, il rend le focus à « Reprendre » |
+| Elle arrive | une connexion ordinaire ; les fenêtres ouvertes et le test Auto laissent la place |
+| Un autre appareil est en session | à l'accueil, « En session sur… » sous le nom ; « Reprendre ici », puis « Reprendre la main » |
+| Elle part | le bloc se referme, « La session continue sur… », le focus sur « Reprendre ici » ; l'autre ne répond plus : « Reprendre la main », au même endroit |
+| Elle n'est pas venue | « La session n'est pas passée ici », pourquoi, et « Reprendre la main » |
+
+**Les règles**, chacune avec son essai (`PassageTests`) :
+
+1. Une question qui arrive sous un appui déjà parti ne le prend pas.
+2. « Reprendre ici » qui apparaît à l'accueil passe devant et prend le focus que « Se connecter » avait : un appui parti pour se connecter ne prend pas la main à l'autre appareil. Le focus posé ailleurs ne bouge pas.
+3. Quand un bouton change de sens sans changer de place, il attend une demi-seconde.
+4. Refusée, annulée ou restée sans personne, la demande laisse le focus à la commande d'où elle part.
+5. Après un départ, la télé reçoit de nouveau : la question se pose sur la page du départ.
+
 ## Le départ
 
 L'image fixe est celle du système (`LaunchBlock`). L'app la reprend au même endroit : 640 ms jusqu'à l'accueil, 560 ms sans ordinateur, rien avec « Réduire les animations ». Demandée depuis une carte du Top Shelf, la connexion garde le bloc au centre, ses étapes dessous ; « Annuler » reste à l'écran, en haut à gauche, pour que le focus se voie. Un ordinateur prêté ne se connecte pas : l'accueil s'ouvre sur lui et dit à qui. Pas d'écran de démarrage lent : les ordinateurs se lisent avant la première image.

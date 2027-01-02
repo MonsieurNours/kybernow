@@ -112,12 +112,7 @@ final class NearDesk: ObservableObject {
 
 extension NearWhat {
     /// Ce que l'app sait faire aujourd'hui.
-    #if os(tvOS)
-    // L'Apple TV rend la session, et ne la reçoit pas encore (docs/envoyer.md).
-    static let offered: [NearWhat] = [.screen]
-    #else
     static let offered: [NearWhat] = [.screen, .session]
-    #endif
 }
 
 #if !os(tvOS)

@@ -109,7 +109,7 @@ private struct TVSessionMenu: View {
     @State private var back: TVMenuReturn?
 
     var body: some View {
-        TVMenuFrame(now: { [session] in (session.menuOpen, session.panel) }, covered: session.sheet != nil, combo: session.prefs.menuCombo ? SessionController.combo : nil, returns: back,
+        TVMenuFrame(now: { [session] in (session.menuOpen, session.panel) }, covered: session.sheet != nil, notice: session.noticeShown?.id, combo: session.prefs.menuCombo ? SessionController.combo : nil, returns: back,
                     show: { if let p = $0 { session.openPanel(p) } else { session.panel = nil } }, left: { session.leavingFor = nil }, deeper: leaveAdding, usable: usable, first: first) { m in
             TimelineView(.animation(minimumInterval: 1, paused: !session.recordingActive && !session.isBorrower)) { time in
                 TVSessionBar(facts: session.barFacts(at: time.date), computerOpens: usable(.computer), giveBack: session.isBorrower ? t("leave.giveBackTheComputer") : nil,
@@ -236,6 +236,8 @@ struct TVMenuFrame<Bar: View, Content: View>: View {
     private var panel: SessionBarPart? { now().panel }
     /// Une page est ouverte devant.
     let covered: Bool
+    /// L'avis au-dessus de l'image : parti avec le focus, il le rend à « Reprendre ».
+    var notice: String?
     let combo: String?
     let returns: TVMenuReturn?
     /// Ouvre ce panneau ; nil : le ferme.
@@ -308,6 +310,10 @@ struct TVMenuFrame<Bar: View, Content: View>: View {
         }
         .onDisappear { follow?.cancel() }
         .onChange(of: focus) { _, id in followed(TVBarPart(focusID: id)) }
+        .onChange(of: notice) { old, _ in
+            guard old != nil, focus == nil, !inside, !entering, open, !covered else { return }
+            Task { for _ in 0 ..< 8 where open && focus != TVBarPart.resume.focusID { focus = TVBarPart.resume.focusID; try? await Task.sleep(for: .milliseconds(80)) } }
+        }
         .onChange(of: returns) { _, r in if let r { enter(r.name) } }
         .onChange(of: panel) { old, p in
             spy.forget()

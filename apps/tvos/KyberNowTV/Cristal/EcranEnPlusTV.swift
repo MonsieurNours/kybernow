@@ -1,8 +1,9 @@
-// L'Apple TV, écran de plus d'un ordinateur (docs/ecran-en-plus.md ; maquettes :
+// Les appareils proches sur l'Apple TV (docs/ecran-en-plus.md, docs/envoyer.md ; maquettes :
 // `tv.ecran*`, `tv.demande.ecran`, `session.tele.etat.ecran*`). Tant que l'app est
 // au premier plan, elle se présente à ses ordinateurs et montre leurs demandes ;
-// acceptée, ou proposée d'ici, elle devient un de leurs écrans. En session,
-// « Ajouter un écran » le demande à un autre appareil.
+// acceptée, ou proposée d'ici, elle devient un de leurs écrans, ou continue la
+// session d'un autre appareil. En session, « Ajouter un écran » et
+// « Continuer sur… » le demandent à un autre appareil.
 //
 // À la télécommande, comme sur les autres télés : une touche montre « Arrêter »,
 // OK arrête, Retour cache. Ni son, ni manette, ni HDR sur cet écran.
@@ -18,25 +19,35 @@ extension NearDesk {
     func attach(_ app: AppModel) {
         guard Available.extraDisplay else { return }
         screen = { let tv = TVDisplay.native; return .init(width: tv.width, height: tv.height, refresh: tv.refresh) }
-        free = { [weak app] in app?.inSession == false }
-        // L'accueil relit ses boutons ; la session, son panneau.
+        free = { [weak app] in app?.inSession == false || app?.session?.hasLeft == true }
+        // L'accueil relit ses boutons ; la session, son panneau. Partie, il n'en reste que la page : une demande s'y pose.
         objectWillChange.sink { [weak app] _ in
             guard let app else { return }
-            if let s = app.session { if !s.isVisitor { s.objectWillChange.send() } } else { app.objectWillChange.send() }
+            if let s = app.session, !s.hasLeft { if !s.isVisitor { s.objectWillChange.send() } } else { app.objectWillChange.send() }
         }.store(in: &watchers)
         center.onOpen = { [weak app] in app?.open($0) }
         center.onLeaving = { [weak app] id in if app?.session?.near?.computerID == id { app?.session?.withdraw() } }
         center.onEnd = { [weak app] id in if app?.session?.near?.computerID == id { app?.session?.end() } }
-        // L'appareil demandé vient d'accepter.
-        center.$asked.map { all in Set(all.flatMap { id, list in list.filter { $0.what == .screen && $0.stage == .open }.map { [id, $0.id, $0.name] } }) }
+        // Une demande de passer la session n'a pas abouti : dit là où l'on est.
+        ended = { [weak app] id, text in
+            if let s = app?.session, !s.isVisitor, s.phase == .streaming, s.host.id.uuidString == id { s.show(notice: text, for: 6) } else { app?.show(text, warning: true) }
+        }
+        center.sessionChanges.receive(on: DispatchQueue.main).sink { [weak app] _ in app?.session?.movedChanged() }.store(in: &watchers)
+        // L'appareil demandé vient d'accepter : un écran de plus, ou la suite de la session (l'avis le dit).
+        center.$asked.map { all in Set(all.flatMap { id, list in list.filter { ($0.what == .screen || $0.what == .session) && $0.stage == .open }.map { [id, $0.id, $0.what == .screen ? $0.name : ""] } }) }
             .removeDuplicates().scan((Set<[String]>(), Set<[String]>())) { ($0.1, $1) }.map { $1.subtracting($0) }
             .sink { [weak app] new in
                 guard let s = app?.session, !s.isVisitor, let n = new.first(where: { $0[0] == s.host.id.uuidString }) else { return }
+                // La session reste ici jusqu'à l'image de là-bas : on la retrouve entière, avec l'avis.
+                guard !n[2].isEmpty else { return s.addingDisplay ? s.closeMenu() : () }
                 s.setAddingDisplay(false)
                 s.nearHint(Ecran.session("displays.isNowADisplayOf", ["n": n[2]]))
             }.store(in: &watchers)
         // « Toujours » : confirmé une fois arrivé, avec l'ordinateur et l'appareil qui demandait.
-        center.onKept = { [weak app] r in app?.show(t("request.acquis", ["n": r.from.map { "\(r.computer) (\($0.name))" } ?? r.computer])) }
+        center.onKept = { [weak app] r in
+            let text = t("request.acquis", ["n": r.from.map { "\(r.computer) (\($0.name))" } ?? r.computer])
+            if let s = app?.session, !s.isVisitor, s.phase == .streaming { s.nearHint(text) } else { app?.show(text) }
+        }
         center.$problem.compactMap { $0 }.sink { [weak app] in app?.show($0, warning: true) }.store(in: &watchers)
         let note = NotificationCenter.default
         // En arrière-plan, la télé ne se propose plus, et un écran en cours s'arrête.
@@ -70,7 +81,8 @@ struct NearPresenter: ViewModifier {
     let away: Bool
     @Environment(\.dynamicTypeSize) private var type
     func body(content: Content) -> some View {
-        let shown = away && !app.inSession && app.screen != .hdrCalibration && app.screen != .gamepads
+        // « La session continue sur… » ne tient plus l'appareil : une demande s'y pose aussi.
+        let shown = app.session?.hasLeft == true || away && !app.inSession && app.screen != .hdrCalibration && app.screen != .gamepads
         content.fullScreenCover(isPresented: Binding(get: { shown && (app.near.center.opening != nil || app.near.center.request != nil && app.roomForRequest && busy.open.isEmpty) }, set: { _ in })) {
             TVNearSheet(app: app, near: app.near).environment(\.knUnit, type.tvScale).knTheme(.spectre, alwaysDark: true).presentationBackground(.clear)
         }
@@ -119,7 +131,7 @@ private struct TVNearWaiting: View {
     }
 }
 
-/// « PC du bureau veut utiliser cet écran ».
+/// « PC du bureau veut utiliser cet écran », « Continuer la session ici ? ».
 struct TVNearRequest: View {
     @ObservedObject var near: NearDesk
     let request: NearRequest
@@ -132,9 +144,10 @@ struct TVNearRequest: View {
     var body: some View {
         TVDialog(first: "une", look: .display, cancel: { answer(.no) }) { focus in
             // À droite, le dessin commence au premier écran de l'ordinateur.
-            KNNearDrawing(place: request.place, here: t("useAsDisplay.ici"), height: 150).offset(x: request.place == .right ? -151 * u : 0).frame(height: 150 * u, alignment: .top).padding(.bottom, 34 * u)
+            if request.what != .screen { passing } else { KNNearDrawing(place: request.place, here: t("useAsDisplay.ici"), height: 150).offset(x: request.place == .right ? -151 * u : 0).frame(height: 150 * u, alignment: .top).padding(.bottom, 34 * u) }
             KNText(request.title, .title(50, leading: 1.06, tracking: -0.018), wrap: .balance).accessibilityAddTraits(.isHeader)
             KNText(request.text, .body(28), color: kn.textSecond).padding(.top, 9.2 * u)
+            ForEach(request.stops, id: \.self) { KNText($0, .body(28), color: kn.warn).padding(.top, 4 * u) }
             KNText(request.origin, .body(28), color: kn.muted).padding(.top, 4 * u)
             Flow(spacing: 18 * u, line: 18 * u) {
                 TVItem(title: t("request.une"), id: "une", focus: focus, look: .primary, pad: 38) { answer(.once) }
@@ -156,6 +169,18 @@ struct TVNearRequest: View {
             .focusSection()
             .padding(.top, 34 * u)
         }
+    }
+}
+
+private extension TVNearRequest {
+    /// L'image qui passe d'un appareil à l'autre.
+    var passing: some View {
+        HStack(spacing: 26 * u) {
+            KNMiniBlock(side: 136 * u)
+            Rectangle().fill(kn.beam).frame(width: 130 * u, height: 3 * u).shadow(color: kn.sheath, radius: 8 * u)
+            KNIcon(.ecran, side: 116 * u, weight: 1.1)
+        }
+        .frame(height: 142 * u).padding(.bottom, 30 * u).accessibilityHidden(true)
     }
 }
 
@@ -280,7 +305,7 @@ struct TVAsDisplay: View {
     }
 }
 
-// MARK: - « Ajouter un écran », en session
+// MARK: - « Ajouter un écran » et « Continuer sur… », en session
 
 struct TVAddDisplay: View {
     let facts: AddDisplayFacts
@@ -295,26 +320,27 @@ struct TVAddDisplay: View {
     /// Où le focus entre : le premier appareil libre, « Annuler » pendant l'attente, sinon la place.
     static func first(_ f: AddDisplayFacts) -> String {
         if f.waiting != nil { return s("addDisplay.cancel") }
+        if f.continues, f.devices.allSatisfy(\.busy) { return s("addDisplay.cancel") }
         return f.devices.first { !$0.busy }.map { "appareil/\($0.id)" } ?? "\(s("common.itsPlace"))/\(s(f.place == .left ? "side.left" : "side.right"))"
     }
 
     var body: some View {
-        SessionPanel(title: Self.s("displays.addADisplay"), maxHeight: maxHeight, close: close) {
+        SessionPanel(title: Self.s(facts.continues ? "continueOn.continueOn" : "displays.addADisplay"), maxHeight: maxHeight, close: close) {
             VStack(alignment: .leading, spacing: 0) { if let w = facts.waiting { waiting(w) } else { choice } }
         }
     }
 
     @ViewBuilder private var choice: some View {
-        KNText(Self.s("addDisplay.anotherDeviceBecomesADisplay", ["n": facts.computer]), .custom(15, leading: 1.35), color: SessionInk.quiet)
+        KNText(facts.continues ? Near.word("continue_help") : Self.s("addDisplay.anotherDeviceBecomesADisplay", ["n": facts.computer]), .custom(15, leading: 1.35), color: SessionInk.quiet)
         KNText(Self.s("addDisplay.whichDevice"), .part).padding(.top, 10 * u).accessibilityAddTraits(.isHeader)
         if let problem = facts.problem { KNText(problem, .custom(13.8, leading: 1.4), color: kn.warn).padding(.top, 6 * u) }
-        if facts.devices.isEmpty { KNText(Near.word("nobody"), .custom(13.8, leading: 1.4), color: SessionInk.quiet).padding(.top, 7 * u) } else {
+        if facts.devices.isEmpty { KNText(Near.word(facts.continues ? "nobody_session" : "nobody"), .custom(13.8, leading: 1.4), color: SessionInk.quiet).padding(.top, 7 * u) } else {
             VStack(spacing: 0) { ForEach(Array(facts.devices.enumerated()), id: \.element.id) { i, d in row(d, ruled: i > 0) } }.padding(.top, 4.5 * u)
         }
-        PanelRow(name: Self.s("common.itsPlace")) {
+        if facts.continues { PanelButton(title: Self.s("addDisplay.cancel")) { act(.back) }.padding(.top, 14 * u).knRow() } else { PanelRow(name: Self.s("common.itsPlace")) {
             PanelChoice(label: Self.s("common.itsPlace"), options: [.init(id: NearPlace.left, title: Self.s("side.left")), .init(id: .right, title: Self.s("side.right"))], selection: facts.place) { act(.place($0)) }.fixedSize()
         }
-        .padding(.top, 4.5 * u)
+        .padding(.top, 4.5 * u) }
     }
 
     private func row(_ d: AddDisplayFacts.Device, ruled: Bool) -> some View {
@@ -345,3 +371,71 @@ struct TVAddDisplay: View {
         .accessibilityElement(children: .contain)
     }
 }
+
+#if DEBUG
+// MARK: - Démonstration : une session passe d'un appareil à l'autre
+
+extension NearDesk {
+    /// `-demoPassage`, avec `-demoNearby YES` : `asked`, un Mac l'envoie ici ; `here` ou `late`, il est en session, tout de
+    /// suite ou après quatre secondes ; `bring`, il la demande à cette télé, en session ; `moved`, elle part ; `failed`, elle
+    /// n'arrive pas ; `alone`, personne à qui l'envoyer. Ce que l'ordinateur ferait se joue ici : `-demoAnswer no`, l'autre refuse. `-demoThen gone|asked`, sur la
+    /// page d'un départ : l'autre ne répond plus, ou demande à continuer ici.
+    func plays(_ scene: String, on h: Host, devices: [String: [NearDevice]], app: AppModel) {
+        let id = h.id.uuidString, mac = NearWho(id: "7", name: "Mac de Léa"), there = [id: NearSession(device: mac.name)], center = center
+        let refuses = UserDefaults.standard.string(forKey: "demoAnswer") == "no", then = UserDefaults.standard.string(forKey: "demoThen")
+        func after(_ s: Double, _ run: @escaping @MainActor () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + s) { MainActor.assumeIsolated(run) } }
+        func asks(_ what: NearWhat) -> NearRequest { NearRequest(id: "d-\(what)", what: what, place: .right, from: mac, computerID: id, computer: h.name, until: Date().addingTimeInterval(60), stops: ["share", "recording"]) }
+        func ask(_ what: String, _ state: String, _ end: String? = nil) -> [[String: Any]] {
+            [["id": "m", "what": what, "to": what == "bring" ? "" : "1", "to_name": what == "bring" ? "" : "Tablette de la cuisine", "state": state].merging(end.map { ["end": $0] } ?? [:]) { a, _ in a }]
+        }
+        func opens(_ what: NearWhat) { if let o = NearOpened(demo: "m", computer: id, name: h.name, place: .right, what: what) { center.onOpen?(o) } }
+        func leaves(_ to: NearWho) {
+            center.pose(asked: [], on: id)
+            center.show(devices: devices, sessions: there)
+            app.session?.demoMoved(to: to)
+            if then == "gone" { after(5) { center.show(devices: devices) } }
+            if then == "asked" { after(5) { center.show(request: asks(.session), devices: devices, sessions: there) } }
+        }
+        var asked = 0
+        center.plays = { _, f in
+            asked += 1
+            let mine = asked
+            if f["stop"] != nil { return center.pose(asked: [], on: id) }
+            if let a = f["answer"] {
+                guard a == "once" || a == "always" else { return }
+                if f["what"] == "session" { after(1) { opens(.session) } }
+                if f["what"] == "bring" {
+                    center.pose(asked: [], leaving: mac.name, on: id)
+                    after(6) { if asked == mine { leaves(mac) } }
+                }
+                return
+            }
+            guard let what = f["what"], what != "screen" else { return }
+            center.pose(asked: ask(what, "waiting"), on: id)
+            after(5) { [weak self] in
+                guard asked == mine else { return }
+                if refuses {
+                    center.pose(asked: ask(what, "ended", "refused"), on: id)
+                    self?.ended(id, center.asked[id]?.last?.ending(h.name) ?? "")
+                } else if what == "bring" {
+                    center.pose(asked: [], on: id)
+                    opens(.bring)
+                } else {
+                    center.pose(asked: ask(what, "open"), leaving: "Tablette de la cuisine", on: id)
+                    after(6) { if asked == mine { leaves(NearWho(id: "1", name: "Tablette de la cuisine")) } }
+                }
+            }
+        }
+        switch scene {
+        case "asked": after(4) { center.show(request: asks(.session), devices: devices) }
+        case "here": center.show(devices: devices, sessions: there)
+        case "late": after(4) { center.show(devices: devices, sessions: there) }
+        case "alone": center.show()
+        case "bring": after(6) { center.show(request: asks(.bring), devices: devices) }
+        case "moved": after(6) { leaves(mac) }
+        case "failed": after(4) { app.session?.demoNotPassed(Near.word("take_failed_here", ["computer": h.name, "from": mac.name])) }
+        default: break
+        }
+    }
+}
+#endif

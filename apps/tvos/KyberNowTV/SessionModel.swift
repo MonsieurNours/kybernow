@@ -1109,6 +1109,16 @@ class SessionModel: ObservableObject {
         fail(shareEndText ?? "")
     }
 
+    /// Démonstration : elle continue sur cet appareil, ou n'est pas venue.
+    func demoMoved(to who: NearWho) {
+        moved = who
+        over(reason: nil)
+    }
+    func demoNotPassed(_ why: String) {
+        notPassed = why
+        over(reason: why)
+    }
+
     /// Démonstration : le préavis, ou la fin du prêt (`lost` : réseau perdu, « Revenir »).
     func demoLend(_ moment: String) {
         guard isBorrower, phase == .streaming else { return }

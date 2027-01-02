@@ -236,12 +236,25 @@ struct TVBarHelp: View {
     @Environment(\.knUnit) private var u
 
     var body: some View {
+        // L'anglais, au plus grand texte, ne tient pas : les deux aides rétrécissent ensemble.
+        ViewThatFits(in: .horizontal) { helps; helps.environment(\.knUnit, u * 0.84) }
+            .frame(width: 1920 - 128 * u)
+    }
+
+    private var helps: some View { Helps(deep: deep, combo: combo) }
+}
+
+private struct Helps: View {
+    let deep: Bool
+    let combo: String?
+    @Environment(\.knUnit) private var u
+
+    var body: some View {
         HStack(spacing: 0) {
             pill { parts(Ecran.session(deep ? "tv.backPreviousLevelBackTo" : "tv.backOrCloseTheMenu")) }
             Spacer(minLength: 24 * u)
             pill { KNText(Ecran.session("tv.whileTheMenuIsOpen"), .custom(22.88, leading: 1.35), maxLines: 1) }
         }
-        .frame(width: 1920 - 128 * u)
     }
 
     private func pill<C: View>(@ViewBuilder _ content: () -> C) -> some View {

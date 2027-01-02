@@ -209,8 +209,8 @@ public struct NearOpened: Sendable, CustomStringConvertible {
 #if DEBUG
 extension NearOpened {
     /// Démonstration : un écran sans Station.
-    public init?(demo id: String, computer: String, name: String, place: NearPlace) {
-        self.init(["near": id, "place": place.rawValue, "display": ["width": 1920, "height": 1080, "refresh": 60]], computerID: computer, name: name)
+    public init?(demo id: String, computer: String, name: String, place: NearPlace, what: NearWhat = .screen) {
+        self.init(["near": id, "what": what.rawValue, "place": place.rawValue, "display": ["width": 1920, "height": 1080, "refresh": 60]], computerID: computer, name: name)
     }
 }
 #endif
@@ -518,7 +518,7 @@ public final class NearCenter: ObservableObject {
         defer { lapse() }
         watch = nil
         (request, later) = (nil, nil)
-        (devices, sessions) = (posed, [:])
+        (devices, sessions) = (posed, posedSessions)
     }
 
     public func look(_ on: Bool) {
@@ -607,6 +607,7 @@ public final class NearCenter: ObservableObject {
         guard let computer = computers[r.computerID] else {
             #if DEBUG
             if answer == .always { onKept?(r) }
+            plays?(r.computerID, ["answer": answer.rawValue, "what": r.what.rawValue])
             #endif
             return
         }
@@ -671,6 +672,9 @@ public final class NearCenter: ObservableObject {
     }
 
     private func send(_ id: String, _ fields: [String: String]) {
+        #if DEBUG
+        plays?(id, fields)
+        #endif
         guard let computer = computers[id] else { return }
         problem = nil
         // « Reprendre ici » n'a pas de `to` non plus : ce n'est pas un écran que l'on prépare.
@@ -692,6 +696,9 @@ public final class NearCenter: ObservableObject {
 
     /// Annuler sa demande, retirer l'écran, ou s'arrêter.
     public func end(_ computer: String, _ ask: String) {
+        #if DEBUG
+        plays?(computer, ["stop": ask])
+        #endif
         guard let computer = computers[computer] else { return }
         receiving[computer.id]?.remove(ask)
         Task { try? await computer.console.call { _ = try Near.call($0, "stop", ["ask": ask]) } }
@@ -814,9 +821,10 @@ public final class NearCenter: ObservableObject {
     // MARK: Vitrine
 
     #if DEBUG
-    public func show(request: NearRequest? = nil, devices: [String: [NearDevice]] = [:], sessions: [String: NearSession] = [:]) { (self.request, self.devices, posed, self.sessions) = (request, devices, devices, sessions) }
+    public func show(request: NearRequest? = nil, devices: [String: [NearDevice]] = [:], sessions: [String: NearSession] = [:]) { (self.request, self.devices, posed, self.sessions, posedSessions) = (request, devices, devices, sessions, sessions) }
     /// Les appareils d'une démonstration : aucun ordinateur ne les redit.
     private var posed: [String: [NearDevice]] = [:]
+    private var posedSessions: [String: NearSession] = [:]
     /// Une préparation jouée : l'écran arrive après ce délai, comme d'un ordinateur.
     public func pose(opening opened: NearOpened, after: Double) {
         let mine = prepares(opened.computerID, opened.computer)
@@ -826,6 +834,13 @@ public final class NearCenter: ObservableObject {
             settled()
             onOpen?(opened)
         }
+    }
+    /// Ce que l'ordinateur ferait d'une demande partie d'ici, de son annulation (`stop`) ou d'une réponse (`answer`).
+    public var plays: ((_ computer: String, _ ask: [String: String]) -> Void)?
+    /// Les demandes d'ici telles qu'il les dirait, et qui prend la suite.
+    public func pose(asked list: [[String: Any]], leaving device: String? = nil, on computer: String) {
+        asked[computer] = list.compactMap(NearAsk.init)
+        leaving[computer] = device.map { NearLeaving(id: list.last?["id"] as? String ?? "", name: $0) }
     }
     /// Des accords gardés ici, comme ceux d'un ordinateur éteint.
     public func pose(accepted n: Int, computer: String, fingerprint: String) {
@@ -837,5 +852,6 @@ public final class NearCenter: ObservableObject {
     }
     #else
     private let posed: [String: [NearDevice]] = [:]
+    private let posedSessions: [String: NearSession] = [:]
     #endif
 }

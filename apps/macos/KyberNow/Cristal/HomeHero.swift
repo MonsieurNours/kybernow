@@ -165,10 +165,8 @@ extension HomeHero {
             profile = ProfileChoice(selection: host.settings.profile) { app.apply($0, to: host) }
         }
         banner = Self.banner(host, app: app)
-        #if !os(tvOS)
         if online == true, lent == nil, !updating, status?.problem == nil, app.sessions.session(for: host.id) == nil,
            let center = NearDesk.shared?.center, let there = center.sessions[host.id.uuidString] { elsewhere(there, center: center) }
-        #endif
     }
 
     private static func actions(_ host: Host, app: AppModel, online: Bool?, waking: Bool, silent: Bool, lent: LendView?) -> [HomeAction] {
