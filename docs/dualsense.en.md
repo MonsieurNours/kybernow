@@ -87,9 +87,9 @@ The Station takes what a game plays on its DualSense's sound card (48 kHz, four 
 | Speaker (channel 2) | `Speaker`: 48 kHz, 4 bits per sample (IMA ADPCM); each message reads on its own | 192 kbit/s |
 
 - **Silence**: nothing leaves. The speaker only gets sound when the game sends it there: on a real controller too, it is mute otherwise.
-- **Network**: plain packets, never sent again (`0113-kynet`). A lost one makes a 10 ms hole; a sound that has waited over 60 ms to leave is dropped. After a cut, nothing comes back all at once, and neither the pointer, the buttons nor the picture wait for that sound. The app does not play a packet that arrives after a newer one.
+- **Network**: plain packets, never sent again (`0113-kynet`). A lost one makes a 10 ms hole; when a sound handed to the line has still not left after 60 ms, the next ones are dropped until it does. A line full of picture does not silence it: measured on a real throttled connection, with a picture slightly heavier than the line (20 to 230 Mbit/s), 98% of the sound arrives, and the longest hole is 60 ms. After a cut, nothing comes back all at once, and neither the pointer, the buttons nor the picture wait for that sound. The app does not play a packet that arrives after a newer one.
 - **A controller without a sound card** (Bluetooth, phone, another brand, and any 0.13.5 app): the Station draws a plain rumble from the HD haptics. A game that only speaks to the sound card is thus felt everywhere. If the game asks for a plain rumble itself, that one alone leaves.
-- **In the app**: Mac, Windows and Linux open the sound card of the DualSense plugged in over USB when the computer announces it has sound for it, and close it at the end of the session. A guest without the controllers does not open it; it follows that right during the session. If the PC is itself a Linux Station presenting a DualSense to its games, Link for Linux leaves that one alone. It is the output PlayStation games already use. The app then tells the computer what the controller can play, and corrects itself if the cable is removed. 20 ms ahead, 60 at most.
+- **In the app**: Mac, Windows and Linux open the sound card of the DualSense plugged in over USB when the computer announces it has sound for it, and close it at the end of the session. A guest without the controllers does not open it; it follows that right during the session. If the PC is itself a Station presenting a DualSense to its games, Link for Linux and Link for Windows leave that one alone. It is the output PlayStation games already use. The app then tells the computer what the controller can play, and corrects itself if the cable is removed. 20 ms ahead, 60 at most.
 - **Two DualSense on one device**: nothing says which one is the sound card. Neither plays, rather than the wrong one; both rumble plainly.
 - **Speaker**: the app turns it on at the first sound (`speaker_effect`), at the volume Linux gives it, and gives it back at the end. The game does not set its volume.
 - **“Rumble” off** in the Linux session menu: HD haptics stop too.
@@ -124,7 +124,7 @@ CoreHID's virtual controller stays; the Station's sound module (`server/macos/au
 
 - **For the length of a session.** kynput reads a hidden input, “KyberNow Manette (retour)” (Mac patch `0116`): that reading makes the card appear, its end removes it, even if the Station stops dead.
 - **Never the Mac's output**: the module refuses it, and Link does not take it for a real controller.
-- **Opened and closed on a thread apart**: Core Audio can take its time there, and the other controllers do not wait.
+- **Opened and closed on a thread apart**: Core Audio can take its time there, and the other controllers do not wait. The app is only told about the sound once the card is open.
 - **One card only**, for the first DualSense of the first session: nothing says which controller a game speaks to. The others rumble as before.
 - **Older module** (Station updated, its module not yet replaced): no card, nothing else changes.
 

@@ -87,9 +87,9 @@ La Station reçoit ce qu'un jeu joue sur la carte son de sa DualSense (48 kHz, q
 | Haut-parleur (voie 2) | `Speaker` : 48 kHz, 4 bits par échantillon (ADPCM IMA) ; chaque message se lit seul | 192 kbit/s |
 
 - **Silence** : rien ne part. Le haut-parleur ne part que si le jeu y envoie son son : sur une vraie manette aussi, il est muet sinon.
-- **Réseau** : des paquets simples, jamais retransmis (`0113-kynet`). Un paquet perdu fait un trou de 10 ms ; un son qui attend depuis plus de 60 ms pour partir est jeté. Après une coupure, rien ne revient d'un coup, et ni le pointeur, ni les touches, ni l'image n'attendent ce son. L'app ne joue pas un paquet arrivé après un plus récent.
+- **Réseau** : des paquets simples, jamais retransmis (`0113-kynet`). Un paquet perdu fait un trou de 10 ms ; quand un son remis à la ligne n'est toujours pas parti après 60 ms, les suivants sont jetés jusqu'à ce qu'il parte. Une ligne pleine d'image ne le fait pas taire : mesuré sur une vraie connexion bridée, avec une image un peu plus lourde que la ligne (20 à 230 Mbit/s), 98 % du son arrive, et le plus long trou est de 60 ms. Après une coupure, rien ne revient d'un coup, et ni le pointeur, ni les touches, ni l'image n'attendent ce son. L'app ne joue pas un paquet arrivé après un plus récent.
 - **Une manette sans carte son** (Bluetooth, téléphone, autre marque, et toute app 0.13.5) : la Station tire des vibrations HD une vibration simple. Un jeu qui ne parle qu'à la carte son se sent donc partout. Si le jeu demande lui-même une vibration simple, elle seule part.
-- **Dans l'app** : Mac, Windows et Linux ouvrent la carte son de la DualSense branchée en USB quand l'ordinateur annonce qu'il a du son pour elle, et la ferment à la fin de la session. Un invité sans les manettes ne l'ouvre pas ; elle suit ce droit en cours de session. Si le PC est lui-même une Station Linux qui présente une DualSense à ses jeux, Link pour Linux la laisse tranquille. C'est la sortie qui sert déjà aux parties PlayStation. L'app dit alors à l'ordinateur ce que la manette sait jouer, et se reprend si le câble est retiré. 20 ms d'avance, 60 au plus.
+- **Dans l'app** : Mac, Windows et Linux ouvrent la carte son de la DualSense branchée en USB quand l'ordinateur annonce qu'il a du son pour elle, et la ferment à la fin de la session. Un invité sans les manettes ne l'ouvre pas ; elle suit ce droit en cours de session. Si le PC est lui-même une Station qui présente une DualSense à ses jeux, Link pour Linux et Link pour Windows la laissent tranquille. C'est la sortie qui sert déjà aux parties PlayStation. L'app dit alors à l'ordinateur ce que la manette sait jouer, et se reprend si le câble est retiré. 20 ms d'avance, 60 au plus.
 - **Deux DualSense sur le même appareil** : rien ne dit laquelle est la carte son. Aucune ne joue, plutôt que la mauvaise ; les deux vibrent simplement.
 - **Haut-parleur** : l'app l'allume au premier son (`speaker_effect`), au volume que lui donne Linux, et le rend à la fin. Le jeu ne règle pas son volume.
 - **« Vibrations » coupées** dans le menu de session de Linux : les vibrations HD se taisent aussi.
@@ -124,7 +124,7 @@ La manette virtuelle de CoreHID reste ; le module son de la Station (`server/mac
 
 - **Le temps d'une session.** kynput lit une entrée cachée, « KyberNow Manette (retour) » (correctif Mac `0116`) : cette lecture fait apparaître la carte, son arrêt la retire, même si la Station s'arrête d'un coup.
 - **Jamais la sortie du Mac** : le module le refuse, et Link ne la prend pas pour une vraie manette.
-- **Ouverte et fermée sur un fil à part** : Core Audio peut y mettre du temps, et les autres manettes n'attendent pas.
+- **Ouverte et fermée sur un fil à part** : Core Audio peut y mettre du temps, et les autres manettes n'attendent pas. Le son n'est annoncé à l'app qu'une fois la carte ouverte.
 - **Une seule carte**, à la première DualSense de la première session : rien n'y dit à quelle manette un jeu s'adresse. Les autres vibrent comme avant.
 - **Module d'avant** (Station mise à jour, son pas encore remplacé) : pas de carte, rien d'autre ne change.
 
