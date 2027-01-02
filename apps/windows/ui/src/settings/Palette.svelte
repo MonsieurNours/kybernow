@@ -17,7 +17,7 @@
   import { t } from '../lib/i18n/index.svelte'
   import { page } from './page.svelte'
   import { ABSENT, APP, hasRubric, MINE, missing, THEIRS, type Place } from './rubrics'
-  import { lastSeen } from './station.svelte'
+  import { lastRights, lastSeen } from './station.svelte'
 
   export type Choice =
     /** `see` : le montrer seulement, ses propres boutons disent quoi faire. */
@@ -95,7 +95,7 @@
     }
     if (selected) {
       const all = lastSeen(selected.id)
-      const without = missing(selected, computers.filter((c) => c.id !== selected.id), all, mic, !!page.mock)
+      const without = missing(selected, computers.filter((c) => c.id !== selected.id), all, lastRights(selected.id), mic, !!page.mock)
       items.push(...settings([...MINE, ...THEIRS.filter((p) => hasRubric(p.id, all))], false, selected.name, without))
     }
     items.push(...settings(APP, true, S('app')))
@@ -163,7 +163,9 @@
   async function move(to: number, jump = false) {
     if (!flat.length) return void (chosen = '')
     at = (to + flat.length) % flat.length
-    chosen = `${flat[at].group} ${flat[at].id}`
+    const now = `${flat[at].group} ${flat[at].id}`
+    if (now !== chosen) said = ''
+    chosen = now
     await tick()
     const el = box?.querySelector<HTMLElement>(`#po-${at}`)
     if (!box || !el) return
@@ -191,13 +193,15 @@
     void query
     untrack(() => (asked++, (said = '')))
   })
-  /** Une ligne qui vient de se poser ne prend pas un double appui. */
-  const held = steady(() => flat.map((x) => x.id).join('\n'))
+  /** Une ligne, et ce qu'elle ferait : « Emprunter » devenu « Demander à… » n'est plus le même choix. */
+  const aim = (x: Item | undefined) => (x ? `${x.group} ${x.id} ${x.verb}` : '')
+  /** Une ligne qui vient de se poser, ou de changer d'action, ne prend pas un double appui. */
+  const held = steady(() => flat.map(aim).join('\n'))
   let said = $state('')
   let asked = 0
-  /** Entrée, tapée aussitôt après les lettres, attend la fin de la demi-seconde ; la ligne choisie change, elle s'annule. */
-  function enter(n = ++asked, mine = chosen) {
-    if (n !== asked || !open || !mine || chosen !== mine) return
+  /** Entrée, tapée aussitôt après les lettres, attend la fin de la demi-seconde ; la ligne choisie ou son action change, elle s'annule. */
+  function enter(n = ++asked, mine = aim(flat[at])) {
+    if (n !== asked || !open || !mine || aim(flat[at]) !== mine) return
     if (!held()) pick(flat[at])
     else if (query.trim()) setTimeout(() => enter(n, mine), 40)
   }

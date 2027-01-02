@@ -2,7 +2,7 @@
 import type { IconName } from '$cristal'
 import { available } from '../cristal/available.svelte'
 import { isMacStation, type Computer } from '../lib/api'
-import type { Settings } from './station.svelte'
+import type { Rights, Settings } from './station.svelte'
 
 export type Place = { id: string; icon: IconName; rows: string[] }
 /** Pour ce PC seulement. */
@@ -41,9 +41,9 @@ export const hasRubric = (id: string, all: Settings | null) => !all || !(id in K
 
 /**
  * Les lignes que cet ordinateur et ce PC n'ont pas : ni montrées par sa page, ni trouvées par les deux recherches.
- * `all` : ce que sa Station a dit la dernière fois ; rien avant une première lecture, et tout se propose.
+ * `all`, `rights` : ce que sa Station a dit la dernière fois ; rien avant une première lecture, et tout se propose.
  */
-export function missing(c: Computer, others: Computer[], all: Settings | null, mic: boolean, mock = false): Set<string> {
+export function missing(c: Computer, others: Computer[], all: Settings | null, rights: Rights | null, mic: boolean, mock = false): Set<string> {
   const no = new Set<string>()
   const drop = (on: unknown, ...ids: string[]) => on || ids.forEach((id) => no.add(id))
   for (const [id, f] of Object.entries(ABSENT)) drop(available[f], id)
@@ -55,10 +55,13 @@ export function missing(c: Computer, others: Computer[], all: Settings | null, m
   drop(mock || !c.info || c.info.direct, 'directe')
   drop(mock || others.length, 'reveilpar')
   drop(mock || (c.online !== false && others.some((o) => o.online === false && (o.wake?.length ?? 0) > 0)), 'essaireveil')
+  drop(mock || !rights || rights.restart, 'relance')
   if (!all) return no
   drop(all.waking, 'reveilpar', 'reveille', 'essaireveil')
   drop(all.awake, 'eveille')
+  drop(mock || all.idle, 'inactif')
   drop(all.startup, 'demarrer')
+  drop(all.update?.channel, 'canal')
   drop(all.titles, 'titres', 'catalogue', 'titresinv', 'titrespret')
   drop(all.lend, 'titrespret')
   drop(all.lend && 'duration' in all.lend, 'duree')

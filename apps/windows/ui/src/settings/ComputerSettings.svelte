@@ -98,7 +98,7 @@
   // ── Rubriques ─────────────────────────────────────────────────────────────
   const all = $derived(station.all)
   /** Les lignes que cet ordinateur et ce PC n'ont pas : ni montrées, ni trouvées. */
-  const without = $derived(missing(computer, others, all, room.hasMic, !!page.mock))
+  const without = $derived(missing(computer, others, all, station.rights, room.hasMic, !!page.mock))
   const list = $derived((l: Place[]) => l.map((r) => ({ ...r, rows: r.rows.filter((x) => !without.has(x)), title: T(`section.${r.id}.title`) })))
   /** Pourquoi une rubrique de l'ordinateur est fermée. La veille reste ouverte quand il dort, la mise à jour a ses propres droits. */
   const why = $derived((id: string): 'hors' | 'manque' | 'pret' | '' => {

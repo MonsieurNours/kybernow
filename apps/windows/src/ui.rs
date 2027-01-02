@@ -4089,6 +4089,10 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
     if state.quitting.load(Ordering::Relaxed) {
         return Ok(ConnectInfo { screens: 0, windowed: true });
     }
+    // Avant toute session, celle en cours comprise.
+    if title.is_some() {
+        titles::allowed(&state, &id)?;
+    }
     // Une place parmi les quatre, jamais deux connexions vers le même
     // ordinateur, et tous les contrôles avant de rien montrer (fonds des
     // autres écrans, accueil passé sur l'écran principal, fenêtre de
