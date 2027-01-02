@@ -372,7 +372,6 @@ final class VitrineData {
     func fill(_ app: AppModel) {
         app.demoMenu = nil
         #if os(macOS)
-        app.demoLive = nil
         app.demoSearch = TitleSearch()
         #endif
         #if !os(tvOS)

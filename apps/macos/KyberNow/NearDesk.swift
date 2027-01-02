@@ -9,6 +9,10 @@ import SwiftUI
 
 @MainActor
 final class NearDesk: ObservableObject {
+    /// L'image en direct de l'ordinateur à l'écran.
+    #if !os(tvOS)
+    let live: LiveLook
+    #endif
     /// Celui de l'app, pour ses sessions.
     static weak var shared: NearDesk?
 
@@ -35,6 +39,12 @@ final class NearDesk: ObservableObject {
     init(store: HostStore, defaults: UserDefaults) {
         self.store = store
         center = NearCenter(defaults: defaults)
+        #if !os(tvOS)
+        center.showsWatchers = true
+        #endif
+        #if !os(tvOS)
+        live = LiveLook(store: store, center: center)
+        #endif
         Self.shared = self
     }
 
@@ -42,6 +52,10 @@ final class NearDesk: ObservableObject {
     /// se relit toutes les quelques secondes, seuls les vrais changements comptent.
     func begin(_ changes: [AnyPublisher<Void, Never>]) {
         center.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watchers)
+        #if !os(tvOS)
+        live.$host.removeDuplicates().dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watchers)
+        center.$sessions.removeDuplicates().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.live.follow() }.store(in: &watchers)
+        #endif
         center.$request.sink { [gate] r in gate.show([r?.id ?? ""]) }.store(in: &watchers)
         // Une demande d'ici qui n'aboutit pas dit pourquoi.
         center.onEnding = { [weak self] computer, text in self?.ended(computer, text) }
@@ -62,9 +76,24 @@ final class NearDesk: ObservableObject {
 
     func leave(_ on: Bool) {
         away = on
-        guard on else { return refresh() }
+        guard on else {
+            #if !os(tvOS)
+            live.front = true
+            #endif
+            return refresh()
+        }
+        #if !os(tvOS)
+        live.front = false
+        #endif
         center.leave()
     }
+
+    #if !os(tvOS)
+    /// La session regardée vient ici : le bloc s'ouvre avec l'image du direct.
+    func keepLive(for host: Host) {
+        if let image = live.handOver(host.id) { store.imagery.hold(image, for: host) }
+    }
+    #endif
 
     /// Les ordinateurs qui savent le faire, en ligne et à soi.
     /// `during` : même pendant une session ouverte sur lui.
@@ -98,7 +127,12 @@ final class NearDesk: ObservableObject {
         consoles = consoles.filter { id, _ in list.contains { $0.id == id.uuidString } }
         guard !list.isEmpty else { return center.stop() }
         // En session, l'appareil ne reçoit rien : il répond seulement pour la sienne.
-        center.start(list, NearHello(screen: screen(), can: free() ? NearWhat.offered : []))
+        #if os(tvOS)
+        let can = NearWhat.offered
+        #else
+        let can = NearWhat.offered + [.live]
+        #endif
+        center.start(list, NearHello(screen: screen(), can: free() ? can : []))
     }
 
     private func console(_ h: Host) -> ConsoleClient? {

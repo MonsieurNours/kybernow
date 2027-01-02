@@ -496,7 +496,14 @@ class SessionModel: ObservableObject {
         // Connexion directe hors de chez soi (docs/connexion-directe.md).
         engine.onDirect = { [weak self] in self?.directPath = $0 }
         engine.onDirectNotice = { [weak self] in self?.show(notice: $0, for: 4) }
-        engine.onPassage = { [weak self] in if case let .failed(why) = $0 { self?.notPassed = why } }
+        engine.onPassage = { [weak self] in
+            guard let self else { return }
+            switch $0 {
+            case .taken: self.store.imagery.settle(self.host, kept: true)
+            case let .failed(why): self.notPassed = why; self.store.imagery.settle(self.host, kept: false)
+            default: break
+            }
+        }
         engine.onMoved = { [weak self] in self?.moved = $0 }
         self.engine = engine
         if !isVisitor {

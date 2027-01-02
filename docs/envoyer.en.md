@@ -52,10 +52,10 @@ Reduced motion: a 220 ms fade. A TV does the same; focus goes to “Bring back h
 The news of `POST /api/stream/near` also carries, for a device allowed to see the old one (see “Who shows up” in the [extra display](ecran-en-plus.en.md)):
 
 ```json
-"session": { "id": "<the old one>", "name": "Mac", "code": null, "kind": "laptop", "gives": true, "live": false }
+"session": { "id": "<the old one>", "name": "Mac", "code": null, "kind": "laptop", "gives": true, "live": false, "sees": true }
 ```
 
-`gives`: the agreement to bring it back already exists. `live`: so does the one to watch (part b). The device in session doesn't see itself. **An added device that may not see it** gets `"session": { "can_ask": true }`, with no name or identifier: “Bring back here” is how two devices added by code get to know each other. Without this field, the card keeps what it shows today.
+`gives`: the agreement to bring it back already exists. `live`: so does the one to watch (part b). `sees`: it can be asked. The device in session doesn't see itself. **An added device that may not see it** gets `"session": { "can_ask": true }`, with no name or identifier: “Bring back here” is how two devices added by code get to know each other. Without this field, the card keeps what it shows today.
 
 ### The request
 
@@ -187,14 +187,17 @@ Kyber knows a name, not a device. The moved session has a name of its own, `kn-s
 
 **The live picture only shows with the agreement of the device in session**, given to that device and for that use (`live`), separately from “Bring back here”. Without it, the card keeps the last picture.
 
-- **No eye, no picture.** Whenever someone watches, an eye and their name are in the session bar and in the Station's icon, with “Stop” (`watched` in the news). The picture only leaves once the app in session has been told: if it can't show the eye, the Station declines.
-- **The eye stays until Kyber confirms the closing**, not just until it is asked for.
-- **“Stop” holds until the end of the session**: that device can't watch this one again, even with its agreement.
-- It is the same held spectator as in part a. The app stops it as soon as the card is off screen, or the app goes to the background. **Without a heartbeat, the Station cuts it by itself.** Two devices at most watch at once. Nothing during a loan.
-- **A move ends every live picture** of the session, except the new one's, which becomes the move. So does a takeover.
+- **No eye, no picture.** Whenever someone watches, an eye and their name are in the session bar and in the Station's icon, with “Stop” (`watched` in the news). The picture only leaves once the app in session has been told: it says it can show the eye (`"eye": true` in `POST /api/stream/near`), and the Station waits for it to come back with the answer that names who is about to watch. Otherwise, it declines. **And this holds for as long as someone watches**: if the app in session closes, locks, or comes back without `eye`, the picture stops.
+- **Never through the relay**: neither the request, nor the ticket exchange, nor a heartbeat. The app gives the engine no relay, and stops on mobile data or on a shared connection.
+- **Never in HDR.** A device that watches asks for an SDR picture: Kyber would make a second one, for as long as it watches. `sees` and `live` are false, and an open look ends if the session switches to HDR.
+- **The eye stays until Kyber confirms the closing**, not just until it is asked for, with no time limit. A session that moves in the meantime takes it along: the new device sees it too. No picture sent, no eye.
+- **“Stop” holds until the end of the session**: that device can't watch this one again, even with its agreement, and even if it moves away and comes back. “Stop asking” also stops an open look.
+- **“Watch live” tells nothing beyond what is already known**: it only addresses a device one can see, and its request only names it (`to`, `to_name`) once it has agreed.
+- It is the same held spectator as in part a. The app stops it as soon as the card is off screen, the app is no longer in front, or after five minutes without a gesture; a gesture brings it back, if the agreement is kept. **Without a heartbeat, the Station cuts it by itself.** Two devices at most watch at once. Nothing during a loan.
+- **A move ends every live picture** of the session. So does a takeover.
 - **It costs the session nothing**: same encoding, and it skips frames rather than delay. Bitrate, frame rate and latency are measured with and without; if they change, the card keeps the last picture.
 
-`near/open` answers as in part a, with `what: "live"` and no `take_within`. The heartbeat (`near/beat`) holds it. **“Bring back here” while watching**: the `bring` request is allowed even though this device already receives the picture; once accepted, `open` gives `"reuse": "<the live request>"`, the app keeps the picture it has and goes straight to `take`.
+`near/open` answers as in part a, with `what: "live"` and no `take_within`. The heartbeat (`near/beat`) holds it. **“Bring back here” while watching**: it is the move of part a. The app keeps the last live picture in the block until its own arrives, and the live view ends when the session moves.
 
 ## Rights
 
@@ -218,7 +221,7 @@ Apps have **neither a second session nor a second decoder** to manage. The core 
 | not take the session back on its own | nothing: the core marks its automatic `prepare` calls itself |
 | the old one learns it has left | `Platform::on_moved(moved)`, then `Status::Ended { error: None }` |
 | the home card | `News::session`; `near_ask(Some(id), What::Bring, …)` |
-| the live picture (part b) | `SessionParams::live(host, opened)`; `Session::bring(opened)` |
+| the live picture (part b) | `SessionParams::live(host, opened)`, a separate session, stopped with the card; `Watch::shows_watchers` says the app shows the eye |
 
 The core opens no sound, microphone, controller or clipboard before `Taken`. `on_moved` comes before the picture stops: the app keeps the last one. An app that doesn't implement `on_moved` shows the ordinary ending.
 

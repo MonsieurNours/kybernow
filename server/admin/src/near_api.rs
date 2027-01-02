@@ -165,6 +165,9 @@ struct Hello {
     /// Ce que l'app sait recevoir ; les mots inconnus sont laissés de côté.
     #[serde(default)]
     can: Vec<Value>,
+    /// En session, l'app sait montrer un œil et le nom de qui la regarde.
+    #[serde(default)]
+    eye: bool,
     /// Ce que `prepare` a donné à la session ouverte ici : c'est bien elle qui l'a.
     #[serde(default)]
     session: Option<String>,
@@ -197,7 +200,8 @@ pub async fn near(State(s): State<AppState>, method: Method, OriginalUri(uri): O
     let screen = hello.screen.filter(|m| Mode { width: m.width, height: m.height, refresh: m.refresh }.validate().is_ok());
     let kind = clean(hello.device.kind.as_deref().unwrap_or("other"));
     let party = Party { id: c.id.clone(), user: c.proved.user, entry: c.proved.entry, away: c.away };
-    let turn = s.near.arrive(Arrival { party, name, code: c.proved.code, shared, person, kind, screen, can }, Instant::now());
+    let turn = s.near.arrive(Arrival { party, name, code: c.proved.code, shared, person, kind, screen, can, eye: hello.eye }, Instant::now());
+    s.near.heard(&c.id, hello.tag.as_deref().unwrap_or_default());
     Ok(Json(wait(&s, Some((&c.id, turn)), hello.tag.as_deref(), hello.list).await))
 }
 
@@ -230,6 +234,13 @@ pub struct AskBody {
     window: Option<String>,
 }
 
+/// L'image en cours se regarde-t-elle depuis un autre appareil ? Jamais en
+/// HDR : Kyber en ferait une seconde, tout le temps du regard (correctif 0115).
+/// C'est lui qui le dit : lire l'écran lancerait un programme sous Windows.
+async fn watchable(s: &AppState) -> bool {
+    crate::passage::image(s).await["hdr"] != true
+}
+
 async fn ask_for(s: &AppState, from: Option<String>, body: AskBody) -> NearResult<Json<Value>> {
     if let Some(name) = s.lend.borrower() {
         return Err(Refusal::new(StatusCode::CONFLICT, "lent", Msg::new("lend.inUse").with("name", name)));
@@ -247,6 +258,9 @@ async fn ask_for(s: &AppState, from: Option<String>, body: AskBody) -> NearResul
     // Le retrait des autres écrans pendant une session n'est pas encore prouvé.
     if moves && s.display.screens_in_use() > 1 {
         return Err(refusal(No::SeveralScreens));
+    }
+    if body.what == What::Live {
+        s.near.watchable(watchable(s).await, Instant::now());
     }
     let window = body.window.map(|w| clean(&w)).filter(|w| !w.is_empty());
     if (body.what == What::Window) != window.is_some() {
@@ -268,6 +282,22 @@ pub async fn ask(State(s): State<AppState>, method: Method, OriginalUri(uri): Or
     let req = Request { method, uri, headers, via, body };
     let c = req.caller(&s)?;
     ask_for(&s, Some(c.id), req.read()?).await
+}
+
+/// L'appareil en session a-t-il lu qu'on va le regarder ? Trois secondes au plus.
+async fn told(s: &AppState, id: &str) -> bool {
+    let deadline = tokio::time::Instant::now() + crate::near::HANDOVER;
+    loop {
+        let changed = s.near.changed();
+        tokio::pin!(changed);
+        changed.as_mut().enable();
+        if s.near.aware(id) {
+            return true;
+        }
+        if tokio::time::timeout_at(deadline, changed).await.is_err() {
+            return false;
+        }
+    }
 }
 
 async fn locked() -> bool {
@@ -306,7 +336,7 @@ pub async fn act(State(s): State<AppState>, Path((id, action)): Path<(String, St
         _ => return Err(refusal(No::Unknown)),
     };
     // Connu avant que le jeton le soit : l'app n'ouvre rien qu'elle ne saurait lire.
-    if matches!(reply, Reply::Once | Reply::Always) && s.near.moves(&id) {
+    if matches!(reply, Reply::Once | Reply::Always) && s.near.looks(&id) {
         s.near.describe(&id, crate::passage::image(&s).await);
     }
     s.near.answer(&id, &c.id, reply, now_secs(), now).map(Json).map_err(refusal)
@@ -404,8 +434,13 @@ pub async fn open(State(s): State<AppState>, method: Method, OriginalUri(uri): O
         What::Screen => open_screen(&s, &ask, &who).await,
         // L'écran de la session, tel qu'il est : rien ne se crée.
         What::Session | What::Bring => crate::passage::watch(&s).await.ok_or_else(|| refusal(No::NoSession)),
-        // Pas encore proposés ([`crate::near::Near::offer`]).
-        What::Live | What::Window => Err(refusal(No::Unable)),
+        // Jamais par le relais : il est venu autrement depuis sa demande.
+        What::Live if c.away => Err(refusal(No::Unable)),
+        // Pas d'image avant que l'appareil regardé sache qu'il l'est.
+        What::Live if !told(&s, &ask.id).await => Err(Refusal::new(StatusCode::CONFLICT, "unable", Msg::new("near.failed"))),
+        What::Live => crate::passage::watch(&s).await.ok_or_else(|| refusal(No::NoSession)),
+        // Pas encore proposé ([`crate::near::Near::offer`]).
+        What::Window => Err(refusal(No::Unable)),
     };
     let (display, mode) = match opened {
         Ok(d) => d,
@@ -419,7 +454,7 @@ pub async fn open(State(s): State<AppState>, method: Method, OriginalUri(uri): O
         s.near.placed(&ask.id, display, ask.place);
     }
     // Arrêtée pendant que l'écran se créait : `supervise` le retire.
-    if !s.near.is_open(&ask.id) {
+    if !s.near.sends(&ask.id) {
         return Err(refusal(No::Unknown));
     }
     let Some(token) = token_for(&s, &ask, display) else {
@@ -434,7 +469,7 @@ pub async fn open(State(s): State<AppState>, method: Method, OriginalUri(uri): O
     }
     let take_within = ask.moves().then_some(crate::near::TAKE_WITHIN.as_secs());
     // Ce que l'hôte encode : le nouveau demande le même format, puis garde le même encodage.
-    let image = if ask.moves() { crate::passage::image(&s).await } else { Value::Null };
+    let image = if ask.looks() { crate::passage::image(&s).await } else { Value::Null };
     Ok(Json(json!({
         "near": ask.id,
         "secret": ask.secret(),
@@ -449,7 +484,7 @@ pub async fn open(State(s): State<AppState>, method: Method, OriginalUri(uri): O
             "expires": TOKEN_LIFETIME,
             "holder": holder,
         },
-        "display": { "id": display, "width": mode.width, "height": mode.height, "refresh": mode.refresh, "hdr": ask.moves() && s.display.display_hdr() },
+        "display": { "id": display, "width": mode.width, "height": mode.height, "refresh": mode.refresh, "hdr": image["hdr"] == true },
         "image": image,
         "from": ask.leaver_name(),
         "beat": BEAT_SECONDS,
@@ -489,6 +524,13 @@ pub async fn beat(State(s): State<AppState>, method: Method, OriginalUri(uri): O
     let b: BeatBody = req.read()?;
     if !s.near.allowed(&b.near, |p| still(&s, p)) {
         s.near.end(&b.near, End::Stopped, Instant::now());
+    }
+    if s.near.is_live(&b.near) {
+        // Un regard ne passe pas par le relais, et ne survit pas au HDR.
+        if c.away {
+            s.near.end(&b.near, End::Stopped, Instant::now());
+        }
+        s.near.watchable(watchable(&s).await, Instant::now());
     }
     match s.near.beat(&b.near, &c.id, &b.secret, Instant::now()) {
         Ok(()) => {}
@@ -560,7 +602,7 @@ pub async fn take(State(s): State<AppState>, method: Method, OriginalUri(uri): O
         return Err(refusal(No::NoSession));
     }
     let holder = req.via.as_ref().and_then(|axum::Extension(via)| s.relay.device_holder(via, &live.device_id));
-    Ok(Json(crate::passage::answer(&s, &live, holder)))
+    Ok(Json(crate::passage::answer(&s, &live, holder, hdr).await))
 }
 
 /// L'appareil en session a l'image de sa propre connexion : s'il vient de la
@@ -584,6 +626,8 @@ async fn settle(s: &AppState) {
     for (ask, _) in &gone {
         close(s, &ask.id);
     }
+    let shut: Vec<String> = s.near.closing().into_iter().filter(|id| crate::cut::done(s, &kyber_user(id))).collect();
+    s.near.closed(&shut);
     let screen = s.near.serving.lock().unwrap().iter().find(|x| x.0.what == What::Screen).map(|x| x.0.id.clone());
     match screen {
         // Aussi quand l'app a coupé pendant que l'écran se créait : personne ne le tient.
@@ -719,7 +763,7 @@ fn offer(s: &AppState) {
         can.push(What::Screen);
     }
     if set.sessions {
-        can.push(What::Session);
+        can.extend([What::Session, What::Live]);
     }
     s.near.offer(can);
 }
@@ -806,9 +850,15 @@ pub fn supervise(s: AppState) {
     let after = s.clone();
     tokio::spawn(async move { close_leftovers(&after).await });
     tokio::spawn(async move {
+        let mut looked = Instant::now();
         loop {
             let _ = tokio::time::timeout(Duration::from_secs(1), s.near.changed()).await;
             s.near.tick(Instant::now());
+            // La session est peut-être passée en HDR.
+            if looked.elapsed() >= Duration::from_secs(5) && s.near.onlookers() {
+                looked = Instant::now();
+                s.near.watchable(watchable(&s).await, Instant::now());
+            }
             // Une session qui n'a pas pu s'ouvrir ne tient personne suspendu.
             if s.preparing.load(Ordering::SeqCst) == 0 {
                 s.near.prepared(Instant::now());

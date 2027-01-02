@@ -1584,11 +1584,14 @@ The contract is in [envoyer.en.md](envoyer.en.md). Every text is in the catalogu
 | The old one, afterwards | the picture goes back into the block, “The session continues on {device}” | “Bring back here”, or “Take back control” if the other no longer answers; home |
 | Another device's home screen | under the computer's name: “In session on {device}” | “Bring back here” first, “Take back control” second |
 | The move didn't happen | “The session didn't move here”, and why | “Take back control”; home |
+| Home screen, live picture | the block shows the session's picture, “In session on {device}, live”; the first time, “Watch live” asks for it, then “Request sent to {device}” and “Cancel” | “Bring back here” |
+| The device being watched | an eye and the name, bar closed or open, until Kyber confirms it closed; in the bar, pressing it opens the Computer panel; in the Computer panel, one line per device; also in the Station's icon | “Stop”, for the whole session |
 
 - **The new one sees an ordinary connection**: the block lights up, the picture opens on its first frame. No connection screen comes back afterwards, not even when the resolution changes.
 - **Nothing sounds like a fault**: a departure and a missed move have the sound of going back, not the one of a failure.
 - **A notice with three answers** gives its whole width to the text; the answers follow below, the main one last.
 - A request that comes to nothing says why, in the session if it is on screen, otherwise on the home screen. A cancellation says nothing.
+- **The live picture** only comes on the computer's network, never on mobile data or through the relay, and only while the card is on screen and the app in front. An open menu doesn't stop it; five minutes without a gesture do. Never when the session is in HDR. It goes through the block, eight times a second.
 
 ### First steps
 

@@ -168,9 +168,12 @@ struct SignalFacts: Equatable {
     var recording: String?
     var camera = false
     var microphone = false
-    var any: Bool { recording != nil || camera || microphone }
+    /// Ceux qui regardent cette session de leur accueil.
+    var watchers: String?
+    var any: Bool { recording != nil || camera || microphone || watchers != nil }
     var spoken: String {
-        [recording.map { _ in t("recording.recording") }, camera ? t("common.camera") : nil, microphone ? t("micro.microphoneSentToTheComputer") : nil].compactMap { $0 }.joined(separator: ", ")
+        [recording.map { _ in t("recording.recording") }, camera ? t("common.camera") : nil, microphone ? t("micro.microphoneSentToTheComputer") : nil,
+         watchers.map { Near.word("watches").replacingOccurrences(of: "{device}", with: $0) }].compactMap { $0 }.joined(separator: ", ")
     }
 }
 
@@ -192,6 +195,7 @@ struct SessionSignals: View {
                 }
             }
             if facts.camera { chip { dot; KNText(t("common.camera"), .custom(13.5, weight: 560, leading: 1.35), maxLines: 1).fixedSize() } }
+            if let who = facts.watchers { chip { KNIcon(.oeil, side: 18.09 * u, color: kn.text); KNText(who, .custom(13.5, weight: 560, leading: 1.35), maxLines: 1).fixedSize() } }
             if facts.microphone { chip { KNIcon(.micro, side: 18.09 * u, color: kn.text) }.accessibilityLabel(Text(verbatim: t("micro.microphoneSentToTheComputer"))) }
         }
         .allowsHitTesting(false)

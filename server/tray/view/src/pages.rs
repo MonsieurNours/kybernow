@@ -329,6 +329,13 @@ fn blocks(f: &Facts) -> Vec<Value> {
             "buttons": [button("plain", f.s("station.display.remove", &[]), json!({ "cmd": "displayStop", "id": on["id"] }))],
         }));
     }
+    // Pas d'image sans œil, ici non plus (docs/envoyer.md).
+    for w in watchers(f) {
+        out.push(json!({
+            "title": watches(f, w), "text": f.s("station.watch.text", &[]),
+            "buttons": [button("plain", f.s("station.watch.stop", &[]), json!({ "cmd": "displayStop", "id": w["id"] }))],
+        }));
+    }
     if let Some(recording) = f.recording() {
         let folder = other_folder(f).map_or_else(|| f.s("stationMenu.inVideosKybernow", &[]), |name| f.s("station.inFolder", &[("dossier", &name)]));
         out.push(json!({
@@ -407,6 +414,16 @@ fn adds_displays(f: &Facts) -> bool {
 /// Les demandes d'écran, d'ici ou d'un appareil, la dernière à la fin.
 pub(crate) fn extra_displays<'a>(f: &Facts<'a>) -> impl DoubleEndedIterator<Item = &'a Value> + use<'a> {
     f.state["near"]["asked"].as_array().into_iter().flatten().filter(|a| a["what"] == "screen")
+}
+
+/// Ceux qui regardent la session en direct depuis leur accueil.
+pub(crate) fn watchers<'a>(f: &Facts<'a>) -> impl Iterator<Item = &'a Value> + use<'a> {
+    f.state["near"]["watched"].as_array().filter(|_| f.answered()).into_iter().flatten().filter(|w| w["what"] == "live")
+}
+
+/// « iPad regarde la session ».
+pub(crate) fn watches(f: &Facts, w: &Value) -> String {
+    f.s("station.watch.watches", &[("n", w["name"].as_str().unwrap_or_default())])
 }
 
 /// « iPad est un écran de cet ordinateur ».

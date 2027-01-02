@@ -619,6 +619,7 @@
     "moves_title": "{device} is taking over",
     "moves_text": "The session stays here until its first picture.",
     "watches": "{device} is watching this session.",
+    "watches_short": "Is watching this session",
     "watches_stop": "Stop",
     "moved_text": "Everything stayed open on {computer}. You can bring it back here.",
     "live_line": "In session on {device}, live",
@@ -645,6 +646,8 @@
     "bring_sent": "Request sent to the device in session.",
     "someone": "the device in session",
     "on_hold": "The session didn’t move here",
+    "watch_live": "Watch live",
+    "watches_help": "Is watching this session from its home screen.",
     "continue_help": "Your session moves to another device. Nothing closes on the computer.",
     "on": "In session on {device}",
     "accepted_never": "On {computer}, always declined"

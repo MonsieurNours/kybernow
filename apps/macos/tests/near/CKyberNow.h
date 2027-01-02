@@ -9,4 +9,5 @@ struct KnNearWatch *kn_near_watch_start(const char *const *ids, const struct KnC
 void kn_near_watch_present(const struct KnNearWatch *w, const char *hello_json);
 void kn_near_watch_look(const struct KnNearWatch *w, bool on);
 void kn_near_watch_computers(const struct KnNearWatch *w, const char *const *ids, const struct KnConsole *const *consoles, uintptr_t count);
+void kn_near_watch_shows_watchers(const struct KnNearWatch *w);
 void kn_near_watch_free(struct KnNearWatch *w);

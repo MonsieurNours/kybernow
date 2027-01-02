@@ -48,6 +48,9 @@ final class BlockDriver: ObservableObject {
         block = CrystalBlock(place: layout.block)
     }
 
+    /// L'image en direct, à la place de la dernière gardée ; nulle : celle-ci revient.
+    func live(_ image: CGImage?) { block.setPicture(image ?? shown?.picture) }
+
     /// Le bloc prend l'état de `scene` ; un changement d'ordinateur le fait arriver de plus bas,
     /// ou d'`entry`. `glide` : il rejoint sa nouvelle place au lieu d'y sauter.
     func show(_ scene: BlockScene, at place: CrystalBlock.Place, animated: Bool = true, entry: CrystalBlock.Place? = nil, glide: Bool = false, ms: Double = 520) {

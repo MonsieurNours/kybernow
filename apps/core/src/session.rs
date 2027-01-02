@@ -332,6 +332,15 @@ impl SessionParams {
         SessionParams { title: None, role: SessionRole::Passage(Box::new(opened)), ..host }
     }
 
+    /// Regarder, depuis l'accueil, la session qu'un autre appareil a en cours
+    /// (docs/envoyer.md) : son image telle qu'elle est, et rien d'autre. Sa fin
+    /// vient par [`Platform::on_near_end`]. `None` : cet appareil ne lit pas ce format.
+    pub fn live(host: SessionParams, opened: crate::near::Opened) -> Option<Self> {
+        let caps = host.capabilities.unwrap_or(Capabilities { hevc: true, ..Capabilities::default() });
+        let (codec, yuv444) = opened.image.as_ref()?.read_by(caps)?;
+        Some(Self::look(&host, opened, codec, yuv444))
+    }
+
     /// Le spectateur du passage `opened` : l'image de l'hôte telle qu'elle est.
     fn look(host: &SessionParams, opened: crate::near::Opened, codec: Codec, yuv444: bool) -> Self {
         let hdr = opened.display.hdr && opened.image.as_ref().is_some_and(|i| i.hdr);
@@ -425,6 +434,7 @@ impl SessionParams {
             direct: wire.direct,
         };
         Ok(match near {
+            Some(opened) if opened.what == crate::near::What::Live => (SessionParams::live(params, opened).ok_or("format illisible")?, None),
             Some(opened) if opened.moves() => (SessionParams::passage(params, opened), None),
             Some(opened) => (SessionParams::near(params, opened), None),
             None => (params, wire.screens),
@@ -3178,7 +3188,7 @@ impl Worker {
 
     /// Le spectateur d'un passage : l'image, et rien d'autre.
     fn looks(&self) -> bool {
-        self.near.as_ref().is_some_and(crate::near::Opened::moves)
+        self.near.as_ref().is_some_and(crate::near::Opened::looks)
     }
 
     /// L'image demande une chaîne d'entrées : un hôte, ou un invité joueur
@@ -3895,9 +3905,7 @@ impl Worker {
         // Un format connu seulement à l'ouverture, et que cet appareil ne lit
         // pas : la Station le sait dès qu'elle est jointe, sans attendre dix secondes.
         if let Some(near) = unread {
-            if let Err(e) = console.near_unreadable(&near) {
-                warn!("passage : format refusé, pas dit ({})", e.text(Lang::Fr));
-            }
+            self.tell_unreadable(&console, near);
             return Err(self.passage_failed(t("near.take_format", &[])));
         }
         self.read_station_hdr(&console)?;
@@ -3942,6 +3950,21 @@ impl Worker {
         self.spawn_heartbeat(prepared.heartbeat_seconds);
         self.spawn_foreground();
         Ok(())
+    }
+
+    /// « Je ne lis pas ce format », sur un fil à part : la session finit sans
+    /// attendre une Station qui se tait.
+    fn tell_unreadable(&self, console: &Arc<Console>, near: String) {
+        let (console, label) = (console.clone(), self.focus.label().clone());
+        let spawned = std::thread::Builder::new().name("kybernow-end".into()).spawn(move || {
+            journal::enter(label);
+            if let Err(e) = console.near_unreadable(&near) {
+                warn!("passage : format refusé, pas dit ({})", e.text(Lang::Fr));
+            }
+        });
+        if let Err(e) = spawned {
+            warn!("passage : fil refusé ({e})");
+        }
     }
 
     /// Le format dans lequel regarder ce passage ; `None` : illisible ici.
@@ -4012,8 +4035,8 @@ impl Worker {
             let _ = self.tx.send(msg);
         }
         if let Some(text) = lost {
-            if unreadable && let Err(e) = console.near_unreadable(&o.near) {
-                warn!("passage : format refusé, pas dit ({})", e.text(Lang::Fr));
+            if unreadable {
+                self.tell_unreadable(console, o.near.clone());
             }
             return Err(self.passage_failed(text));
         }
@@ -7469,9 +7492,24 @@ impl Worker {
                 // Un spectateur qui échoue n'annule rien : la Station le dit elle-même.
                 && !(failed && o.moves())
             {
-                match console.near_stop(&o.near) {
+                let (console, ask, label) = (console.clone(), o.near.clone(), self.focus.label().clone());
+                let stop = move || match console.near_stop(&ask) {
                     Ok(()) => info!("écran en plus retiré"),
                     Err(e) => warn!("écran en plus : départ non dit ({})", e.text(Lang::Fr)),
+                };
+                if calls.is_empty() {
+                    stop();
+                } else {
+                    // « Annuler » pendant que le tunnel du relais s'ouvre : le départ
+                    // attend le même tunnel, la session finit tout de suite.
+                    let spawned = std::thread::Builder::new().name("kybernow-end".into()).spawn(move || {
+                        journal::enter(label);
+                        calls.into_iter().for_each(|c| drop(c.join()));
+                        stop();
+                    });
+                    if let Err(e) = spawned {
+                        warn!("écran en plus : fil de départ refusé ({e})");
+                    }
                 }
             }
             // Emprunt : l'ordinateur n'est rendu que par « Rendre
@@ -9463,6 +9501,27 @@ mod tests {
         assert!(matches!(w.near_pause(), NearPause::None));
     }
 
+    /// Annulé pendant que le tunnel du relais s'ouvre : la session finit tout de
+    /// suite, et la Station apprend le départ dès qu'elle est joignable.
+    #[test]
+    fn un_ecran_en_plus_annule_pendant_le_relais_le_dit_apres() {
+        kybernow_tunnel::device::set_local(&[3; 32], "essai");
+        let (mut w, _) = near_screen();
+        let (port, seen, print) = crate::console::tests::fake_admin_pinned(vec![(200, "", r#"{"challenge":"un"}"#), (200, "", "{}")]);
+        w.console = Some(Arc::new(Console::new("127.0.0.1", port, "u", "p", Some(print))));
+        w.inflight = Some(std::thread::spawn(|| std::thread::sleep(Duration::from_millis(600))));
+        let started = Instant::now();
+        assert!(w.release(false).is_none());
+        assert!(started.elapsed() < Duration::from_millis(400), "la fin n'attend pas le relais");
+        assert!(seen.lock().unwrap().is_empty());
+        let said = || seen.lock().unwrap().iter().any(|(line, _)| line.contains("/near/asks/") && line.contains("/stop"));
+        while !said() && started.elapsed() < Duration::from_secs(8) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(said(), "{:?}", seen.lock().unwrap());
+        assert!(seen.lock().unwrap().iter().all(|(line, _)| !line.contains("stream/end")), "jamais la fin d'une session ordinaire");
+    }
+
     // --- Une session passe d'un appareil à l'autre (docs/envoyer.md) -------------
 
     fn passage(codec: &str) -> crate::near::Opened {
@@ -9498,8 +9557,18 @@ mod tests {
         let (port, seen, print) = crate::console::tests::fake_admin_pinned(vec![(200, "", r#"{"challenge":"un"}"#), (200, "", "{}")]);
         (w.params.console_port, w.params.console_fingerprint, w.params.route) = (port, Some(print), Route::Direct);
         assert_eq!(w.open().unwrap_err().text, t("near.take_format", &[]));
-        let seen = seen.lock().unwrap();
-        assert!(seen.iter().any(|(call, _)| call.contains("/near/asks/") && call.contains("/stop") && call.contains("format")), "{seen:?}");
+        let said = || seen.lock().unwrap().iter().any(|(call, _)| call.contains("/near/asks/") && call.contains("/stop") && call.contains("format"));
+        let started = Instant::now();
+        while !said() && started.elapsed() < Duration::from_secs(8) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(said(), "{:?}", seen.lock().unwrap());
+        // Une Station qui se tait ne retient personne.
+        let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let (mut w, _) = heir("av1");
+        (w.params.console_port, w.params.route) = (silent.local_addr().unwrap().port(), Route::Direct);
+        let started = Instant::now();
+        assert!(w.open().is_err() && started.elapsed() < Duration::from_secs(1), "{:?}", started.elapsed());
         assert!(recorder.events.lock().unwrap().iter().any(|e| e.starts_with("passage Failed")));
     }
 
@@ -9525,9 +9594,15 @@ mod tests {
         kybernow_tunnel::device::set_local(&[3; 32], "essai");
         let mut all = vec![(200, "", r#"{"challenge":"un"}"#)];
         all.extend(answers);
+        let calls = all.len();
         let (port, seen, print) = crate::console::tests::fake_admin_pinned(all);
         let console = Arc::new(Console::new("127.0.0.1", port, "u", "p", Some(print)));
         let done = w.take_over(&console, &passage("hevc"));
+        // Un format refusé se dit à part, juste après.
+        let started = Instant::now();
+        while calls > 1 && seen.lock().unwrap().len() < calls && started.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
         let asked = seen.lock().unwrap().clone();
         (done, asked)
     }
@@ -9609,6 +9684,19 @@ mod tests {
         let (done, asked) = take(&mut w, vec![(200, "", "{}")]);
         assert_eq!(done.unwrap_err().text, t("near.take_format", &[]));
         assert!(asked.last().unwrap().0.contains("/stop") && asked.last().unwrap().0.contains("format"), "{asked:?}");
+    }
+
+    /// Depuis l'accueil : l'image de l'autre, dans son format, et rien qui change l'ordinateur.
+    #[test]
+    fn regarder_depuis_l_accueil() {
+        let (w, _) = heir("hevc");
+        let live = |codec: &str| crate::near::Opened { what: crate::near::What::Live, take_within: None, ..passage(codec) };
+        let p = SessionParams::live(w.params.clone(), live("hevc")).unwrap();
+        assert!(p.is_near() && p.settings.codec == Codec::Hevc && p.audio_channels == 0);
+        let (tx, rx) = mpsc::channel();
+        let look = Worker::new(p, None, Arc::new(Recorder::default()), tx, rx, Arc::new(LatencyTracker::new()), Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)), FocusState::new());
+        assert!(look.looks() && look.visitor() && !look.wants_input());
+        assert!(SessionParams::live(w.params.clone(), live("av1")).is_none(), "illisible ici");
     }
 
     /// Le spectateur n'a que l'image : ni commandes, ni son, ni micro.

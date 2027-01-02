@@ -172,6 +172,7 @@ targets:
       - path: ../macos/KyberNow/HomeView.swift
       # Les appareils proches (docs/ecran-en-plus.md) : quels ordinateurs, et « Ajouter un écran ».
       - path: ../macos/KyberNow/NearDesk.swift
+      - path: ../macos/KyberNow/LiveLook.swift
       - path: ../macos/KyberNow/NearRules.swift
       - path: ../macos/KyberNow/Cristal/SessionNear.swift
       - path: ../macos/KyberNow/Moment.swift

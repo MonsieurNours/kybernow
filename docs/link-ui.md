@@ -1584,11 +1584,14 @@ Le contrat est dans [envoyer.md](envoyer.md). Tous les textes sont dans les cata
 | L'ancien, après | l'image rentre dans le bloc, « La session continue sur {appareil} » | « Reprendre ici », ou « Reprendre la main » si l'autre ne répond plus ; l'accueil |
 | Accueil d'un autre appareil | sous le nom de l'ordinateur : « En session sur {appareil} » | « Reprendre ici » d'abord, « Reprendre la main » ensuite |
 | Le passage n'a pas eu lieu | « La session n'est pas passée ici », et pourquoi | « Reprendre la main » ; l'accueil |
+| Accueil, image en direct | le bloc montre l'image de la session, « En session sur {appareil}, en direct » ; la première fois, « Voir en direct » le demande, puis « Demande envoyée à {appareil} » et « Annuler » | « Reprendre ici » |
+| L'appareil regardé | un œil et le nom, barre fermée ou ouverte, tant que Kyber n'a pas confirmé la fermeture ; dans la barre, un appui ouvre le panneau Ordinateur ; dans le panneau Ordinateur, une ligne par appareil ; aussi dans l'icône de la Station | « Arrêter », pour toute la session |
 
 - **Le nouveau ne voit qu'une connexion ordinaire** : le bloc s'allume, l'image s'ouvre à la première image. Aucun écran de connexion ne revient ensuite, ni quand la définition change.
 - **Rien ne sonne comme une panne** : un départ et un passage manqué ont le son du retour, pas celui de l'échec.
 - **Un avis à trois réponses** donne toute sa largeur au texte ; les réponses se suivent dessous, la principale en dernier.
 - Une demande qui n'aboutit pas dit pourquoi, dans la session si elle est à l'écran, sinon à l'accueil. Une annulation ne dit rien.
+- **L'image en direct** ne vient que sur le réseau de l'ordinateur, jamais en données mobiles ni par le relais, et seulement quand la carte est à l'écran et l'app devant. Un menu ouvert ne l'arrête pas ; cinq minutes sans geste, si. Jamais quand la session est en HDR. Elle passe par le bloc, huit fois par seconde.
 
 ### Les premiers pas
 

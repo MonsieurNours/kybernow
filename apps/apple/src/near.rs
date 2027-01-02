@@ -83,6 +83,17 @@ pub unsafe extern "C" fn kn_near_watch_present(w: *const KnNearWatch, hello_json
     })
 }
 
+/// L'app montre qui regarde sa session (`watched` des nouvelles), avec
+/// « Arrêter » : sans cela, personne ne peut la regarder.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_near_watch_shows_watchers(w: *const KnNearWatch) {
+    kybernow_core::ffi_guard!({
+        if let Some(w) = unsafe { w.as_ref() } {
+            w.0.shows_watchers();
+        }
+    })
+}
+
 /// La liste des appareils est à l'écran, ou ne l'est plus.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kn_near_watch_look(w: *const KnNearWatch, on: bool) {

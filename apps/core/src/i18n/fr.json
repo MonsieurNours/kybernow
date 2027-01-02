@@ -619,6 +619,7 @@
     "moves_title": "{device} prend la suite",
     "moves_text": "La session reste ici jusqu’à sa première image.",
     "watches": "{device} regarde cette session.",
+    "watches_short": "Regarde cette session",
     "watches_stop": "Arrêter",
     "moved_text": "Tout est resté ouvert sur {computer}. Vous pouvez la reprendre ici.",
     "live_line": "En session sur {device}, en direct",
@@ -645,6 +646,8 @@
     "bring_sent": "Demande envoyée à l’appareil en session.",
     "someone": "l’appareil en session",
     "on_hold": "La session n’est pas passée ici",
+    "watch_live": "Voir en direct",
+    "watches_help": "Regarde cette session depuis son accueil.",
     "continue_help": "Votre session passe sur un autre appareil. Rien ne se ferme sur l’ordinateur.",
     "on": "En session sur {device}",
     "accepted_never": "Sur {computer}, toujours refusé"

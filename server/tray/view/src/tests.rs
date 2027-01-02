@@ -369,6 +369,21 @@ fn un_ecran_en_plus_se_voit_et_se_retire() {
     }
 }
 
+/// Qui regarde la session se voit dans l'icône, au panneau et au menu, et s'arrête de là.
+#[test]
+fn qui_regarde_se_voit_et_s_arrete() {
+    let shown = with(|i| {
+        i["state"]["near"] = near("ready");
+        i["state"]["near"]["watched"] = json!([{ "id": "w1", "what": "live", "name": "iPad" }, { "id": "w2", "what": "session", "name": "Télé" }]);
+    });
+    let stop = json!({ "cmd": "displayStop", "id": "w1" });
+    let block = &shown["panel"]["home"]["blocks"][0];
+    assert_eq!((&block["title"], &block["buttons"][0]["cmd"]), (&json!("iPad regarde la session"), &stop), "{}", shown["panel"]["home"]);
+    let menu = shown["menu"].as_array().unwrap();
+    assert!(menu.iter().any(|m| m["text"] == "iPad regarde la session" && m["items"][0]["cmd"] == stop), "{menu:?}");
+    assert!(!shown.to_string().contains("\"w2\""), "un passage n'est pas un regard");
+}
+
 /// « Toc toc » : pour une demande, et jamais pendant une session (docs/sons.md).
 #[test]
 fn only_requests_knock_and_never_during_a_session() {

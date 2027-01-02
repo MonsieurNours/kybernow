@@ -360,6 +360,7 @@ extension SessionController {
         if let o = modeRestoreOffer { facts.offers.append(("restore", o)) }
         facts.canAdd = canAddDisplay && addedDisplay == nil
         facts.canContinue = canContinue
+        facts.watchers = nearWatchers
         if let a = addedDisplay, a.stage == .open { facts.added = (a.name, t(a.place == .left ? "side.left" : "side.right")) }
         return facts
     }
@@ -370,6 +371,7 @@ extension SessionController {
         case .offer: restoreMode()
         case .addDisplay: setAddingDisplay(true)
         case .removeDisplay: removeAddedDisplay()
+        case let .stopWatcher(id): stopWatcher(id)
         case .elsewhere: setAddingDisplay(true, continuing: true)
         case let .other(id):
             guard let h = store.host(id) else { return }
@@ -557,7 +559,7 @@ extension SessionController {
             picture: warn ?? picture, pictureWarns: warn != nil, sound: soundMuted ? t("common.soundOff") : channels, muted: muted,
             controls: controls,
             share: isVisitor ? nil : asks > 0 ? (asks == 1 ? t("count.n1Request") : ShareText.requestCount(asks)) : guests == 1 ? t("count.n1Guest") : guests > 1 ? t("count.guests", ["n": "\(guests)"]) : share.state.map { Share.formatCode($0.code) } ?? t("sharePages.withACode"),
-            shareCalls: asks > 0, recording: recorded,
+            shareCalls: asks > 0, recording: recorded, watchers: watcherNames,
             microphone: microphone,
             camera: cameraOffered && !isGuest ? .init(on: cameraState != .off, help: t(cameraState == .off ? "camera.turnOnCamera" : "camera.turnOffCamera")) : nil,
             end: isWatching ? Share.watchWord(.stop) : t(isGuest ? "leave.leave" : "common.disconnect"))

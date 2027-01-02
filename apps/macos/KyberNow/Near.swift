@@ -18,8 +18,9 @@ extension NearDesk {
             // L'accueil dit qui est en session, et où en est « Reprendre ici ».
             app?.objectWillChange.send()
         }.store(in: &watchers)
+        live.$host.removeDuplicates().receive(on: DispatchQueue.main).sink { [weak app] _ in app?.objectWillChange.send() }.store(in: &watchers)
         center.onLeaving = { [weak app] id in app?.sessions.all.first { $0.near?.computerID == id }?.withdraw() }
-        center.onOpen = { [weak app] in $0.moves ? app?.openPassage($0) : app?.openAsDisplay($0) }
+        center.onOpen = { [weak app] in $0.what == .live ? app?.near.live.start($0) : $0.moves ? app?.openPassage($0) : app?.openAsDisplay($0) }
         ended = { [weak app] id, text in
             if let s = app?.sessions.all.first(where: { $0.host.id.uuidString == id && !$0.isVisitor && $0.phase == .streaming }) { s.nearHint(text) } else { app?.show(text, warning: true) }
         }
@@ -29,6 +30,16 @@ extension NearDesk {
             for s in app?.sessions.all ?? [] where !s.isVisitor { s.extraDisplayChanged(extras[s.host.id.uuidString]) }
         }.store(in: &watchers)
         center.$request.compactMap { $0 }.removeDuplicates().sink { [weak app] _ in if let app { NearDialogs.surface(app) } }.store(in: &watchers)
+        // Un partage de connexion compte comme des données mobiles.
+        live.affordable = { NetworkLink.shared.online && !NetworkLink.shared.expensive }
+        live.front = NSApp.isActive
+        for (name, on) in [(NSApplication.didBecomeActiveNotification, true), (NSApplication.didResignActiveNotification, false)] {
+            NotificationCenter.default.publisher(for: name).sink { [weak self] _ in MainActor.assumeIsolated { if let self, !self.away { self.live.front = on } } }.store(in: &watchers)
+        }
+        live.listen = { stirs in
+            let monitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDown, .rightMouseDown, .keyDown, .scrollWheel]) { stirs(); return $0 }
+            return { monitor.map(NSEvent.removeMonitor) }
+        }
         center.onKept = { [weak app] r in
             // En session, l'accueil est caché : elle le dit sur son image.
             if let s = app?.sessions.all.first(where: { !$0.isVisitor && $0.phase == .streaming }) { s.nearHint(r.kept) } else { app?.show(r.kept) }
@@ -69,6 +80,7 @@ extension AppModel {
         guard let id = UUID(uuidString: opened.computerID), let host = store.host(id), sessions.all.allSatisfy(\.hasLeft) else { return near.center.end(opened.computerID, opened.id) }
         // « La session continue sur… » se lisait encore ici : elle laisse la place.
         sessions.all.forEach { $0.dismissFailure() }
+        near.keepLive(for: host)
         homePage = .home
         homeWindow?.makeKeyAndOrderFront(nil)
         openSession(host, passage: opened)

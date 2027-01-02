@@ -76,8 +76,6 @@ final class AppModel: ObservableObject {
     var demoHomeList: String?
     /// Le menu ouvert d'emblée : `account` ou `add`.
     var demoMenu: String?
-    /// La session tourne sur cet autre appareil, en direct sur la carte.
-    var demoLive: String?
     /// Essai : ce qui ouvrirait une session, ou une partie, est dit ici au lieu de s'ouvrir.
     var trialOpens: ((String) -> Void)?
     /// Vitrine : ce que cherche « Tout voir ».

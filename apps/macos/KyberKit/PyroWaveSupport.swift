@@ -96,6 +96,7 @@ public final class NetworkLink: @unchecked Sendable {
     private var current = false
     private var currentKind = Kind.other
     private var reached = true
+    private var paid = true
 
     /// Relié par câble (Ethernet).
     public var wired: Bool {
@@ -109,6 +110,13 @@ public final class NetworkLink: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return reached
+    }
+
+    /// Données mobiles, ou partage de connexion : le système le dit « coûteux ». Vrai tant qu'on ne sait pas.
+    public var expensive: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return paid
     }
 
     public var kind: Kind {
@@ -130,6 +138,7 @@ public final class NetworkLink: @unchecked Sendable {
             self.current = wired
             self.currentKind = kind
             self.reached = path.status == .satisfied
+            self.paid = path.isExpensive || path.usesInterfaceType(.cellular)
             self.lock.unlock()
             if changed {
                 KyberLog.video.notice("lien réseau : \(wired ? "Ethernet" : "sans câble", privacy: .public)")

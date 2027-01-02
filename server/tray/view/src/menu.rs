@@ -99,6 +99,9 @@ pub(crate) fn menu(f: &Facts) -> Vec<Value> {
     if occupied {
         out.push(item(f.s("stationMenu.endTheSession", &[]), open("q.end")));
     }
+    for w in crate::pages::watchers(f) {
+        out.push(json!({ "text": crate::pages::watches(f, w), "items": [item(f.s("station.watch.stop", &[]), json!({ "cmd": "displayStop", "id": w["id"] }))] }));
+    }
     if let Some(recording) = f.recording() {
         let since = when::elapsed(recording["elapsed"].as_i64().unwrap_or_default());
         out.push(item(f.s("stationMenu.stopRecordingSince", &[("heure", &since)]), command("stopRecording")));

@@ -21,11 +21,21 @@ extension NearDesk {
             // L'accueil dit qui est en session, et où en est « Reprendre ici ».
             app?.objectWillChange.send()
         }.store(in: &watchers)
-        center.onOpen = { [weak app] in $0.moves ? app?.openPassage($0) : app?.openAsDisplay($0) }
+        center.onOpen = { [weak app] in $0.what == .live ? app?.near.live.start($0) : $0.moves ? app?.openPassage($0) : app?.openAsDisplay($0) }
         ended = { [weak app] id, text in
             if let s = app?.session, !s.isVisitor, s.phase == .streaming, s.host.id.uuidString == id { s.show(notice: text, for: 6) } else { app?.show(text, warning: true) }
         }
         center.sessionChanges.receive(on: DispatchQueue.main).sink { [weak app] _ in app?.session?.movedChanged() }.store(in: &watchers)
+        live.affordable = { [weak app] in app?.onMobileData == false }
+        for (name, on) in [(UIApplication.didBecomeActiveNotification, true), (UIApplication.willResignActiveNotification, false)] {
+            NotificationCenter.default.publisher(for: name).sink { [weak self] _ in MainActor.assumeIsolated { if let self, !self.away { self.live.front = on } } }.store(in: &watchers)
+        }
+        live.listen = { stirs in
+            let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+            let touch = window.map { IdleTouch($0) { _ in stirs() } }
+            return { touch?.remove() }
+        }
+        live.$host.removeDuplicates().receive(on: DispatchQueue.main).sink { [weak app] _ in app?.objectWillChange.send() }.store(in: &watchers)
         center.onLeaving = { [weak app] id in if app?.session?.near?.computerID == id { app?.session?.withdraw() } }
         center.onEnd = { [weak app] id in if app?.session?.near?.computerID == id { app?.session?.end() } }
         center.$problem.compactMap { $0 }.sink { [weak app] in app?.show($0, warning: true) }.store(in: &watchers)
@@ -38,8 +48,8 @@ extension NearDesk {
         // En arrière-plan ou verrouillé, l'appareil ne se propose plus, et un écran en cours s'arrête.
         NearSight(NearSight.touch(), away: { [weak self] in self?.leave($0) }, end: { [weak app] in if let s = app?.session, s.near != nil { s.end() } }).store(in: &watchers)
         #if DEBUG
-        // Une démonstration ne se présente à personne : ce qu'elle montre est posé.
-        if app.store.demo { return center.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watchers) }
+        // Une démonstration ne se présente à personne, sauf à la Station d'essai déclarée : ce qu'elle montre est posé.
+        if app.store.demo, RealNetwork.trial == nil { return center.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watchers) }
         #endif
         begin([app.$session.map { _ in () }.eraseToAnyPublisher(), app.$consoleSession.map { _ in () }.eraseToAnyPublisher()])
     }
@@ -86,6 +96,7 @@ extension AppModel {
         guard let id = UUID(uuidString: opened.computerID), let host = store.host(id), !inSession || session?.hasLeft == true else { return near.center.end(opened.computerID, opened.id) }
         // « La session continue sur… » se lisait encore ici : elle laisse la place.
         session?.dismissFailure()
+        near.keepLive(for: host)
         (settingsPage, panel, menu) = (nil, nil, nil)
         selected = id
         let controller = SessionController(host: host, store: store) { [weak self] _ in self?.endSession() }

@@ -313,6 +313,25 @@ func count(_ call: String) -> Int { station.heard.filter { $0 == call }.count }
     page.cancel()
     check(reads == 1, "la page du départ ne tourne pas en rond : \(reads)")
 
+    // « Voir en direct », demandé par la personne : on attend, et un refus se dit. Demandé par l'app : rien ne se dit.
+    for quiet in [false, true] {
+        b = Bench()
+        var said: [String] = []
+        b.near.onEnding = { _, text in said.append(text) }
+        station.replies("ask", mine("v1", "waiting", what: "live"))
+        b.near.ask("a", to: "k", .live, quiet: quiet)
+        await b.rest()
+        await b.says(["asked": [mine("v1", "waiting", what: "live")]])
+        check((b.near.looking("a") != nil) == !quiet, quiet ? "l'app redemande l'image : l'accueil n'en dit rien" : "« Voir en direct » : l'accueil dit qu'il attend")
+        await b.says(["asked": [mine("v1", "ended", end: "refused", what: "live")]])
+        check(said.count == (quiet ? 0 : 1) && b.near.problem == nil, quiet ? "refusée, rien ne s'affiche" : "refusée, cela se dit : \(said)")
+    }
+
+    // Deux « iPad » regardent : on les distingue.
+    b = Bench()
+    await b.says(["watched": [["id": "1", "what": "live", "name": "iPad", "code": "KQ7M-4XPA"], ["id": "2", "what": "live", "name": "iPad", "person": "Max", "code": "AAAA-BBBB"], ["id": "3", "what": "live", "name": "Télé"]]])
+    check(b.near.watchers["a"]?.map(\.name) == ["iPad (KQ7M-4XPA)", "iPad (Max, AAAA-BBBB)", "Télé"], "l'œil nomme chacun : \(b.near.watchers["a"]?.map(\.name) ?? [])")
+
     // Une session qui arrive pendant qu'un écran se prépare : elle prend la place, et l'écran est rendu.
     b = Bench()
     await b.waits()
