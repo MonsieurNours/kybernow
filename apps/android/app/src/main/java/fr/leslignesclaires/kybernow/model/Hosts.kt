@@ -106,6 +106,12 @@ data class HostSettings(
      * défaut, pour un profil comme pour un débit choisi. À part du profil : il ne fait jamais passer en « Personnalisé ».
      */
     val adaptive: Boolean = true,
+    /**
+     * « Agrandir l'image à la taille de l'écran » (docs/agrandissement.md) : ce que la personne a choisi, qui gagne toujours ;
+     * nul : rien, la règle du cœur décide selon le profil. Propre à cet appareil, comme [sharpness] (en %), et hors du profil.
+     */
+    val upscale: Boolean? = null,
+    val sharpness: Int = 40,
     /** Le dernier test du profil Auto appliqué pour cet ordinateur (`AutoResult` du cœur, JSON) ; nul : jamais fait. */
     val autoResult: String? = null,
     /**
@@ -163,6 +169,7 @@ data class HostSettings(
         .put("onScreenPad", onScreenPad).put("padLayout", padLayout).put("padSize", padSize)
         .put("padOpacity", padOpacity).put("padHaptics", padHaptics).put("hdr", hdr)
         .put("adaptive", adaptive).put("autoResult", autoResult ?: JSONObject.NULL)
+        .put("upscale", upscale ?: JSONObject.NULL).put("sharpness", sharpness)
         .put("encoderMax", encoderMax ?: JSONObject.NULL).put("microphone", microphone)
         .put("pen", pen)
 
@@ -207,6 +214,8 @@ data class HostSettings(
                 padHaptics = o.optInt("padHaptics", d.padHaptics).coerceIn(0, 3),
                 hdr = o.optBoolean("hdr", d.hdr),
                 adaptive = o.optBoolean("adaptive", d.adaptive),
+                upscale = if (o.isNull("upscale")) null else o.optBoolean("upscale"),
+                sharpness = o.optInt("sharpness", d.sharpness).coerceIn(0, 100),
                 autoResult = if (o.has("autoResult") && !o.isNull("autoResult")) o.optString("autoResult").takeIf { it.isNotEmpty() } else null,
                 encoderMax = if (o.isNull("encoderMax")) null else o.optInt("encoderMax", 0).takeIf { it > 0 },
                 microphone = o.optBoolean("microphone", d.microphone),

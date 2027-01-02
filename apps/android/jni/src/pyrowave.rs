@@ -27,6 +27,8 @@ mod native {
         fn kn_pw_open(window: *mut c_void, error: *mut c_char, size: usize) -> *mut c_void;
         fn kn_pw_configure(s: *mut c_void, w: u32, h: u32, c444: c_int, hdr: c_int, full: c_int, max: f32, fall: f32, min: f32, content: *const ContentHdr) -> c_int;
         fn kn_pw_frame(s: *mut c_void, data: *const u8, size: usize) -> c_int;
+        fn kn_pw_enlarge(s: *mut c_void, w: u32, h: u32, sharpness: f32) -> c_int;
+        fn kn_pw_cost(s: *mut c_void) -> f64;
         fn kn_pw_describe(s: *mut c_void) -> *const c_char;
         fn kn_pw_close(s: *mut c_void);
     }
@@ -87,6 +89,14 @@ mod native {
 
     pub fn frame(s: &Raw, data: &[u8]) -> i32 {
         unsafe { kn_pw_frame(s.0, data.as_ptr(), data.len()) }
+    }
+
+    pub fn enlarge(s: &Raw, (w, h): (u32, u32), sharpness: f32) -> bool {
+        unsafe { kn_pw_enlarge(s.0, w, h, sharpness) != 0 }
+    }
+
+    pub fn cost(s: &Raw) -> f64 {
+        unsafe { kn_pw_cost(s.0) }
     }
 
     pub fn describe(s: &Raw) -> String {
@@ -177,6 +187,34 @@ impl PwSession {
         #[cfg(not(feature = "pyrowave"))]
         {
             Shown::Lost
+        }
+    }
+
+    /// Les images suivantes agrandies à tant de pixels, avec cette netteté ;
+    /// `None` : comme avant. Faux : surface perdue.
+    #[allow(unused_variables)]
+    pub fn enlarge(&self, to: Option<((u32, u32), f32)>) -> bool {
+        #[cfg(feature = "pyrowave")]
+        {
+            let (to, sharpness) = to.unwrap_or_default();
+            native::enlarge(&self.raw, to, sharpness)
+        }
+        #[cfg(not(feature = "pyrowave"))]
+        {
+            true
+        }
+    }
+
+    /// Ce que la dernière image agrandie a pris à la puce graphique, décodage
+    /// compris (ms) ; négatif : elle ne sait pas agrandir.
+    pub fn cost(&self) -> f64 {
+        #[cfg(feature = "pyrowave")]
+        {
+            native::cost(&self.raw)
+        }
+        #[cfg(not(feature = "pyrowave"))]
+        {
+            0.0
         }
     }
 

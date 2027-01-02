@@ -96,12 +96,14 @@ internal fun PicturePanel(ui: SessionUi) {
         Effect(Signs.now, t.session("effet.appliesRightAway"), first = true)
         Bitrate(ui, set)
         Switch(t.session("common.adaptiveBitrate"), set.adaptive, if (LocalTv.current) t.session("adapt.lowersTheBitrateWhenThe") else "") { on -> ui.actions.change { it.copy(adaptive = on) } }
-        if (Available.sharpUpscale) {
-            Switch(t.session("common.upscaleThePictureToThe"), true, if (LocalTv.current) t.session("upscaling.thePictureAlreadyMatchesThis") else "") {}
+        // Un boîtier dont la sortie a la taille de l'image n'a rien à en dire ; ailleurs, l'aide l'explique.
+        val up by ui.state.upscale.collectAsState()
+        up?.takeIf { it.worth || !ui.tv }?.let { u ->
+            Switch(t.session("common.upscaleThePictureToThe"), u.on, u.help, warn = u.cut) { on -> ui.actions.change { it.copy(upscale = on) } }
             Row(Modifier.fillMaxWidth().heightIn(min = if (LocalTv.current) 66.dp else 44.dp).drawBehind { drawRect(Glass.thin, size = Size(size.width, 1.dp.toPx())) }, Arrangement.spacedBy(0.8f.em), Alignment.CenterVertically) {
-                KText(t.session("common.sharpness"), KnStyle.body(LocalEm.current, 560), color = Glass.text, shaded = false)
+                KText(t.session("common.sharpness"), KnStyle.body(LocalEm.current, 560), color = if (u.on) Glass.text else Glass.text.copy(alpha = 0.45f), shaded = false)
                 if (LocalTv.current) Spacer(Modifier.weight(1f))
-                Slider(t.session("common.sharpness"), 40f, 0f..100f, 5f, t.session("common.pct", "n" to "40"), if (LocalTv.current) Modifier else Modifier.weight(1f)) {}
+                Slider(t.session("common.sharpness"), set.sharpness.toFloat(), 0f..100f, 5f, t.session("common.pct", "n" to "${set.sharpness}"), if (LocalTv.current) Modifier else Modifier.weight(1f), enabled = u.on) { v -> ui.actions.change { it.copy(sharpness = v.roundToInt()) } }
             }
         }
         Effect(Icons.update, t.session("effet.restartsThePictureBriefly"))

@@ -27,6 +27,11 @@ mod computer;
 /// Ce que l'appareil a retenu de ses décodeurs.
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 mod decoders;
+/// L'image agrandie à la taille de l'écran (docs/agrandissement.md).
+#[cfg(target_os = "android")]
+mod enlarge;
+#[cfg(target_os = "android")]
+mod enlarge_gl;
 #[cfg(target_os = "android")]
 mod exports;
 /// La surface retirée, attendue (AND-04).

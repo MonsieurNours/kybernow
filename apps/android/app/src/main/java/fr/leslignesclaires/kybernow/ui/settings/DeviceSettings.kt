@@ -13,6 +13,7 @@ import fr.leslignesclaires.kybernow.model.PyroWaveBlock
 import fr.leslignesclaires.kybernow.model.PyroWaveLink
 import fr.leslignesclaires.kybernow.model.Screen
 import fr.leslignesclaires.kybernow.model.SessionMode
+import fr.leslignesclaires.kybernow.model.Upscaling
 import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
 import fr.leslignesclaires.kybernow.ui.autoChosenBy
 import fr.leslignesclaires.kybernow.ui.cristal.Available
@@ -131,6 +132,9 @@ private fun picture(t: Texts, state: HostSettingsState, actions: HostSettingsAct
     )
 
     // Quel que soit le profil
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val television = remember { Upscaling.television(context, context.getSystemService(android.hardware.display.DisplayManager::class.java)?.getDisplay(android.view.Display.DEFAULT_DISPLAY)) }
+    val up = remember(set.upscale, set.profile) { if (television) null else Upscaling.setting(set, Upscaling.onBattery(context)) }
     val adaptive = Setting("adaptatif", t.settings("setting.adaptatif.label"), t.settings("setting.adaptatif.help"), Control.Switch(set.adaptive) { on -> actions.update { it.copy(adaptive = on) } }, said = if (now.codec == "pyrowave" || pyro) t.settings("debit.pause") else "")
     val sizes = listOf(0, 2160, 1440, 1080, 720)
     val size = Setting(
@@ -146,9 +150,21 @@ private fun picture(t: Texts, state: HostSettingsState, actions: HostSettingsAct
     val always = buildList {
         add(adaptive)
         add(size)
-        if (Available.sharpUpscale) {
-            add(Setting("agrandir", t.settings("setting.agrandir.label"), t.settings("setting.agrandir.help", "lemoi" to me), Control.Switch(true) {}))
-            add(Setting("nettete", t.settings("setting.nettete.label"), t.settings("setting.nettete.help"), Control.Level(40, 0, 100, 5, "%") {}))
+        // Ce que la session demandera, sur les pixels de cet écran. Un boîtier qui n'a rien à agrandir n'en parle pas.
+        val (from, to) = (now.width to now.height) to (state.screen.current.width to state.screen.current.height)
+        val small = Upscaling.worth(from, to)
+        up?.takeIf { small || !tv }?.let { u ->
+            fun said(s: Pair<Int, Int>) = "${s.first} × ${s.second}"
+            add(Setting(
+                "agrandir", t.settings("setting.agrandir.label"), t.settings("setting.agrandir.help", "lemoi" to me),
+                Control.Switch(u.on) { on ->
+                    if (on) runCatching { Native.upscaleForgive(set.profile.id) }
+                    actions.update { it.copy(upscale = on) }
+                },
+                said = u.help.ifEmpty { if (!small) t.settings("upscaling.rien") else t.settings(if (u.on) "upscaling.etat" else "upscaling.coupe", "a" to said(from), "b" to said(to)) },
+                warn = u.cut,
+            ))
+            add(Setting("nettete", t.settings("setting.nettete.label"), t.settings("setting.nettete.help"), Control.Level(set.sharpness, 0, 100, 5, "%") { n -> actions.update { it.copy(sharpness = n) } }, enabled = u.on))
         }
         add(hz)
         add(Setting(

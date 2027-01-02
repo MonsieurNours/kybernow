@@ -49,6 +49,12 @@ open class FakeCore : Core.Source {
         return JSONObject().put("id", o.getString("fullname")).put("name", txt.optString("name", "Station")).put("host", host)
             .put("port", o.getInt("port")).put("fingerprint", txt.opt("fp") ?: JSONObject.NULL).toString()
     }
+    /** La règle du cœur (`kybernow_rules::upscale`), réduite : éteint en Jeu et sur batterie tant que rien n'est choisi. */
+    override fun upscaleSetting(choice: Int, profile: String, battery: Boolean): String {
+        val held = choice < 0 && profile != "jeu" && battery
+        return JSONObject().put("on", choice == 1 || choice < 0 && profile != "jeu" && !battery).put("cut", false).put("help", if (held) "Éteint sur batterie. Vous pouvez l’allumer." else "").toString()
+    }
+    override fun upscaleWorth(w: Int, h: Int, toW: Int, toH: Int) = minOf(toW.toDouble() / w, toH.toDouble() / h) >= if (minOf(w, h) >= 2000) 1.5 else 1.2
     override fun recordingClock(seconds: Long) = "%02d:%02d".format(seconds / 60, seconds % 60)
     /** Les réglages d'un profil (`StreamSettings::for_profile`), écrits d'avance. */
     private fun profileSettings(profile: String, hevc: Boolean, hevc444: Boolean): JSONObject {

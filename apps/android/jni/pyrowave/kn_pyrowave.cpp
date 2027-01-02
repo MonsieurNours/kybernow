@@ -17,11 +17,13 @@
 #include "volk.h"
 #include "pyrowave.h"
 #include "kn_pyrowave.h"
+#include "kn_enlarge.h"
 
 #include <android/log.h>
 #include <android/native_window.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -374,6 +376,14 @@ struct kn_pw_session
 	VkPipeline pipeline = VK_NULL_HANDLE;
 	VkFormat pipeline_format = VK_FORMAT_UNDEFINED;
 
+	// Agrandie aux pixels de l'écran (docs/agrandissement.md) ; `large` à 0 : non,
+	// et rien n'en est créé.
+	VkExtent2D large = {};
+	float sharpness = 0;
+	kn_enlarge::Passes enlarge;
+	// Du départ de la dernière image au travail fini de la puce, décodage compris (ms).
+	double cost = 0;
+
 	// Décodeur et plans.
 	pyrowave_decoder decoder = nullptr;
 	Plane planes[3];
@@ -571,6 +581,9 @@ bool create_swapchain(kn_pw_session *s)
 	VkExtent2D extent = caps.currentExtent;
 	if (extent.width == UINT32_MAX || extent.width == 0)
 		extent = { uint32_t(std::max(1, ANativeWindow_getWidth(s->window))), uint32_t(std::max(1, ANativeWindow_getHeight(s->window))) };
+	// Agrandie : les pixels de l'écran, même si la vue en compte moins (boîtier en 4K, interface en 1080p).
+	if (s->large.width)
+		extent = s->large;
 	uint32_t count = std::max(caps.minImageCount + 1, 3u);
 	if (caps.maxImageCount)
 		count = std::min(count, caps.maxImageCount);
@@ -899,6 +912,20 @@ int frame_locked(kn_pw_session *s, const uint8_t *data, size_t size)
 	if (s->swapchain == VK_NULL_HANDLE && !create_swapchain(s))
 		return KN_PW_LOST;
 
+	if (s->large.width && !s->enlarge.ready({ s->width, s->height }, s->large, s->format))
+	{
+		vkDeviceWaitIdle(g->device);
+		if (!s->enlarge.create(g->device, { s->width, s->height }, s->large, s->format,
+		                       [&](uint32_t bits) { return memory_type(g, bits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT); }))
+		{
+			LOGW("PyroWave : agrandissement impossible, image étirée");
+			s->large = {};
+			s->cost = -1;
+			if (!create_swapchain(s))
+				return KN_PW_LOST;
+		}
+	}
+
 	uint32_t index = 0;
 	VkResult r = VK_SUCCESS;
 	for (int attempt = 0; attempt < 2; attempt++)
@@ -960,27 +987,23 @@ int frame_locked(kn_pw_session *s, const uint8_t *data, size_t size)
 	image_barrier(cmd, target, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, 0,
 	              VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
 
-	VkRenderingAttachmentInfo color = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
-	color.imageView = s->views[index];
-	color.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-	color.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-	color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-	VkRenderingInfo ri = { VK_STRUCTURE_TYPE_RENDERING_INFO };
-	ri.renderArea = { { 0, 0 }, s->extent };
-	ri.layerCount = 1;
-	ri.colorAttachmentCount = 1;
-	ri.pColorAttachments = &color;
-	vkCmdBeginRendering(cmd, &ri);
-	VkViewport viewport = { 0, 0, float(s->extent.width), float(s->extent.height), 0, 1 };
-	VkRect2D scissor = { { 0, 0 }, s->extent };
-	vkCmdSetViewport(cmd, 0, 1, &viewport);
-	vkCmdSetScissor(cmd, 0, 1, &scissor);
+	// Agrandie, l'image est d'abord dessinée à sa taille.
+	VkExtent2D own = { s->width, s->height };
+	bool large = s->large.width != 0;
+	if (large)
+		kn_enlarge::barrier(cmd, s->enlarge.images[0], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, false);
+	kn_enlarge::begin(cmd, large ? s->enlarge.views[0] : s->views[index], large ? own : s->extent);
 	vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s->pipeline);
 	vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, s->pipeline_layout, 0, 1, &s->set, 0, nullptr);
 	PushConstants pc = push_constants(s);
 	vkCmdPushConstants(cmd, s->pipeline_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(pc), &pc);
 	vkCmdDraw(cmd, 3, 1, 0, 0);
 	vkCmdEndRendering(cmd);
+	if (large)
+	{
+		kn_enlarge::barrier(cmd, s->enlarge.images[0], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, true);
+		s->enlarge.record(cmd, s->views[index], s->sharpness);
+	}
 	image_barrier(cmd, target, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
 	              VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_NONE, 0);
 	vkEndCommandBuffer(cmd);
@@ -1000,6 +1023,7 @@ int frame_locked(kn_pw_session *s, const uint8_t *data, size_t size)
 	submit.pCommandBufferInfos = &cbi;
 	submit.signalSemaphoreInfoCount = 1;
 	submit.pSignalSemaphoreInfos = &signal;
+	auto start = std::chrono::steady_clock::now();
 	r = vkQueueSubmit2(g->queue, 1, &submit, s->fence);
 	if (r != VK_SUCCESS)
 	{
@@ -1016,6 +1040,8 @@ int frame_locked(kn_pw_session *s, const uint8_t *data, size_t size)
 	// GPU terminé avant de rendre la main : l'instant du décodage pour les
 	// statistiques, et les tampons de PyroWave libres pour l'image suivante.
 	r = vkWaitForFences(g->device, 1, &s->fence, VK_TRUE, 1'000'000'000ull);
+	if (large)
+		s->cost = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
 	if (r != VK_SUCCESS)
 	{
 		// Clôture encore en vol : la remettre à zéro est interdit (et plante
@@ -1051,6 +1077,7 @@ void close_locked(kn_pw_session *s)
 	VkDevice d = s->g->device;
 	vkDeviceWaitIdle(d);
 	destroy_planes(s);
+	s->enlarge.destroy();
 	destroy_swapchain(s);
 	destroy_sampler(s);
 	if (s->pipeline)
@@ -1207,6 +1234,26 @@ int kn_pw_frame(kn_pw_session *s, const uint8_t *data, size_t size)
 	if (!s)
 		return KN_PW_LOST;
 	return frame_locked(s, data, size);
+}
+
+int kn_pw_enlarge(kn_pw_session *s, uint32_t width, uint32_t height, float sharpness)
+{
+	std::lock_guard<std::mutex> holder(lock);
+	if (!s || !s->configured)
+		return 0;
+	s->sharpness = sharpness;
+	if (s->large.width == width && s->large.height == height)
+		return 1;
+	vkDeviceWaitIdle(s->g->device);
+	s->large = { width, height };
+	if (!width)
+		s->enlarge.destroy();
+	return create_swapchain(s) ? 1 : 0;
+}
+
+double kn_pw_cost(kn_pw_session *s)
+{
+	return s ? s->cost : 0;
 }
 
 const char *kn_pw_describe(kn_pw_session *s)

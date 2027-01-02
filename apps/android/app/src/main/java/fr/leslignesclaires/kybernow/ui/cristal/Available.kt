@@ -20,8 +20,6 @@ object Available {
     val directPath get() = true
     /** Fin des sessions inactives (fonction 12). */
     val idleEnd get() = everything
-    /** Agrandissement net (fonction 10). */
-    val sharpUpscale get() = everything
     /** En session : couper le son sur cet appareil seulement. */
     val muteHere get() = everything
     /** En session : passer à un autre ordinateur, le réveiller. */
