@@ -168,6 +168,7 @@ struct SessionDrawer: View {
     private var stack: some View {
         VStack(spacing: 0) {
             head.knPiece()
+            watchers.knPiece()
             toggles.knPiece()
             groups
             if fills, !large { Spacer(minLength: 0) }
@@ -234,6 +235,26 @@ struct SessionDrawer: View {
         case .ok: r.fill(kn.ok).frame(width: 9.3 * u, height: 9.3 * u)
         case .weak: r.fill(kn.warn).frame(width: 9.3 * u, height: 9.3 * u)
         case .lost: r.strokeBorder(kn.bad, lineWidth: 1.5).frame(width: 9.3 * u, height: 9.3 * u)
+        }
+    }
+
+    // MARK: Qui regarde
+
+    /// L'œil et le nom, tiroir ouvert aussi ; un appui mène à « Arrêter ».
+    @ViewBuilder private var watchers: some View {
+        if let who = bar.watchers {
+            KNPressable(action: { act(.open(.computer)) }, radius: 9, focusGap: -3) { s in
+                HStack(spacing: 9.3 * u) {
+                    KNIcon(.oeil, side: 21.306 * u, color: kn.text)
+                    KNText(Near.word("watches").replacingOccurrences(of: "{device}", with: who), .custom(14.1, weight: 560, leading: 1.25), maxLines: large ? 3 : 2)
+                    Spacer(minLength: 0)
+                    KNIcon(.suite, side: 16 * u, color: SessionInk.quiet)
+                }
+                .padding(.horizontal, 12 * u)
+                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                .background(s.pressed ? SessionInk.line : SessionInk.medium, in: RoundedRectangle(cornerRadius: 9))
+            }
+            .padding(EdgeInsets(top: 10.5 * u, leading: 13.5 * u, bottom: 0, trailing: 13.5 * u))
         }
     }
 

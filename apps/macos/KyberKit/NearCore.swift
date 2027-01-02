@@ -341,7 +341,15 @@ public struct NearSession: Equatable, Sendable {
 /// Un appareil qui prend la suite de la session d'ici.
 public struct NearLeaving: Equatable, Sendable {
     public let id: String
+    /// « iPad », ou « iPad (Max, KQ7M-4XPA) » quand le nom ne suffit pas.
     public let name: String
+
+    public init(id: String, name: String) { (self.id, self.name) = (id, name) }
+    init?(_ o: [String: Any]) {
+        guard let id = o["id"] as? String else { return nil }
+        let more = [o["person"], o["code"]].compactMap { $0 as? String }.joined(separator: ", "), name = o["name"] as? String ?? ""
+        self.init(id: id, name: more.isEmpty ? name : "\(name) (\(more))")
+    }
 }
 
 /// Ce qu'une app montre des appareils proches. Un seul par app.
@@ -553,7 +561,7 @@ public final class NearCenter: ObservableObject {
             let there = NearSession(news["session"])
             if sessions[id] != there { sessions[id] = there }
             let watched = (news["watched"] as? [[String: Any]] ?? []).compactMap { w in
-                (w["id"] as? String).map { (live: w["what"] as? String == "live", who: NearLeaving(id: $0, name: w["name"] as? String ?? "")) }
+                NearLeaving(w).map { (live: w["what"] as? String == "live", who: $0) }
             }
             let next = watched.first { !$0.live }?.who, eyes = watched.filter(\.live).map(\.who)
             if watchers[id] ?? [] != eyes { watchers[id] = eyes }
@@ -564,8 +572,10 @@ public final class NearCenter: ObservableObject {
             let leaving = Set(news["leaving"] as? [String] ?? []).intersection(now)
             if !leaving.isSubset(of: warned) { warned.formUnion(leaving); onLeaving?(id) }
         }
-        for mine in asked[id] ?? [] where mine.what == .session || mine.what == .bring || mine.what == .live && ["refused", "expired", "gone", nil].contains(mine.end) {
-            if mine.stage != .ended { pending.insert(mine.id) } else if pending.remove(mine.id) != nil, let text = mine.ending(computer.name) { onEnding?(id, text) }
+        for mine in asked[id] ?? [] where mine.what == .session || mine.what == .bring || mine.what == .live {
+            // Un regard n'attend une réponse que si la personne l'a demandé (`send`) ; sa fin ordinaire ne se dit pas.
+            if mine.stage != .ended { if mine.what != .live { pending.insert(mine.id) } }
+            else if pending.remove(mine.id) != nil, mine.what != .live || ["refused", "expired", "gone"].contains(mine.end), let text = mine.ending(computer.name) { onEnding?(id, text) }
         }
         if let ask, let key = ask["id"] as? String, !answered.contains(key), let what = (ask["what"] as? String).flatMap(NearWhat.init) {
             let left = (ask["expires_in"] as? NSNumber)?.doubleValue ?? 60
@@ -680,6 +690,9 @@ public final class NearCenter: ObservableObject {
     /// La demande de « Reprendre ici », tant qu'on attend la réponse.
     public func bringing(_ computer: String) -> NearAsk? { asked[computer]?.last { $0.what == .bring && ($0.stage == .waiting || $0.stage == .accepted) } }
 
+    /// « Voir en direct », que la personne vient de demander, tant qu'on attend la réponse.
+    public func looking(_ computer: String) -> NearAsk? { asked[computer]?.last { $0.what == .live && $0.stage == .waiting && pending.contains($0.id) } }
+
     /// « Utiliser cet appareil comme écran » : rien à accepter.
     public func offer(_ computer: String, place: NearPlace) {
         send(computer, ["what": NearWhat.screen.rawValue, "place": place.rawValue])
@@ -699,7 +712,7 @@ public final class NearCenter: ObservableObject {
                 }
                 if offers { return named(mine, computer, mineTurn) }
                 // Connue dès la réponse : un refus arrivé avant toute nouvelle se dit aussi.
-                if let mine, mine.what == .session || mine.what == .bring, mine.stage != .ended { pending.insert(mine.id) }
+                if let mine, mine.what == .session || mine.what == .bring || mine.what == .live && !quiet, mine.stage != .ended { pending.insert(mine.id) }
                 if let mine, mine.ticket != nil { open(mine, computer, since: here) }
             } catch { if !offers { if !quiet { tells(error) } } else if turn == mineTurn { said(error) } }
         }

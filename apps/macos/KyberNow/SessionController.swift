@@ -2798,7 +2798,14 @@ final class SessionController: NSObject, ObservableObject {
         engine.onDirect = { [weak self] in self?.directPath = $0 }
         engine.onDirectNotice = { [weak self] in self?.showHint(.notice($0, self?.path.transport == .directAway ? .vite : .globe), after: 0, for: 4) }
         engine.onTitle = { [weak self] in self?.titleChanged($0) }
-        engine.onPassage = { [weak self] in if case let .failed(why) = $0 { self?.notPassed = why } }
+        engine.onPassage = { [weak self] in
+            guard let self else { return }
+            switch $0 {
+            case .taken: self.store.imagery.settle(self.host, kept: true)
+            case let .failed(why): self.notPassed = why; self.store.imagery.settle(self.host, kept: false)
+            default: break
+            }
+        }
         engine.onMoved = { [weak self] in self?.moved = $0 }
         engine.onMicrophone = { [weak self] in self?.microphoneChanged($0) }
         engine.onHDR = { [weak self] screens in

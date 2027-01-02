@@ -619,6 +619,7 @@
     "moves_title": "{device} is taking over",
     "moves_text": "The session stays here until its first picture.",
     "watches": "{device} is watching this session.",
+    "watches_short": "Is watching this session",
     "watches_stop": "Stop",
     "moved_text": "Everything stayed open on {computer}. You can bring it back here.",
     "live_line": "In session on {device}, live",

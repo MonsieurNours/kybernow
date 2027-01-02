@@ -76,20 +76,22 @@ final class NearDesk: ObservableObject {
 
     func leave(_ on: Bool) {
         away = on
-        guard on else { return refresh() }
+        guard on else {
+            #if !os(tvOS)
+            live.front = true
+            #endif
+            return refresh()
+        }
         #if !os(tvOS)
-        live.stop()
+        live.front = false
         #endif
         center.leave()
     }
 
     #if !os(tvOS)
-    /// La session regardée vient ici : le bloc garde sa dernière image jusqu'à la sienne.
+    /// La session regardée vient ici : le bloc s'ouvre avec l'image du direct.
     func keepLive(for host: Host) {
-        guard live.host == host.id else { return }
-        let last = live.last
-        live.stop(keeping: true)
-        if let last { store.imagery.saveLast(last, for: host) }
+        if let image = live.handOver(host.id) { store.imagery.hold(image, for: host) }
     }
     #endif
 

@@ -619,6 +619,7 @@
     "moves_title": "{device} prend la suite",
     "moves_text": "La session reste ici jusqu’à sa première image.",
     "watches": "{device} regarde cette session.",
+    "watches_short": "Regarde cette session",
     "watches_stop": "Arrêter",
     "moved_text": "Tout est resté ouvert sur {computer}. Vous pouvez la reprendre ici.",
     "live_line": "En session sur {device}, en direct",

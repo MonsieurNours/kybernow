@@ -187,10 +187,13 @@ Kyber connaît un nom, pas un appareil. La session passée porte un nom à elle,
 
 **L'image en direct ne se montre qu'avec l'accord de l'appareil en session**, donné à cet appareil-là et pour cet usage (`live`), à part de « Reprendre ici ». Sans lui, la carte garde la dernière image.
 
-- **Pas d'œil, pas d'image.** Chaque fois que quelqu'un regarde, un œil et son nom sont dans la barre de la session et dans l'icône de la Station, avec « Arrêter » (`watched` des nouvelles). L'image ne part qu'une fois l'app en session prévenue : elle dit qu'elle sait montrer l'œil (`"eye": true` de `POST /api/stream/near`), et la Station attend qu'elle revienne avec la réponse qui nomme celui qui va regarder. Sinon, elle refuse.
-- **L'œil reste jusqu'à la fermeture confirmée** par Kyber, pas seulement demandée.
-- **« Arrêter » tient jusqu'à la fin de la session** : cet appareil ne peut plus regarder celle-là, même avec son accord.
-- C'est le même spectateur tenu qu'au lot a. L'app l'arrête dès que la carte n'est plus à l'écran, ou que l'app passe à l'arrière-plan. **Sans signe de vie, la Station coupe d'elle-même.** Deux appareils au plus regardent à la fois. Rien pendant un prêt.
+- **Pas d'œil, pas d'image.** Chaque fois que quelqu'un regarde, un œil et son nom sont dans la barre de la session et dans l'icône de la Station, avec « Arrêter » (`watched` des nouvelles). L'image ne part qu'une fois l'app en session prévenue : elle dit qu'elle sait montrer l'œil (`"eye": true` de `POST /api/stream/near`), et la Station attend qu'elle revienne avec la réponse qui nomme celui qui va regarder. Sinon, elle refuse. **Et cela vaut tout le temps du regard** : si l'app en session se ferme, se verrouille, ou revient sans `eye`, l'image s'arrête.
+- **Jamais par le relais** : ni la demande, ni l'échange du jeton, ni un signe de vie. L'app ne donne aucun relais au moteur, et s'arrête en données mobiles ou sur un partage de connexion.
+- **Jamais en HDR.** Un appareil qui regarde demande une image SDR : Kyber en ferait une seconde, tout le temps du regard. `sees` et `live` valent non, et un regard ouvert finit si la session passe en HDR.
+- **L'œil reste jusqu'à la fermeture confirmée** par Kyber, pas seulement demandée, sans limite de temps. Une session qui passe entre-temps l'emporte : le nouvel appareil le voit aussi. Aucune image partie, aucun œil.
+- **« Arrêter » tient jusqu'à la fin de la session** : cet appareil ne peut plus regarder celle-là, même avec son accord, et même si elle passe ailleurs puis revient. « Ne plus demander » arrête aussi un regard ouvert.
+- **« Voir en direct » ne dit rien de plus que ce que l'on sait déjà** : il ne s'adresse qu'à un appareil que l'on voit, et sa demande ne le nomme (`to`, `to_name`) qu'une fois d'accord.
+- C'est le même spectateur tenu qu'au lot a. L'app l'arrête dès que la carte n'est plus à l'écran, que l'app n'est plus devant, ou après cinq minutes sans geste ; un geste la fait revenir, si l'accord est gardé. **Sans signe de vie, la Station coupe d'elle-même.** Deux appareils au plus regardent à la fois. Rien pendant un prêt.
 - **Un passage termine tous les directs** de la session. Une reprise de main aussi.
 - **Elle ne coûte rien à la session** : même encodage, et elle saute des images plutôt que de retarder. Débit, images par seconde et latence sont mesurés avec et sans ; s'ils changent, la carte garde la dernière image.
 

@@ -34,6 +34,8 @@ struct SessionBarFacts {
     /// Une demande attend : son texte passe en avant.
     var shareCalls = false
     var recording: String?
+    /// Qui regarde cette session de son accueil : l'œil reste, barre ouverte aussi.
+    var watchers: String?
     var microphone: Switch?
     var camera: Switch?
     var fullScreen: String?
@@ -45,7 +47,7 @@ struct SessionBarFacts {
 }
 
 /// Les commandes de la barre, dans leur ordre.
-enum SessionBarPart: String { case computer, state, picture, sound, controls, share, recording, microphone, camera, mouse, fullScreen, rest, end }
+enum SessionBarPart: String { case computer, state, picture, sound, controls, share, watchers, recording, microphone, camera, mouse, fullScreen, rest, end }
 
 /// Couleurs du verre des sessions (jetons `session…`), toujours sombres.
 extension EnvironmentValues {
@@ -248,6 +250,7 @@ struct SessionBarView<Slot: View>: View {
             part(.sound, AnyView(line(facts.muted ? .muet : .sound, Ecran.session("group.sound"), facts.sound)))
             if let c = facts.controls { part(.controls, AnyView(line(.commandes, Ecran.session("group.controls"), c))) }
             if let s = facts.share { part(.share, AnyView(line(.sessionPartage, Ecran.session("group.share"), s, calls: facts.shareCalls))) }
+            if let who = facts.watchers { part(.watchers, AnyView(line(.oeil, who, Near.word("watches_short")))) }
             SessionInk.line.frame(height: u)
             HStack(spacing: 0) {
                 if let time = facts.recording { part(.recording, AnyView(record(time, .full).fixedSize().padding(.vertical, 2 * u))) }
@@ -339,6 +342,7 @@ struct SessionBarView<Slot: View>: View {
                 part(.sound, AnyView(group(facts.muted ? .muet : .sound, Ecran.session("group.sound"), facts.sound, fit)))
                 if let c = facts.controls { part(.controls, AnyView(group(.commandes, Ecran.session("group.controls"), c, fit))) }
                 if let s = facts.share { part(.share, AnyView(group(.sessionPartage, Ecran.session("group.share"), s, fit, calls: facts.shareCalls))) }
+                if let who = facts.watchers { part(.watchers, AnyView(watching(who, fit))) }
                 if let time = facts.recording { part(.recording, AnyView(record(time, fit))) }
                 SessionInk.line.frame(width: u, height: 26 * u).padding(.horizontal, 4.5 * u)
                 if let m = facts.microphone { part(.microphone, AnyView(toggle(m.on ? .micro : .microno, m, fit))) }
@@ -459,6 +463,21 @@ struct SessionBarView<Slot: View>: View {
         .modifier(BarGround())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "\(title), \(detail)"))
+    }
+
+    /// L'œil et le nom, à toutes les largeurs : on ne se fait pas regarder sans le voir.
+    private func watching(_ who: String, _ fit: SessionBarFit) -> some View {
+        HStack(spacing: 6.75 * u) {
+            KNIcon(.oeil, side: 20.1 * u, color: kn.text)
+            KNText(who, .custom(13.05, weight: 600, leading: 1.22), maxLines: 1).frame(maxWidth: (fit >= .icons ? 84 : 150) * u, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 12 * u)
+        .frame(minWidth: 44 * u, minHeight: 44 * u)
+        .background(SessionInk.medium, in: RoundedRectangle(cornerRadius: 6 * u))
+        .contentShape(Rectangle())
+        .padding(.horizontal, 6 * u)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: Near.word("watches").replacingOccurrences(of: "{device}", with: who)))
     }
 
     private func record(_ time: String, _ fit: SessionBarFit) -> some View {

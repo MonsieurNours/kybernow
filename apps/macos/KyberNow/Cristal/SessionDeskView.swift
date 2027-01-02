@@ -210,6 +210,8 @@ struct SessionDeskView: View {
     private func press(_ p: SessionBarPart) {
         switch p {
         case .recording: session.toggleRecording()
+        // Là où « Arrêter » se trouve.
+        case .watchers: session.togglePanel(.computer)
         case .microphone: session.toggleMicrophone()
         case .camera: session.toggleCamera()
         case .fullScreen: session.closePanel(); session.toggleFullScreen()
@@ -275,7 +277,7 @@ extension SessionController {
             picture: warn ?? picture, pictureWarns: warn != nil, sound: soundMuted ? t("common.soundOff") : channels, muted: muted,
             controls: isGuest && !hasKeyboardAndMouse ? nil : t(["mouse.auto", "mouse.desktopMouse", "mouse.gameMouse"][MouseChoice.allCases.firstIndex(of: host.settings.mouse) ?? 0]),
             share: isVisitor ? nil : asks > 0 ? (asks == 1 ? t("count.n1Request") : ShareText.requestCount(asks)) : guests == 1 ? t("count.n1Guest") : guests > 1 ? t("count.guests", ["n": "\(guests)"]) : share.state.map { Share.formatCode($0.code) } ?? t("sharePages.withACode"),
-            shareCalls: asks > 0, recording: recording,
+            shareCalls: asks > 0, recording: recording, watchers: watcherNames,
             microphone: micShown ? .init(on: mic.lit, enabled: mic.reason == nil, help: t(mic.lit ? "micro.microphoneSentToTheComputer" : "micro.microphoneOff")) : nil,
             camera: cameraOffered && !isGuest ? .init(on: cameraState != .off, help: t(cameraState == .off ? "camera.turnOnCamera" : "camera.turnOffCamera")) : nil,
             fullScreen: canToggleFullScreen ? t(isFullScreen ? "plein.exitFullScreen" : "common.fullScreen") : nil,

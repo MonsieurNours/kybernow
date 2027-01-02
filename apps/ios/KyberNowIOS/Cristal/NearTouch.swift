@@ -27,6 +27,14 @@ extension NearDesk {
         }
         center.sessionChanges.receive(on: DispatchQueue.main).sink { [weak app] _ in app?.session?.movedChanged() }.store(in: &watchers)
         live.affordable = { [weak app] in app?.onMobileData == false }
+        for (name, on) in [(UIApplication.didBecomeActiveNotification, true), (UIApplication.willResignActiveNotification, false)] {
+            NotificationCenter.default.publisher(for: name).sink { [weak self] _ in MainActor.assumeIsolated { if let self, !self.away { self.live.front = on } } }.store(in: &watchers)
+        }
+        live.listen = { stirs in
+            let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+            let touch = window.map { IdleTouch($0) { _ in stirs() } }
+            return { touch?.remove() }
+        }
         live.$host.removeDuplicates().receive(on: DispatchQueue.main).sink { [weak app] _ in app?.objectWillChange.send() }.store(in: &watchers)
         center.onLeaving = { [weak app] id in if app?.session?.near?.computerID == id { app?.session?.withdraw() } }
         center.onEnd = { [weak app] id in if app?.session?.near?.computerID == id { app?.session?.end() } }

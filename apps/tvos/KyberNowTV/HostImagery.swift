@@ -73,6 +73,25 @@ final class HostImagery: ObservableObject {
         pictures[host.id] = Picture(image: image, date: shot.capturedAt, source: .preview)
     }
 
+    /// L'image d'une session qui vient d'un autre appareil : en mémoire, pour
+    /// que le bloc s'ouvre avec elle. Gardée seulement si la session est venue.
+    func hold(_ cg: CGImage, for host: Host) {
+        settle(host, kept: false)
+        held[host.id] = (pictures[host.id], cg)
+        pictures[host.id] = Picture(image: UIImage(cgImage: cg), date: Date(), source: .lastSession)
+        // Annulée avant la fin du passage : il dure dix secondes au plus.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
+            if self?.held[host.id]?.image === cg { self?.settle(host, kept: false) }
+        }
+    }
+
+    func settle(_ host: Host, kept: Bool) {
+        guard let h = held.removeValue(forKey: host.id) else { return }
+        pictures[host.id] = h.before
+        if kept { saveLast(h.image, for: host) }
+    }
+    private var held: [UUID: (before: Picture?, image: CGImage)] = [:]
+
     func saveLast(_ cg: CGImage, for host: Host) {
         let image = UIImage(cgImage: cg)
         guard host.settings.keepLastImage, let data = image.jpegData(compressionQuality: 0.82) else { return }

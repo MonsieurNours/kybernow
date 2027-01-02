@@ -187,10 +187,13 @@ Kyber knows a name, not a device. The moved session has a name of its own, `kn-s
 
 **The live picture only shows with the agreement of the device in session**, given to that device and for that use (`live`), separately from “Bring back here”. Without it, the card keeps the last picture.
 
-- **No eye, no picture.** Whenever someone watches, an eye and their name are in the session bar and in the Station's icon, with “Stop” (`watched` in the news). The picture only leaves once the app in session has been told: it says it can show the eye (`"eye": true` in `POST /api/stream/near`), and the Station waits for it to come back with the answer that names who is about to watch. Otherwise, it declines.
-- **The eye stays until Kyber confirms the closing**, not just until it is asked for.
-- **“Stop” holds until the end of the session**: that device can't watch this one again, even with its agreement.
-- It is the same held spectator as in part a. The app stops it as soon as the card is off screen, or the app goes to the background. **Without a heartbeat, the Station cuts it by itself.** Two devices at most watch at once. Nothing during a loan.
+- **No eye, no picture.** Whenever someone watches, an eye and their name are in the session bar and in the Station's icon, with “Stop” (`watched` in the news). The picture only leaves once the app in session has been told: it says it can show the eye (`"eye": true` in `POST /api/stream/near`), and the Station waits for it to come back with the answer that names who is about to watch. Otherwise, it declines. **And this holds for as long as someone watches**: if the app in session closes, locks, or comes back without `eye`, the picture stops.
+- **Never through the relay**: neither the request, nor the ticket exchange, nor a heartbeat. The app gives the engine no relay, and stops on mobile data or on a shared connection.
+- **Never in HDR.** A device that watches asks for an SDR picture: Kyber would make a second one, for as long as it watches. `sees` and `live` are false, and an open look ends if the session switches to HDR.
+- **The eye stays until Kyber confirms the closing**, not just until it is asked for, with no time limit. A session that moves in the meantime takes it along: the new device sees it too. No picture sent, no eye.
+- **“Stop” holds until the end of the session**: that device can't watch this one again, even with its agreement, and even if it moves away and comes back. “Stop asking” also stops an open look.
+- **“Watch live” tells nothing beyond what is already known**: it only addresses a device one can see, and its request only names it (`to`, `to_name`) once it has agreed.
+- It is the same held spectator as in part a. The app stops it as soon as the card is off screen, the app is no longer in front, or after five minutes without a gesture; a gesture brings it back, if the agreement is kept. **Without a heartbeat, the Station cuts it by itself.** Two devices at most watch at once. Nothing during a loan.
 - **A move ends every live picture** of the session. So does a takeover.
 - **It costs the session nothing**: same encoding, and it skips frames rather than delay. Bitrate, frame rate and latency are measured with and without; if they change, the card keeps the last picture.
 

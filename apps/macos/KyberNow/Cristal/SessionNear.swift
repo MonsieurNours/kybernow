@@ -143,7 +143,7 @@ extension HomeHero {
     /// sans rien fermer, ou prendre la main comme avant.
     mutating func elsewhere(_ s: NearSession, center: NearCenter) {
         let computer = id.uuidString
-        if let mine = center.bringing(computer) {
+        if let mine = center.bringing(computer) ?? center.looking(computer) {
             // La Station ne nomme l'autre qu'une fois d'accord ; s'il est à soi, l'accueil le connaît déjà.
             let device = mine.name.isEmpty ? s.device : mine.name
             detail = .line(device.map { t("addDisplay.requestSentTo", ["n": $0]) } ?? Near.word("bring_sent"))
@@ -151,13 +151,14 @@ extension HomeHero {
             return
         }
         #if os(tvOS)
-        let live = false
+        let live = false, able = false
         #else
-        let live = NearDesk.shared?.live.host == id
+        let look = NearDesk.shared?.live
+        let live = look?.host == id, able = look?.able(id) == true
         #endif
         if let device = s.device { detail = .line(Near.word(live ? "live_line" : "on", ["device": device])) }
         // La première fois, l'autre appareil dit s'il veut bien être regardé.
-        let watch = s.sees && !s.live ? s.id.map { device in HomeAction(id: "watch", title: Near.word("watch_live")) { center.ask(computer, to: device, .live) } } : nil
+        let watch = s.sees && !s.live && !live && able ? s.id.map { device in HomeAction(id: "watch", title: Near.word("watch_live")) { center.ask(computer, to: device, .live) } } : nil
         actions = [HomeAction(id: "bring", title: Near.word("bring"), kind: .primary) { center.bring(computer) }, watch].compactMap { $0 } + actions.map { a in
             guard a.id == "connect" else { return a }
             return HomeAction(id: a.id, title: t("openElsewhere.takeBackControl"), enabled: a.enabled, help: a.help, run: a.run)

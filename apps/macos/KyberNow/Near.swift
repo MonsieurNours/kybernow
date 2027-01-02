@@ -30,6 +30,16 @@ extension NearDesk {
             for s in app?.sessions.all ?? [] where !s.isVisitor { s.extraDisplayChanged(extras[s.host.id.uuidString]) }
         }.store(in: &watchers)
         center.$request.compactMap { $0 }.removeDuplicates().sink { [weak app] _ in if let app { NearDialogs.surface(app) } }.store(in: &watchers)
+        // Un partage de connexion compte comme des données mobiles.
+        live.affordable = { NetworkLink.shared.online && !NetworkLink.shared.expensive }
+        live.front = NSApp.isActive
+        for (name, on) in [(NSApplication.didBecomeActiveNotification, true), (NSApplication.didResignActiveNotification, false)] {
+            NotificationCenter.default.publisher(for: name).sink { [weak self] _ in MainActor.assumeIsolated { if let self, !self.away { self.live.front = on } } }.store(in: &watchers)
+        }
+        live.listen = { stirs in
+            let monitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDown, .rightMouseDown, .keyDown, .scrollWheel]) { stirs(); return $0 }
+            return { monitor.map(NSEvent.removeMonitor) }
+        }
         center.onKept = { [weak app] r in
             // En session, l'accueil est caché : elle le dit sur son image.
             if let s = app?.sessions.all.first(where: { !$0.isVisitor && $0.phase == .streaming }) { s.nearHint(r.kept) } else { app?.show(r.kept) }

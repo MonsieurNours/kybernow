@@ -403,8 +403,8 @@ struct TouchPages: View {
             if stage.launching { Color.clear.contentShape(Rectangle()).onTapGesture { stage.skip() }.accessibilityHidden(true) }
         }
         .onChange(of: scene, initial: true) { _, s in stage.show(s) }
-        // L'image en direct va droit au bloc ; rien pendant une session, ni sous une autre page.
-        .onChange(of: stage.homeShown && !app.inSession && !app.journeying && !app.windowOpen ? board.host?.id : nil, initial: true) { _, id in
+        // L'image en direct va droit au bloc ; rien pendant une session, ni sous une autre page. Un menu ne couvre pas la carte.
+        .onChange(of: stage.homeShown && !app.inSession && !app.asks && app.panel == nil && app.settingsPage == nil ? board.host?.id : nil, initial: true) { _, id in
             app.near.live.show = { [stage] in stage.live($0) }
             app.near.live.aim(id)
         }
