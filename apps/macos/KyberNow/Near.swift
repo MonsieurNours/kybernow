@@ -12,12 +12,18 @@ extension NearDesk {
     func attach(_ app: AppModel) {
         guard Available.extraDisplay else { return }
         screen = { [weak app] in (app?.homeWindow?.screen ?? NSScreen.main).map { DisplayInfo.mode(for: $0) }.map { .init(width: $0.width, height: $0.height, refresh: $0.refresh) } }
-        free = { [weak app] in app?.sessions.isEmpty ?? false }
+        free = { [weak app] in app?.sessions.all.allSatisfy(\.hasLeft) ?? false }
         center.objectWillChange.sink { [weak app] _ in
             for s in app?.sessions.all ?? [] where !s.isVisitor { s.objectWillChange.send() }
+            // L'accueil dit qui est en session, et où en est « Reprendre ici ».
+            app?.objectWillChange.send()
         }.store(in: &watchers)
         center.onLeaving = { [weak app] id in app?.sessions.all.first { $0.near?.computerID == id }?.withdraw() }
-        center.onOpen = { [weak app] in app?.openAsDisplay($0) }
+        center.onOpen = { [weak app] in $0.moves ? app?.openPassage($0) : app?.openAsDisplay($0) }
+        ended = { [weak app] id, text in
+            if let s = app?.sessions.all.first(where: { $0.host.id.uuidString == id && !$0.isVisitor && $0.phase == .streaming }) { s.nearHint(text) } else { app?.show(text, warning: true) }
+        }
+        center.$sessions.dropFirst().receive(on: DispatchQueue.main).sink { [weak app] _ in for s in app?.sessions.all ?? [] { s.movedChanged() } }.store(in: &watchers)
         center.onEnd = { [weak app] id in app?.sessions.all.first { $0.near?.computerID == id }?.end() }
         center.$extras.sink { [weak app] extras in
             for s in app?.sessions.all ?? [] where !s.isVisitor { s.extraDisplayChanged(extras[s.host.id.uuidString]) }
@@ -45,6 +51,18 @@ extension AppModel {
         sessions.add(session)
         sessions.refresh()
         hideHomeForFirstSession(true)
+    }
+}
+
+extension AppModel {
+    /// La session d'un autre appareil vient ici : une session ordinaire, qui commence par son image.
+    func openPassage(_ opened: NearOpened) {
+        guard let id = UUID(uuidString: opened.computerID), let host = store.host(id), sessions.all.allSatisfy(\.hasLeft) else { return near.center.end(opened.computerID, opened.id) }
+        // « La session continue sur… » se lisait encore ici : elle laisse la place.
+        sessions.all.forEach { $0.dismissFailure() }
+        homePage = .home
+        homeWindow?.makeKeyAndOrderFront(nil)
+        openSession(host, passage: opened)
     }
 }
 

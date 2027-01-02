@@ -360,6 +360,7 @@ extension SessionController {
         if let o = modeRestoreOffer { facts.offers.append(("restore", o)) }
         #if os(iOS)
         facts.canAdd = canAddDisplay && addedDisplay == nil
+        facts.canContinue = canContinue
         if let a = addedDisplay, a.stage == .open { facts.added = (a.name, t(a.place == .left ? "side.left" : "side.right")) }
         #endif
         return facts
@@ -372,11 +373,11 @@ extension SessionController {
         #if os(iOS)
         case .addDisplay: setAddingDisplay(true)
         case .removeDisplay: removeAddedDisplay()
+        case .elsewhere: setAddingDisplay(true, continuing: true)
         #else
         // L'Apple TV n'ajoute pas d'écran.
-        case .addDisplay, .removeDisplay: break
+        case .addDisplay, .removeDisplay, .elsewhere: break
         #endif
-        case .elsewhere: break
         case let .other(id):
             guard let h = store.host(id) else { return }
             // Une session à la fois : ouvrir l'autre termine celle-ci.
