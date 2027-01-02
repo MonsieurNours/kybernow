@@ -60,8 +60,8 @@ final class AppModel: ObservableObject {
     @Published var homePage: HomePage = .home
     /// Jeux et apps des ordinateurs (Titles.swift).
     let titles = TitleStore()
-    /// Les réglages qu'un ordinateur n'a pas, lus par sa page : la recherche les tait.
-    var absentSettings: [UUID: Set<String>] = [:]
+    /// Les réglages qu'un ordinateur n'a pas, lus par sa page : la recherche les tait. Une autre version de sa Station, et c'est oublié.
+    var absentSettings: [UUID: (version: String?, rows: Set<String>)] = [:]
     var titleWatch: AnyCancellable?, plannedWatch: AnyCancellable?
     /// Clair, sombre ou comme le système (Réglages de l'app › Général).
     /// Le thème de l'app (Réglages, Apparence). Sombre d'office tant que les

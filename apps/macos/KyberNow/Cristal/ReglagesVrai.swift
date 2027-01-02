@@ -426,7 +426,7 @@ struct ComputerSettings: View {
     private func read(_ host: Host) async {
         await station.load(console(host), host.id)
         let d = desk(host)
-        if d.lock == nil { app.absentSettings[host.id] = Set(["demarrer", "reveille"].filter { !d.shows($0) } + (d.wakers.isEmpty ? ["reveilpar"] : [])) }
+        if d.lock == nil { app.absentSettings[host.id] = (d.stationVersion, Set(["demarrer", "reveille"].filter { !d.shows($0) } + (d.wakers.isEmpty ? ["reveilpar"] : []))) }
         await station.load(section, console(host))
     }
     private func console(_ host: Host) -> ConsoleClient? { store.status[host.id]?.online == false ? nil : store.console(for: host) }

@@ -43,14 +43,14 @@ final class SearchDesk: ObservableObject {
 
     /// Une nouvelle recherche repart du haut ; des titres qui arrivent laissent le choix où il est.
     private func look(typed: Bool) {
-        let kept = typed ? nil : chosen?.id
+        let before = typed ? nil : chosen, kept = before?.id
         sections = index.sections(query, recents: recents)
         let l = flat
         at = kept.flatMap { k in l.firstIndex { $0.id == k } } ?? 0
         jumped = true
         mouse = NSEvent.mouseLocation
-        if typed || chosen?.id != kept { turn += 1 }
-        gate.show(l.map(\.id))
+        if typed || chosen?.aim != before?.aim { turn += 1 }
+        gate.show(l.map(\.aim))
         if typed, !query.trimmingCharacters(in: .whitespaces).isEmpty { say([count, chosen.map(Self.words)].compactMap { $0 }.joined(separator: ". ")) }
     }
 
@@ -81,16 +81,16 @@ final class SearchDesk: ObservableObject {
     func enter() {
         let wait = gate.wait
         guard wait > 0 else { return open(at) }
-        guard !query.isEmpty, let mine = chosen?.id else { return }
+        guard !query.isEmpty, let mine = chosen?.aim else { return }
         turn += 1
         later(wait, mine, turn)
     }
 
-    /// Un ordinateur passe en ligne, des titres arrivent : tant que la ligne choisie est la même,
-    /// l'Entrée tient, et attend la demi-seconde de la nouvelle liste.
+    /// Un ordinateur passe en ligne, des titres arrivent : tant que la ligne choisie est la même
+    /// et fait la même chose, l'Entrée tient, et attend la demi-seconde de la nouvelle liste.
     private func later(_ wait: TimeInterval, _ mine: String, _ asked: Int) {
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
-            guard let self, turn == asked, chosen?.id == mine else { return }
+            guard let self, turn == asked, chosen?.aim == mine else { return }
             if gate.wait > 0 { later(gate.wait, mine, asked) } else { open(at) }
         }
     }
@@ -352,7 +352,7 @@ extension AppModel {
         return SettingsFacts(isMac: h.isMac, isWindows: (s?.info?.os ?? h.os ?? "Windows").contains("Windows"), upscales: Available.sharpUpscale,
                              direct: Available.directPath && s?.info?.direct != nil, titles: on && s?.info?.rights.isReadable == true,
                              waker: !others.isEmpty, sleeper: on && others.contains { store.status[$0.id]?.online == false && store.canWake($0) },
-                             absent: on ? absentSettings[h.id] ?? [] : [])
+                             absent: on ? absentSettings[h.id].flatMap { $0.version == s?.info?.stationVersion ? $0.rows : nil } ?? [] : [])
     }
 
     private func lentSession(_ c: BorrowedComputer) -> SessionController? { sessions.all.first { $0.borrowSource?.computer == c.id } }

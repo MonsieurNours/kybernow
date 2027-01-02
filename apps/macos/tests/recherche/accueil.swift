@@ -277,6 +277,31 @@ final class HiddenWindow: NSWindow {
         expect(opened == ["emprunt Matthieu"] && app.selectedID == friend.id, "l'ordinateur d'un ami s'emprunte : \(opened)")
         opened = []
         app.selectedID = tower.id
+
+        // Il se met à s'en servir au dernier moment : « Emprunter » devient « Demander à… ».
+        func verb() -> String? { app.searchable(tower).first { $0.act == .friend(friend.id) }?.verb }
+        await fresh()
+        type("matthieu"); enter()
+        await pause(150)
+        app.borrowed.setDemoState("busy", for: friend.id)
+        expect(verb() == LendText.ask("Matthieu"), "occupé, il se demande : \(verb() ?? "")")
+        await pause(1200)
+        expect(opened.isEmpty && isOpen && app.selectedID == tower.id, "l'Entrée tenue ne demande rien à l'ami")
+        app.borrowed.setDemoState("free", for: friend.id)
+        await pause(700)
+        await away {
+            app.borrowed.setDemoState("busy", for: friend.id)
+            await pause(50)
+            await click(row(0).x, row(0).y)
+            await pause(200)
+            expect(opened.isEmpty && isOpen, "un clic juste après ce changement : rien")
+            await pause(600)
+            await click(row(0).x, row(0).y)
+            await until { !opened.isEmpty }
+            expect(opened == ["emprunt Matthieu"], "… la demi-seconde passée, il demande : \(opened)")
+        }
+        opened = []
+        app.selectedID = tower.id
         app.borrowed.setDemoState("offline", for: friend.id)
         await fresh()
         type("pc-salon")
@@ -293,10 +318,12 @@ final class HiddenWindow: NSWindow {
         let before = app.store.status[tower.id]
         let old = rows(tower)
         expect(old.isDisjoint(with: ["directe", "titres", "catalogue", "titresinv", "titrespret"]) && old.isSuperset(of: ["codec", "demarrer"]), "une Station d'avant : ni connexion directe, ni jeux et apps")
-        app.store.setDemoStatus(HostStatus(online: true, info: HostInfo(os: "Windows 11", rights: .demo)), for: tower.id)
+        app.store.setDemoStatus(HostStatus(online: true, info: HostInfo(os: "Windows 11", adminVersion: "1", rights: .demo)), for: tower.id)
         expect(rows(tower).isSuperset(of: ["titres", "catalogue", "titresinv", "titrespret"]), "une Station à jour : ses jeux et ses apps se règlent")
-        app.absentSettings[tower.id] = ["demarrer", "reveille"]
+        app.absentSettings[tower.id] = ("1", ["demarrer", "reveille"])
         expect(rows(tower).isDisjoint(with: ["demarrer", "reveille", "essaireveil"]), "ce que sa page n'a pas trouvé ne se propose plus")
+        app.store.setDemoStatus(HostStatus(online: true, info: HostInfo(os: "Windows 11", adminVersion: "2", rights: .demo)), for: tower.id)
+        expect(rows(tower).isSuperset(of: ["demarrer", "reveille"]), "… jusqu'à ce que sa Station change de version")
         app.absentSettings[tower.id] = nil
         app.store.setDemoStatus(before, for: tower.id)
 

@@ -40,6 +40,11 @@ struct Found: Identifiable, Equatable {
     }
 }
 
+extension Found {
+    /// Ce qu'on vise : la ligne, et ce qu'elle fait. « Emprunter » devenu « Demander à… » n'est plus le même choix.
+    var aim: String { "\(id) \(verb)" }
+}
+
 /// Tout ce que la recherche connaît, prêt à être comparé.
 struct FoundIndex {
     struct Section: Equatable { let group: Found.Group; var items: [Found] }
