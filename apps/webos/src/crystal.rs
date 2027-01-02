@@ -252,7 +252,7 @@ fn host(app: &App, h: &Host) -> Machine {
     let picture = app.images.contains_key(&h.id).then(|| picture_name(&h.id));
     let os = [h.os.as_deref(), app.origin(&h.id)].into_iter().flatten().collect::<Vec<_>>().join(" · ");
     Machine {
-        takes_display: app.near_free() && lent.is_none() && app.near.follows(&h.id) && live.is_some_and(|l| l.near.screen),
+        takes_display: app.near_free() && lent.is_none() && app.near.follows(&h.id) && live.is_some_and(|l| app.near.adds_here(&h.id, l.near)),
         id: h.id.clone(),
         name: h.name.clone(),
         os,

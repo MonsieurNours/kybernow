@@ -567,9 +567,9 @@ impl Center {
     pub fn send(&mut self, computer: &str, device: &str) -> Vec<Do> {
         vec![self.call(computer, json!({ "call": "ask", "to": device, "what": "session" }), Then::Asked)]
     }
-    /// L'appareil à qui on l'a proposée, tant qu'il n'a pas répondu.
+    /// L'appareil à qui on l'a proposée, jusqu'à ce qu'elle soit chez lui.
     pub fn going(&self, computer: &str) -> Option<&Mine> {
-        self.asked.get(computer)?.iter().rev().find(|m| m.what == What::Session && matches!(m.state.as_str(), "waiting" | "accepted") && !self.own.contains(&m.id))
+        self.asked.get(computer)?.iter().rev().find(|m| m.what == What::Session && matches!(m.state.as_str(), "waiting" | "accepted" | "open") && !self.own.contains(&m.id))
     }
     pub fn stop_going(&mut self, computer: &str) -> Vec<Do> {
         self.going(computer).map(|m| m.id.clone()).map(|id| self.stop_ask(computer, &id)).into_iter().collect()
@@ -577,6 +577,10 @@ impl Center {
     /// « {appareil} prend la suite » : la demande, et son nom.
     pub fn takes(&self, computer: &str) -> Option<&(String, String)> {
         self.takes.get(computer)
+    }
+    /// Cet ordinateur peut prendre cet appareil comme écran maintenant : certains ne le savent pas pendant une session.
+    pub fn adds_here(&self, computer: &str, able: Able) -> bool {
+        able.screen && (able.during || !self.there.contains_key(computer))
     }
     /// L'appareil en session sur cet ordinateur.
     pub fn there(&self, computer: &str) -> Option<&There> {
@@ -1384,6 +1388,16 @@ mod tests {
         assert!(calls(&out) == [("stop", "b"), ("answer", "q")] && !c.bringing("a"), "{out:?}");
     }
 
+    /// Un ordinateur qui n'ajoute pas d'écran pendant une session ne le propose pas pendant celle d'un autre.
+    #[test]
+    fn pendant_la_session_d_un_autre_l_ecran_ne_se_propose_que_s_il_se_peut() {
+        let mut c = center();
+        let able = |during| Able { screen: true, during, session: true, passes: true };
+        assert!(c.adds_here("a", able(false)) && !c.adds_here("a", Able::default()));
+        c.heard("a", Some(&json!({ "session": { "can_ask": true } })));
+        assert!(!c.adds_here("a", able(false)) && c.adds_here("a", able(true)));
+    }
+
     #[test]
     fn annuler_n_est_pas_un_double_appui() {
         let mut c = center();
@@ -1427,6 +1441,9 @@ mod tests {
         c.answered("a", Then::Asked, &ok(session("s", "session", "waiting", json!({}))));
         assert_eq!(fills(&c, able).going.unwrap().kind, "tablet");
         assert!(fills(&c, able).added.is_none(), "ce n'est pas un écran");
+        // Accepté, il ouvre l'image : la demande reste à l'écran, et s'annule encore.
+        c.heard("a", Some(&json!({ "asked": [session("s", "session", "open", json!({}))] })));
+        assert!(fills(&c, able).going.is_some());
         assert_eq!(calls(&c.stop_going("a")), [("stop", "s")]);
     }
 }
