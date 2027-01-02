@@ -140,11 +140,17 @@ fun Notices(ui: SessionUi, modifier: Modifier = Modifier) = CompositionLocalProv
         val pyro = pyroNotice(ui)
         val network = otherNetwork(ui)
         val capsule = c?.takeUnless { it is Capsule.Reconnecting || it is Capsule.ResolutionLowered && pyro != null }
-        val asks = capsule is Capsule.ShareRequest || capsule is Capsule.LendRequest || capsule is Capsule.Weak || capsule == null
-        val answers = asks && !quiet && (capsule != null || pyro != null || network != null)
+        val near = ui.near?.let { n -> n.request(n.center.request.collectAsState().value) }
+        val asks = capsule is Capsule.ShareRequest || capsule is Capsule.LendRequest || capsule is Capsule.Weak || capsule == null || near != null
+        val answers = asks && !quiet && (capsule != null || near != null || pyro != null || network != null)
         if (tv) SideEffect { ui.noticeAsks = answers }
         if (asks && quiet) return@BoxWithConstraints
         Box(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = if (tv) 44.dp else 14.dp).padding(end = if (asks) aside else 0.dp).then(if (tv && answers) Modifier.focusRequester(ui.notice).focusGroup() else Modifier), if (low && !asks) Alignment.BottomCenter else Alignment.TopCenter) { when {
+            // C'est à qui se sert de l'ordinateur d'y répondre, sans que l'image soit couverte.
+            near != null -> Held(near.id) {
+                val say = { a: fr.leslignesclaires.kybernow.model.NearCenter.Answer -> ui.near?.center?.answer(near.id, a); Unit }
+                NoticeCard(near.title, icon = if (near.what == fr.leslignesclaires.kybernow.core.NearWhat.SCREEN) Icons.ecranplus else Icons.suite, detail = near.text, offers = listOf(Offer(t.session("common.decline")) { say(fr.leslignesclaires.kybernow.model.NearCenter.Answer.NO) }, Offer(t.session("common.accept"), true) { say(fr.leslignesclaires.kybernow.model.NearCenter.Answer.ONCE) }))
+            }
             capsule is Capsule.ShareRequest -> Held(capsule) { NoticeCard(capsuleText(capsule), icon = Icons.guests, offers = answers(t, ui.state.share.collectAsState().value?.requests?.firstOrNull { it.name == capsule.name }?.let { r -> { ok: Boolean -> if (ok) ui.actions.shareAccept(r) else ui.actions.shareRefuse(r); ui.state.dismiss() } }) { ui.shareOpen = true }) }
             capsule is Capsule.LendRequest -> Held(capsule) { LendAsk(ui, capsule) }
             capsule is Capsule.Weak -> NoticeCard(

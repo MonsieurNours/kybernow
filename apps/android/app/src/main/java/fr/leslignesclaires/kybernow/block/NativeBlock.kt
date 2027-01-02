@@ -53,6 +53,8 @@ internal object NativeBlock {
     external fun look(h: Long, shape: Int, tint: Int)
     external fun pictures(h: Long, on: Boolean)
     external fun stage(h: Long, x: Double, y: Double, width: Double, height: Double)
+    /** La place du bloc au bord de l'écran (docs/ecran-en-plus.md) : [what] 0 et 1 le centre, 2 le côté, 3 le temps pour s'y rendre. */
+    external fun edge(right: Boolean, width: Double, height: Double, what: Int): Double
     external fun place(h: Long, x: Double, y: Double, side: Double, ms: Double)
     external fun alive(h: Long, on: Boolean)
     external fun life(h: Long, life: Double, ms: Double)

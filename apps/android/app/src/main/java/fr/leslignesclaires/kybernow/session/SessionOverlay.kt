@@ -193,6 +193,10 @@ class SessionUi(
     /** L'emprunt coupé : jusqu'à quand on peut y revenir (`elapsedRealtime`), et s'il a fini entre-temps. */
     var comeBackUntil by mutableStateOf(0L)
     var comeBackOver by mutableStateOf(false)
+    /** Les appareils proches : « Ajouter un écran », la demande d'un autre appareil. Nul hors de la session d'un de ses ordinateurs. */
+    var near: fr.leslignesclaires.kybernow.session.bar.SessionNear? = null
+    /** Un autre appareil veut quelque chose de cet ordinateur : l'avis à montrer. */
+    var nearAsks by mutableStateOf(false)
     /** Vitrine seulement : le panneau montre sa fin. */
     var bottom = false
     /** Vitrine seulement, tant qu'on ne change pas d'ordinateur en session : les autres, et s'ils sont en ligne. */
@@ -345,7 +349,7 @@ class SessionUi(
     val covering get() = leaving || !passageDone || menuOpen || barOpen || keyboardOpen || typing || leaveAsk || giveBackConfirm || shortcutsOpen
 
     /** Quelque chose est à l'écran par-dessus l'image (l'avis des raccourcis compris, qui ne prend rien). */
-    val anything get() = passageDone && !leaving && (covering || padShown || pinned || reminder != null || pyroBanner || otherNetwork || mic.sent)
+    val anything get() = passageDone && !leaving && (covering || padShown || pinned || reminder != null || nearAsks || pyroBanner || otherNetwork || mic.sent)
 
     /** Suit ce qu'il y a à montrer ; [extra] : ce qu'une partie PlayStation ajoute. Au départ d'un menu, le temps de son mouvement. */
     suspend fun followOverlay(extra: () -> Boolean = { false }, show: (Boolean) -> Unit) {

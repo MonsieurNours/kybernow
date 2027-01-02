@@ -663,6 +663,12 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         onIdleNotice?.invoke(n)
     }
 
+    /** Écran en plus : pourquoi l'ordinateur y a mis fin ; nul s'il n'a rien dit. */
+    @Volatile var nearEnd: String? = null
+        private set
+
+    override fun onNearEnd(end: String) { nearEnd = end }
+
     override fun onIdleEnd(json: String) {
         idleEnd = IdleEnd.parse(json)
         idle.value = null

@@ -283,6 +283,22 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (last != appVersion) store.lastLaunched = appVersion
     }
 
+    /** Ordinateurs « Hors de chez vous » dont l'`info` a été demandée par le relais, une fois par lancement : savent-ils se servir de cet appareil ? */
+    private val nearAsked = mutableSetOf<String>()
+
+    init {
+        viewModelScope.launch {
+            combine(store.hosts, _status, kn.accounts.accounts, kn.accounts.computers) { hosts, status, _, _ -> hosts to status }.collect { (hosts, status) ->
+                val watchOnly = kn.accounts.watchRights(hosts)
+                kn.near.seen(hosts.map { h ->
+                    val s = status[h.id]
+                    if (s?.away == true && s.online == true && s.far == null && s.farError == null && watchOnly[h.id] != true && homeShown && nearAsked.add(h.id)) launch { look(h.id) }
+                    fr.leslignesclaires.kybernow.model.NearDesk.Seen(h, s?.known, s?.online == true, s?.away == true, watchOnly[h.id] == true)
+                })
+            }
+        }
+    }
+
     private var polling: Job? = null
 
     // MARK: - Jeux et apps (docs/titres.md)
@@ -295,6 +311,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private val _titleSaid = MutableSharedFlow<fr.leslignesclaires.kybernow.ui.home.TitleSaid>(extraBufferCapacity = 2)
     /** Un favori mis, retiré ou refusé : un avis bref. */
     val titleSaid: SharedFlow<fr.leslignesclaires.kybernow.ui.home.TitleSaid> = _titleSaid.asSharedFlow()
+    fun say(what: fr.leslignesclaires.kybernow.ui.home.TitleSaid) { _titleSaid.tryEmit(what) }
 
     private val _titleReady = MutableSharedFlow<TitleStore.Planned>(extraBufferCapacity = 1)
     /** Le titre gardé, une fois son ordinateur de retour. */

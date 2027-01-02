@@ -9,7 +9,7 @@
 //! `seconds` (voir `station_envelope`). Le réveil par le réseau (`wake`)
 //! rend un code simple : 0 envoyé, 1 rien n'est parti, 20 aucune cible.
 
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use jni::objects::{JByteArray, JClass, JFloatArray, JLongArray, JObject, JString};
@@ -138,8 +138,17 @@ pub(crate) fn envelope<T: serde::Serialize>(r: Result<T, ConsoleError>) -> Strin
     }
 }
 
+/// Une console rendue à Kotlin : partagée, l'attente des appareils proches (near.rs) garde la sienne.
+pub(crate) fn hand_over(c: Console) -> jlong {
+    Box::into_raw(Box::new(Arc::new(c))) as jlong
+}
+
+pub(crate) fn shared_console<'a>(h: jlong) -> Option<&'a Arc<Console>> {
+    (h != 0).then(|| unsafe { &*(h as *const Arc<Console>) })
+}
+
 pub(crate) fn console<'a>(h: jlong) -> Option<&'a Console> {
-    (h != 0).then(|| unsafe { &*(h as *const Console) })
+    shared_console(h).map(|c| &**c)
 }
 
 #[unsafe(no_mangle)]
@@ -155,7 +164,7 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_consoleNew(
     kybernow_core::ffi_guard!({
         let (host, user, password, pinned) =
             (string(&mut env, &host), string(&mut env, &user), string(&mut env, &password), optional(&mut env, &pinned));
-        Box::into_raw(Box::new(Console::new(&host, port as u16, &user, &password, pinned))) as jlong
+        hand_over(Console::new(&host, port as u16, &user, &password, pinned))
     })
 }
 
@@ -163,7 +172,7 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_consoleNew(
 pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_consoleFree(_: Env, _: JClass, h: jlong) {
     kybernow_core::ffi_guard!({
         if h != 0 {
-            drop(unsafe { Box::from_raw(h as *mut Console) });
+            drop(unsafe { Box::from_raw(h as *mut Arc<Console>) });
         }
     })
 }

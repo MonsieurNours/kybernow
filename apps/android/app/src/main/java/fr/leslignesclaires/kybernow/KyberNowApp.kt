@@ -59,6 +59,17 @@ open class KyberNowApp : Application() {
     lateinit var ps: fr.leslignesclaires.kybernow.playstation.PlayStations
         private set
 
+    /** Les appareils proches : demandes, accords, « Utiliser cet appareil comme écran » (docs/ecran-en-plus.md). */
+    lateinit var near: fr.leslignesclaires.kybernow.model.NearDesk
+        private set
+
+    /** L'écran que la Station vient de faire pour cet appareil, remis à `DisplayActivity`. Porte un secret : en mémoire seulement. */
+    @Volatile private var pendingDisplay: fr.leslignesclaires.kybernow.core.NearOpened? = null
+
+    fun handOverDisplay(opened: fr.leslignesclaires.kybernow.core.NearOpened) { pendingDisplay = opened }
+
+    fun takeDisplay(): fr.leslignesclaires.kybernow.core.NearOpened? = pendingDisplay.also { pendingDisplay = null }
+
     /** Les sessions ouvertes (ordinateur, PlayStation) : ce qui peut attendre leur fin leur laisse le réseau. */
     val sessions = kotlinx.coroutines.flow.MutableStateFlow(0)
 
@@ -172,6 +183,7 @@ open class KyberNowApp : Application() {
         welcome = fr.leslignesclaires.kybernow.model.WelcomeStore(this)
         ps = fr.leslignesclaires.kybernow.playstation.PlayStations(this, fr.leslignesclaires.kybernow.playstation.PsStore(this).apply { onPictureGone = { hosts.imageFile(it).delete() } }, hosts)
         restTitles()
+        near = fr.leslignesclaires.kybernow.model.NearDesk(this)
         updates = fr.leslignesclaires.kybernow.update.Updates(this).also { it.start() }
         // PyroWave : la sonde du lancement (device Vulkan, image de test), hors du fil principal.
         Thread({ fr.leslignesclaires.kybernow.model.PyroWave.probe() }, "kybernow-pyrowave").start()

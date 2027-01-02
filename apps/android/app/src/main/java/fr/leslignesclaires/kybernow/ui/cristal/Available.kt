@@ -13,7 +13,7 @@ object Available {
         set(v) { field = v && BuildConfig.DEBUG }
 
     /** Cet appareil comme écran en plus (fonction 6). */
-    val extraDisplay get() = everything
+    val extraDisplay get() = true
     /** Continuer sur un autre appareil (fonction 7). */
     val handoff get() = everything
     /** Connexion directe hors de chez soi (fonction 4). */
