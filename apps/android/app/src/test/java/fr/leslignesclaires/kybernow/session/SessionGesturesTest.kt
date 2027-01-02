@@ -168,6 +168,7 @@ class SessionGesturesTest {
         rule.onNodeWithText("Le texte net et le HDR demandent HEVC.").assertExists()
         rule.onNodeWithText("Texte net").performClick()
         assertEquals(1, asked.size)
+    }
 
     /** « Vibrations » coupe celles de l'ordinateur ; une console, qui règle les siennes, vibre toujours. */
     @Test fun les_vibrations_d_une_console_passent_quand_meme() {
