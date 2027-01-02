@@ -2,6 +2,8 @@ package fr.leslignesclaires.kybernow.session
 
 import android.app.Application
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -166,6 +168,27 @@ class SessionGesturesTest {
         rule.onNodeWithText("Le texte net et le HDR demandent HEVC.").assertExists()
         rule.onNodeWithText("Texte net").performClick()
         assertEquals(1, asked.size)
+
+    /** « Vibrations » coupe celles de l'ordinateur ; une console, qui règle les siennes, vibre toujours. */
+    @Test fun les_vibrations_d_une_console_passent_quand_meme() {
+        val pads = fr.leslignesclaires.kybernow.model.Gamepads(context)
+        val felt = java.util.concurrent.LinkedBlockingQueue<Int>()
+        pads.onScreenRumble = { if (!it.off) felt += it.large }
+        try {
+            pads.setVibrates(false)
+            pads.rumble(fr.leslignesclaires.kybernow.model.Gamepads.ON_SCREEN_ID, 65535, 0, 100)
+            assertEquals(null, felt.poll(300, java.util.concurrent.TimeUnit.MILLISECONDS))
+            pads.rumble(fr.leslignesclaires.kybernow.model.Gamepads.ON_SCREEN_ID, 65535, 0, 100, console = true)
+            assertEquals(255, felt.poll(2, java.util.concurrent.TimeUnit.SECONDS))
+        } finally { pads.setVibrates(true) }
+    }
+
+    /** Pendant le réveil, « Réveiller » reste, grisé. */
+    @Test fun reveiller_reste_pendant_le_reveil() {
+        val ui = session(); others(ui); show(ui); open(ui, Panel.COMPUTER)
+        rule.runOnIdle { ui.others = ui.others.map { if (it.name == "Grenier") Other(it.name, it.on, it.tint, it.id, waking = true, wakes = true) else it } }
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Réveiller, Grenier").performScrollTo().assertIsNotEnabled()
     }
 
     private fun others(ui: SessionUi) { ui.others = listOf(Other("Studio", true, KnTokens.Tint.Glacier, "s"), Other("Grenier", false, KnTokens.Tint.Spectre, "g"), Other("Cave", false, KnTokens.Tint.Spectre, "c", wakes = false)) }

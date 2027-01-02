@@ -825,6 +825,8 @@ pub fn bar_hint(app: &App, s: &SessionUi) -> bool {
         && !s.shortcuts
         && !s.bar
         && !s.relative
+        // Un écran en plus n'a pas de barre.
+        && s.near.is_none()
         && !app.floating_button(s)
 }
 

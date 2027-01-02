@@ -432,6 +432,8 @@ struct Header: View {
     var account = true
     /// Une console est choisie : ses comptes, à la place de celui des ordinateurs.
     var consoles: (() -> Void)?
+    /// Ouvre la recherche.
+    var search: () -> Void = {}
     let toggle: () -> Void
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
@@ -442,7 +444,7 @@ struct Header: View {
             #if os(macOS)
             if let version { KNButton(Ecran.link("start.update.versionAvailable", ["v": version]), icon: .update, kind: .bare, tint: kn.accent) { app.updateReady = true } }
             #endif
-            if Available.palette { KNButton(Ecran.link("titles.search.ouvrir"), icon: .loupe, kind: .bare, key: "⌘K") {} }
+            if Available.palette { KNButton(Ecran.link("titles.search.ouvrir"), icon: .loupe, kind: .bare, key: "⌘K", action: search).knCommand("search") }
             KNButton(Ecran.link("home.settings"), icon: .reglages, kind: .bare, action: openSettings)
             if let consoles { KNButton(gm("common.accountsAndConsoles"), icon: .pad, kind: .bare, action: consoles) } else if account {
                 KNButton(name, icon: .accounts, kind: .bare) { accounts.accounts.isEmpty ? app.journey.signIn() : toggle() }

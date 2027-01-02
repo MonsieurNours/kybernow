@@ -437,7 +437,7 @@ impl Ui {
             "format" => { let v = number(); self.prefs(|p| p.format = v) }
             "react" => { let v = number(); self.prefs(|p| p.response = v) }
             "bascule" => self.prefs(|p| {
-                let v = match value { "plein" => &mut p.full, "agr" => &mut p.upscale, "souris" => &mut p.mouse_stick, _ => &mut p.invert };
+                let v = match value { "plein" => &mut p.full, "agr" => { p.held = None; &mut p.upscale } "souris" => &mut p.mouse_stick, _ => &mut p.invert };
                 *v = !*v;
             }),
             "curseur" => {}

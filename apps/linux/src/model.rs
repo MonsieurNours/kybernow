@@ -539,11 +539,14 @@ pub struct AppSettings {
     pub closed_once: bool,
     /// Les derniers choix de la recherche de l'accueil.
     pub recent: Vec<String>,
+    /// Les demandes d'écran acceptées pour toujours (`kybernow_ui::near::Center::given`).
+    #[serde(default, skip_serializing_if = "serde_json::Value::is_null")]
+    pub near: serde_json::Value,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
-        Self { upscale_cuts: Vec::new(), language: "auto".into(), beta: false, interface: "auto".into(), legacy_keep_last_image: None, os_setup_done: false, os_cec: true, os_auto_update: true, os_hdmi: "auto".into(), os_country: String::new(), os_timezone: String::new(), share_name: String::new(), share_quality: String::new(), lend_warned: false, sync_settings: true, last_relay: String::new(), last_launched: String::new(), welcome: Default::default(), mic_device: String::new(), mic_echo: true, shortcuts_reminder: true, sounds: true, stick_zones: String::new(), arrivals: Default::default(), appearance: "auto".into(), closed_once: false, recent: Vec::new() }
+        Self { upscale_cuts: Vec::new(), language: "auto".into(), beta: false, interface: "auto".into(), legacy_keep_last_image: None, os_setup_done: false, os_cec: true, os_auto_update: true, os_hdmi: "auto".into(), os_country: String::new(), os_timezone: String::new(), share_name: String::new(), share_quality: String::new(), lend_warned: false, sync_settings: true, last_relay: String::new(), last_launched: String::new(), welcome: Default::default(), mic_device: String::new(), mic_echo: true, shortcuts_reminder: true, sounds: true, stick_zones: String::new(), arrivals: Default::default(), appearance: "auto".into(), closed_once: false, recent: Vec::new(), near: Default::default() }
     }
 }
 
@@ -640,6 +643,9 @@ pub struct PsSettings {
     pub hdr: bool,
     pub fullscreen: bool,
     pub upscale: bool,
+    /// La personne a touché à `upscale` ; sinon, la valeur d'office (`kybernow_rules::upscale`, profil `console`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub upscale_chosen: bool,
     pub sharpness: u8,
     /// Intensités de la DualSense, de 0 à 100 %.
     pub rumble: u8,
@@ -648,11 +654,15 @@ pub struct PsSettings {
 
 impl Default for PsSettings {
     fn default() -> Self {
-        Self { resolution: "auto".into(), fps: 60, bitrate_kbps: None, codec: "auto".into(), hdr: false, fullscreen: true, upscale: true, sharpness: 40, rumble: 100, triggers: 100 }
+        Self { resolution: "auto".into(), fps: 60, bitrate_kbps: None, codec: "auto".into(), hdr: false, fullscreen: true, upscale: true, upscale_chosen: false, sharpness: 40, rumble: 100, triggers: 100 }
     }
 }
 
 impl PsSettings {
+    /// L'agrandissement choisi par la personne ; `None` : celui d'office.
+    pub fn upscale_choice(&self) -> Option<bool> {
+        self.upscale_chosen.then_some(self.upscale)
+    }
     /// « Personnalisé » : définition, images par seconde, débit ou format s'écartent d'Auto (`PlaySettings::is_custom`).
     pub fn custom(&self) -> bool {
         self.resolution != "auto" || self.fps != 60 || self.bitrate_kbps.is_some() || self.codec != "auto"

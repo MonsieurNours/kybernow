@@ -559,8 +559,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun remove(id: String) {
-        // Ses accords partent avec lui : réinstallé ou remis, il redemandera.
-        hosts.value.firstOrNull { it.id == id }?.fingerprint?.let(kn.near.center::forget)
         store.remove(id)
         _selected.value = store.selectedId
         _images.value = _images.value - id
@@ -604,6 +602,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         else ConsoleClient(h.address, h.port, h.user, store.password(h.id) ?: "", pinned)
 
     private fun poll(h: Host) = viewModelScope.launch { check(h) }
+
+    /** Aucune session ouverte : sinon le réseau est pour elle, et l'on ne lit que l'état. */
+    private val idle get() = kn.sessions.value == 0
 
     /** Vu chez le relais : ce qu'il a déjà dit par là reste, d'un sondage à l'autre. */
     private fun seenAway(id: String): HostStatus = _status.value[id].let { HostStatus(online = true, away = true, far = it?.far, farError = it?.farError) }
@@ -674,7 +675,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 store.update(h.id) { it.copy(os = i.os, gpu = i.gpu, av1 = i.av1, virtualDisplay = i.virtualDisplay, wake = wake, paired = paired, relay = relay, gamepads = gamepads, pyrowave = i.pyrowave) }
             }
             // Pas encore d'image : l'aperçu d'Admin (jamais pendant une session).
-            if (h.settings.keepPicture && !store.imageFile(h.id).exists()) fetchPreview(h, password)
+            if (idle && h.settings.keepPicture && !store.imageFile(h.id).exists()) fetchPreview(h, password)
             // Le prêt activé dans Admin : sa vue, pour « Prêté à {prénom} » et « Reprendre l'ordinateur ».
             if (i.lend == LendAvailable.ON) {
                 // Une vue manquée ne dit rien : celle d'avant reste.
@@ -727,9 +728,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             if (i.os != h.os || i.gpu != h.gpu || i.av1 != h.av1 || i.virtualDisplay != h.virtualDisplay || wake != h.wake || gamepads != h.gamepads || lan.address != h.address || lan.port != h.port) {
                 store.update(h.id) { it.copy(os = i.os, gpu = i.gpu, av1 = i.av1, virtualDisplay = i.virtualDisplay, wake = wake, gamepads = gamepads, address = lan.address, port = lan.port) }
             }
-            if (h.settings.keepPicture && !store.imageFile(h.id).exists()) fetchPreview(h, "")
+            if (idle && h.settings.keepPicture && !store.imageFile(h.id).exists()) fetchPreview(h, "")
             syncTitles(h)
-        } else if (st.away && h.settings.keepPicture && h.id !in previewAsked && !store.imageFile(h.id).exists()) {
+        } else if (idle && st.away && h.settings.keepPicture && h.id !in previewAsked && !store.imageFile(h.id).exists()) {
             // Hors de chez soi, l'aperçu passe par le relais (un tunnel) : une fois par lancement de l'app, pas à chaque sondage.
             previewAsked += h.id
             fetchPreview(h, "")
