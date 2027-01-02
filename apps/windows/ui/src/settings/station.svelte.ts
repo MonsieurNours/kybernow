@@ -33,6 +33,7 @@ type Refusal = { kind: string; text: string }
 
 /** Ce que chaque ordinateur a dit en dernier : hors ligne, ses pages se relisent, grisées. Le temps de l'app seulement. */
 const seen = new Map<string, Settings>()
+export const lastSeen = (id: string) => seen.get(id) ?? null
 
 export class StationSettings {
   rights: Rights | null = $state.raw(null)
