@@ -506,8 +506,8 @@ final class SessionController: SessionModel {
     var stagePage: StagePage {
         if let lendPage { return lendPage }
         if let problem { return .problem(problem) }
-        // Un écran de plus : le bloc attend au bord, sans page.
-        guard revealedAt == nil, near == nil else { return .none }
+        // Un écran de plus aussi : le bloc attend au bord, les étapes et « Annuler » à leur place.
+        guard revealedAt == nil else { return .none }
         switch phase {
         case .preparing where borrowFlow != nil && loan == nil:
             // L'emprunt d'abord : l'hôte, ou l'ordinateur qui se prépare.
