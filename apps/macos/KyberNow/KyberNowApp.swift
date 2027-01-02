@@ -42,6 +42,8 @@ final class AppModel: ObservableObject {
     private let connectTurn = AskTurn()
     /// Rubrique ouverte dans les réglages d'un ordinateur.
     @Published var section: RgSection = .image
+    /// Le réglage à montrer à l'ouverture de la page (recherche ⌘K).
+    var settingRow: String?
     /// Rubrique ouverte dans les réglages d'une console.
     @Published var consoleSection: ConsoleSection = .picture
     /// Associer une console, les comptes, envoyer et recevoir (`ConsoleDialogs`).
@@ -74,6 +76,8 @@ final class AppModel: ObservableObject {
     var demoMenu: String?
     /// La session tourne sur cet autre appareil, en direct sur la carte.
     var demoLive: String?
+    /// Essai : ce qui ouvrirait une session, ou une partie, est dit ici au lieu de s'ouvrir.
+    var trialOpens: ((String) -> Void)?
     /// Vitrine : ce que cherche « Tout voir ».
     var demoSearch = TitleSearch()
     #endif
@@ -250,13 +254,16 @@ final class AppModel: ObservableObject {
     }
 
     /// Réglages d'un ordinateur, à la rubrique ouverte la dernière fois.
-    func openSettings(_ host: Host, section: RgSection? = nil) {
+    /// `row` : un réglage trouvé par la recherche, montré et éclairé.
+    func openSettings(_ host: Host, section: RgSection? = nil, row: String? = nil) {
         self.section = section ?? .image
+        settingRow = row
         route = .settings(host.id)
     }
 
     /// Réglages de l'app (⌘,) : dans la fenêtre de l'accueil.
-    func openAppSettings() {
+    func openAppSettings(row: String? = nil) {
+        settingRow = row
         route = .app
         showWindow()
     }
@@ -398,6 +405,9 @@ final class AppModel: ObservableObject {
     /// `title` : un jeu ou une app de l'accueil, ouvert avec la session.
     func connect(_ host: Host, title: GameTitle? = nil) {
         homePage = .home
+        #if DEBUG
+        if let trialOpens { return trialOpens("\(host.name)\(title.map { " : \($0.name)" } ?? "")") }
+        #endif
         // Le droit « Regarder » seul : « Se connecter » n'est pas proposé, on regarde.
         if store.watchOnly(host) {
             watch(host)
