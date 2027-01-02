@@ -1568,6 +1568,26 @@ Faite sur Mac et Windows le 28/12/2026 ; les autres apps suivent avec leur lot. 
 
 **Raccourcis nouveaux** : B ouvre ou ferme la barre ; O ouvre « Ordinateur » (avant : ordinateur suivant, qui reste dans le menu).
 
+### Continuer sur un autre appareil
+
+Le contrat est dans [envoyer.md](envoyer.md). Tous les textes sont dans les catalogues (`near.*` et `session.continueOn.*`).
+
+| Où | Ce qui se montre | Actions |
+|---|---|---|
+| Panneau Ordinateur d'une session | « Continuer sur… » et sa phrase ; puis la liste des appareils prêts, ceux qui sont pris estompés avec « Déjà occupé » | choisir un appareil ; « Annuler » |
+| Demande partie | « Demande envoyée à {appareil} » à la place de la liste | « Annuler » |
+| L'appareil qui reçoit, à l'accueil | « Continuer la session ici ? », ce qui va se passer, ce qui s'arrêtera en couleur d'avertissement | « Toujours accepter », « Accepter une fois », « Refuser », « Ne plus demander » |
+| L'appareil en session à qui on la demande | un avis, sans couvrir l'image : « Continuer la session sur {appareil} ? » | « Refuser », « Accepter une fois », « Toujours accepter » |
+| L'ancien, pendant le passage | un avis : « {appareil} prend la suite » ; l'image et le son restent | « Annuler » |
+| L'ancien, après | l'image rentre dans le bloc, « La session continue sur {appareil} » | « Reprendre ici », ou « Reprendre la main » si l'autre ne répond plus ; l'accueil |
+| Accueil d'un autre appareil | sous le nom de l'ordinateur : « En session sur {appareil} » | « Reprendre ici » d'abord, « Reprendre la main » ensuite |
+| Le passage n'a pas eu lieu | « La session n'est pas passée ici », et pourquoi | « Reprendre la main » ; l'accueil |
+
+- **Le nouveau ne voit qu'une connexion ordinaire** : le bloc s'allume, l'image s'ouvre à la première image. Aucun écran de connexion ne revient ensuite, ni quand la définition change.
+- **Rien ne sonne comme une panne** : un départ et un passage manqué ont le son du retour, pas celui de l'échec.
+- **Un avis à trois réponses** donne toute sa largeur au texte ; les réponses se suivent dessous, la principale en dernier.
+- Une demande qui n'aboutit pas dit pourquoi, dans la session si elle est à l'écran, sinon à l'accueil. Une annulation ne dit rien.
+
 ### Les premiers pas
 
 Faits sur Mac le 29/12/2026 ; les autres apps suivent avec leur lot. Textes : `link.start` dans `apps/core/src/i18n/ecrans`.

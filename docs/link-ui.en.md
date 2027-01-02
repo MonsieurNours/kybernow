@@ -1568,6 +1568,26 @@ Done on the Mac on 28/12/2026; the other apps follow with their own batch. Texts
 
 **New shortcuts**: B opens or closes the bar; O opens “Computer” (it used to be next computer, which stays in the menu).
 
+### Continue on another device
+
+The contract is in [envoyer.en.md](envoyer.en.md). Every text is in the catalogues (`near.*` and `session.continueOn.*`).
+
+| Where | What shows | Actions |
+|---|---|---|
+| Computer panel of a session | “Continue on…” and its sentence; then the list of devices that are ready, the taken ones dimmed with “Already busy” | choose a device; “Cancel” |
+| Request sent | “Request sent to {device}” instead of the list | “Cancel” |
+| The receiving device, on the home screen | “Continue the session here?”, what will happen, what will stop in the warning colour | “Always accept”, “Accept once”, “Decline”, “Stop asking” |
+| The device in session, when asked for it | a notice that doesn't cover the picture: “Continue the session on {device}?” | “Decline”, “Accept once”, “Always accept” |
+| The old one, during the move | a notice: “{device} is taking over”; picture and sound stay | “Cancel” |
+| The old one, afterwards | the picture goes back into the block, “The session continues on {device}” | “Bring back here”, or “Take back control” if the other no longer answers; home |
+| Another device's home screen | under the computer's name: “In session on {device}” | “Bring back here” first, “Take back control” second |
+| The move didn't happen | “The session didn't move here”, and why | “Take back control”; home |
+
+- **The new one sees an ordinary connection**: the block lights up, the picture opens on its first frame. No connection screen comes back afterwards, not even when the resolution changes.
+- **Nothing sounds like a fault**: a departure and a missed move have the sound of going back, not the one of a failure.
+- **A notice with three answers** gives its whole width to the text; the answers follow below, the main one last.
+- A request that comes to nothing says why, in the session if it is on screen, otherwise on the home screen. A cancellation says nothing.
+
 ### First steps
 
 Done on Mac on 29/12/2026; the other apps follow with their own lot. Texts: `link.start` in `apps/core/src/i18n/ecrans`.
