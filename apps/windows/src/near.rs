@@ -410,13 +410,13 @@ mod tests {
         Station { id: "a".into(), name: "Atelier".into(), print: "sha256:aa".into() }
     }
     fn asked(id: &str, known: bool) -> Asked {
-        Asked { id: id.into(), what: What::Screen, place: Place::Right, from: None, adds: false, known, expires_in: 60 }
+        Asked { id: id.into(), what: What::Screen, place: Place::Right, from: None, adds: false, known, expires_in: 60, stops: Default::default() }
     }
     fn news(ask: Option<Asked>) -> News {
         News { ask, ..serde_json::from_str(r#"{"tag":"t"}"#).unwrap() }
     }
     fn mine(id: &str, state: Stage, ticket: Option<&str>, end: Option<End>) -> Mine {
-        Mine { id: id.into(), what: What::Screen, to: "moi".into(), to_name: "iPad".into(), state, place: Place::Left, end, ticket: ticket.map(str::to_string) }
+        Mine { id: id.into(), what: What::Screen, to: "moi".into(), to_name: "iPad".into(), state, place: Place::Left, end, ticket: ticket.map(str::to_string), image: None }
     }
 
     #[test]
