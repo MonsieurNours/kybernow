@@ -262,6 +262,10 @@ pub enum SessionEvent {
     /// Par le relais : la session finit parce que l'ordinateur n'est pas joignable hors de chez soi (accès coupé dans
     /// Admin, éteint ou en veille, relais muet), juste avant `Status::Ended`. Le texte se choisit par cette erreur.
     RelayError(kybernow_core::relay::RelayError),
+    /// La session continue sur cet appareil.
+    Moved(String),
+    /// Celle d'un autre appareil est à celui-ci, ou n'est pas venue.
+    Passage { failed: bool },
     /// Prêt de l'ordinateur, hôte : la vue du prêt du signe de vie, quand elle change (`None` : rien à dire).
     Lend(Option<crate::app::LendHostView>),
     /// Prêt de l'ordinateur, emprunt : le préavis de 2 minutes (son texte, l'heure de la fin).
@@ -1809,7 +1813,7 @@ fn unseen(app: &App, wins: &Wins) -> bool {
     if os::is_os() { return false }
     if wins.list.iter().all(|w| unsafe { sdl::SDL_GetWindowFlags(w.window) } & (sdl::SDL_WINDOW_HIDDEN | sdl::SDL_WINDOW_MINIMIZED) != 0) { return true }
     // La question ne se pose que si l'app peut devenir un écran, ou en est un : il n'y a alors que sa fenêtre.
-    if app.near_computers().is_empty() || app.sessions.iter().any(|s| s.near.is_none()) {
+    if app.near_computers().is_empty() || !app.near_idle() {
         seen::stop();
         return false;
     }
@@ -3658,6 +3662,10 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
                 }
             }
             if matches!(s.phase, Phase::Ended { error: None })
+                && let Some(why) = app.ended_moved(id)
+            {
+                if let Some(s) = app.session_by_mut(id) { s.phase = Phase::Ended { error: Some(why) } }
+            } else if matches!(app.session_by(id).map(|s| &s.phase), Some(Phase::Ended { error: None }))
                 && let Some(why) = app.ended_elsewhere(id)
             {
                 // Prêté, l'accueil le dira à la place.
@@ -3714,6 +3722,8 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
                 app.focus = if come_back { Target::ComeBack } else { Target::Back };
             }
         }
+        SessionEvent::Moved(to) => app.near_moved(id, &to),
+        SessionEvent::Passage { failed } => app.near_passage(id, failed),
         SessionEvent::Mode(m) => {
             if let Some(l) = lives.get_mut(id) {
                 l.mode = format!("{} × {}", m.width, m.height);
@@ -4600,6 +4610,15 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         Action::NearRelease => for s in app.sessions.iter().filter(|s| s.near.is_some()) {
             if let Some(p) = lives.get(s.id).and_then(|l| l.handle.shared.current_input()) { p.release_all() }
         },
+        Action::OpenPassage { computer, opened } => {
+            app.near.opened();
+            let profile = app.store.host(&computer).map(|h| h.settings.profile);
+            match (kybernow_ui::near_core::opened(&opened), profile) {
+                (Some(o), Some(p)) if app.sessions.is_empty() => open_session(app, lives, wins, tx, &computer, p, None, None, Some((o, true))),
+                // Une session vient de s'ouvrir ici : l'autre garde la sienne.
+                (o, _) => if let Some(o) = o { near::ask(kybernow_ui::near::Ask::Call { computer, call: serde_json::json!({ "call": "stop", "ask": o.near }), then: kybernow_ui::near::Then::Nothing }) },
+            }
+        }
         Action::OpenDisplay { computer, right, opened } => {
             app.near.opened();
             match kybernow_ui::near_core::opened(&opened) {
@@ -4761,9 +4780,11 @@ fn guest_host(found: &share::Found, title: &str) -> crate::model::Host {
 fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<Event>, host: &str, profile: crate::model::Profile, guest: Option<share::Found>, loan: Option<(lend::Loan, crate::app::BorrowSource)>, display: Option<(kybernow_core::near::Opened, bool)>) {
     // Une session sur l'ordinateur de quelqu'un d'autre (invité d'un partage, emprunt) : ni réglages, ni écrans de plus.
     // Un écran en plus n'a rien d'une session à soi non plus : l'image, le pointeur et le clavier.
+    // La session d'un autre appareil qui vient ici est une session à soi, sur un seul écran.
+    let (display, passage) = match display { Some((o, _)) if o.moves() => (None, Some(o)), d => (d, None) };
     let visitor = guest.is_some() || loan.is_some() || display.is_some();
     // Le titre choisi (docs/titres.md), pris dès l'entrée : quoi qu'il arrive ici, il ne s'ouvrira pas une autre fois.
-    let chosen = app.take_title(host).filter(|_| !visitor);
+    let chosen = app.take_title(host).filter(|_| !visitor && passage.is_none());
     if !visitor
         && let Some(id) = app.session_of_host(host).map(|s| s.id)
     {
@@ -4826,7 +4847,7 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
     // d'écrans (son calcul, sur les réglages du flux) ; sans (Steam Deck, salon, KyberNow Link OS), une
     // session à un écran. Une session de plus : les mêmes écrans réduits à « Cet écran » par le cœur, et sa
     // fenêtre.
-    let all = (first && app.multi_screens() && !visitor || !first).then(|| {
+    let all = (first && app.multi_screens() && !visitor && passage.is_none() || !first).then(|| {
         let capabilities = session::capabilities(&h, codec, &app.machine);
         kybernow_core::screens::Screens { custom_resolution: app.one_size(&h), ..screens::core_screens(&devices, window_screen, &h, station_screens(app, &h), capabilities, app.machine.on_battery()) }
     });
@@ -4908,7 +4929,7 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
         Some(w) => w.screen_hdr(),
         None => wins.list[0].screen_hdr(),
     };
-    let handle = session::start(chosen, id, &h, settings.clone(), mode, &app.machine, relative, device, if visitor { None } else { base.clone() }, current, guest.as_ref(), loan.as_ref().map(|(l, _)| l), display.as_ref().map(|(o, _)| o.clone()), if display.is_some() { None } else { screen_hdr }, tx.clone());
+    let handle = session::start(chosen, id, &h, settings.clone(), mode, &app.machine, relative, device, if visitor { None } else { base.clone() }, current, guest.as_ref(), loan.as_ref().map(|(l, _)| l), display.as_ref().map(|(o, _)| o).or(passage.as_ref()).cloned(), if display.is_some() { None } else { screen_hdr }, tx.clone());
     // Lu à la première préparation : la Station réserve la plus grande taille.
     let mut follower = Follower::default();
     if follows {
@@ -4966,6 +4987,7 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
         None => SessionUi::new(id, &h.id, &h.name, profile, light, relative, plan.as_ref().map_or(1, Vec::len)),
     };
     ui.near = display.as_ref().map(|d| d.1);
+    ui.passing = passage.is_some();
     ui.fullscreen = first && app.fullscreen;
     ui.pw_wired = wired;
     (ui.can_follow, ui.follows) = (can_follow, follows);

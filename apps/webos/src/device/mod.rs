@@ -146,6 +146,10 @@ pub enum Event {
     /// Par le relais : la session finit parce que l'ordinateur n'est pas joignable hors de chez soi (accès coupé dans
     /// Admin, éteint ou en veille, relais muet), juste avant `Status::Ended`. Le texte se choisit par cette erreur.
     RelayError(kybernow_core::relay::RelayError),
+    /// La session continue sur cet appareil.
+    Moved(String),
+    /// Celle d'un autre appareil est à celui-ci, ou n'est pas venue.
+    Passage { failed: bool },
     /// Prêt de l'ordinateur, ami : l'emprunt attend l'accord de l'hôte (son prénom).
     BorrowPending { source: crate::app::BorrowSource, host: String },
     /// Prêt de l'ordinateur, ami : le prêt accordé, ou le texte du refus.
@@ -1321,7 +1325,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
             };
             // Un autre appareil a pris la main, ou Admin y a mis fin : la page le dit. Prêté, l'accueil le dira à la place.
             if matches!(s.phase, Phase::Ended { error: None })
-                && let Some(why) = app.ended_elsewhere()
+                && let Some(why) = app.ended_moved().or_else(|| app.ended_elsewhere())
                 && let Some(s) = app.session.as_mut()
             {
                 s.phase = Phase::Ended { error: Some(why) };
@@ -1359,6 +1363,8 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
                 actions.extend(accounts::session_failed(app, &host, &e));
             }
         }
+        Event::Moved(to) => app.near_moved(&to),
+        Event::Passage { failed } => app.near_passage(failed),
         Event::Mode(m) => {
             if let Some(l) = live.as_mut() {
                 let refresh = if m.refresh > 0 { m.refresh } else { l.mode.2 };
@@ -1658,50 +1664,7 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
             app.update = crate::app::UpdateState::Checking;
             jobs::check_update(app.store.app.beta, tx.clone());
         }
-        Action::Connect { host, profile } => {
-            if live.is_some() {
-                return;
-            }
-            let Some(h) = app.store.host(&host).cloned() else { return };
-            if !app.tv.decoder {
-                app.toast(tr("Décodeur du téléviseur introuvable : webOS 5 (2020) au moins", "TV decoder not found: webOS 5 (2020) or later required"));
-                return;
-            }
-            let mode = app.session_mode(&h);
-            let codec = app.codec_for(&h);
-            let device = device_info(&app.store, &app.tv);
-            let hdr = session::HdrAsk::of(app, Some(&h));
-            // Le titre choisi (docs/titres.md), pris ici : il ne s'ouvrira pas une autre fois.
-            let title = app.take_title(&host);
-            let handle = session::start(title, &h, profile, codec, mode, app.tv.refresh, app.net.cap_mbps(), device, None, None, None, hdr, tx.clone());
-            let mut ui = SessionUi::new(&h.id, &h.name, profile, h.settings.game_mode_hint);
-            ui.hdr = app.hdr_ui(&h);
-            // « Manette vue par les jeux » : le choix retenu ; `sync_pads` le redonne à chaque changement.
-            ui.pads_seen = h.settings.pads_seen();
-            handle.session.set_pad_view(kybernow_core::input::PadView::parse(ui.pads_seen).unwrap_or_default());
-            if let Some(d) = app.live.get(&h.id).and_then(|l| l.dualsense) { handle.session.set_pad_station(d) }
-            app.session = Some(ui);
-            app.screen = Screen::Session;
-            app.focus = crate::app::Target::CancelConnect;
-            // « Partager » dans le menu sait ce que l'ordinateur permet : Admin est relu une fois la session partie.
-            jobs::poll(h.clone(), false, tx.clone());
-            *live = Some(Live {
-                handle,
-                guest: false,
-                pointer: None,
-                pointer_hidden: true,
-                started: Instant::now(),
-                latencies: Vec::new(),
-                mbps: Vec::new(),
-                mode,
-                remote: None,
-                game_fullscreen: false,
-                path: crate::app::PathKind::Direct,
-                relay_error: None,
-                hdr: false,
-            });
-            log::info!("session : {} ({}, {} × {} à {} Hz, {codec}, HDR {})", h.name, profile.id(), mode.0, mode.1, mode.2, if hdr.want { "demandé" } else { "non" });
-        }
+        Action::Connect { host, profile } => connect(app, live, tx, &host, profile, None),
         Action::CancelConnect | Action::Disconnect => {
             if let Some(l) = live.as_ref() {
                 if let Some(p) = l.handle.shared.current_input() {
@@ -1912,6 +1875,15 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
         Action::Near(a) => near::ask(a),
         Action::NearLook(on) => near::look(on),
         Action::NearRelease => if let Some(p) = live.as_ref().and_then(|l| l.handle.shared.current_input()) { p.release_all() },
+        Action::OpenPassage { computer, opened } => {
+            app.near.opened();
+            let profile = app.store.host(&computer).map(|h| h.settings.profile);
+            match (kybernow_ui::near_core::opened(&opened), profile) {
+                (Some(o), Some(p)) if live.is_none() && app.session.is_none() && app.tv.decoder => connect(app, live, tx, &computer, p, Some(o)),
+                // Une session vient de s'ouvrir ici : l'autre garde la sienne.
+                (o, _) => if let Some(o) = o { near::ask(kybernow_ui::near::Ask::Call { computer, call: serde_json::json!({ "call": "stop", "ask": o.near }), then: kybernow_ui::near::Then::Nothing }) },
+            }
+        }
         Action::OpenDisplay { computer, right, opened } => {
             app.near.opened();
             match kybernow_ui::near_core::opened(&opened) {
@@ -2037,7 +2009,7 @@ fn connect_guest(app: &mut App, live: &mut Option<Live>, tx: &Sender<Event>, fou
     let codec = app.codec_for(&h);
     let device = device_info(&app.store, &app.tv);
     let caps = session::guest_capabilities(app.tv.av1);
-    let handle = session::start(None, &h, crate::model::Profile::Jeu, codec, mode, app.tv.refresh, app.net.cap_mbps(), device, Some((&found, caps)), None, None, session::HdrAsk::guest(app), tx.clone());
+    let handle = session::start(None, &h, crate::model::Profile::Jeu, codec, mode, app.tv.refresh, app.net.cap_mbps(), device, Some((&found, caps)), None, None, app.tv.av1, session::HdrAsk::guest(app), tx.clone());
     let role = session::role_of(found.joined.role);
     let mut ui = match &found.joined.watch {
         // Regarder : les écrans de l'ordinateur (libellés du cœur), « Écran » si `menu()`, l'écran regardé.
@@ -2070,6 +2042,53 @@ fn borrow_screen(app: &App) -> (u32, u32, u32) {
     (app.tv.panel.0, app.tv.panel.1, app.tv.refresh.min(60))
 }
 
+/// Ouvre la session d'un ordinateur à soi. `passage` : celle d'un autre appareil vient ici (docs/envoyer.md).
+fn connect(app: &mut App, live: &mut Option<Live>, tx: &Sender<Event>, host: &str, profile: crate::model::Profile, passage: Option<kybernow_core::near::Opened>) {
+    if live.is_some() {
+        return;
+    }
+    let Some(h) = app.store.host(host).cloned() else { return };
+    if !app.tv.decoder {
+        app.toast(tr("Décodeur du téléviseur introuvable : webOS 5 (2020) au moins", "TV decoder not found: webOS 5 (2020) or later required"));
+        return;
+    }
+    let mode = app.session_mode(&h);
+    let codec = app.codec_for(&h);
+    let device = device_info(&app.store, &app.tv);
+    let hdr = session::HdrAsk::of(app, Some(&h));
+    // Le titre choisi (docs/titres.md), pris ici : il ne s'ouvrira pas une autre fois.
+    let title = app.take_title(host).filter(|_| passage.is_none());
+    let passing = passage.is_some();
+    let handle = session::start(title, &h, profile, codec, mode, app.tv.refresh, app.net.cap_mbps(), device, None, None, passage, app.tv.av1, hdr, tx.clone());
+    let mut ui = SessionUi::new(&h.id, &h.name, profile, h.settings.game_mode_hint);
+    (ui.hdr, ui.passing) = (app.hdr_ui(&h), passing);
+    // « Manette vue par les jeux » : le choix retenu ; `sync_pads` le redonne à chaque changement.
+    ui.pads_seen = h.settings.pads_seen();
+    handle.session.set_pad_view(kybernow_core::input::PadView::parse(ui.pads_seen).unwrap_or_default());
+    if let Some(d) = app.live.get(&h.id).and_then(|l| l.dualsense) { handle.session.set_pad_station(d) }
+    app.session = Some(ui);
+    app.screen = Screen::Session;
+    app.focus = crate::app::Target::CancelConnect;
+    // « Partager » dans le menu sait ce que l'ordinateur permet : Admin est relu une fois la session partie.
+    jobs::poll(h.clone(), false, tx.clone());
+    *live = Some(Live {
+        handle,
+        guest: false,
+        pointer: None,
+        pointer_hidden: true,
+        started: Instant::now(),
+        latencies: Vec::new(),
+        mbps: Vec::new(),
+        mode,
+        remote: None,
+        game_fullscreen: false,
+        path: crate::app::PathKind::Direct,
+        relay_error: None,
+        hdr: false,
+    });
+    log::info!("session : {} ({}, {} × {} à {} Hz, {codec}, HDR {})", h.name, profile.id(), mode.0, mode.1, mode.2, if hdr.want { "demandé" } else { "non" });
+}
+
 /// Ce téléviseur devient un écran de cet ordinateur (docs/ecran-en-plus.md) : l'image et le pointeur de la Magic Remote, sans
 /// son, sans manette et sans rien garder.
 fn open_display(app: &mut App, live: &mut Option<Live>, tx: &Sender<Event>, computer: &str, right: bool, o: kybernow_core::near::Opened) {
@@ -2077,7 +2096,7 @@ fn open_display(app: &mut App, live: &mut Option<Live>, tx: &Sender<Event>, comp
     let profile = crate::model::Profile::Jeu;
     let mode = (o.display.width, o.display.height, o.display.refresh);
     let (codec, device, hdr) = (app.codec_for(&h), device_info(&app.store, &app.tv), session::HdrAsk::guest(app));
-    let handle = session::start(None, &h, profile, codec, mode, app.tv.refresh, app.net.cap_mbps(), device, None, None, Some(o), hdr, tx.clone());
+    let handle = session::start(None, &h, profile, codec, mode, app.tv.refresh, app.net.cap_mbps(), device, None, None, Some(o), app.tv.av1, hdr, tx.clone());
     let mut ui = SessionUi::new(&h.id, &h.name, profile, false);
     (ui.near, ui.remote_mouse) = (Some(right), true);
     app.session = Some(ui);
@@ -2125,7 +2144,7 @@ fn connect_borrower(app: &mut App, live: &mut Option<Live>, tx: &Sender<Event>, 
     let codec = app.codec_for(&h);
     let device = device_info(&app.store, &app.tv);
     let hdr = session::HdrAsk { want: app.borrowed_hdr_on(&key), screen: app.tv.hdr, decoder: app.tv.hdr_decoder, luminance: app.store.app.hdr_luminance };
-    let handle = session::start(None, &h, crate::model::Profile::Jeu, codec, mode, app.tv.refresh, app.net.cap_mbps(), device, None, Some(&loan), None, hdr, tx.clone());
+    let handle = session::start(None, &h, crate::model::Profile::Jeu, codec, mode, app.tv.refresh, app.net.cap_mbps(), device, None, Some(&loan), None, app.tv.av1, hdr, tx.clone());
     let b = crate::app::BorrowSessionUi::new(loan.borrowed.host_name(), &loan.borrowed.computer, loan.borrowed.until, source);
     let mut ui = SessionUi::borrower(&key, b);
     ui.hdr = app.borrowed_hdr_ui(&key);

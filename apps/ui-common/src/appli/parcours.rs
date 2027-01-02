@@ -62,6 +62,10 @@ impl Ui {
     pub fn step(&self) -> Option<View> {
         self.journey.as_ref().filter(|_| self.mode == Mode::Journey).map(|j| j.view)
     }
+    /// Depuis quand cette page est à l'écran : refaite, elle repart de zéro.
+    pub fn step_since(&self) -> Option<f64> {
+        self.journey.as_ref().map(|j| j.since)
+    }
     /// Ce qui a été tapé ne convient pas : l'erreur se lit, et le champ reprend la main.
     pub fn step_failed(&mut self, error: String) {
         let Some(j) = &mut self.journey else { return };

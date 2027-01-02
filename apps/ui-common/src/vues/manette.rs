@@ -99,10 +99,10 @@ pub fn legend(p: Pad, l: &[Hint]) -> Html {
     html!("<div class=\"lg\"><div class=\"lg-l\" role=\"group\" aria-label=\"{}\">{}</div></div>", tx("linkos.legend.yourControllersButtons"), items)
 }
 
-/// Celle de l'accueil. `off` : l'ordinateur est éteint ; `title` : un titre a le foyer ; `os` : KyberNow Link OS, qui se met
+/// Celle de l'accueil. `main` : ce que fait le bouton principal (`wake`, `connect`, ou `select` pour tout autre) ; `title` : un titre a le foyer ; `os` : KyberNow Link OS, qui se met
 /// en veille.
-pub fn home(p: Pad, off: bool, title: bool, os: bool) -> Html {
-    let mut l = vec![hint(Button::A, if off { "wake" } else { "connect" }), hint(Button::Y, "yourComputer"), hint(Button::X, "add")];
+pub fn home(p: Pad, main: &'static str, title: bool, os: bool) -> Html {
+    let mut l = vec![hint(Button::A, main), hint(Button::Y, "yourComputer"), hint(Button::X, "add")];
     if !os { l.push(hint(Button::Select, "code")) }
     l.push(hint(Button::Sides, "profile"));
     if title { l.push(Hint { long: true, ..hint(Button::A, "holdFavourite") }) }

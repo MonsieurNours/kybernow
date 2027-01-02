@@ -42,7 +42,7 @@ pub(super) fn computer(s: &Session, v: &View) -> Html {
         fold("aj", li(tx("session.common.itsPlace"), "", Some(html!("<div class=\"ks-cc\">{}{}</div>", when(shows_all(), || seg("cote", tx("session.common.itsPlace"), &two, if c.added_left { "g" } else { "d" }, &[], tv)), btn(tx("session.displays.remove"), "retireEcran", "", "", ""))), ""))
     });
     let away = c.elsewhere.as_ref().map(|(w, a)| fold("ail", li(w, &n("session.continueOn.on", &a.name), Some(btn(tx("session.continueOn.bringBackHere"), "reprendFen", "", "", "")), "")));
-    let go = when(has(Fonction::Continuer), || li(tx("session.continueOn.continueOn"), tx("session.continueOn.yourSessionOrJustOne"), Some(btn(tx("session.continueOn.choose"), "sous", "", "", "suite")), ""));
+    let go = when(s.host() && (c.passes || shows_all()), || li(tx("session.continueOn.continueOn"), &if shows_all() { tx("session.continueOn.yourSessionOrJustOne").to_string() } else { crate::near::word("continue_help", &[]) }, Some(btn(tx("session.continueOn.choose"), "sous", "", "", "suite")), ""));
     let full = c.others.iter().filter(|o| o.open).count() >= 3;
     let others: Vec<Html> = c
         .others
@@ -74,9 +74,9 @@ pub(super) fn computer(s: &Session, v: &View) -> Html {
     )
 }
 
-fn choose(s: &Session, act: &str) -> Html {
-    if s.computer.devices.is_empty() { return html!("<p class=\"ks-note\">{}</p>", crate::near::word("nobody", &[])) }
-    let l: Vec<Html> = s.computer.devices.iter().map(|d| html!("<li><button data-a=\"{}\" data-v=\"{}\"{}>{}<b>{}</b>{}</button></li>", act, d.id, when(d.busy, || Html(" disabled=\"\"".into())), ic(d.kind), if d.busy { format!("{} · {}", d.name, crate::near::word("busy", &[])) } else { d.name.clone() }, ic_c("suite", "ks-chv"))).collect();
+fn choose(devices: &[Apparatus], nobody: &str, act: &str) -> Html {
+    if devices.is_empty() { return html!("<p class=\"ks-note\">{}</p>", crate::near::word(nobody, &[])) }
+    let l: Vec<Html> = devices.iter().map(|d| html!("<li><button data-a=\"{}\" data-v=\"{}\"{}>{}<b>{}</b>{}</button></li>", act, d.id, when(d.busy, || Html(" disabled=\"\"".into())), ic(d.kind), if d.busy { format!("{} · {}", d.name, crate::near::word("busy", &[])) } else { d.name.clone() }, ic_c("suite", "ks-chv"))).collect();
     html!("<h3>{}</h3><ul class=\"ks-apps\">{}</ul>", tx("session.addDisplay.whichDevice"), l)
 }
 fn waiting(a: &Apparatus, act: &str) -> Html {
@@ -88,7 +88,7 @@ fn page(v: &View, title: &str, h: Html) -> Html {
 
 /// Un autre appareil devient un écran de cet ordinateur.
 pub(super) fn display(s: &Session, v: &View) -> Html {
-    let h = match s.computer.added.as_ref().filter(|a| a.1) { Some((a, _)) => waiting(a, "annuleEcran"), None => html!("<p class=\"ks-intro\">{}</p>{}{}", n("session.addDisplay.anotherDeviceBecomesADisplay", &s.name), when(!shows_all() && !s.computer.devices.is_empty(), || { let two = [("g".to_string(), tx("session.side.left").to_string()), ("d".to_string(), tx("session.side.right").to_string())]; li(tx("session.common.itsPlace"), "", Some(seg("cote", tx("session.common.itsPlace"), &two, if s.computer.added_left { "g" } else { "d" }, &[], v.tv())), "haut2") }), choose(s, "demandeEcran")) };
+    let h = match s.computer.added.as_ref().filter(|a| a.1) { Some((a, _)) => waiting(a, "annuleEcran"), None => html!("<p class=\"ks-intro\">{}</p>{}{}", n("session.addDisplay.anotherDeviceBecomesADisplay", &s.name), when(!shows_all() && !s.computer.devices.is_empty(), || { let two = [("g".to_string(), tx("session.side.left").to_string()), ("d".to_string(), tx("session.side.right").to_string())]; li(tx("session.common.itsPlace"), "", Some(seg("cote", tx("session.common.itsPlace"), &two, if s.computer.added_left { "g" } else { "d" }, &[], v.tv())), "haut2") }), choose(&s.computer.devices, "nobody", "demandeEcran")) };
     page(v, tx("session.displays.addADisplay"), h)
 }
 
@@ -97,6 +97,8 @@ pub(super) fn continuing(s: &Session, v: &View) -> Html {
     let tv = v.tv();
     let h = match &s.computer.going {
         Some(a) => waiting(a, "annuleEnvoi"),
+        // Envoyer une seule fenêtre n'existe pas (docs/envoyer.md) : la vitrine seule en montre le dessin.
+        None if !shows_all() => html!("<p class=\"ks-intro\">{}</p>{}", crate::near::word("continue_help", &[]), choose(&s.computer.takers, "nobody_session", "envoie")),
         None => {
             let two = [("tout".to_string(), tx("session.continueWhat.theWholeSession").to_string()), ("fen".to_string(), tx("session.continueWhat.oneWindow").to_string())];
             let names: Vec<&str> = s.computer.windows.iter().map(String::as_str).collect();
@@ -104,7 +106,7 @@ pub(super) fn continuing(s: &Session, v: &View) -> Html {
                 "{}{}{}",
                 li(tx("session.common.whatMoves"), "", Some(seg("quoi", tx("session.common.whatMoves"), &two, if v.one_window { "fen" } else { "tout" }, &[], tv)), "haut2"),
                 when(v.one_window, || fold("fen", li(tx("session.common.window"), "", Some(segn("fen", tx("session.common.window"), &names, v.window, tv)), "haut2"))),
-                choose(s, "envoie")
+                choose(&s.computer.devices, "nobody", "envoie")
             )
         }
     };

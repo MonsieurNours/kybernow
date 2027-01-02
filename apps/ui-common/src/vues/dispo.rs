@@ -14,8 +14,6 @@ pub enum Fonction {
     ManetteVue,
     /// 6 : un appareil comme écran en plus.
     EcranEnPlus,
-    /// 7 : continuer la session sur un autre appareil.
-    Continuer,
     /// 8 : l'écran suit la fenêtre.
     CommeLaFenetre,
     /// 10 : l'image reçue d'un ordinateur, agrandie avec netteté.
@@ -69,7 +67,6 @@ pub fn has(f: Fonction) -> bool {
         Fonction::ConnexionDirecte => true,
         Fonction::ManetteVue => true,
         Fonction::EcranEnPlus => DISPLAYS.get(),
-        Fonction::Continuer => false,
         Fonction::CommeLaFenetre => WINDOW.get(),
         Fonction::Agrandissement | Fonction::AgrandissementConsole => UPSCALES.get(),
         Fonction::SansEtreDevant => true,

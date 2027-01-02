@@ -387,7 +387,7 @@ fn told(ui: &mut Ui, app: &App, s: &SessionUi, flow: &mut Flow) {
         if let Some(b) = ui.board.as_mut().filter(|b| b.view.toast.is_none()) { b.arrival(None) }
     }
     let Some(b) = &mut ui.board else { return };
-    b.display_ask(app.near_adds(&s.host).filter(|_| !s.visitor()), &mut flow.near);
+    b.near_notice(kybernow_ui::near::notice(&app.near, &s.host).filter(|_| !s.visitor()), &mut flow.near);
     if s.auto_banner.is_some() && s.auto_banner != flow.network {
         let replies = vec![Reply { text: crate::autotest::again().into(), act: "app", value: "test".into(), main: true }];
         b.toast(Toast { title: crate::autotest::other_network().into(), replies, tone: Tone::Plain, ..note("auto", crate::autotest::other_network_text().into()) }, f64::from(crate::autotest::BANNER_SECONDS) * 1000.0);
@@ -466,7 +466,7 @@ pub fn put(ui: &mut Ui, app: &mut App, flow: &mut Flow) -> Vec<Action> {
     let here = ui.in_session() && ui.board.is_some() && live(s);
     let held = here && ui.holds_input();
     let mut acts = Vec::new();
-    let looks = here && ui.board.as_ref().is_some_and(|b| b.view.open && b.view.sub == Some(kybernow_ui::vues::session::Sub::Display));
+    let looks = here && ui.board.as_ref().is_some_and(|b| b.view.open && b.view.sub.is_some());
     if std::mem::replace(&mut flow.looks, looks) != looks { acts.push(Action::NearLook(looks)) }
     // Ce qui est tenu se relâche chez l'ordinateur, une fois, à l'ouverture.
     if held && !s.held { acts.push(Action::ReleaseAll) }
@@ -701,13 +701,22 @@ fn command(ui: &mut Ui, app: &mut App, c: Command, flow: &mut Flow) -> Vec<Actio
             Vec::new()
         }
         C::Answer(a) if a.starts_with("ecran") => {
-            let (yes, id) = a.split_once(':').unwrap_or_default();
-            app.near_answer(id, if yes == "ecranoui" { kybernow_ui::near::Reply::Once } else { kybernow_ui::near::Reply::No })
+            let l = app.near.answer_notice(&host, &a);
+            app.near_do(l)
         }
         // Un autre appareil devient un écran de cet ordinateur
         C::AddDisplay(d) if !visitor => {
             let left = app.near.left;
             let l = app.near.ask(&host, &d, !left);
+            app.near_do(l)
+        }
+        // La session continue sur un autre appareil
+        C::Continue { device, .. } if !visitor => {
+            let l = app.near.send(&host, &device);
+            app.near_do(l)
+        }
+        C::CancelContinue => {
+            let l = app.near.stop_going(&host);
             app.near_do(l)
         }
         C::CancelDisplay | C::RemoveDisplay => {

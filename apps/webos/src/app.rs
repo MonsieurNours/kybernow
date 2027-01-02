@@ -1210,6 +1210,11 @@ pub struct SessionUi {
     pub pads_report: serde_json::Value,
     pub light: bool,
     /// Finie d'ici : « Se déconnecter », « Annuler », « Rendre l'ordinateur ». Sinon, et depuis quand, d'ailleurs.
+    /// La session d'un autre appareil vient ici (docs/envoyer.md) : elle est encore à lui, puis n'est pas venue.
+    pub passing: bool,
+    pub not_passed: bool,
+    /// Elle est partie chez cet appareil.
+    pub gone_to: Option<String>,
     pub quit: bool,
     pub elsewhere: Option<Instant>,
     /// Prêté, peut-être : sa page attend la réponse de la Station, au plus tard à cette heure.
@@ -1277,6 +1282,9 @@ impl SessionUi {
             light: false,
             quit: false,
             elsewhere: None,
+            passing: false,
+            not_passed: false,
+            gone_to: None,
             lend_wait: None,
             idle: None,
             idle_end: None,
@@ -1288,6 +1296,11 @@ impl SessionUi {
         let mut s = Self::new(key, &crate::model::borrowed_title(&b.host), Profile::Jeu, false);
         s.borrow = Some(b);
         s
+    }
+
+    /// Il n'en reste qu'une page : partie ailleurs, ou jamais venue. L'appareil peut de nouveau recevoir.
+    pub fn passed(&self) -> bool {
+        (self.not_passed || self.gone_to.is_some()) && matches!(self.phase, Phase::Ended { .. })
     }
 
     /// Un état reçu ne change rien à l'écran. Après « Annuler » ou « Se déconnecter », seule la fin compte : des premières images
@@ -1756,6 +1769,8 @@ pub enum Action {
     Near(kybernow_ui::near::Ask),
     /// Ce téléviseur devient un écran de cet ordinateur : ce que le cœur a rendu, pour ouvrir sa session.
     OpenDisplay { computer: String, right: bool, opened: serde_json::Value },
+    /// La session d'un autre appareil vient ici.
+    OpenPassage { computer: String, opened: serde_json::Value },
     /// La liste des appareils prêts se regarde, ou non.
     NearLook(bool),
     /// L'écran en plus se retire : ce qui est appuyé se relâche.

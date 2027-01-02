@@ -426,6 +426,16 @@ impl Platform for WebOsPlatform {
         self.0.send(Event::IdleEnd(crate::app::IdleEndUi { text: v["text"].as_str().unwrap_or_default().into(), come_back: v["come_back"].as_str().map(str::to_string) }));
     }
 
+    fn on_moved(&self, moved: &kybernow_core::near::Moved) {
+        self.0.send(Event::Moved(moved.to.label()));
+    }
+
+    fn on_passage(&self, step: &kybernow_core::passage::Step) {
+        use kybernow_core::passage::Step;
+        // La raison d'un passage manqué est celle de la fin, qui suit.
+        if *step != Step::Watching { self.0.send(Event::Passage { failed: matches!(step, Step::Failed(_)) }) }
+    }
+
     /// L'enregistrement de la session, hôte comme invité (`computer` : le nom de l'ordinateur, pour un invité), quand
     /// il change ; `notice` : l'avis bref de link-ui, montré tel quel.
     fn on_recording(&self, state: &kybernow_core::recording::RecordingState, notice: Option<&str>, computer: Option<&str>) {
@@ -672,7 +682,7 @@ pub fn settings(host: &Host, profile: Profile, codec: &str, mode: (u32, u32, u32
 /// téléviseur : l'écran et l'image sont ceux de l'hôte, jamais de réglage de l'ordinateur ; `host` n'est alors
 /// qu'une enveloppe (nom, adresse, réglages par défaut), absente du magasin.
 #[allow(clippy::too_many_arguments)]
-pub fn start(title: Option<kybernow_ui::titles::TitleRow>, host: &Host, profile: Profile, codec: &str, mode: (u32, u32, u32), refresh: u32, cap_mbps: u32, device: DeviceInfo, guest: Option<(&share::Found, Capabilities)>, loan: Option<&kybernow_core::lend::Loan>, display: Option<kybernow_core::near::Opened>, hdr: HdrAsk, tx: Sender<Event>) -> Handle {
+pub fn start(title: Option<kybernow_ui::titles::TitleRow>, host: &Host, profile: Profile, codec: &str, mode: (u32, u32, u32), refresh: u32, cap_mbps: u32, device: DeviceInfo, guest: Option<(&share::Found, Capabilities)>, loan: Option<&kybernow_core::lend::Loan>, display: Option<kybernow_core::near::Opened>, av1: bool, hdr: HdrAsk, tx: Sender<Event>) -> Handle {
     let (w, h, fps) = mode;
     let clock = Arc::new(MonotonicClock::new());
     let pointer = Arc::new(PointerLayer::new(clock.clone(), true));
@@ -682,7 +692,7 @@ pub fn start(title: Option<kybernow_ui::titles::TitleRow>, host: &Host, profile:
     let surround = (dolby || host.settings.audio == "surround") && ndl::available();
     let audio_channels = match host.settings.audio.as_str() {
         // Le son d'un écran en plus reste où il est.
-        _ if display.is_some() => 0,
+        _ if display.as_ref().is_some_and(|d| !d.moves()) => 0,
         "computer" => 0,
         _ if surround => 6,
         _ => 2,
@@ -796,7 +806,12 @@ pub fn start(title: Option<kybernow_ui::titles::TitleRow>, host: &Host, profile:
     };
     let params = SessionParams { title: title.map(|t| t.id), ..hdr_params(params, hdr) };
     // Ce téléviseur devient un écran de l'ordinateur : le même chemin vers sa Station, et l'écran qu'elle vient de faire.
-    let params = match display { Some(o) => SessionParams::near(params, o), None => params };
+    // La session d'un autre appareil : une session d'hôte ordinaire, qui commence par son image. Tout ce qu'il lit compte.
+    let params = match display {
+        Some(o) if o.moves() => SessionParams { capabilities: Some(hdr_capabilities(guest_capabilities(av1), hdr)), ..SessionParams::passage(params, o) },
+        Some(o) => SessionParams::near(params, o),
+        None => params,
+    };
     let session = Session::start(params, Arc::new(WebOsPlatform(shared.clone())));
     let _ = shared.session.set(Arc::downgrade(&session));
     Handle { shared, session }

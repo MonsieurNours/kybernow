@@ -1,4 +1,4 @@
-//! Les appareils proches (docs/ecran-en-plus.md), tels que l'app les suit : ce que chaque ordinateur annonce, la demande à
+//! Les appareils proches (docs/ecran-en-plus.md, docs/envoyer.md), tels que l'app les suit : ce que chaque ordinateur annonce, la demande à
 //! montrer, les accords gardés ici, ce qui s'ouvre et ce qui finit. Commun à Linux et à LG, sans le cœur : les réponses
 //! arrivent dans ses mots (`near::News`), et ce qu'il faut lui demander part en [`Ask`] (`near_core`).
 
@@ -8,12 +8,40 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use crate::i18n::tr;
+use crate::textes::tx;
 
 /// Un ordinateur qui sait le faire : `during`, pendant une session ouverte sur lui aussi.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Able {
     pub screen: bool,
     pub during: bool,
+    /// La session passe d'un appareil à l'autre ; `passes` : depuis celle d'ici.
+    pub session: bool,
+    pub passes: bool,
+}
+
+impl Able {
+    pub fn any(&self) -> bool {
+        self.screen || self.session
+    }
+}
+
+/// Ce qu'une demande fait : un écran de plus, la session qui vient chez celui qui accepte, ou qui part chez celui qui demande.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum What {
+    #[default]
+    Screen,
+    Session,
+    Bring,
+}
+
+impl What {
+    fn of(v: &Value) -> Option<What> {
+        Some(match text(v, "what") { "screen" => What::Screen, "session" => What::Session, "bring" => What::Bring, _ => return None })
+    }
+    fn word(self) -> &'static str {
+        match self { What::Screen => "screen", What::Session => "session", What::Bring => "bring" }
+    }
 }
 
 /// Un texte du cœur, avec ses noms : « un écran de {computer} » devient « un écran d'Atelier ».
@@ -36,11 +64,21 @@ impl Request {
     /// Ses mots : la question, ce que cela fait, qui le demande.
     pub fn words(&self) -> [String; 3] {
         let who = self.from.as_ref().map(Who::label).unwrap_or_default();
+        let names = [("computer", self.computer_name.as_str()), ("from", who.as_str())];
+        let (title, text) = match self.what {
+            What::Screen => ("ask_screen", if self.right { "ask_screen_right" } else { "ask_screen_left" }),
+            What::Session => ("ask_session", "ask_session_text"),
+            What::Bring => ("ask_bring", "ask_bring_text"),
+        };
         [
-            word("ask_screen", &[("computer", &self.computer_name)]),
-            word(if self.right { "ask_screen_right" } else { "ask_screen_left" }, &[]),
+            word(title, &names),
+            word(text, &names),
             if who.is_empty() { word("ask_here", &[]) } else { word("ask_from", &[("from", &who)]) },
         ]
+    }
+    /// Accepter ouvre quelque chose ici : un écran, ou la session de l'autre.
+    fn opens(&self) -> bool {
+        !self.adds && self.what != What::Bring
     }
 }
 
@@ -82,6 +120,9 @@ pub struct Request {
     /// Un autre appareil veut devenir un écran pendant la session d'ici.
     pub adds: bool,
     pub seconds: u32,
+    pub what: What,
+    /// Ce qui s'arrêtera si la session passe, en toutes lettres.
+    pub stops: Vec<String>,
 }
 
 /// La réponse de la personne.
@@ -100,6 +141,9 @@ pub struct Device {
     pub name: String,
     pub kind: String,
     pub busy: bool,
+    /// Ce qu'il sait recevoir.
+    pub screen: bool,
+    pub session: bool,
 }
 
 /// Ce que cet appareil a demandé à un autre, ou pour lui-même.
@@ -111,23 +155,36 @@ pub struct Mine {
     pub right: bool,
     pub state: String,
     pub end: String,
+    pub what: What,
     ticket: String,
+    /// Le format de la session qui vient.
+    image: Value,
 }
 
 impl Mine {
     fn of(v: &Value) -> Option<Mine> {
-        if text(v, "what") != "screen" { return None }
+        let what = What::of(v)?;
         let id = text(v, "id");
-        (!id.is_empty()).then(|| Mine { id: id.into(), to: text(v, "to").into(), name: text(v, "to_name").into(), right: text(v, "place") != "left", state: text(v, "state").into(), end: text(v, "end").into(), ticket: text(v, "ticket").into() })
+        (!id.is_empty()).then(|| Mine { id: id.into(), to: text(v, "to").into(), name: text(v, "to_name").into(), right: text(v, "place") != "left", state: text(v, "state").into(), end: text(v, "end").into(), ticket: text(v, "ticket").into(), what, image: v["image"].clone() })
+    }
+    fn ended(&self) -> bool {
+        self.state == "ended"
     }
     /// Ce qu'on en dit une fois finie ; rien si c'était voulu d'ici.
-    pub fn ending(&self) -> Option<String> {
-        let key = match self.end.as_str() {
-            "" | "cancelled" => return None,
-            k @ ("refused" | "expired" | "gone" | "left" | "stopped" | "session") => k,
-            _ => "failed",
+    pub fn ending(&self, computer: &str) -> Option<String> {
+        let key = match (self.what, self.end.as_str()) {
+            (_, "" | "cancelled" | "format" | "done") => return None,
+            // Sa propre session a fini : sa fin ordinaire l'a dit.
+            (What::Session, "session") => return None,
+            (What::Bring, "session") => "session_gone",
+            (_, k @ ("refused" | "expired" | "gone" | "left" | "stopped" | "session")) => k,
+            (What::Screen, _) => "failed",
+            (What::Session, _) => "take_failed",
+            (What::Bring, _) => "take_failed_here",
         };
-        Some(word(key, &[("device", &self.name)]))
+        // « Reprendre ici » refusé : la Station ne dit pas qui.
+        let who = if self.name.is_empty() { word("someone", &[]) } else { self.name.clone() };
+        Some(word(key, &[("device", &who), ("computer", computer), ("from", &who)]))
     }
 }
 
@@ -149,6 +206,22 @@ pub struct Extra {
     pub right: bool,
 }
 
+/// L'appareil en session sur un ordinateur, vu d'un autre.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct There {
+    /// `None` : on n'a pas le droit de savoir lequel, seulement de lui demander.
+    pub name: Option<String>,
+}
+
+/// « Reprendre ici », tant que l'autre n'a pas répondu.
+#[derive(Clone, Debug)]
+struct Bring {
+    serial: u32,
+    since: Instant,
+    /// Son numéro, une fois connu de l'ordinateur.
+    id: Option<String>,
+}
+
 /// À demander au cœur, sur un autre fil.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
@@ -165,6 +238,8 @@ pub enum Then {
     Offered { right: bool, turn: u32 },
     /// Un autre appareil a été demandé.
     Asked,
+    /// « Reprendre ici » ; `serial` : ce geste-là, et pas un autre.
+    Brought { serial: u32 },
     Opened { right: bool, turn: u32 },
     Agreements,
     Nothing,
@@ -178,6 +253,8 @@ pub enum Do {
     Knock,
     /// L'écran est fait : ouvrir sa session, avec ce que le cœur a rendu.
     Open { computer: String, right: bool, opened: Value },
+    /// La session d'un autre appareil vient ici : l'ouvrir, comme une session ordinaire.
+    Pass { computer: String, opened: Value },
     /// L'ouverture a commencé sans geste d'ici (accord gardé).
     Begin { computer: String, right: bool },
     /// Un mot bref : l'ordinateur a gardé l'accord.
@@ -208,6 +285,17 @@ pub struct Center {
     pub opening: Option<String>,
     /// Il s'ouvre sans geste d'ici : un accord gardé. L'ordinateur et la place.
     pub begin: Option<(String, bool)>,
+    /// Ce qui s'ouvre est la session d'un autre appareil, pas un écran.
+    pub passes: bool,
+    /// Qui est en session sur chaque ordinateur ; absent : personne, ou rien à lui demander.
+    there: BTreeMap<String, There>,
+    /// Qui prend la suite de la session d'ici : la demande, et l'appareil. Elle reste ici jusqu'à sa première image.
+    takes: BTreeMap<String, (String, String)>,
+    brings: BTreeMap<String, Bring>,
+    /// Les demandes de passer la session que l'on a vues en cours : leur fin se dit.
+    pending: HashSet<String>,
+    /// Les sessions venues ici : leur fin n'est pas celle d'un écran.
+    passages: HashSet<String>,
     /// La place de « Ajouter un écran », gardée d'une fois à l'autre : à gauche.
     pub left: bool,
     pub agreements: BTreeMap<String, Vec<Agreement>>,
@@ -236,12 +324,17 @@ pub struct Center {
     own: HashSet<String>,
     /// Annulée avant que l'on sache son numéro, chez ces ordinateurs.
     loose: HashSet<String>,
+    /// Le numéro de « Reprendre ici ».
+    serial: u32,
     /// Les ordinateurs qui se taisent, depuis quand, et leur nom.
     silent: BTreeMap<String, (Instant, String)>,
 }
 
 /// On n'attend pas plus longtemps un ordinateur qui ne répond plus.
 const PATIENCE: Duration = Duration::from_secs(60);
+
+/// Un double appui ne défait pas ce que le premier vient de faire.
+const GUARD: Duration = Duration::from_millis(500);
 
 const MAX_GIVEN: usize = 64;
 
@@ -279,6 +372,7 @@ impl Center {
         for (id, c) in before.into_iter().filter(|c| !keep.contains_key(&c.0)) { self.silent.entry(id).or_insert((Instant::now(), c.0)); }
         self.devices.retain(|k, _| keep.contains_key(k));
         self.agreements.retain(|k, _| keep.contains_key(k));
+        self.there.retain(|k, _| keep.contains_key(k));
         if self.request.as_ref().is_some_and(|r| !keep.contains_key(&r.computer)) { self.request = None }
     }
     pub fn follows(&self, id: &str) -> bool {
@@ -301,24 +395,34 @@ impl Center {
         self.silent.remove(id);
         let strings = |k: &str| -> Vec<String> { news[k].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(String::from)).collect() };
         if let Some(l) = news["devices"].as_array() {
-            self.devices.insert(id.into(), l.iter().filter(|d| d["can"].as_array().is_some_and(|c| c.iter().any(|w| w == "screen"))).filter_map(|d| {
+            self.devices.insert(id.into(), l.iter().filter_map(|d| {
                 let w = Who::of(d)?;
-                Some(Device { id: w.id.clone(), name: w.label(), kind: text(d, "kind").into(), busy: d["busy"].as_bool().unwrap_or(false) })
+                let can = |k: &str| d["can"].as_array().is_some_and(|c| c.iter().any(|w| w == k));
+                if !can("screen") && !can("session") { return None }
+                Some(Device { screen: can("screen"), session: can("session"), id: w.id.clone(), name: w.label(), kind: text(d, "kind").into(), busy: d["busy"].as_bool().unwrap_or(false) })
             }).collect());
         }
         let mine: Vec<Mine> = news["asked"].as_array().into_iter().flatten().filter_map(Mine::of).collect();
         // La fin d'une demande faite à un autre se dit une fois.
-        let ended: Vec<&Mine> = mine.iter().filter(|m| m.state == "ended" && self.elsewhere(id, m)).collect();
+        let ended: Vec<&Mine> = mine.iter().filter(|m| m.ended() && self.tells(id, m)).collect();
         for m in ended {
-            let known = self.asked.get(id).is_some_and(|l| l.iter().any(|o| o.id == m.id && o.state != "ended"));
-            if known && self.told.insert(m.id.clone()) && let Some(t) = m.ending() { out.push(Do::Problem(t)) }
+            let known = self.pending.remove(&m.id) || self.asked.get(id).is_some_and(|l| l.iter().any(|o| o.id == m.id && !o.ended()));
+            if known && self.told.insert(m.id.clone()) && let Some(t) = m.ending(&name) { out.push(Do::Problem(t)) }
         }
+        self.brings.retain(|c, b| c != id || b.id.is_none() || !mine.iter().any(|m| m.ended() && b.id.as_ref() == Some(&m.id)));
         self.asked.insert(id.into(), mine);
         match news["extra"]["display"].as_u64() {
             Some(d) => { self.extras.insert(id.into(), Extra { display: d as u32, right: text(&news["extra"], "place") != "left" }); }
             None => { self.extras.remove(id); }
         }
-        let now = strings("receiving");
+        let s = &news["session"];
+        let who = Who::of(s).filter(|w| !w.name.is_empty());
+        if who.is_some() || s["can_ask"] == true { self.there.insert(id.into(), There { name: who.map(|w| w.label()) }); } else { self.there.remove(id); }
+        match news["watched"].as_array().into_iter().flatten().find(|w| matches!(What::of(w), Some(What::Session | What::Bring))) {
+            Some(w) => { self.takes.insert(id.into(), (text(w, "id").into(), text(w, "name").into())); }
+            None => { self.takes.remove(id); }
+        }
+        let now: Vec<String> = strings("receiving").into_iter().filter(|r| !self.passages.contains(r)).collect();
         if self.receiving.get(id).is_some_and(|l| !l.is_empty() && !l.iter().any(|x| now.contains(x))) { out.push(Do::End(id.into())) }
         for l in strings("leaving") {
             if now.contains(&l) && self.warned.insert(l) { out.push(Do::Leaving(id.into())) }
@@ -327,12 +431,17 @@ impl Center {
         let ask = &news["ask"];
         let key = text(ask, "id").to_string();
         // Ce que l'app ne sait pas encore faire ne se montre pas : la demande s'éteint seule.
-        if !key.is_empty() && text(ask, "what") == "screen" && !self.answered.contains(&key) {
-            let r = Request { id: key.clone(), computer: id.into(), computer_name: name, from: Who::of(&ask["from"]), right: text(ask, "place") != "left", adds: ask["adds"].as_bool().unwrap_or(false), seconds: ask["expires_in"].as_u64().unwrap_or(60).clamp(1, 60) as u32 };
+        if let Some(what) = What::of(ask).filter(|_| !key.is_empty() && !self.answered.contains(&key)) {
+            let stops = ask["stops"].as_array().into_iter().flatten().filter_map(Value::as_str).filter(|s| matches!(*s, "share" | "recording")).map(|s| word(&format!("stops_{s}"), &[])).collect();
+            let r = Request { what, stops, id: key.clone(), computer: id.into(), computer_name: name, from: Who::of(&ask["from"]), right: text(ask, "place") != "left", adds: ask["adds"].as_bool().unwrap_or(false), seconds: ask["expires_in"].as_u64().unwrap_or(60).clamp(1, 60) as u32 };
             let covered = !self.asks && ask["known"].as_bool().unwrap_or(false) && !print.is_empty() && self.given.iter().any(|g| g.0 == self.paper(&print, &r));
             if covered {
                 self.answered.insert(key);
-                if !r.adds { out.push(Do::Begin { computer: id.into(), right: r.right }); self.start(id); self.begin = Some((id.into(), r.right)) }
+                if r.opens() {
+                    out.push(Do::Begin { computer: id.into(), right: r.right });
+                    self.prepares(&r, &mut out);
+                    if !self.passes { self.begin = Some((id.into(), r.right)) }
+                }
                 out.push(self.reply(&r, Reply::Always));
             } else if self.request.as_ref().is_none_or(|o| o.computer == id) {
                 if self.request.as_ref().is_none_or(|o| o.id != r.id) { self.request = Some(r); out.push(Do::Knock) }
@@ -343,7 +452,18 @@ impl Center {
         out
     }
 
+    /// La réponse est oui : ce qu'elle ouvre se prépare.
+    fn prepares(&mut self, r: &Request, out: &mut Vec<Do>) {
+        if r.what == What::Session {
+            // Une seule chose à la fois : ce qui s'ouvrait s'arrête aussi chez son ordinateur.
+            out.extend(self.drop_opening());
+            self.own.insert(r.id.clone());
+        }
+        self.start(&r.computer);
+        self.passes = r.what == What::Session;
+    }
     fn start(&mut self, id: &str) {
+        self.passes = false;
         (self.opening, self.begin, self.since) = (Some(id.into()), None, Some(Instant::now()));
         self.turn += 1;
         self.waits = self.name(id);
@@ -351,7 +471,7 @@ impl Center {
     }
     /// La session de l'écran a pris la suite.
     pub fn opened(&mut self) {
-        (self.opening, self.begin, self.since, self.mine) = (None, None, None, None);
+        (self.opening, self.begin, self.since, self.mine, self.passes) = (None, None, None, None, false);
     }
     /// Le numéro de la préparation en cours.
     pub fn turn(&self) -> u32 {
@@ -360,6 +480,10 @@ impl Center {
     /// Cette demande est faite à un autre appareil. Tant qu'une proposition d'ici n'a pas son numéro, on ne le sait pas.
     fn elsewhere(&self, computer: &str, m: &Mine) -> bool {
         !self.own.contains(&m.id) && self.opening.as_deref() != Some(computer) && !self.loose.contains(computer)
+    }
+    /// La fin de cette demande se dit : elle est partie d'ici. Une session reçue dit la sienne elle-même.
+    fn tells(&self, computer: &str, m: &Mine) -> bool {
+        match m.what { What::Screen => self.elsewhere(computer, m), What::Session => !self.own.contains(&m.id), What::Bring => true }
     }
     /// Cette réponse est celle de la préparation en cours.
     fn awaits(&self, computer: &str, turn: u32) -> bool {
@@ -383,6 +507,12 @@ impl Center {
             self.opened();
             out.push(Do::Problem(word("failed", &[("device", &self.waits)])));
         }
+        // « Reprendre ici » que l'ordinateur ne connaît plus, ou qui se tait : on ne l'attend pas davantage.
+        let forgotten: Vec<String> = self.brings.iter().filter(|(c, b)| now.saturating_duration_since(b.since) >= PATIENCE && (self.silent.contains_key(*c) || !self.computers.contains_key(*c) || !self.asked.get(*c).is_some_and(|l| l.iter().any(|m| b.id.as_ref() == Some(&m.id))))).map(|(c, _)| c.clone()).collect();
+        for c in forgotten {
+            out.extend(self.stop_bring(&c, None));
+            out.push(Do::Problem(word("expired", &[("device", &self.name(&c))])));
+        }
         let lost: Vec<(String, String)> = self.silent.iter().filter(|s| past(s.1.0)).map(|s| (s.0.clone(), s.1.1.clone())).collect();
         for (c, name) in lost {
             self.silent.remove(&c);
@@ -392,14 +522,14 @@ impl Center {
         out
     }
     fn paper(&self, print: &str, r: &Request) -> Given {
-        (print.into(), r.from.as_ref().map_or(String::new(), |f| f.id.clone()), if r.adds { "adds" } else { "display" }.into())
+        (print.into(), r.from.as_ref().map_or(String::new(), |f| f.id.clone()), match r.what { What::Session => "receive", What::Bring => "give", What::Screen if r.adds => "adds", What::Screen => "display" }.into())
     }
     fn call(&self, computer: &str, call: Value, then: Then) -> Do {
         Do::Ask(Ask::Call { computer: computer.into(), call, then })
     }
     fn reply(&self, r: &Request, a: Reply) -> Do {
         let word = match a { Reply::Once => "once", Reply::Always => "always", Reply::No => "no", Reply::Never => "never" };
-        self.call(&r.computer, json!({ "call": "answer", "ask": r.id, "reply": word }), Then::Answered { yes: !r.adds && matches!(a, Reply::Once | Reply::Always), turn: self.turn, kept: None })
+        self.call(&r.computer, json!({ "call": "answer", "ask": r.id, "reply": word }), Then::Answered { yes: r.opens() && matches!(a, Reply::Once | Reply::Always), turn: self.turn, kept: None })
     }
 
     /// La personne répond à la demande `id`, celle qu'elle a lue : une autre arrivée à cet instant reste à montrer.
@@ -416,7 +546,7 @@ impl Center {
             self.given.push((p.clone(), json!({ "computer": print, "computer_name": name, "from": from, "use": p.2 })));
             out.push(Do::Keep);
         }
-        if !r.adds && matches!(a, Reply::Once | Reply::Always) { self.start(&r.computer) }
+        if r.opens() && matches!(a, Reply::Once | Reply::Always) { self.prepares(&r, &mut out) }
         let mut d = self.reply(&r, a);
         if let Do::Ask(Ask::Call { then: Then::Answered { kept, .. }, .. }) = &mut d && a == Reply::Always { *kept = Some(r.kept()) }
         out.push(d);
@@ -432,9 +562,75 @@ impl Center {
     pub fn ask(&mut self, computer: &str, device: &str, right: bool) -> Vec<Do> {
         vec![self.call(computer, json!({ "call": "ask", "to": device, "what": "screen", "place": side(right) }), Then::Asked)]
     }
+    /// « Continuer sur… » : la session d'ici passe à cet appareil.
+    pub fn send(&mut self, computer: &str, device: &str) -> Vec<Do> {
+        vec![self.call(computer, json!({ "call": "ask", "to": device, "what": "session" }), Then::Asked)]
+    }
+    /// L'appareil à qui on l'a proposée, tant qu'il n'a pas répondu.
+    pub fn going(&self, computer: &str) -> Option<&Mine> {
+        self.asked.get(computer)?.iter().rev().find(|m| m.what == What::Session && matches!(m.state.as_str(), "waiting" | "accepted") && !self.own.contains(&m.id))
+    }
+    pub fn stop_going(&mut self, computer: &str) -> Vec<Do> {
+        self.going(computer).map(|m| m.id.clone()).map(|id| self.stop_ask(computer, &id)).into_iter().collect()
+    }
+    /// « {appareil} prend la suite » : la demande, et son nom.
+    pub fn takes(&self, computer: &str) -> Option<&(String, String)> {
+        self.takes.get(computer)
+    }
+    /// L'appareil en session sur cet ordinateur.
+    pub fn there(&self, computer: &str) -> Option<&There> {
+        self.there.get(computer)
+    }
+    /// La session d'ici vient de partir chez cet appareil. Les nouvelles de l'ordinateur diront ensuite s'il y est encore.
+    pub fn moved(&mut self, computer: &str, device: &str) {
+        self.takes.remove(computer);
+        self.there.insert(computer.into(), There { name: Some(device.into()) });
+    }
+    /// « Reprendre ici » : à l'appareil en session, quel qu'il soit. Ce n'est pas un écran que l'on prépare.
+    pub fn bring(&mut self, computer: &str, now: Instant) -> Vec<Do> {
+        if self.brings.contains_key(computer) || !self.computers.contains_key(computer) { return Vec::new() }
+        self.serial += 1;
+        self.brings.insert(computer.into(), Bring { serial: self.serial, since: now, id: None });
+        vec![self.call(computer, json!({ "call": "ask", "what": "bring" }), Then::Brought { serial: self.serial })]
+    }
+    /// On attend sa réponse. Son nom n'est donné qu'une fois d'accord ; l'accueil le connaît peut-être déjà.
+    pub fn bringing(&self, computer: &str) -> bool {
+        self.brings.contains_key(computer)
+    }
+    /// « Annuler » ; `now` : un geste, qu'un double appui sur « Reprendre ici » n'a pas fait à sa place.
+    pub fn stop_bring(&mut self, computer: &str, now: Option<Instant>) -> Vec<Do> {
+        if now.is_some_and(|n| self.brings.get(computer).is_some_and(|b| n.saturating_duration_since(b.since) < GUARD)) { return Vec::new() }
+        // Sans numéro encore, sa réponse la rend.
+        self.brings.remove(computer).and_then(|b| b.id).map(|id| self.stop_ask(computer, &id)).into_iter().collect()
+    }
+    fn stop_ask(&mut self, computer: &str, id: &str) -> Do {
+        self.told.insert(id.into());
+        self.pending.remove(id);
+        self.answered.insert(format!("jeton:{id}"));
+        self.call(computer, json!({ "call": "stop", "ask": id }), Then::Nothing)
+    }
+    /// L'app part (cachée, verrouillée, en veille) : rien de ce qui arrive ensuite ne s'ouvre, et les ordinateurs le savent.
+    pub fn leave(&mut self) -> Vec<Do> {
+        self.request = None;
+        self.there.clear();
+        let mut out = self.drop_opening();
+        for c in self.brings.keys().cloned().collect::<Vec<_>>() { out.extend(self.stop_bring(&c, None)) }
+        out
+    }
+    /// La réponse à un avis de session ([`notice`]).
+    pub fn answer_notice(&mut self, computer: &str, value: &str) -> Vec<Do> {
+        let (what, id) = value.split_once(':').unwrap_or_default();
+        match what {
+            "ecranoui" => self.answer(id, Reply::Once),
+            "ecrantoujours" => self.answer(id, Reply::Always),
+            "ecrannon" => self.answer(id, Reply::No),
+            "ecranstop" => vec![self.stop_ask(computer, id)],
+            _ => Vec::new(),
+        }
+    }
     /// L'attente, ou l'écran, demandé à un autre appareil.
     pub fn current(&self, computer: &str) -> Option<&Mine> {
-        self.asked.get(computer)?.iter().rev().find(|m| m.state != "ended" && self.elsewhere(computer, m))
+        self.asked.get(computer)?.iter().rev().find(|m| m.what == What::Screen && !m.ended() && self.elsewhere(computer, m))
     }
     pub fn stop(&mut self, computer: &str) -> Vec<Do> {
         let Some(m) = self.current(computer).cloned() else { return Vec::new() };
@@ -458,6 +654,10 @@ impl Center {
     pub fn answered(&mut self, computer: &str, then: Then, reply: &Value) -> Vec<Do> {
         let value = &reply["value"];
         if reply["code"] != 0 {
+            if let Then::Brought { serial } = then {
+                if self.brings.get(computer).is_none_or(|b| b.serial != serial) { return Vec::new() }
+                self.brings.remove(computer);
+            }
             let turn = match then { Then::Answered { yes: true, turn, .. } | Then::Offered { turn, .. } | Then::Opened { turn, .. } => Some(turn), _ => None };
             let lost = turn.is_some_and(|t| !self.awaits(computer, t));
             if lost { self.loose.remove(computer); }
@@ -483,7 +683,7 @@ impl Center {
                     return out;
                 }
                 self.opened();
-                out.extend(m.ending().map(Do::Problem));
+                out.extend(m.ending(&self.name(computer)).map(Do::Problem));
                 out
             }
             Then::Opened { right, turn } => {
@@ -491,18 +691,30 @@ impl Center {
                     self.loose.remove(computer);
                     return vec![self.call(computer, json!({ "call": "stop", "ask": text(value, "near") }), Then::Nothing)];
                 }
+                if self.passes {
+                    // La suite se lit dans sa session.
+                    self.passages.insert(text(value, "near").into());
+                    self.told.insert(text(value, "near").into());
+                    return vec![Do::Pass { computer: computer.into(), opened: value.clone() }];
+                }
                 vec![Do::Open { computer: computer.into(), right, opened: value.clone() }]
             }
             Then::Asked => {
-                if let Some(m) = Mine::of(value) {
-                    let l = self.asked.entry(computer.into()).or_default();
-                    if !l.iter().any(|o| o.id == m.id) { l.push(m) }
-                }
-                Vec::new()
+                let Some(m) = Mine::of(value) else { return Vec::new() };
+                self.named(computer, m)
+            }
+            Then::Brought { serial } => {
+                let Some(m) = Mine::of(value) else { self.brings.remove(computer); return Vec::new() };
+                // Annulée, ou l'app partie pendant la réponse : rien ne s'ouvre, et l'ordinateur le sait.
+                let Some(b) = self.brings.get_mut(computer).filter(|b| b.serial == serial) else { return if m.ended() { Vec::new() } else { vec![self.stop_ask(computer, &m.id)] } };
+                b.id = Some(m.id.clone());
+                let mut out = self.named(computer, m);
+                out.extend(self.granted());
+                out
             }
             Then::Agreements => {
                 let name = self.name(computer);
-                let l: Vec<Agreement> = value.as_array().into_iter().flatten().filter(|a| a["given"].as_bool().unwrap_or(false) && matches!(text(a, "use"), "display" | "adds")).map(|a| Agreement { id: text(a, "id").into(), computer: computer.into(), computer_name: name.clone(), from: Who::of(&a["other"]), usage: text(a, "use").into(), never: a["never"].as_bool().unwrap_or(false) }).collect();
+                let l: Vec<Agreement> = value.as_array().into_iter().flatten().filter(|a| a["given"].as_bool().unwrap_or(false) && matches!(text(a, "use"), "display" | "adds" | "receive" | "give")).map(|a| Agreement { id: text(a, "id").into(), computer: computer.into(), computer_name: name.clone(), from: Who::of(&a["other"]), usage: text(a, "use").into(), never: a["never"].as_bool().unwrap_or(false) }).collect();
                 let print = self.computers.get(computer).map(|c| c.1.clone()).unwrap_or_default();
                 let (owed, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.dropped).into_iter().partition(|d| d.0 == print);
                 self.dropped = rest;
@@ -519,16 +731,50 @@ impl Center {
     }
     fn open(&mut self, computer: &str, m: &Mine, right: bool) -> Do {
         self.answered.insert(format!("jeton:{}", m.id));
-        self.call(computer, json!({ "call": "open", "ticket": m.ticket }), Then::Opened { right, turn: self.turn })
+        let mut call = json!({ "call": "open", "ticket": m.ticket });
+        // Le format d'une session se vérifie avant d'ouvrir (`near_core`).
+        if m.what != What::Screen { call["mine"] = json!({ "id": m.id, "what": m.what.word(), "state": "accepted", "image": m.image }) }
+        self.call(computer, call, Then::Opened { right, turn: self.turn })
+    }
+    /// L'ordinateur a nommé une demande faite à un autre. Ce que ses nouvelles en disaient déjà vaut : un refus très rapide se dit.
+    fn named(&mut self, computer: &str, m: Mine) -> Vec<Do> {
+        let l = self.asked.entry(computer.into()).or_default();
+        let now = match l.iter_mut().find(|o| o.id == m.id) {
+            Some(o) => {
+                if o.ticket.is_empty() && !o.ended() { (o.ticket, o.image) = (m.ticket, m.image) }
+                o.clone()
+            }
+            None => { l.push(m.clone()); m }
+        };
+        if !now.ended() {
+            if now.what != What::Screen { self.pending.insert(now.id); }
+            return Vec::new();
+        }
+        self.brings.retain(|c, b| c != computer || b.id.as_ref() != Some(&now.id));
+        if !self.told.insert(now.id.clone()) { return Vec::new() }
+        now.ending(&self.name(computer)).map(Do::Problem).into_iter().collect()
+    }
+    /// « Reprendre ici » accepté : la session vient.
+    fn brought(&mut self) -> Vec<Do> {
+        let Some((c, m)) = self.brings.iter().find_map(|(c, b)| Some((c.clone(), self.asked.get(c)?.iter().find(|m| b.id.as_ref() == Some(&m.id) && !m.ticket.is_empty())?.clone()))) else { return Vec::new() };
+        self.brings.remove(&c);
+        let mut out = self.drop_opening();
+        self.start(&c);
+        self.passes = true;
+        self.mine = Some(m.id.clone());
+        out.push(self.open(&c, &m, true));
+        out
     }
     /// L'appareil en session a accepté : le jeton est dans les nouvelles.
     pub fn granted(&mut self) -> Vec<Do> {
+        let came = self.brought();
+        if !came.is_empty() { return came }
         let Some(c) = self.opening.clone() else { return Vec::new() };
         let Some(m) = self.mine.as_ref().and_then(|id| self.asked.get(&c)?.iter().find(|m| m.id == *id)).cloned() else { return Vec::new() };
-        if m.state == "ended" {
+        if m.ended() {
             if !self.told.insert(m.id.clone()) { return Vec::new() }
             self.opened();
-            return m.ending().map(Do::Problem).into_iter().collect();
+            return m.ending(&self.name(&c)).map(Do::Problem).into_iter().collect();
         }
         if m.ticket.is_empty() || self.answered.contains(&format!("jeton:{}", m.id)) { return Vec::new() }
         vec![self.open(&c, &m, m.right)]
@@ -599,11 +845,17 @@ pub fn of_row(c: &Center, key: &str) -> Option<String> {
 pub fn fill(c: &Center, computer: &str, able: Able, size: (u32, u32), screens: usize, m: &mut crate::vues::session::Computer) {
     use crate::vues::session::Apparatus;
     let kind = |k: &str| match k { "phone" => "phone", "tablet" => "tablet", "tv" => "tv", _ => "laptop" };
+    if able.passes {
+        m.passes = true;
+        let l = c.devices.get(computer);
+        m.takers = l.into_iter().flatten().filter(|d| d.session).map(|d| Apparatus { id: d.id.clone(), name: d.name.clone(), kind: kind(&d.kind), busy: d.busy }).collect();
+        m.going = c.going(computer).map(|a| Apparatus { id: a.to.clone(), name: a.name.clone(), kind: l.into_iter().flatten().find(|d| d.id == a.to).map_or("laptop", |d| kind(&d.kind)), busy: false });
+    }
     if !able.during { return }
     m.adds = true;
     if m.displays.is_empty() { m.displays = (0..screens.max(1)).map(|i| if i == 0 { size } else { (0, 0) }).collect() }
     let known = c.devices.get(computer);
-    m.devices = known.into_iter().flatten().map(|d| Apparatus { id: d.id.clone(), name: d.name.clone(), kind: kind(&d.kind), busy: d.busy }).collect();
+    m.devices = known.into_iter().flatten().filter(|d| d.screen).map(|d| Apparatus { id: d.id.clone(), name: d.name.clone(), kind: kind(&d.kind), busy: d.busy }).collect();
     m.added_left = c.left;
     if let Some(a) = c.current(computer) {
         let seen = known.into_iter().flatten().find(|d| d.id == a.to).map_or("laptop", |d| kind(&d.kind));
@@ -620,10 +872,38 @@ fn side(right: bool) -> &'static str {
     if right { "right" } else { "left" }
 }
 
-/// Le mot d'une demande arrivée en session, son détail et son nom (« Accepter », « Refuser »).
-pub fn adds(r: &Request) -> (String, String, [&'static str; 2]) {
+/// Ce que l'appareil en session apprend des autres, sans que l'image soit couverte. Une réponse : son texte, sa valeur pour
+/// [`Center::answer_notice`], et si c'est la principale.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Notice {
+    pub id: String,
+    pub icon: &'static str,
+    pub title: String,
+    pub text: String,
+    pub replies: Vec<(String, String, bool)>,
+    /// `None` : tant que cela dure.
+    pub seconds: Option<u32>,
+}
+
+pub fn notice(c: &Center, computer: &str) -> Option<Notice> {
+    if let Some((id, name)) = c.takes(computer) {
+        return Some(Notice { id: format!("suite:{id}"), icon: "suite", title: word("moves_title", &[("device", name)]), text: word("moves_text", &[]), replies: vec![(tx("session.addDisplay.cancel").into(), format!("ecranstop:{id}"), false)], seconds: None });
+    }
+    let r = c.request.as_ref().filter(|r| r.computer == computer && !r.opens())?;
+    let reply = |text: &str, what: &str, main| (text.to_string(), format!("{what}:{}", r.id), main);
+    if r.what == What::Bring {
+        let [title, text, _] = r.words();
+        let q = |k: &str| tx(&format!("link.titles.request.{k}"));
+        return Some(Notice {
+            id: r.id.clone(), icon: "suite", title, text: [vec![text], r.stops.clone()].concat().join(" "), seconds: Some(r.seconds),
+            replies: vec![reply(tr("Refuser", "Decline"), "ecrannon", false), reply(q("toujours"), "ecrantoujours", false), reply(q("une"), "ecranoui", true)],
+        });
+    }
     let who = r.from.as_ref().map(Who::label).unwrap_or_default();
-    (word("adds_title", &[("device", &who)]), word("adds_text", &[("computer", &r.computer_name)]), [tr("Accepter", "Accept"), tr("Refuser", "Decline")])
+    Some(Notice {
+        id: r.id.clone(), icon: "ecranplus", title: word("adds_title", &[("device", &who)]), text: word("adds_text", &[("computer", &r.computer_name)]), seconds: Some(r.seconds),
+        replies: vec![reply(tr("Refuser", "Decline"), "ecrannon", false), reply(tr("Accepter", "Accept"), "ecranoui", true)],
+    })
 }
 
 #[cfg(test)]
@@ -925,7 +1205,7 @@ mod tests {
     #[test]
     fn un_mot_inconnu_ou_une_fonction_pas_encore_la_ne_montrent_rien() {
         let mut c = center();
-        assert!(c.heard("a", Some(&json!({ "ask": { "id": "z", "what": "session" } }))).is_empty() && c.request.is_none());
+        assert!(c.heard("a", Some(&json!({ "ask": { "id": "z", "what": "window" } }))).is_empty() && c.request.is_none());
         assert!(c.heard("b", Some(&ask(false, "right"))).is_empty(), "un ordinateur que l'on ne suit pas");
     }
 
@@ -946,5 +1226,181 @@ mod tests {
         assert_eq!(c.accepted().iter().map(|a| a.1.as_str()).collect::<Vec<_>>(), ["iPad"]);
         let out = c.revoke("g");
         assert!(out[0] == Do::Keep && called(&out[1]).0["call"] == "drop" && c.given()["given"].as_array().unwrap().is_empty() && c.accepted().is_empty());
+    }
+
+    // « Continuer sur… » et « Reprendre ici » (docs/envoyer.md).
+
+    fn session(id: &str, what: &str, state: &str, more: Value) -> Value {
+        let mut v = json!({ "id": id, "what": what, "to": "k", "to_name": "iPad", "state": state });
+        v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        v
+    }
+    fn calls(l: &[Do]) -> Vec<(&str, &str)> {
+        l.iter().filter_map(|d| if let Do::Ask(Ask::Call { call, .. }) = d { Some((call["call"].as_str().unwrap(), call["ask"].as_str().unwrap_or(""))) } else { None }).collect()
+    }
+    fn brought(c: &mut Center) -> Then {
+        called(&c.bring("a", Instant::now())[0]).1.clone()
+    }
+
+    #[test]
+    fn une_session_recue_s_ouvre_ici() {
+        let mut c = center();
+        c.heard("a", Some(&json!({ "ask": { "id": "q", "what": "session", "from": { "id": "k", "name": "Mac" }, "stops": ["share", "recording", "plus tard"], "expires_in": 60 } })));
+        let r = c.request.clone().unwrap();
+        assert!(r.words()[0].contains("Continuer la session ici") && r.words()[1].contains("Mac") && r.stops.len() == 2, "{r:?}");
+        let out = c.answer("q", Reply::Always);
+        assert!(c.passes && c.begin.is_none() && c.given()["given"][0]["use"] == "receive", "{out:?}");
+        let then = called(out.last().unwrap()).1.clone();
+        let out = c.answered("a", then, &ok(session("q", "session", "accepted", json!({ "ticket": "t", "image": { "codec": "hevc" } }))));
+        let open = out.iter().find(|d| matches!(d, Do::Ask(_))).unwrap();
+        assert_eq!(called(open).0, &json!({ "call": "open", "ticket": "t", "mine": { "id": "q", "what": "session", "state": "accepted", "image": { "codec": "hevc" } } }));
+        assert!(matches!(&c.answered("a", called(open).1.clone(), &ok(json!({ "near": "q" })))[0], Do::Pass { .. }));
+        c.opened();
+        // Elle est ici : ni un écran qui finit, ni une demande d'ici dont la fin se dit.
+        c.heard("a", Some(&json!({ "receiving": ["q"], "asked": [session("q", "session", "open", json!({}))] })));
+        assert!(c.heard("a", Some(&json!({ "receiving": [], "asked": [session("q", "session", "ended", json!({ "end": "failed" }))] }))).is_empty());
+        assert!(c.going("a").is_none() && c.current("a").is_none());
+    }
+
+    /// Une image que cet appareil ne lit pas (`near_core`) : rien ne s'ouvre, et la raison se dit.
+    #[test]
+    fn une_session_illisible_le_dit() {
+        let mut c = center();
+        c.heard("a", Some(&json!({ "ask": { "id": "q", "what": "session" } })));
+        c.answer("q", Reply::Once);
+        let turn = c.turn();
+        let out = c.answered("a", Then::Opened { right: true, turn }, &json!({ "code": 1, "kind": "format", "error": "illisible" }));
+        assert!(said(&out) == ["illisible"] && c.opening.is_none() && !c.passes);
+    }
+
+    /// « Reprendre ici » n'a pas de `to` : ce n'est pas un écran que l'on prépare, et rien d'autre ne l'arrête.
+    #[test]
+    fn reprendre_ici_n_est_pas_un_ecran() {
+        let mut c = center();
+        c.heard("a", Some(&json!({ "session": { "id": "k", "name": "iPad" } })));
+        assert_eq!(c.there("a").unwrap().name.as_deref(), Some("iPad"));
+        let out = c.bring("a", Instant::now());
+        assert_eq!(called(&out[0]).0, &json!({ "call": "ask", "what": "bring" }));
+        assert!(c.opening.is_none() && c.bringing("a") && c.bring("a", Instant::now()).is_empty(), "une seule demande à la fois");
+        let then = called(&out[0]).1.clone();
+        let waits = session("b", "bring", "waiting", json!({ "to": "", "to_name": "" }));
+        assert!(c.answered("a", then, &ok(waits.clone())).is_empty());
+        c.heard("a", Some(&json!({ "asked": [waits] })));
+        // L'attente d'un écran, abandonnée, ni le temps ne l'arrêtent : l'ordinateur la connaît toujours.
+        assert!(c.drop_opening().is_empty() && c.stop("a").is_empty() && c.tick(Instant::now() + Duration::from_secs(61)).is_empty() && c.bringing("a"));
+        c.heard("a", Some(&json!({ "asked": [session("b", "bring", "accepted", json!({ "ticket": "t" }))] })));
+        let out = c.granted();
+        assert!(calls(&out) == [("open", "")] && c.passes && c.opening.as_deref() == Some("a") && !c.bringing("a"), "{out:?}");
+        assert!(c.granted().is_empty(), "une seule fois");
+    }
+
+    /// Oubliée par l'ordinateur, ou muet : une minute, pas plus.
+    #[test]
+    fn reprendre_ici_ne_s_attend_pas_sans_fin() {
+        let mut c = center();
+        let then = brought(&mut c);
+        c.answered("a", then, &ok(session("b", "bring", "waiting", json!({}))));
+        c.heard("a", Some(&json!({ "asked": [] })));
+        assert!(c.tick(Instant::now() + Duration::from_secs(50)).is_empty());
+        assert!(said(&c.tick(Instant::now() + Duration::from_secs(61))).len() == 1 && !c.bringing("a"));
+    }
+
+    /// Un refus plus rapide que la réponse, et un refus dans la réponse : dit une fois, sans nom.
+    #[test]
+    fn un_refus_tres_rapide_se_dit() {
+        let no = session("b", "bring", "ended", json!({ "end": "refused", "to_name": "" }));
+        for early in [true, false] {
+            let mut c = center();
+            let then = brought(&mut c);
+            let mut out = Vec::new();
+            if early { out.extend(c.heard("a", Some(&json!({ "asked": [no.clone()] })))); assert!(out.is_empty()) }
+            out.extend(c.answered("a", then, &ok(if early { session("b", "bring", "waiting", json!({})) } else { no.clone() })));
+            out.extend(c.heard("a", Some(&json!({ "asked": [no.clone()] }))));
+            assert!(said(&out).len() == 1 && said(&out)[0].contains("l’appareil en session") && !c.bringing("a"), "{early} : {out:?}");
+            // « Continuer sur… » de même.
+            let mut c = center();
+            let no = session("s", "session", "ended", json!({ "end": "refused" }));
+            let mut out = if early { c.heard("a", Some(&json!({ "asked": [no.clone()] }))) } else { Vec::new() };
+            out.extend(c.answered("a", Then::Asked, &ok(if early { session("s", "session", "waiting", json!({})) } else { no.clone() })));
+            out.extend(c.heard("a", Some(&json!({ "asked": [no] }))));
+            assert!(said(&out).len() == 1 && said(&out)[0].contains("iPad"), "{early} : {out:?}");
+        }
+    }
+
+    /// L'app part : avant la réponse, avec le jeton en route, ou pendant l'ouverture. Rien ne s'ouvre, la demande est rendue.
+    #[test]
+    fn partie_rien_ne_s_ouvre() {
+        let yes = session("b", "bring", "accepted", json!({ "ticket": "t" }));
+        // Avant la réponse.
+        let mut c = center();
+        let then = brought(&mut c);
+        assert!(c.leave().is_empty() && !c.bringing("a"));
+        assert_eq!(calls(&c.answered("a", then, &ok(yes.clone()))), [("stop", "b")]);
+        // Elle attend, puis le jeton arrive au retour.
+        let mut c = center();
+        let then = brought(&mut c);
+        c.answered("a", then, &ok(session("b", "bring", "waiting", json!({}))));
+        assert_eq!(calls(&c.leave()), [("stop", "b")]);
+        c.heard("a", Some(&json!({ "asked": [yes.clone()] })));
+        assert!(c.granted().is_empty() && c.opening.is_none());
+        // Pendant l'ouverture.
+        let mut c = center();
+        let then = brought(&mut c);
+        let out = c.answered("a", then, &ok(yes));
+        let then = called(&out[0]).1.clone();
+        assert_eq!(calls(&c.leave()), [("stop", "b")]);
+        assert_eq!(calls(&c.answered("a", then, &ok(json!({ "near": "b" })))), [("stop", "b")]);
+        // Une session acceptée ici, de même.
+        let mut c = center();
+        c.heard("a", Some(&json!({ "ask": { "id": "q", "what": "session" } })));
+        let then = called(&c.answer("q", Reply::Once)[0]).1.clone();
+        c.leave();
+        assert_eq!(calls(&c.answered("a", then, &ok(session("q", "session", "accepted", json!({ "ticket": "t" }))))), [("stop", "q")]);
+    }
+
+    #[test]
+    fn annuler_n_est_pas_un_double_appui() {
+        let mut c = center();
+        let now = Instant::now();
+        let then = called(&c.bring("a", now)[0]).1.clone();
+        c.answered("a", then, &ok(session("b", "bring", "waiting", json!({}))));
+        assert!(c.stop_bring("a", Some(now + Duration::from_millis(200))).is_empty() && c.bringing("a"));
+        assert!(calls(&c.stop_bring("a", Some(now + Duration::from_secs(1)))) == [("stop", "b")] && !c.bringing("a"));
+        assert!(said(&c.heard("a", Some(&json!({ "asked": [session("b", "bring", "ended", json!({ "end": "cancelled" }))] })))).is_empty());
+    }
+
+    /// L'appareil en session : à qui on la demande, puis qui la prend.
+    #[test]
+    fn en_session_on_repond_puis_elle_part() {
+        let mut c = center();
+        c.heard("a", Some(&json!({ "ask": { "id": "q", "what": "bring", "from": { "id": "k", "name": "iPad" }, "stops": ["share"], "expires_in": 60 } })));
+        let n = notice(&c, "a").unwrap();
+        assert!(n.title.contains("iPad") && n.text.contains("partage") && n.replies.len() == 3 && n.replies[2].2 && n.replies.iter().filter(|r| r.2).count() == 1, "{n:?}");
+        let out = c.answer_notice("a", &n.replies[1].1);
+        assert!(called(out.last().unwrap()).0["reply"] == "always" && c.opening.is_none() && c.given()["given"][0]["use"] == "give");
+        c.heard("a", Some(&json!({ "watched": [{ "id": "q", "what": "bring", "name": "iPad" }] })));
+        let n = notice(&c, "a").unwrap();
+        assert!(n.title == "iPad prend la suite" && n.seconds.is_none());
+        assert_eq!(calls(&c.answer_notice("a", &n.replies[0].1)), [("stop", "q")]);
+        c.moved("a", "iPad");
+        assert!(notice(&c, "a").is_none() && c.there("a").is_some());
+        c.heard("a", Some(&json!({})));
+        assert!(c.there("a").is_none(), "il ne répond plus : personne à qui demander");
+    }
+
+    #[test]
+    fn continuer_sur_un_appareil_qui_sait_recevoir() {
+        let mut c = center();
+        c.heard("a", Some(&json!({ "devices": [{ "id": "k", "name": "iPad", "kind": "tablet", "can": ["screen", "session"] }, { "id": "v", "name": "Vieux", "can": ["screen"] }, { "id": "w", "name": "Web", "can": ["live"] }] })));
+        let able = Able { screen: true, during: true, session: true, passes: true };
+        let fills = |c: &Center, able| { let mut m = Default::default(); fill(c, "a", able, (0, 0), 1, &mut m); m };
+        let m: crate::vues::session::Computer = fills(&c, able);
+        assert!(m.passes && m.takers.len() == 1 && m.devices.len() == 2);
+        assert!(!fills(&c, Able { passes: false, ..able }).passes, "une Station qui ne le sait pas n'en dit rien");
+        assert_eq!(called(&c.send("a", "k")[0]).0, &json!({ "call": "ask", "to": "k", "what": "session" }));
+        c.answered("a", Then::Asked, &ok(session("s", "session", "waiting", json!({}))));
+        assert_eq!(fills(&c, able).going.unwrap().kind, "tablet");
+        assert!(fills(&c, able).added.is_none(), "ce n'est pas un écran");
+        assert_eq!(calls(&c.stop_going("a")), [("stop", "s")]);
     }
 }

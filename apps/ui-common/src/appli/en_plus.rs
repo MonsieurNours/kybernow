@@ -21,18 +21,24 @@ pub struct NearSeen {
 impl Ui {
     /// Met l'accueil d'accord avec les demandes. `free` : aucune session.
     pub fn follow_near(&mut self, c: &crate::near::Center, seen: &mut NearSeen, free: bool) {
-        let r = c.request.as_ref().filter(|r| !r.adds && free);
+        let r = c.request.as_ref().filter(|r| !r.adds && r.what != crate::near::What::Bring && free);
         if r.map(|r| &r.id) != seen.ask.as_ref() {
             // Sans réponse d'ici, elle s'en va : annulée là-bas, ou expirée.
             if seen.ask.take().is_some() && self.ask.as_ref().is_some_and(|a| a.told.is_some()) { self.close(Kind::Request) }
             if let Some(r) = r && self.mode == Mode::Home && self.top().is_none_or(|k| k != Kind::Notice) && self.dawning().is_none() {
                 self.close_all();
                 seen.ask = Some(r.id.clone());
-                self.asked(Ask { id: r.id.clone(), display: true, computer: r.computer.clone(), from: String::new(), told: Some((r.right, r.words(), r.seconds)) });
+                self.asked(Ask { id: r.id.clone(), display: r.what == crate::near::What::Screen, stops: r.stops.clone(), computer: r.computer.clone(), from: String::new(), told: Some((r.right, r.words(), r.seconds)) });
             }
         }
         // Un accord gardé : l'écran se prépare sans question.
         if let Some((id, right)) = c.begin.clone() && c.opening.is_some() && self.mode == Mode::Home { self.start_display(id, right) }
+        // La session d'un autre appareil vient ici : une connexion ordinaire.
+        if c.passes && let Some(id) = c.opening.as_deref() && self.mode == Mode::Home {
+            let name = self.world.machines.iter().find(|m| m.id == id).map_or(String::new(), |m| m.name.clone());
+            self.close_all();
+            self.connecting_as(id, &name);
+        }
     }
 
     /// Cet ordinateur peut être choisi dans « Utiliser cet appareil comme écran ».
@@ -153,23 +159,22 @@ impl Ui {
 }
 
 impl Board {
-    /// Un autre appareil demande à devenir un écran : l'avis attend sa réponse, et s'en va avec la demande. `seen` : celle
-    /// qu'il montre déjà.
-    pub fn display_ask(&mut self, r: Option<&crate::near::Request>, seen: &mut Option<String>) {
+    /// Ce que l'appareil en session apprend des autres (`near::notice`) : l'avis attend sa réponse, et s'en va avec la demande.
+    /// `seen` : celui qu'il montre déjà.
+    pub fn near_notice(&mut self, n: Option<crate::near::Notice>, seen: &mut Option<String>) {
         use crate::vues::session::{Reply, Toast, Tone};
-        if r.map(|r| &r.id) == seen.as_ref() { return }
+        if n.as_ref().map(|n| &n.id) == seen.as_ref() { return }
         let toast = self.view.toast.as_ref().filter(|t| !t.motion.closing);
-        let ours = toast.is_some_and(|t| t.replies.iter().any(|r| r.value.starts_with("ecranoui:")));
+        let ours = toast.is_some_and(|t| t.replies.iter().any(|r| r.value.starts_with("ecran")));
         if seen.take().is_some() && ours { self.quiet() }
-        let Some(r) = r else { return };
+        let Some(n) = n else { return };
         // Un avis qui attend déjà une réponse la garde.
         if self.view.toast.as_ref().is_some_and(|t| !t.motion.closing && !t.replies.is_empty()) { return }
-        *seen = Some(r.id.clone());
-        let (title, text, [yes, no]) = crate::near::adds(r);
-        let r_id = r.id.clone();
+        *seen = Some(n.id);
         self.asks_now();
-        let reply = |text: &str, value: &str, main| Reply { text: text.into(), act: "app", value: format!("{value}:{}", r_id), main };
-        self.sounds.push("knock");
-        self.toast(Toast { icon: "ecranplus", title, text, combo: None, replies: vec![reply(no, "ecrannon", false), reply(yes, "ecranoui", true)], tone: Tone::Plain, place: "", motion: Default::default(), swap: None }, f64::from(r.seconds) * 1000.0);
+        let replies = n.replies.into_iter().map(|(text, value, main)| Reply { text, act: "app", value, main }).collect();
+        // Le départ de la session n'est pas une question : rien ne frappe.
+        if n.seconds.is_some() { self.sounds.push("knock") }
+        self.toast(Toast { icon: n.icon, title: n.title, text: n.text, combo: None, replies, tone: Tone::Plain, place: "", motion: Default::default(), swap: None }, f64::from(n.seconds.unwrap_or(60)) * 1000.0);
     }
 }

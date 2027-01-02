@@ -28,7 +28,7 @@ pub fn start(tx: Sender<Event>) {
 /// À chaque tour de boucle. `unseen` : toutes les fenêtres de l'app sont cachées ou réduites.
 pub fn turn(app: &mut App, unseen: bool, device: impl FnOnce(&App) -> DeviceInfo) -> Vec<Action> {
     // Une session ordinaire réduite reste un appareil occupé, que l'on peut joindre.
-    let only = app.sessions.iter().all(|s| s.near.is_some());
+    let only = app.near_idle();
     let locked = super::lock::locked();
     app.near.asks = locked.is_none();
     let mut acts = app.near_hide(unseen && only || locked == Some(true) || app.screen == crate::app::Screen::Standby);
@@ -44,7 +44,7 @@ pub fn turn(app: &mut App, unseen: bool, device: impl FnOnce(&App) -> DeviceInfo
             Followed { id: h.id.clone(), path, make: Box::new(move || if away { super::accounts::admin(&host, true) } else { super::accounts::console_of(&host) }) }
         }).collect();
         let m = &app.machine;
-        desk.present(l, device(app), (m.display.0, m.display.1, m.refresh.max(30)), app.near_free());
+        desk.present(l, device(app), (m.display.0, m.display.1, m.refresh.max(30)), app.near_free(), super::session::guest_capabilities(m));
     });
     acts
 }

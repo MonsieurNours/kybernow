@@ -665,6 +665,16 @@ impl Platform for LinuxPlatform {
         self.0.send(SessionEvent::IdleEnd(crate::app::IdleEndUi { text: v["text"].as_str().unwrap_or_default().into(), come_back: v["come_back"].as_str().map(str::to_string) }));
     }
 
+    fn on_moved(&self, moved: &kybernow_core::near::Moved) {
+        self.0.send(SessionEvent::Moved(moved.to.label()));
+    }
+
+    fn on_passage(&self, step: &kybernow_core::passage::Step) {
+        use kybernow_core::passage::Step;
+        // La raison d'un passage manqué est celle de la fin, qui suit.
+        if *step != Step::Watching { self.0.send(SessionEvent::Passage { failed: matches!(step, Step::Failed(_)) }) }
+    }
+
     fn on_recording(&self, state: &kybernow_core::recording::RecordingState, notice: Option<&str>, computer: Option<&str>) {
         self.0.send(SessionEvent::Recording { state: recording_ui(state, computer), notice: notice.map(str::to_string) });
     }
@@ -965,7 +975,7 @@ pub fn start(title: Option<crate::titles::TitleRow>, id: SessionId, host: &Host,
         hw: m.hw_decoders(),
         hw_backend: m.hw_backend(),
         // Ni l'invité d'un partage ni l'emprunteur n'ont de presse-papiers.
-        clipboard: (host.settings.clipboard && guest.is_none() && loan.is_none() && display.is_none()).then(|| Arc::new(Clipboard::new())),
+        clipboard: (host.settings.clipboard && guest.is_none() && loan.is_none() && display.as_ref().is_none_or(|o| o.moves())).then(|| Arc::new(Clipboard::new())),
         audio: Mutex::new(None),
         silenced: Arc::new(AtomicBool::new(false)),
         key_hook: Mutex::new(None),
@@ -1070,7 +1080,12 @@ pub fn start(title: Option<crate::titles::TitleRow>, id: SessionId, host: &Host,
     };
     params.title = title.map(|t| t.id);
     // Cet appareil devient un écran de l'ordinateur : le même chemin vers sa Station, et l'écran qu'elle vient de faire.
-    if let Some(o) = display { params = SessionParams::near(params, o) }
+    // La session d'un autre appareil : une session d'hôte ordinaire, qui commence par son image. Tout ce qu'il lit compte.
+    match display {
+        Some(o) if o.moves() => params = SessionParams { capabilities: Some(guest_capabilities(m)), ..SessionParams::passage(params, o) },
+        Some(o) => params = SessionParams::near(params, o),
+        None => {}
+    }
     let platform = Arc::new(LinuxPlatform(shared.clone()));
     let session = match screens {
         Some(screens) => Session::start_with_screens(params, screens, platform),
