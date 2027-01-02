@@ -61,6 +61,8 @@ struct App {
     first: AtomicBool,
     sound: AtomicU32,
     ended: AtomicBool,
+    /// Il regarde seulement, depuis son accueil : il peut encore recevoir.
+    looking: AtomicBool,
     folder: String,
     file: Mutex<Option<std::fs::File>>,
 }
@@ -100,6 +102,7 @@ impl App {
     fn start(self: &Arc<Self>, params: SessionParams) {
         self.first.store(false, Ordering::Relaxed);
         self.ended.store(false, Ordering::Relaxed);
+        self.looking.store(params.is_near(), Ordering::Relaxed);
         let session = Session::start(params, Arc::new(Shared(self.clone())));
         *self.session.lock().unwrap() = Arc::downgrade(&session);
         *self.held.lock().unwrap() = Some(session);
@@ -108,7 +111,7 @@ impl App {
 
     /// Libre, il peut recevoir ; en session, il répond seulement pour la sienne.
     fn present(&self) {
-        let busy = self.held.lock().unwrap().is_some() && !self.ended.load(Ordering::Relaxed);
+        let busy = self.held.lock().unwrap().is_some() && !self.ended.load(Ordering::Relaxed) && !self.looking.load(Ordering::Relaxed);
         if let Some(h) = self.device.lock().unwrap().as_ref() {
             let hello = Hello { can: if busy { vec![] } else { vec![What::Session, What::Live] }, ..h.hello.clone() };
             if let Some(w) = &h.watch {
@@ -367,7 +370,7 @@ fn main() {
         count: Mutex::default(),
         first: AtomicBool::new(false),
         sound: AtomicU32::new(0),
-        ended: AtomicBool::new(false),
+        looking: AtomicBool::new(false), ended: AtomicBool::new(false),
         folder: folder.clone(),
         file: Mutex::default(),
     });
@@ -384,7 +387,7 @@ fn main() {
         audio_channels: env("KN_SON").parse().unwrap_or(if what == "session" { 2 } else { 0 }),
         direct: false,
         virtual_display: env("KN_VIRTUEL") != "0",
-        settings: StreamSettings { codec: Codec::Hevc, yuv444: false, ..StreamSettings::for_profile(Profile::Bureau, caps) },
+        settings: StreamSettings { codec: Codec::parse(&env("KN_CODEC")).unwrap_or(Codec::Hevc), yuv444: false, ..StreamSettings::for_profile(Profile::Bureau, caps) },
         auto_reconnect: true,
         gamepad_xbox360: true,
         clipboard: false,
@@ -410,7 +413,7 @@ fn main() {
                 app.say(format!("par le relais {}", route.server.split('#').next().unwrap_or_default()));
                 (Arc::new(console.with_relay(Some(route.clone()))), SessionParams { route: Route::Relay(route), ..params })
             };
-            let hello = Hello { device: DeviceInfoEq(params.device.clone()), screen: None, can: vec![What::Session] };
+            let hello = Hello { device: DeviceInfoEq(params.device.clone()), screen: None, can: vec![What::Session, What::Live] };
             *app.device.lock().unwrap() = Some(Home { console: console.clone(), params: params.clone(), hello: hello.clone(), watch: None, news: News::default(), done: vec![] });
             let watch = Watch::start(vec![Computer { id: "1".into(), console }], hello, Arc::new(Ears(Arc::downgrade(&app))));
             watch.look(true);

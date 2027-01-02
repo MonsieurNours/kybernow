@@ -40,8 +40,8 @@ extension NearDesk {
         // En arrière-plan ou verrouillé, l'appareil ne se propose plus, et un écran en cours s'arrête.
         NearSight(NearSight.touch(), away: { [weak self] in self?.leave($0) }, end: { [weak app] in if let s = app?.session, s.near != nil { s.end() } }).store(in: &watchers)
         #if DEBUG
-        // Une démonstration ne se présente à personne : ce qu'elle montre est posé.
-        if app.store.demo { return center.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watchers) }
+        // Une démonstration ne se présente à personne, sauf à la Station d'essai déclarée : ce qu'elle montre est posé.
+        if app.store.demo, RealNetwork.trial == nil { return center.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watchers) }
         #endif
         begin([app.$session.map { _ in () }.eraseToAnyPublisher(), app.$consoleSession.map { _ in () }.eraseToAnyPublisher()])
     }
