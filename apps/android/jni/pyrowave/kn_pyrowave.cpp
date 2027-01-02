@@ -1123,10 +1123,7 @@ void close_locked(kn_pw_session *s)
 	VkDevice d = s->g->device;
 	vkDeviceWaitIdle(d);
 	destroy_planes(s);
-	if (s->making.joinable())
-		s->making.join();
 	s->enlarge.destroy();
-	s->shaders.destroy();
 	destroy_swapchain(s);
 	destroy_sampler(s);
 	if (s->pipeline)
@@ -1151,6 +1148,10 @@ void close_locked(kn_pw_session *s)
 		vkDestroySurfaceKHR(s->g->instance, s->surface, nullptr);
 	if (s->window)
 		ANativeWindow_release(s->window);
+	// Les nuanceurs encore en préparation ne retiennent pas la surface : elle est déjà rendue.
+	if (s->making.joinable())
+		s->making.join();
+	s->shaders.destroy();
 	delete s;
 }
 } // namespace
