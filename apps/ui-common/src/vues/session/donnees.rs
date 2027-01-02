@@ -127,6 +127,8 @@ pub struct Image {
     pub upscale_failed: bool,
     /// Éteint parce que l'appareil est sur batterie ; la personne n'a rien choisi.
     pub upscale_battery: bool,
+    /// L'image est en HDR : elle reste étirée, et la ligne le dit.
+    pub upscale_hdr: bool,
     /// L'image reçue : taille, images par seconde. L'écran d'ici.
     pub size: (u32, u32),
     pub fps: u32,
@@ -176,6 +178,7 @@ impl Default for Image {
             sharpness: 40,
             upscale_failed: false,
             upscale_battery: false,
+            upscale_hdr: false,
             size: (1920, 1080),
             fps: 60,
             screen: (1920, 1080),
@@ -318,10 +321,14 @@ pub struct Apparatus {
     pub id: String,
     pub name: String,
     pub kind: &'static str,
+    /// Déjà pris ailleurs : il se voit, sans se choisir.
+    pub busy: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Computer {
+    /// Sa Station prend un autre appareil comme écran pendant cette session.
+    pub adds: bool,
     /// Ses écrans : la taille de chacun ; celui que l'on voit.
     pub displays: Vec<(u32, u32)>,
     pub shown: usize,

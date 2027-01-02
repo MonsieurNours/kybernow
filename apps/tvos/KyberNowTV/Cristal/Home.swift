@@ -372,8 +372,8 @@ private struct TVHeader: View {
         HStack(spacing: 6 * u) {
             TVItem(title: Ecran.link("tv.home.add"), id: "add", focus: focus, icon: .plus, look: .bar) { app.add() }
             if shows("join"), !console { TVItem(title: Ecran.link("tv.home.join"), id: "join", focus: focus, icon: .code, look: .bar) { app.join() } }
-            if Available.extraDisplay, shows("ecran"), !console {
-                TVItem(title: Ecran.link("titles.useAsDisplay.court"), id: "ecran", focus: focus, icon: .ecranplus, look: .bar, label: Ecran.link("titles.useAsDisplay.menu")) {}
+            if app.near.usable, shows("ecran"), !console {
+                TVItem(title: Ecran.link("titles.useAsDisplay.court"), id: "ecran", focus: focus, icon: .ecranplus, look: .bar, label: Ecran.link("titles.useAsDisplay.menu")) { app.near.offering = true }
             }
             TVItem(title: Ecran.link("tv.home.settings"), id: "settings-app", focus: focus, icon: .reglages, look: .bar) { app.screen = .appSettings }
             if shows("compte") {

@@ -149,10 +149,12 @@ struct Game {
     play: Option<Arc<Play>>,
     /// Par une Station : le signe de vie tient tant que la partie dure.
     remote: Option<Box<Remote>>,
-    haptics: Option<Haptics>,
+    haptics: Option<PadSound>,
     last_stats: Instant,
     /// La barre ou le menu ouverts : la console reçoit une manette au repos.
     captured: bool,
+    /// L'agrandissement a reçu ses réglages.
+    upscaling: bool,
 }
 
 /// Ce que l'app tient des consoles, à côté des sessions d'ordinateur.
@@ -260,6 +262,11 @@ impl Runtime {
         dirty
     }
 
+    /// L'agrandissement de la partie `id`.
+    pub fn enlarge(&self, id: SessionId) -> Option<&kybernow_core::enlarge::Enlarge> {
+        self.game.as_ref().filter(|g| g.id == id)?.shared.as_ref().map(|s| &s.enlarge)
+    }
+
     fn game_tick(&mut self, app: &mut App, wins: &mut Wins) -> bool {
         let Some(g) = self.game.as_mut() else { return false };
         let mut dirty = false;
@@ -304,6 +311,14 @@ impl Runtime {
                 }
                 latest.give_back(f);
             }
+        }
+        // L'agrandissement suit les réglages de la console, la partie ouverte ; l'image en place se redessine.
+        if let (Some(shared), Some(si)) = (g.shared.clone(), app.sessions.iter().position(|s| s.id == id)) {
+            let c = app.store.console(&g.host_id).filter(|_| app.machine.upscales);
+            let set = c.map(|c| (c.settings.upscale_choice(), crate::ps::UPSCALE, c.settings.sharpness));
+            let redraw = super::set_upscale(app, si, &shared.enlarge, &mut g.upscaling, set, &mut dirty);
+            let w = wins.app();
+            if w.session == Some(id) && (redraw || w.video.settled()) { (w.present, dirty) = (true, true) }
         }
         // Les commandes de la partie prennent la souris : elle est rendue.
         if app.session_by(id).is_some_and(|s| s.held && s.relative) {
@@ -504,7 +519,7 @@ impl Runtime {
             unsafe { sdl::SDL_SetWindowKeyboardGrab(wins.app().window, 1) };
         }
         let cancel = Arc::new(AtomicBool::new(false));
-        self.game = Some(Game { id, host_id: c.host_id.clone(), account: pairing.account.clone(), cancel: cancel.clone(), shared: None, play: None, remote: None, haptics: None, last_stats: Instant::now(), captured: false });
+        self.game = Some(Game { id, host_id: c.host_id.clone(), account: pairing.account.clone(), cancel: cancel.clone(), shared: None, play: None, remote: None, haptics: None, last_stats: Instant::now(), captured: false, upscaling: false });
         // Les Stations qui voient la console, joignables par le relais (hors de chez soi).
         let stations: Vec<((String, bool), String, Admin)> = app
             .store
@@ -558,7 +573,7 @@ impl Runtime {
         }));
         // Vibrations HD : la carte son d'une DualSense branchée en USB.
         if pads.dualsense_usb() {
-            g.haptics = Haptics::open();
+            g.haptics = Some(PadSound::retain());
         }
         g.shared = Some(shared);
         g.play = Some(play);
@@ -1192,20 +1207,78 @@ pub fn key_names() -> HashMap<u16, String> {
 
 // MARK: - Vibrations HD
 
-/// La carte son d'une DualSense branchée en USB, ouverte avec quatre voies : les vibrations HD y vont (voies 3 et 4).
+/// La carte son d'une DualSense branchée en USB, tenue par une partie ou par une session d'ordinateur
+/// (docs/dualsense.md, « Son de la manette ») ; une seule pour toutes : le cœur n'a qu'un anneau.
+pub struct PadSound(());
+
+/// Ceux qui la tiennent, et la carte son quand elle est là.
+static PAD_SOUND: std::sync::Mutex<(usize, Option<Haptics>)> = std::sync::Mutex::new((0, None));
+
+impl PadSound {
+    pub fn retain() -> PadSound {
+        let mut s = PAD_SOUND.lock().unwrap();
+        s.0 += 1;
+        if s.1.is_none() {
+            s.1 = Haptics::open();
+        }
+        PadSound(())
+    }
+
+    /// Une carte son branchée, ou débranchée (celle qui était ouverte sous ce numéro).
+    pub fn changed(gone: Option<u32>) {
+        let mut s = PAD_SOUND.lock().unwrap();
+        match gone {
+            Some(device) => {
+                s.1.take_if(|h| h.device == device);
+            }
+            None if s.0 > 0 && s.1.is_none() => s.1 = Haptics::open(),
+            None => {}
+        }
+    }
+}
+
+impl Drop for PadSound {
+    fn drop(&mut self) {
+        let mut s = PAD_SOUND.lock().unwrap();
+        s.0 -= 1;
+        if s.0 == 0 {
+            s.1 = None;
+        }
+    }
+}
+
+/// La carte son ouverte, avec quatre voies : haut-parleur (1 et 2), vibrations HD (3 et 4).
 struct Haptics {
     device: u32,
 }
 
+/// Une DualSense virtuelle est branchée à ce PC : celle de sa Station, pour quelqu'un qui joue ici à
+/// distance (`vhci_hcd`, docs/dualsense.md). Sa carte son porte le nom d'une vraie, et SDL ne dit rien
+/// d'autre : lui jouer le son d'une session le renverrait à l'appareil de l'autre. `usb` : `/sys/bus/usb/devices`.
+fn station_pad_here(usb: &std::path::Path) -> bool {
+    let sony = |d: &std::path::Path| {
+        let says = |file: &str| std::fs::read_to_string(d.join(file)).unwrap_or_default().trim().to_ascii_lowercase();
+        says("idVendor") == "054c" && matches!(says("idProduct").as_str(), "0ce6" | "0df2")
+    };
+    std::fs::read_dir(usb).into_iter().flatten().flatten().any(|d| {
+        let d = d.path();
+        sony(&d) && d.canonicalize().is_ok_and(|real| real.components().any(|c| c.as_os_str().to_string_lossy().starts_with("vhci_hcd")))
+    })
+}
+
 impl Haptics {
     fn open() -> Option<Haptics> {
+        if station_pad_here(std::path::Path::new("/sys/bus/usb/devices")) {
+            log::info!("DualSense : la Station de ce PC en présente une à ses jeux : vibrations simples");
+            return None;
+        }
         let n = unsafe { sdl::SDL_GetNumAudioDevices(0) };
         let name = (0..n.max(0)).filter_map(|i| unsafe {
             let p = sdl::SDL_GetAudioDeviceName(i, 0);
             (!p.is_null()).then(|| CStr::from_ptr(p).to_string_lossy().into_owned())
         }).find(|n| n.contains("DualSense"));
         let Some(name) = name else {
-            log::info!("PlayStation : pas de carte son de DualSense : vibrations simples");
+            log::info!("DualSense : pas de carte son de DualSense : vibrations simples");
             return None;
         };
         let want = sdl::SDL_AudioSpec { freq: 48_000, format: sdl::AUDIO_F32SYS, channels: 4, silence: 0, samples: 256, padding: 0, size: 0, callback: Some(fill_haptics), userdata: std::ptr::null_mut() };
@@ -1218,18 +1291,18 @@ impl Haptics {
             unsafe { sdl::SDL_OpenAudioDevice(cname.as_ptr(), 0, &want, &mut have, 4) }
         };
         if dev == 0 {
-            log::warn!("PlayStation : carte son de la DualSense « {name} » impossible ({})", sdl::error());
+            log::warn!("DualSense : carte son de la DualSense « {name} » impossible ({})", sdl::error());
             return None;
         }
         if have.channels < 4 {
             unsafe { sdl::SDL_CloseAudioDevice(dev) };
-            log::warn!("PlayStation : la carte son de la DualSense n'a que {} voies (profil « Surround 4.0 » à choisir) : vibrations simples", have.channels);
+            log::warn!("DualSense : la carte son de la DualSense n'a que {} voies (profil « Surround 4.0 » à choisir) : vibrations simples", have.channels);
             return None;
         }
         CHANNELS.store(have.channels as usize, Ordering::Relaxed);
         dualsense::hd_haptics().set_output(true);
         unsafe { sdl::SDL_PauseAudioDevice(dev, 0) };
-        log::info!("PlayStation : vibrations HD par « {name} » ({} voies, {} Hz)", have.channels, have.freq);
+        log::info!("DualSense : vibrations HD par « {name} » ({} voies, {} Hz)", have.channels, have.freq);
         Some(Haptics { device: dev })
     }
 }
@@ -1333,6 +1406,27 @@ mod tests {
     use super::*;
     use crate::app::Layout;
     use crate::model::Store;
+
+    #[test]
+    fn la_dualsense_de_la_station_de_ce_pc() {
+        let root = std::env::temp_dir().join(format!("kn-usb-{}", std::process::id()));
+        let usb = root.join("bus");
+        std::fs::create_dir_all(&usb).unwrap();
+        let plug = |at: &str, name: &str, product: &str| {
+            let real = root.join(at).join(name);
+            std::fs::create_dir_all(&real).unwrap();
+            std::fs::write(real.join("idVendor"), "054c\n").unwrap();
+            std::fs::write(real.join("idProduct"), format!("{product}\n")).unwrap();
+            std::os::unix::fs::symlink(&real, usb.join(name)).unwrap();
+        };
+        plug("pci0000:00/usb1", "1-2", "0ce6");
+        plug("platform/vhci_hcd.0/usb3", "3-1", "1234");
+        assert!(!station_pad_here(&usb), "une vraie DualSense, et autre chose sur le contrôleur virtuel");
+        plug("platform/vhci_hcd.0/usb3", "3-2", "0ce6");
+        assert!(station_pad_here(&usb));
+        assert!(!station_pad_here(&root.join("rien")));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn default_layout_is_the_cores() {

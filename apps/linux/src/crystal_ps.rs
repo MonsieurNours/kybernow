@@ -48,15 +48,18 @@ fn prefs(app: &App, c: &PsConsole) -> Prefs {
     let (s, l) = (&c.settings, PsLayout::of(c));
     let at = |l: &[&str], v: &str| l.iter().position(|x| *x == v).unwrap_or(0);
     let near = |v: f32| (0..CURVES.len()).min_by(|a, b| (CURVES[*a] - v).abs().total_cmp(&(CURVES[*b] - v).abs())).unwrap_or(2);
+    let (upscale, held) = app.ps_upscales(c);
     Prefs {
         definition: at(&DEFINITIONS, &s.resolution),
         rate: (s.fps == 30) as usize,
         bitrate: s.bitrate_kbps.unwrap_or(0) / 1000,
         format: at(&FORMATS, &s.codec),
         full: s.fullscreen,
-        upscale: s.upscale,
+        upscale,
+        held,
+        stretched: app.ps_stretched(c),
         sharp: s.sharpness as u32,
-        screen: String::new(),
+        screen: format!("{} × {}", app.machine.display.0, app.machine.display.1),
         keys: BUTTONS.iter().map(|b| l.inputs(b.id).into_iter().map(|i| app.ps_input_name(i)).collect()).collect(),
         mouse_stick: l.mouse_stick,
         sensitivity: l.sensitivity,
@@ -362,12 +365,14 @@ fn choose(app: &mut App, id: &str) {
 /// Les réglages tels que l'écran les a laissés.
 fn set_prefs(app: &mut App, p: &Prefs) {
     let ps4 = app.selected_console().is_some_and(PsConsole::ps4);
+    let turned = app.selected_console().is_some_and(|c| !app.ps_stretched(c) && prefs(app, c).upscale != p.upscale);
+    if turned { app.ps_upscale(p.upscale) }
     app.ps_edit(|s| {
         s.resolution = DEFINITIONS[p.definition.min(4)].into();
         s.fps = if p.rate == 1 { 30 } else { 60 };
         s.bitrate_kbps = Some(p.bitrate * 1000).filter(|b| *b > 0);
         if !ps4 { s.codec = FORMATS[p.format.min(2)].into() }
-        (s.fullscreen, s.upscale, s.sharpness) = (p.full, p.upscale, p.sharp.min(100) as u8);
+        (s.fullscreen, s.sharpness) = (p.full, p.sharp.min(100) as u8);
         (s.rumble, s.triggers) = (p.rumble.min(100) as u8, p.triggers.min(100) as u8);
     });
     // La disposition ne devient « à soi » que si elle change.
@@ -504,6 +509,7 @@ pub fn takes_input(app: &App) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use kybernow_rules::upscale::Held;
     use super::*;
     use crate::crystal::owns as shown;
     use crate::crystal::tests::Test;
@@ -612,6 +618,61 @@ mod tests {
         t.choose("[data-a=jouer]");
         t.run(200.0);
         assert_eq!(t.c.ui.mode, Mode::Console);
+    }
+
+    /// Allumé d'office sur secteur ; le choix de la personne gagne ; une coupure se dit, et se rallume.
+    #[test]
+    fn l_image_d_une_console_s_agrandit() {
+        let mut t = on_console(Layout::Desktop);
+        let shown = |t: &Test| { let c = t.app.store.console("AA").unwrap(); let p = prefs(&t.app, c); (p.upscale, p.held, c.settings.upscale_choice()) };
+        t.app.machine.upscales = true;
+        assert_eq!(shown(&t), (true, None, None));
+        t.app.machine.battery = Some((50, false));
+        assert_eq!(shown(&t), (false, Some(Held::Battery), None));
+        t.app.ps_upscale(true);
+        assert_eq!(shown(&t), (true, None, Some(true)));
+        t.app.machine.battery = None;
+        let id = play(&mut t);
+        t.app.session_by_mut(id).unwrap().upscale_cut = true;
+        assert_eq!(shown(&t), (false, Some(Held::Slow), Some(true)), "cet appareil n'a pas suivi");
+        // Un autre réglage ne le rallume pas.
+        let mut p = prefs(&t.app, t.app.store.console("AA").unwrap());
+        p.sharp = 65;
+        set_prefs(&mut t.app, &p);
+        assert!(shown(&t).1 == Some(Held::Slow) && t.app.store.console("AA").unwrap().settings.sharpness == 65);
+        p.upscale = true;
+        set_prefs(&mut t.app, &p);
+        assert!(shown(&t) == (true, None, Some(true)) && t.app.session_by(id).unwrap().upscale_again, "la partie en cours aussi");
+    }
+
+    /// En HDR, l'image d'une console reste étirée : la ligne le dit, grisée, sans netteté ; le choix se garde.
+    #[test]
+    fn en_hdr_l_image_d_une_console_reste_etiree() {
+        let said = "En HDR, l’image reste étirée.";
+        let mut t = on_console(Layout::Desktop);
+        t.app.machine.upscales = true;
+        t.app.screen_hdr = Some(Default::default());
+        t.app.ps_upscale(true);
+        t.run(50.0);
+        t.choose("[data-a=reglages][data-v=image]");
+        t.run(700.0);
+        assert!(t.has("[data-a=bascule][data-v=agr][disabled]") && t.text().contains(said), "{}", t.text());
+        t.choose("[data-a=bascule][data-v=agr]");
+        t.choose("[data-a=bascule][data-v=plein]");
+        let settings = |t: &Test| t.app.store.console("AA").unwrap().settings.clone();
+        assert!(settings(&t).upscale_choice() == Some(true) && !settings(&t).fullscreen, "un autre réglage ne change pas ce choix");
+        // H.264 : sans HDR, elle s'agrandit de nouveau.
+        t.app.ps_edit(|s| s.codec = "h264".into());
+        t.run(100.0);
+        assert!(t.has("[data-a=bascule][data-v=agr]:not([disabled])") && !t.text().contains(said) && t.text().contains("Netteté"));
+        // Au salon, l'ancien dessin : pareil.
+        let mut t = on_console(Layout::Tv);
+        t.app.machine.upscales = true;
+        for (hdr, n) in [(None, 2), (Some(Default::default()), 1)] {
+            t.app.screen_hdr = hdr;
+            let l: Vec<_> = t.app.rows(crate::app::Section::PsPicture).into_iter().filter(|r| matches!(r.setting, crate::app::Setting::PsUpscale | crate::app::Setting::PsSharpness)).collect();
+            assert!(l.len() == n && l[0].enabled == (n == 2) && (l[0].hint == said) == (n == 1));
+        }
     }
 
     #[test]
@@ -778,7 +839,11 @@ mod tests {
         let mut t = on_console(Layout::Desktop);
         t.choose("[data-a=reglages][data-v=image]");
         t.run(700.0);
-        assert!(shown(&t.app, None) && settings(&t.app) && !t.text().contains("Netteté"), "l'agrandissement n'est pas sous Linux");
+        assert!(shown(&t.app, None) && settings(&t.app) && t.text().contains("Netteté"), "{}", t.text());
+        // Une carte qui ne sait pas agrandir : le réglage ne se montre pas.
+        t.app.machine.upscales = false;
+        t.run(50.0);
+        assert!(!t.text().contains("Netteté"));
         t.choose("[data-a=def][data-v=\"2\"]");
         t.choose("[data-a=bascule][data-v=plein]");
         let c = t.app.store.console("AA").unwrap();

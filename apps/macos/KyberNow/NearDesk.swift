@@ -58,11 +58,13 @@ final class NearDesk: ObservableObject {
     var ended: (_ computer: String, _ text: String) -> Void = { _, _ in }
 
     /// La réponse de la personne à la demande montrée.
-    func answer(_ a: NearCenter.Answer) { gate.run { center.answer(a) } }
+    func answer(_ a: NearCenter.Answer, for id: String? = nil) { gate.run { center.answer(a, for: id) } }
 
     func leave(_ on: Bool) {
         away = on
-        if on { center.stop() } else { refresh() }
+        guard on else { return refresh() }
+        center.abandon()
+        center.stop()
     }
 
     /// Les ordinateurs qui savent le faire, en ligne et à soi.
@@ -78,8 +80,17 @@ final class NearDesk: ObservableObject {
     /// Ceux à qui proposer cet appareil ; vide, la commande ne se montre pas.
     var computers: [Host] { store.ordered.filter { able($0) } }
 
+    /// L'empreinte de chaque ordinateur ; retiré de l'app, ses accords s'effacent avec lui.
+    private var known: [UUID: String] = [:]
+    func forgetRemoved() {
+        let now = Dictionary(store.hosts.compactMap { h in h.consoleFingerprint.map { (h.id, $0) } }) { a, _ in a }
+        for (id, print) in known where store.host(id) == nil && !now.values.contains(print) { center.forget(fingerprint: print) }
+        known = now
+    }
+
     /// Ce que l'appareil peut recevoir a changé, ou les ordinateurs.
     func refresh() {
+        forgetRemoved()
         guard !away else { return }
         let list = store.ordered.filter { h in NearWhat.offered.contains { able(h, $0) } }.compactMap { h -> NearComputer? in
             guard let fp = h.consoleFingerprint, !store.demo || h.id == store.trialHost, let console = console(h) else { return nil }
@@ -102,9 +113,15 @@ final class NearDesk: ObservableObject {
 
 extension NearWhat {
     /// Ce que l'app sait faire aujourd'hui.
+    #if os(tvOS)
+    // L'Apple TV rend la session, et ne la reçoit pas encore (docs/envoyer.md).
+    static let offered: [NearWhat] = [.screen]
+    #else
     static let offered: [NearWhat] = [.screen, .session]
+    #endif
 }
 
+#if !os(tvOS)
 extension NearCenter {
     /// « Appareils acceptés », dans les réglages de l'app.
     var lines: [AppDesk.Accepted] {
@@ -119,3 +136,4 @@ extension NearCenter {
         if let c = accepted.first(where: { $0.id == line }) { revoke(c) }
     }
 }
+#endif

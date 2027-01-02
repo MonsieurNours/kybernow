@@ -1,6 +1,7 @@
 package fr.leslignesclaires.kybernow.ui.settings
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import fr.leslignesclaires.kybernow.R
@@ -13,6 +14,7 @@ import fr.leslignesclaires.kybernow.model.PyroWaveBlock
 import fr.leslignesclaires.kybernow.model.PyroWaveLink
 import fr.leslignesclaires.kybernow.model.Screen
 import fr.leslignesclaires.kybernow.model.SessionMode
+import fr.leslignesclaires.kybernow.model.Upscaling
 import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
 import fr.leslignesclaires.kybernow.ui.autoChosenBy
 import fr.leslignesclaires.kybernow.ui.cristal.Available
@@ -30,6 +32,15 @@ internal fun thisDevice(inline: Boolean = false): String {
     if (LocalTv.current) return t.settings(if (inline) "tv.thisTv2" else "tv.thisTv")
     val s = stringResource(if (LocalForm.current == FormFactor.TABLET) R.string.this_tablet else R.string.this_phone)
     return if (inline) s.replaceFirstChar { it.lowercase() } else s
+}
+
+/** Pourquoi « Texte net » ne se choisit pas ; nul : il se choisit. */
+@Composable
+internal fun sharpRefused(t: Texts, why: SessionMode.Colours.Refused?): String? = when (why) {
+    SessionMode.Colours.Refused.H264 -> t.settings("couleursNon.h264")
+    SessionMode.Colours.Refused.AV1 -> t.settings("couleursNon.av1")
+    SessionMode.Colours.Refused.DEVICE -> stringResource(R.string.settings_no_sharp_here)
+    null -> null
 }
 
 /** Ce que la session demandera avec un profil : le plan du cœur, le même que celui de la session. */
@@ -97,32 +108,34 @@ private fun picture(t: Texts, state: HostSettingsState, actions: HostSettingsAct
             now.mbps.coerceAtLeast(5), 5, most, 5, "Mbit/s", log = true, who = if (set.mbps > 0) t.settings("debit.main") else t.settings("debit.choisi", "p" to profile),
             back = if (set.mbps > 0) t.settings("debit.reprendre", "x" to "${planned(state, set.copy(mbps = 0)).mbps}") to { actions.update { it.copy(mbps = 0) } } else null,
         ) { m -> actions.update { it.copy(mbps = m) } },
-        said = if (set.mbps > 300 && now.codec != "pyrowave" && pw.link != PyroWaveLink.CABLE) t.settings("debit.exces") else "", warn = true,
+        said = listOfNotNull(
+            if (set.mbps > 300 && now.codec != "pyrowave" && pw.link != PyroWaveLink.CABLE) t.settings("debit.exces") else null,
+            if (state.cellular) fr.leslignesclaires.kybernow.model.MobileData.cost(androidx.compose.ui.platform.LocalContext.current, now.mbps) else null,
+        ).joinToString(" "), warn = true,
     )
     val test = Setting(
         "testreseau", if (tv) t.settings("test.titre") else "", chosenBy ?: t.settings(if (tested == null) "debit.jamais" else "profils.phrases.3"),
         Control.Button(t.settings(if (tested == null) "debit.tester" else "debit.refaire")) { actions.retest() },
     )
 
-    // Couleurs : le texte net vient du profil (Bureau, Max) quand l'appareil le décode ; le HDR allumé l'éteint.
+    // Couleurs : le texte net se choisit ; sans choix, le profil décide (Bureau, Max). Le HDR et lui ne vont pas ensemble.
     val hdr = state.hdr
     val hdrOn = hdr.on(set.hdr)
-    // Bureau et Max envoient toujours le texte net : « Standard » n'y mènerait nulle part, et couperait le HDR pour rien.
-    val byProfile = !Available.sharpText
-    val plainOff = if (byProfile && now.sharp) stringResource(if (hdr.shown && hdr.available) R.string.settings_sharp_or_hdr else R.string.settings_standard_by_profile, profile) else null
-    val sharpOff = if (byProfile && !now.sharp) stringResource(R.string.settings_sharp_by_profile) else null
+    val tones = remember(state.host, state.decoders, state.screen) { SessionMode.colours(state.host, state.decoders, SessionMode.screenMode(state.screen, set)) }
+    val noSharp = sharpRefused(t, tones.refused)
+    val colour = if (hdrOn) 2 else if (now.fullColour) 1 else 0
     val colours = Setting(
         "couleurs", t.settings("setting.couleurs.label"), t.settings("setting.couleurs.help"),
         Control.Choice(
             listOfNotNull(
-                Option(t.settings("value.couleurs.0"), t.settings("couleursT.0"), plainOff),
-                Option(t.settings("value.couleurs.1"), t.settings("couleursT.1"), sharpOff),
+                Option(t.settings("value.couleurs.0"), t.settings("couleursT.0")),
+                Option(t.settings("value.couleurs.1"), t.settings("couleursT.1"), noSharp),
                 // Rien d'un HDR sur un écran qui ne l'est pas.
                 if (hdr.shown) Option(t.settings("value.couleurs.2"), t.settings("couleursT.2"), if (hdr.available) null else hdr.reason ?: "") else null,
             ),
-            if (hdrOn) 2 else if (now.fullColour) 1 else 0,
-        ) { i -> actions.update { it.copy(hdr = i == 2) } },
-        said = listOfNotNull(if (hdr.shown && !hdr.available) hdr.reason else t.settings("couleursT." + if (hdrOn) 2 else if (now.fullColour) 1 else 0), plainOff).joinToString(" "),
+            colour,
+        ) { i -> actions.update { if (i == 2) it.copy(hdr = true) else it.withSharp(i == 1, tones.byProfile).copy(hdr = if (hdrOn) false else it.hdr) } },
+        said = if (hdr.shown && !hdr.available) hdr.reason.orEmpty() else t.settings("couleursT.$colour"),
     )
     val transport = Setting(
         "transport", t.settings("setting.transport.label"), t.settings("setting.transport.help"),
@@ -131,6 +144,12 @@ private fun picture(t: Texts, state: HostSettingsState, actions: HostSettingsAct
     )
 
     // Quel que soit le profil
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val enlarge = upscaling(
+        "", t.settings("setting.agrandir.label"), t.settings("setting.agrandir.help", "lemoi" to me), t.settings("setting.nettete.label"), t.settings("setting.nettete.help"),
+        state.host.id, set.upscale, set.profile.id, set.sharpness, now.width to now.height, state.screen.current.width to state.screen.current.height, hdrOn,
+        { on -> actions.update { it.copy(upscale = on) } }, { n -> actions.update { it.copy(sharpness = n) } },
+    )
     val adaptive = Setting("adaptatif", t.settings("setting.adaptatif.label"), t.settings("setting.adaptatif.help"), Control.Switch(set.adaptive) { on -> actions.update { it.copy(adaptive = on) } }, said = if (now.codec == "pyrowave" || pyro) t.settings("debit.pause") else "")
     val sizes = listOf(0, 2160, 1440, 1080, 720)
     val size = Setting(
@@ -146,10 +165,7 @@ private fun picture(t: Texts, state: HostSettingsState, actions: HostSettingsAct
     val always = buildList {
         add(adaptive)
         add(size)
-        if (Available.sharpUpscale) {
-            add(Setting("agrandir", t.settings("setting.agrandir.label"), t.settings("setting.agrandir.help", "lemoi" to me), Control.Switch(true) {}))
-            add(Setting("nettete", t.settings("setting.nettete.label"), t.settings("setting.nettete.help"), Control.Level(40, 0, 100, 5, "%") {}))
-        }
+        addAll(enlarge)
         add(hz)
         add(Setting(
             "virtuelici", stringResource(R.string.settings_virtual_display), stringResource(if (state.host.virtualDisplay) R.string.settings_virtual_display_help else R.string.settings_virtual_display_none),
@@ -176,6 +192,43 @@ private fun picture(t: Texts, state: HostSettingsState, actions: HostSettingsAct
         "image", Icons.image, t.settings("section.image.title"), t.settings("section.image.help"), Side.DEVICE,
         listOf(SettingGroup(t.settings("groupes.0"), chosen), SettingGroup(t.settings("groupes.1"), always)),
         lead = { PictureLead(state, actions, now) },
+    )
+}
+
+/**
+ * « Agrandir l'image » et « Netteté » d'un ordinateur ou d'une console (docs/agrandissement.md) ; [choice] nul : rien de
+ * choisi. [from] : l'image que la session demandera ; [to] : cet écran. Vide : un téléviseur, une puce qui ne sait pas,
+ * ou un boîtier qui n'a rien à agrandir. [hdr] : la session sera en HDR, la ligne est grisée et dit pourquoi.
+ */
+@Composable
+internal fun upscaling(
+    prefix: String, label: String, help: String, sharpLabel: String, sharpHelp: String, host: String, choice: Boolean?, profile: String, sharpness: Int,
+    from: Pair<Int, Int>, to: Pair<Int, Int>, hdr: Boolean, set: (Boolean) -> Unit, sharpen: (Int) -> Unit,
+): List<Setting> {
+    val t = texts()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val television = remember { Upscaling.television(context, context.getSystemService(android.hardware.display.DisplayManager::class.java)?.getDisplay(android.view.Display.DEFAULT_DISPLAY)) }
+    // Un choix « allumé » coupé en pleine session : seule la session le sait.
+    val live = remember { Upscaling.live?.takeIf { it.host == host } }
+    val cut = live?.view?.collectAsState()?.value?.takeIf { it.cut && choice == true }
+    val kept = remember(choice, profile, hdr) { if (television) null else Upscaling.setting(choice, profile, Upscaling.onBattery(context), hdr) }
+    val u = kept?.takeIf { it.hdr } ?: cut ?: kept
+    val small = Upscaling.worth(from, to)
+    if (u == null || (!small && LocalTv.current)) return emptyList()
+    fun said(s: Pair<Int, Int>) = "${s.first} × ${s.second}"
+    return listOfNotNull(
+        Setting(
+            "${prefix}agrandir", label, help,
+            Control.Switch(u.on) { on ->
+                if (on) runCatching { Native.upscaleForgive(profile) }
+                set(on)
+                if (on) live?.again?.invoke()
+            },
+            said = u.help.takeIf { small || !u.hdr }.orEmpty().ifEmpty { if (!small) Core.upscaleNothing(from, to) else t.settings(if (u.on) "upscaling.etat" else "upscaling.coupe", "a" to said(from), "b" to said(to)) },
+            warn = u.cut, enabled = !u.hdr,
+        ),
+        // Sans objet en HDR.
+        if (u.hdr) null else Setting("${prefix}nettete", sharpLabel, sharpHelp, Control.Level(sharpness, 0, 100, 5, "%", go = sharpen), enabled = u.on),
     )
 }
 
@@ -229,6 +282,7 @@ private fun controls(t: Texts, state: HostSettingsState, actions: HostSettingsAc
         add(Setting("menucombo", t.settings("tv.setting.menucombo.label"), t.settings("tv.setting.menucombo.help"), Control.Switch(set.combo) { on -> actions.update { it.copy(combo = on) } }))
         val guides = listOf("game" to t.settings("tv.value.guide.0"), "long" to t.settings("tv.value.guide.1"), "system" to stringResource(R.string.settings_guide_system))
         add(Setting("guide", t.settings("tv.setting.guide.label"), t.settings("tv.setting.guide.help"), Control.Choice(guides.map { Option(it.second) }, guides.indexOfFirst { it.first == set.guide }.coerceAtLeast(0)) { i -> actions.update { it.copy(guide = guides[i].first) } }))
+        add(Setting("vibrations", t.settings("tv.setting.vibrations.label"), t.settings("tv.setting.vibrations.help"), Control.Switch(state.vibrates) { on -> actions.setVibrates(on) }))
         // Le presse-papiers ne passe pas à la télé (SessionActivity.start).
         if (!tv) add(Setting("presse", t.settings("setting.presse.label"), t.settings("setting.presse.help"), Control.Switch(set.clipboard) { on -> actions.update { it.copy(clipboard = on) } }))
     }

@@ -29,7 +29,14 @@ extension NearDesk {
             for s in app?.sessions.all ?? [] where !s.isVisitor { s.extraDisplayChanged(extras[s.host.id.uuidString]) }
         }.store(in: &watchers)
         center.$request.compactMap { $0 }.removeDuplicates().sink { [weak app] _ in if let app { NearDialogs.surface(app) } }.store(in: &watchers)
+        center.onKept = { [weak app] r in
+            // En session, l'accueil est caché : elle le dit sur son image.
+            if let s = app?.sessions.all.first(where: { !$0.isVisitor && $0.phase == .streaming }) { s.nearHint(r.kept) } else { app?.show(r.kept) }
+        }
         center.$problem.compactMap { $0 }.sink { [weak app] in app?.show($0, warning: true) }.store(in: &watchers)
+        // Ce Mac verrouillé ne se propose plus ; un écran que personne ne voit s'arrête.
+        NearSight(NearSight.mac { [weak app] w in app?.sessions.all.contains { $0.near != nil && $0.windows.contains { $0 === w as? NSWindow } } ?? false },
+                          away: { [weak self] in self?.leave($0) }, abandon: { [weak self] in self?.center.abandon(all: true) }, end: { [weak app] in app?.sessions.all.first { $0.near != nil }?.end() }).store(in: &watchers)
         begin([app.sessions.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
                NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification).map { _ in () }.eraseToAnyPublisher()])
     }
@@ -70,32 +77,28 @@ extension AppModel {
 struct NearDialogs: View {
     @ObservedObject var near: NearDesk
     @ObservedObject var app: AppModel
-    /// La demande garde ses mots pendant qu'elle se referme.
-    @State private var last: NearRequest?
+    @ObservedObject var auto: AutoTestModel
+    /// On tape, ou une question est posée : la demande attend.
+    let busy: Bool
+    /// Elle est devant l'accueil, ou s'en va.
+    let front: (Bool) -> Void
+    @State private var memory = NearMemory<NearRequest>()
 
     var body: some View {
-        // Pendant une session, la demande s'y montre en avis (SessionNear.swift).
-        let now = app.sessions.isEmpty ? near.center.request : nil
-        KNDialog(shown: now != nil, cancel: { near.answer(.no) }) {
-            if let r = now ?? last { KNNearRequest(request: r) { near.answer($0) } }
+        let page = NearPage.now(session: !app.sessions.all.allSatisfy(\.hasLeft), busy: busy || auto.panel != nil, opening: near.center.opening, offering: near.offering, request: near.center.request?.id)
+        let _ = memory.sees(page, near.center.request)
+        KNDialog(shown: page != nil, cancel: { near.close(page, memory.gate) }) {
+            KNNearPages(near: near, page: page, memory: memory, chosen: app.selectedID?.uuidString)
         }
-        .onChange(of: now, initial: true) { _, r in if let r { last = r } }
-        KNDialog(shown: near.offering, cancel: { near.offering = false }) {
-            // Seulement ceux qui peuvent, maintenant : les autres ne feraient qu'allonger la liste.
-            KNUseAsDisplay(computers: near.computers.map {
-                .init(id: $0.id.uuidString, name: $0.name, tint: $0.crystal)
-            }, chosen: app.selectedID?.uuidString) { id, place in
-                near.offering = false
-                near.center.offer(id, place: place)
-            } cancel: { near.offering = false }
-        }
+        .onChange(of: page != nil) { _, on in front(on) }
     }
 }
 
 /// Une demande arrive alors que l'accueil est caché : il revient devant.
 extension NearDialogs {
     static func surface(_ app: AppModel) {
-        guard app.sessions.isEmpty, let home = app.homeWindow, !home.isKeyWindow else { return }
+        // Ce que l'on tapait reste à l'écran : la demande attend.
+        guard app.sessions.all.allSatisfy(\.hasLeft), let home = app.homeWindow, !home.isKeyWindow, !(home.firstResponder is NSText) else { return }
         app.route = .home
         home.makeKeyAndOrderFront(nil)
         NSApp.requestUserAttention(.informationalRequest)

@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use kybernow_core::audio::AudioEngine;
 use kybernow_core::decoder::{Fallback, Ladder};
+use kybernow_core::enlarge::Enlarge;
 use jni::objects::JValue;
 use ndk::native_window::NativeWindow;
 
@@ -90,6 +91,11 @@ pub trait MediaHost: Send + Sync + 'static {
     /// Les valeurs HDR de l'écran de l'appareil (métadonnées HDR10 de
     /// secours, si le flux n'a pas les siennes) ; `None` : rien à donner.
     fn hdr_luminance(&self) -> Option<kybernow_core::profile::HdrLuminance> {
+        None
+    }
+    /// L'agrandissement de la session et la taille de l'image à l'écran, en
+    /// pixels (docs/agrandissement.md) ; `None` : jamais ici (une console).
+    fn enlarge(&self) -> Option<(&Enlarge, (u32, u32))> {
         None
     }
     /// Octets d'une image reçue (mesures).

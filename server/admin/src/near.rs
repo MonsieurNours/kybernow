@@ -405,6 +405,10 @@ impl Ask {
     fn user(&self, id: &str) -> &str {
         self.parties.iter().find(|p| p.id == id).map_or("", |p| &p.user)
     }
+    /// Tous ceux à qui l'on demandait ont dit oui.
+    fn agreed(&self) -> bool {
+        self.answers.is_empty()
+    }
     /// L'accord que `giver` donne en disant oui.
     fn use_for(&self, giver: &str) -> Use {
         match self.what {
@@ -420,7 +424,10 @@ impl Ask {
     fn view(&self, me: &str) -> Value {
         // Celui d'en face : qui reçoit, sinon celui qui doit répondre.
         let to = if self.receiver.id != self.asker() { Some(&self.receiver) } else { self.answers.first() }.unwrap_or(&self.receiver);
-        let mut v = json!({ "id": self.id, "what": self.what, "to": to.id, "to_name": to.name, "state": self.word() });
+        // « Reprendre ici » : qui est en session, et ce qu'il y fait, ne se dit qu'une fois qu'il a dit oui.
+        let hidden = self.what == What::Bring && me == self.asker() && !self.agreed();
+        let (to_id, to_name) = if hidden { ("", "") } else { (to.id.as_str(), to.name.as_str()) };
+        let mut v = json!({ "id": self.id, "what": self.what, "to": to_id, "to_name": to_name, "state": self.word() });
         if self.what == What::Screen {
             v["place"] = json!(self.place);
         }
@@ -433,7 +440,7 @@ impl Ask {
                 v["image"] = self.image.clone();
             }
         }
-        if !self.stops.is_empty() {
+        if !self.stops.is_empty() && !hidden {
             v["stops"] = json!(self.stops);
         }
         v
@@ -449,6 +456,11 @@ pub struct Moved {
 }
 
 impl Moved {
+    /// Ce passage-là, pour l'appareil que la session quitte.
+    pub fn by(a: &Ask) -> Option<Moved> {
+        a.leaves().map(|id| Moved { id: id.to_string(), near: a.id.clone(), to: a.receiver.clone() })
+    }
+
     pub fn near(&self) -> &str {
         &self.near
     }
@@ -494,6 +506,9 @@ pub struct Wish {
 /// Des demandes refusées ou retirées de suite.
 struct Rest {
     times: usize,
+    /// Un passage ouvert puis laissé là y compte : un « oui » ne l'efface pas,
+    /// seule une session passée pour de bon le fait.
+    passage: bool,
     last: Instant,
     /// Rien à redemander d'ici là.
     until: Instant,
@@ -589,7 +604,7 @@ impl Inner {
     fn rest<'a>(&mut self, a: &Ask, givers: impl Iterator<Item = &'a str>, after: &[Duration], now: Instant) {
         for giver in givers {
             for key in rest_keys((a.asker(), a.user(a.asker())), (giver, a.user(giver))) {
-                let r = self.refusals.entry(key).or_insert(Rest { times: 0, last: now, until: now });
+                let r = self.refusals.entry(key).or_insert(Rest { times: 0, passage: false, last: now, until: now });
                 r.times += 1;
                 r.last = now;
                 r.until = r.until.max(now + after[r.times.min(after.len()) - 1]);
@@ -604,7 +619,8 @@ impl Inner {
         let (receiver, account) = (a.receiver.id.clone(), a.receiver.user.clone());
         for (asker, giver) in [((receiver.as_str(), account.as_str()), (from.as_str(), a.user(&from))), ((from.as_str(), a.user(&from)), (receiver.as_str(), account.as_str()))] {
             for key in rest_keys(asker, giver) {
-                let r = self.refusals.entry(key).or_insert(Rest { times: 0, last: now, until: now });
+                let r = self.refusals.entry(key).or_insert(Rest { times: 0, passage: false, last: now, until: now });
+                r.passage = true;
                 r.times += 1;
                 r.last = now;
                 r.until = r.until.max(now + UNANSWERED_REST[r.times.min(UNANSWERED_REST.len()) - 1]);
@@ -992,7 +1008,13 @@ impl Near {
             }
             let (view, a) = (a.view(me), a.clone());
             if yes {
-                rest_keys((&asker, a.user(&asker)), (me, a.user(me))).for_each(|k| drop(i.refusals.remove(&k)));
+                // Pour un passage, c'est la session passée qui efface l'attente ([`Near::take`]).
+                let keys = rest_keys((&asker, a.user(&asker)), (me, a.user(me)));
+                for k in keys.filter(|_| !a.moves()) {
+                    if i.refusals.get(&k).is_some_and(|r| !r.passage) {
+                        i.refusals.remove(&k);
+                    }
+                }
             } else {
                 i.rest(&a, [me].into_iter(), &REFUSED_REST, now);
             }
@@ -1136,6 +1158,9 @@ impl Near {
             }
             i.moved.remove(me);
             if let Some(old) = a.leaves() {
+                for (asker, giver) in [(me, old), (old, me)] {
+                    rest_keys((asker, a.user(asker)), (giver, a.user(giver))).for_each(|k| drop(i.refusals.remove(&k)));
+                }
                 i.moved.insert(old.to_string(), (a.id.clone(), a.receiver.clone()));
             }
             i.in_session = Some(me.to_string());
@@ -1156,6 +1181,13 @@ impl Near {
             self.changed.notify_waiters();
         }
         id
+    }
+
+    /// Aucune session ne passe pendant `f`. Rien d'ici ne s'y appelle : ce
+    /// verrou est le même.
+    pub fn held<T>(&self, f: impl FnOnce() -> T) -> T {
+        let _held = self.inner.lock().unwrap();
+        f()
     }
 
     /// Où est passée la session de cet appareil ; `None` : nulle part, ou la
@@ -1319,7 +1351,7 @@ impl Near {
             // Retirée avant la réponse : on ne la remontre pas aussitôt.
             if was.state == State::Waiting {
                 i.rest(&was, was.answers.iter().map(|n| n.id.as_str()), &UNANSWERED_REST, now);
-            } else if was.moves() && was.state == State::Open && was.receiver.id == who && why != End::Format {
+            } else if was.moves() && was.state == State::Open && why != End::Format {
                 i.abandoned(&was, now);
             }
             Some(was)

@@ -49,6 +49,15 @@ open class FakeCore : Core.Source {
         return JSONObject().put("id", o.getString("fullname")).put("name", txt.optString("name", "Station")).put("host", host)
             .put("port", o.getInt("port")).put("fingerprint", txt.opt("fp") ?: JSONObject.NULL).toString()
     }
+    /** La règle du cœur (`kybernow_rules::upscale`), réduite : éteint en Jeu et sur batterie tant que rien n'est choisi. */
+    override fun upscaleSetting(choice: Int, profile: String, battery: Boolean, hdr: Boolean): String? {
+        if (!upscales) return null
+        if (hdr) return JSONObject().put("on", false).put("cut", false).put("hdr", true).put("help", "En HDR, l’image reste étirée.").toString()
+        val held = choice < 0 && profile != "jeu" && battery
+        return JSONObject().put("on", choice == 1 || choice < 0 && profile != "jeu" && !battery).put("cut", false).put("help", if (held) "Éteint sur batterie. Vous pouvez l’allumer." else "").toString()
+    }
+    override fun upscaleNothing(w: Int, h: Int, toW: Int, toH: Int) = if (w < toW && h < toH) "Presque la taille." else "Déjà la taille."
+    override fun upscaleWorth(w: Int, h: Int, toW: Int, toH: Int) = minOf(toW.toDouble() / w, toH.toDouble() / h) >= if (minOf(w, h) >= 2000) 1.5 else 1.2
     override fun recordingClock(seconds: Long) = "%02d:%02d".format(seconds / 60, seconds % 60)
     /** Les réglages d'un profil (`StreamSettings::for_profile`), écrits d'avance. */
     private fun profileSettings(profile: String, hevc: Boolean, hevc444: Boolean): JSONObject {
@@ -75,11 +84,12 @@ open class FakeCore : Core.Source {
             ?: profileSettings(if (profile == "auto") "jeu" else profile, caps.optBoolean("hevc"), caps.optBoolean("hevc444"))
         var custom = false
         c.optString("codec").takeIf { it.isNotEmpty() && it != s.optString("codec") }?.let { s.put("codec", it); custom = true }
+        if (c.has("yuv444")) { val y = c.getBoolean("yuv444") && s.optString("codec") in listOf("hevc", "pyrowave"); if (y != s.optBoolean("yuv444")) s.put("yuv444", y).also { custom = true } }
         if (c.has("reliable") && c.getBoolean("reliable") != s.optBoolean("reliable")) s.put("reliable", c.getBoolean("reliable")).also { custom = true }
         if (c.has("mbps")) s.put("mbps", c.getInt("mbps")).also { custom = true }
         if (custom) s.put("profile", JSONObject.NULL)
         if (c.optBoolean("hevc_instead")) s.put("codec", "hevc").put("wired", false)
-        if (s.optString("codec") != "hevc") s.put("yuv444", false)
+        if (s.optString("codec") !in listOf("hevc", "pyrowave") || s.optString("codec") == "hevc" && !caps.optBoolean("hevc444")) s.put("yuv444", false)
         s.put("adaptive", !c.optBoolean("fixed")).put("encoder_max", c.opt("encoder_max") ?: JSONObject.NULL)
         var (w, h) = width to height
         if (s.optString("codec") == "h264" && w > 4096) {
@@ -176,6 +186,9 @@ open class FakeCore : Core.Source {
     private fun ok(value: JSONObject) = JSONObject().put("code", 0).put("value", value).toString()
 
     companion object {
+        /** La puce graphique sait agrandir. */
+        var upscales = true
+
         /** `PenChoice::ui_json` du cœur, en français, écrit d'avance. */
         fun penJson(shown: Boolean, mode: String): String = JSONObject()
             .put("shown", shown).put("mode", mode).put("title", "Stylet").put("label", if (mode == "mouse") "Souris" else "Pression")

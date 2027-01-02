@@ -97,18 +97,20 @@ private fun WhoLine(who: Pair<String, String>) {
 @Composable
 fun BoxScope.Dialog(
     shown: Boolean, title: String, onDismiss: () -> Unit, form: Form, modifier: Modifier = Modifier, from: () -> Rect? = { null }, lead: String = "", acts: List<JourneyAct> = emptyList(), bottom: Dp = 0.dp,
-    dismissible: Boolean = true, body: (@Composable ColumnScope.() -> Unit)? = null,
+    dismissible: Boolean = true, /** Trois boutons sur une ligne. */ tight: Boolean = false, head: (@Composable ColumnScope.() -> Unit)? = null, foot: (@Composable ColumnScope.() -> Unit)? = null, body: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     // Un contenu à remplir garde le focus (une touche à donner, un nom, un mot de passe) : jamais le bouton d'emblée.
     val main = acts.indexOfFirst { it.first }.takeIf { it >= 0 } ?: if (body == null) 0 else -1
     if (form == Form.Phone) return Sheet(shown, title, onDismiss, modifier, from, bottom = bottom, dismissible = dismissible) {
         val p = LocalCristal.current
+        if (head != null) Column(Modifier.arrives(), content = head)
         KText(title, KnStyle.title(25f), Modifier.arrives(), wrap = Wrap.Balance, title = true)
         if (lead.isNotEmpty()) KText(lead, KnStyle.body(16f), Modifier.arrives(), p.textSecond)
         body?.invoke(this)
         if (acts.isNotEmpty()) Column(Modifier.arrives().padding(top = 4.dp).fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
             acts.forEachIndexed { i, a -> KButton(a.title, a.go, (if (i == main) firstFocus() else Modifier).fillMaxWidth(), a.kind, if (a.kind == Kind.Bare) Scale.Regular else Scale.Large, a.icon, enabled = a.enabled) }
         }
+        if (foot != null) Column(Modifier.arrives(), content = foot)
     }
     val tv = form == Form.Tv
     Veil(shown, if (dismissible) onDismiss else null)
@@ -121,15 +123,18 @@ fun BoxScope.Dialog(
                 Modifier.semantics { paneTitle = title }.widthIn(max = if (tv) 1120.dp else 560.dp).fillMaxWidth().ground(p.surface, shape, p.line, if (tv) 2.dp else 1.dp)
                     .verticalScroll(rememberScrollState()).focusGroup().padding(horizontal = if (tv) 70.dp else 36.dp).padding(top = if (tv) 64.dp else 34.dp, bottom = if (tv) 50.dp else 28.dp),
             ) {
+                if (head != null) Column(Modifier.arrives().padding(bottom = if (tv) 30.dp else 16.dp), content = head)
                 KText(title, KnStyle.title(if (tv) 50f else 26f), Modifier.arrives(), wrap = Wrap.Balance, title = true)
                 if (lead.isNotEmpty()) KText(lead, KnStyle.body(if (tv) 28f else 16f), Modifier.arrives().padding(top = if (tv) 20.dp else 10.dp), p.textSecond)
                 if (body != null) Column(Modifier.arrives().padding(top = if (tv) 30.dp else 18.dp), content = body)
                 if (acts.isNotEmpty()) FlowRow(Modifier.arrives().padding(top = if (tv) 40.dp else 26.dp), Arrangement.spacedBy(if (tv) 18.dp else 10.dp), Arrangement.spacedBy(if (tv) 18.dp else 10.dp)) {
                     acts.forEachIndexed { i, a ->
                         val m = if (i == main) firstFocus() else Modifier
-                        if (tv) TvButton(a.title, a.go, m, if (a.kind == Kind.Primary) TvLook.Primary else TvLook.Outline, a.icon, enabled = a.enabled) else KButton(a.title, a.go, m, a.kind, Scale.Large, a.icon, enabled = a.enabled)
+                        if (tv) TvButton(a.title, a.go, m, if (a.kind == Kind.Primary) TvLook.Primary else TvLook.Outline, a.icon, enabled = a.enabled) else if (tight) KButton(a.title, a.go, m, a.kind, Scale.Large, a.icon, enabled = a.enabled, text = 16f, padding = if (a.kind == Kind.Bare) 14.dp else 20.dp)
+                        else KButton(a.title, a.go, m, a.kind, Scale.Large, a.icon, enabled = a.enabled)
                     }
                 }
+                if (foot != null) Column(Modifier.arrives().padding(top = if (tv) 34.dp else 18.dp), content = foot)
             }
         } }
     }

@@ -6,8 +6,11 @@
 //! seulement la sortie : WASAPI en mode partagé sur la carte son de la
 //! manette, dont le fil tire les échantillons (`HdHaptics::fill`).
 //!
+//! Une session d'ordinateur s'en sert aussi, avec le haut-parleur de la
+//! manette sur les voies 1 et 2 (docs/dualsense.md, « Son de la manette »).
+//!
 //! Une seule sortie pour l'app (le cœur n'a qu'un anneau) : prise par chaque
-//! partie ([`retain`]), rendue à sa fin ([`release`]). La carte son est
+//! partie ou session ([`retain`]), rendue à sa fin ([`release`]). La carte son est
 //! cherchée toutes les 2 s tant qu'une partie tourne : manette branchée
 //! pendant la partie (sa carte son apparaît un instant après elle),
 //! débranchée ou passée en Bluetooth (le cœur revient aux vibrations
@@ -16,13 +19,15 @@
 //!
 //! La carte son se reconnaît à son nom (« Wireless Controller », « DualSense
 //! Wireless Controller », « DualSense Edge Wireless Controller ») et à ses
-//! quatre voies.
+//! quatre voies. Celle que la Station de ce PC présente à ses jeux porte le
+//! même nom : elle est écartée, à son contrôleur USB virtuel.
 
 use crate::sync::Locked;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use windows::Win32::Devices::DeviceAndDriverInstallation::{CM_Get_Device_IDW, CM_Get_Parent, CM_LOCATE_DEVNODE_NORMAL, CM_Locate_DevNodeW, CR_SUCCESS};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, PROPERTYKEY, WAIT_OBJECT_0};
 use windows::Win32::Media::Audio::*;
 use windows::Win32::Media::KernelStreaming::WAVE_FORMAT_EXTENSIBLE;
@@ -30,7 +35,7 @@ use windows::Win32::Media::Multimedia::KSDATAFORMAT_SUBTYPE_IEEE_FLOAT;
 use windows::Win32::System::Com::StructuredStorage::{PropVariantClear, PropVariantToStringAlloc};
 use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, STGM_READ};
 use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
-use windows::core::GUID;
+use windows::core::{GUID, HSTRING, Interface};
 
 use kybernow_core::playstation::dualsense;
 
@@ -89,13 +94,13 @@ pub fn retain() {
         while !stop.load(Ordering::Relaxed) {
             match unsafe { find_controller() } {
                 Some((name, device)) => {
-                    log::info!("PlayStation : vibrations HD par « {name} »");
+                    log::info!("DualSense : son de la manette par « {name} »");
                     match unsafe { play(&device, &stop, generation) } {
                         Ok(()) => last.clear(),
                         Err(e) => {
                             let msg = e.to_string();
                             if msg != last {
-                                log::warn!("PlayStation : sortie des vibrations HD fermée ({msg})");
+                                log::warn!("DualSense : son de la manette fermé ({msg})");
                                 last = msg;
                             }
                             // Carte son prise par une autre app, format refusé : on réessaie plus tard.
@@ -111,7 +116,7 @@ pub fn retain() {
         set_output(generation, false);
     });
     if let Err(e) = spawned {
-        log::warn!("PlayStation : fil des vibrations HD refusé ({e})");
+        log::warn!("DualSense : fil du son de la manette refusé ({e})");
     }
 }
 
@@ -132,6 +137,44 @@ pub fn is_controller_name(name: &str) -> bool {
     n.contains("dualsense") || n.contains("wireless controller")
 }
 
+/// Le contrôleur USB virtuel de KyberNow Station (`server/gamepad-usb/src/windows.rs`).
+const STATION_CONTROLLER: &str = "ROOT\\KYBERNOW_USB\\";
+
+/// Le périphérique derrière une carte son, d'après son chemin :
+/// `{2}.\\?\usb#vid_054c&pid_0ce6&mi_00#3&1#{…}\wave` donne `usb\vid_054c&pid_0ce6&mi_00\3&1`.
+fn instance_of(path: &str) -> String {
+    let path = path.split_once(r"\\?\").map_or(path, |p| p.1);
+    path.split("#{").next().unwrap_or_default().replace('#', r"\")
+}
+
+/// Cette carte est celle de la manette virtuelle de la Station de ce PC, pour
+/// quelqu'un qui joue ici à distance : y jouer le renverrait à son appareil.
+unsafe fn from_our_station(device: &IMMDevice) -> bool {
+    unsafe {
+        let behind = || -> windows::core::Result<String> {
+            let topology: IDeviceTopology = device.Activate(CLSCTX_ALL, None)?;
+            let part: IPart = topology.GetConnector(0)?.GetConnectedTo()?.cast()?;
+            let raw = part.GetTopologyObject()?.GetDeviceId()?;
+            let path = raw.to_string().unwrap_or_default();
+            CoTaskMemFree(Some(raw.0 as *const _));
+            Ok(instance_of(&path))
+        };
+        let Ok(instance) = behind() else { return false };
+        let mut node = 0u32;
+        let mut found = CM_Locate_DevNodeW(&mut node, &HSTRING::from(instance), CM_LOCATE_DEVNODE_NORMAL);
+        while found == CR_SUCCESS {
+            let mut id = [0u16; 260];
+            if CM_Get_Device_IDW(node, &mut id, 0) == CR_SUCCESS && String::from_utf16_lossy(&id).to_uppercase().starts_with(STATION_CONTROLLER) {
+                return true;
+            }
+            let mut parent = 0u32;
+            found = CM_Get_Parent(&mut parent, node, 0);
+            node = parent;
+        }
+        false
+    }
+}
+
 /// La carte son d'une DualSense branchée en USB, s'il y en a une.
 unsafe fn find_controller() -> Option<(String, IMMDevice)> {
     unsafe {
@@ -141,7 +184,7 @@ unsafe fn find_controller() -> Option<(String, IMMDevice)> {
         for i in 0..count {
             let Ok(device) = list.Item(i) else { continue };
             let Some(name) = friendly_name(&device) else { continue };
-            if !is_controller_name(&name) {
+            if !is_controller_name(&name) || from_our_station(&device) {
                 continue;
             }
             // Quatre voies : la carte son de la manette en USB (en Bluetooth, il n'y en a pas).

@@ -6,6 +6,8 @@ pub mod bloc;
 pub mod boitier;
 mod clavier;
 mod consoles;
+mod en_plus;
+pub use en_plus::NearSeen;
 #[cfg(test)]
 mod essais;
 #[cfg(test)]
@@ -111,6 +113,8 @@ pub struct Machine {
     pub banner: Option<Banner>,
     /// Une console : sa stèle au lieu du bloc.
     pub console: bool,
+    /// Il prend cet appareil comme écran (docs/ecran-en-plus.md), maintenant.
+    pub takes_display: bool,
 }
 
 impl Machine {
@@ -310,7 +314,8 @@ pub enum Order {
     /// Retour à l'accueil d'une télé ou d'une console portable, plus rien à remonter : quitter l'app.
     Leave,
     /// Répondre à une demande.
-    Answer { accept: bool, always: bool },
+    /// Une demande lue, par son numéro, et sa réponse.
+    Answer(String, crate::near::Reply),
     /// Une page d'une autre partie de l'app : `reglages`, `ordinateur`, `ajouter`, `rejoindre`, `compte`, `console`…
     Page { name: &'static str, value: String },
     /// Se déconnecter du compte à ce rang.
@@ -373,9 +378,13 @@ struct Toast {
 /// Une demande d'un autre appareil.
 #[derive(Clone, Debug)]
 pub struct Ask {
+    /// Le numéro de la demande : la réponse ne vaut que pour elle.
+    pub id: String,
     pub display: bool,
     pub computer: String,
     pub from: String,
+    /// Une vraie demande : sa place, ses mots, et ce qu'il lui reste ; `None` dans la vitrine.
+    pub told: Option<(bool, [String; 3], u32)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -391,6 +400,8 @@ enum Later {
     Backdrop(String),
     /// L'image de l'emprunt prend l'écran.
     Session,
+    /// L'Entrée tapée trop tôt dans la recherche.
+    Chosen,
 }
 
 /// À l'ouverture, l'interface paraît quand le trait a fini de passer.
@@ -477,6 +488,12 @@ pub struct Ui {
     /// L'écran de quel ordinateur, et de quel côté.
     screen_of: Option<(String, bool)>,
     screen_since: f64,
+    /// L'image est là depuis.
+    screen_from: f64,
+    /// Le pointeur est sur les mots ; un doigt tire depuis le bord haut ; l'écran se retire, et pourquoi.
+    screen_over: bool,
+    screen_pull: Option<f32>,
+    screen_leaves: Option<String>,
     /// Le bloc se referme : à la fin, l'ordinateur montré reprend sa place, et un mot le dit.
     landing: Option<String>,
     ask: Option<Ask>,
@@ -601,6 +618,10 @@ impl Ui {
             display: (String::new(), true),
             screen_of: None,
             screen_since: 0.0,
+            screen_from: 0.0,
+            screen_over: false,
+            screen_pull: None,
+            screen_leaves: None,
             landing: None,
             ask: None,
             ask_since: 0.0,
@@ -678,7 +699,9 @@ impl Ui {
         if let Some(b) = &mut self.board { b.resize(size) }
         if self.mode == Mode::Journey { self.light(false) } else if self.on_console() { self.block.set_place(self.stele()) } else if self.mode == Mode::Lend { self.block.set_place(self.loan_place()) } else if self.mode == Mode::Settings { self.settings_place() } else {
             let home = bloc::home(self.place, size, self.wide());
-            self.block.set_place(if self.desk() { home } else { bloc::near(home, self.focus == "connect", self.low) });
+            let at = if self.desk() { home } else { bloc::near(home, self.focus == "connect", self.low) };
+            self.block.land(at);
+            self.block.set_place(at);
         }
     }
 
@@ -696,6 +719,7 @@ impl Ui {
         let before = self.machine().clone();
         self.world = world;
         self.world.legible();
+        vues::dispo::becomes_display(self.world.machines.iter().any(|m| m.takes_display));
         match (&self.world.notice, self.is_open(Kind::Notice)) {
             (Some(n), open) => {
                 let careful = matches!(n, Notice::Question { careful: true, .. } | Notice::Busy { .. });
@@ -709,6 +733,7 @@ impl Ui {
             _ => {}
         }
         self.at = self.world.machines.iter().position(|m| m.id == before.id).unwrap_or(0);
+        if self.is_open(Kind::Search) { self.look_again() }
         let lists = self.world.lists.len().max(1);
         if self.last.len() != lists { self.last = vec![self.at; lists] }
         for l in 0..lists {
@@ -865,7 +890,7 @@ impl Ui {
     }
     /// La session a l'écran ; un avis du prêt peut y être posé.
     pub fn in_session(&self) -> bool {
-        self.mode == Mode::Session || self.posed()
+        matches!(self.mode, Mode::Session | Mode::Display) || self.posed()
     }
     /// Un avis du prêt est posé sur la session : elle garde ses commandes.
     fn posed(&self) -> bool {
@@ -873,7 +898,7 @@ impl Ui {
     }
     /// Quelque chose se dessine : faux, la vidéo est seule à l'écran.
     pub fn shown(&self) -> bool {
-        !self.in_session() || self.posed() || self.board.as_ref().is_some_and(Board::shown) || !matches!(self.block.phase(), kybernow_rules::block::Phase::Gone)
+        !self.in_session() || self.posed() || self.display_told() || self.board.as_ref().is_some_and(Board::shown) || !matches!(self.block.phase(), kybernow_rules::block::Phase::Gone)
     }
     /// Les commandes de la session prennent les touches et le pointeur : rien ne va à l'ordinateur.
     pub fn holds_input(&self) -> bool {
@@ -881,7 +906,7 @@ impl Ui {
     }
     /// Ce point est-il à l'interface ? Sinon, le geste va à l'ordinateur.
     pub fn owns(&self, win: &Window, x: f32, y: f32) -> bool {
-        self.holds_input() || self.on_loan(win, x, y) || self.board.as_ref().is_some_and(|b| b.owns(win, x, y))
+        self.holds_input() || self.on_loan(win, x, y) || self.on_display_words(win, x, y) || self.board.as_ref().is_some_and(|b| b.owns(win, x, y))
     }
     /// Sous ce point, une commande de l'avis du prêt.
     fn on_loan(&self, win: &Window, x: f32, y: f32) -> bool {
@@ -894,6 +919,7 @@ impl Ui {
     /// Les quatre touches de la manette, ou ce qui en tient lieu : ouvre ou ferme le menu. Un avis qui attend une réponse
     /// prend d'abord le choix.
     pub fn toggle_menu(&mut self) {
+        if self.mode == Mode::Display { return self.stir_display() }
         let ask = self.loan_view().is_some_and(|v| matches!(v, vues::pret::View::NoticeRequest | vues::pret::View::NoticeSlot | vues::pret::View::NoticeCancelled));
         if self.posed() && ask && !self.loan_held && self.board.as_ref().is_some_and(|b| !b.is_open()) {
             self.loan_held = true;
@@ -993,17 +1019,10 @@ impl Ui {
         self.over_since = self.now;
         if self.ps.playing { return self.console_over(false) }
         self.board = None;
+        if self.mode == Mode::Display { return self.display_over() }
         self.block.close(Some(bloc::home(self.place, self.size, self.wide())));
         self.title = None;
         self.sound("back");
-        if self.mode == Mode::Display {
-            let name = self.screen_of.take().map(|s| s.0).unwrap_or_default();
-            let n = self.world.machines.iter().find(|m| m.id == name).map_or(String::new(), |m| m.name.clone());
-            self.mode = Mode::Home;
-            // Le bloc se referme sur ce second écran ; l'image de l'ordinateur revient ensuite.
-            self.landing = Some(txv("link.titles.useAsDisplay.fin", &[("n", &n)]));
-            return;
-        }
         // Une fin voulue revient droit à l'accueil, partout (docs/link-ui.md).
         self.mode = Mode::Home;
         (self.focus, self.low, self.shift) = ("connect".into(), false, 0.0);
@@ -1045,7 +1064,8 @@ impl Ui {
     pub fn asked(&mut self, a: Ask) {
         self.sound("knock");
         self.last_ask = Some(a.clone());
-        (self.ask, self.ask_since, self.ask_left) = (Some(a), self.now, ASK_SECONDS);
+        let left = a.told.as_ref().map_or(ASK_SECONDS, |t| t.2);
+        (self.ask, self.ask_since, self.ask_left) = (Some(a), self.now, left);
         self.open(Kind::Request, "");
         self.later(1000.0, Later::Countdown);
         if !self.desk() {
@@ -1301,25 +1321,23 @@ impl Ui {
     fn open_display(&mut self) {
         self.close(Kind::Add);
         let list = self.machine().list;
-        let l: Vec<&Machine> = self.world.machines.iter().filter(|m| m.list == list && m.role == Role::Host).collect();
-        let id = l.iter().find(|m| !m.state.dark()).or(l.first()).map_or(String::new(), |m| m.id.clone());
+        let l: Vec<&Machine> = self.world.machines.iter().filter(|m| m.list == list && self.can_take(m)).collect();
+        // Celui que l'on regarde, s'il peut.
+        let here = self.machine().id.as_str();
+        let id = l.iter().find(|m| m.id == here && !m.state.dark()).or(l.iter().find(|m| !m.state.dark())).or(l.first()).map_or(String::new(), |m| m.id.clone());
+        if id.is_empty() { return }
         self.display.0 = id.clone();
         self.open(Kind::AsDisplay, if self.desk() { "a=plus" } else { "id=ecran" });
         self.want = Some(if self.desk() { ".sf-ordis [aria-checked=true]".into() } else { format!(".sf [data-id=\"eo-{id}\"]") });
     }
 
-    fn become_display(&mut self, id: String, right: bool) {
-        self.screen_of = Some((id.clone(), right));
-        self.title = None;
-        (self.low, self.focus) = (false, "connect".into());
-        self.block.set_place(bloc::home(self.place, self.size, self.wide()));
-        self.start_steps();
-        self.orders.push(Order::BecomeDisplay { machine: id, right });
-    }
-
-    fn answer(&mut self, accept: bool, always: bool) {
+    fn answer(&mut self, reply: crate::near::Reply) {
+        use crate::near::Reply;
         let Some(a) = self.ask.clone() else { return };
-        self.orders.push(Order::Answer { accept, always });
+        let (accept, always) = (matches!(reply, Reply::Once | Reply::Always), reply == Reply::Always);
+        // Un appui déjà parti quand la demande arrive n'y répond pas.
+        if a.told.is_some() && self.now < self.ask_since + parcours::GUARD { return }
+        self.orders.push(Order::Answer(a.id.clone(), reply));
         self.close(Kind::Request);
         if !accept {
             self.say("non", tx("link.titles.request.refus").into());
@@ -1328,10 +1346,11 @@ impl Ui {
         let i = self.world.machines.iter().position(|m| m.id == a.computer || m.name == a.computer).unwrap_or(0);
         self.at = i;
         self.settle();
-        if always {
+        // Une vraie demande le dit quand l'ordinateur a gardé l'accord (`near::Do::Say`).
+        if always && a.told.is_none() {
             self.later(1500.0, Later::Say("ok", txv("link.titles.request.acquis", &[("n", &self.machine().name.clone())])));
         }
-        if a.display { self.become_display(self.machine().id.clone(), true) } else { self.connect(None) }
+        if a.display { self.start_display(self.machine().id.clone(), a.told.as_ref().is_none_or(|t| t.0)) } else { self.connect(None) }
     }
 
     /// Les titres de « Tout voir » : l'origine choisie, puis ce qui est cherché.
@@ -1404,7 +1423,7 @@ impl Ui {
             "favori" => self.favourite(value),
             "tout" => self.open_all(),
             "palette" => self.search(),
-            "palva" => { self.pal.on = value.parse().unwrap_or(0); self.taken = cover_of(win, on); self.found() }
+            "palva" => { self.pal.on = value.parse().unwrap_or(0); self.pal.waits_no_more(); self.taken = cover_of(win, on); self.found() }
             // Sans compte, ce bouton en connecte un.
             "menu" if self.world.account.is_none() => self.orders.push(Order::Page { name: "compte", value: String::new() }),
             "menu" => self.toggle(Kind::Account, "a=menu"),
@@ -1413,11 +1432,12 @@ impl Ui {
             "ecran" => self.open_display(),
             "ecOrdi" => { self.display.0 = value.into(); self.sound("notch") }
             "ecCote" => { self.display.1 = value == "1"; self.sound("notch") }
-            "ecGo" => { let (m, r) = self.display.clone(); self.become_display(m, r) }
-            "demUne" => self.answer(true, false),
-            "demToujours" => self.answer(true, true),
-            "demNon" => self.answer(false, false),
-            "stop" => self.orders.push(Order::StopDisplay),
+            "ecGo" => { let (m, r) = self.display.clone(); self.start_display(m.clone(), r); self.orders.push(Order::BecomeDisplay { machine: m, right: r }) }
+            "demUne" => self.answer(crate::near::Reply::Once),
+            "demToujours" => self.answer(crate::near::Reply::Always),
+            "demNon" => self.answer(crate::near::Reply::No),
+            "demJamais" => self.answer(crate::near::Reply::Never),
+            "stop" => self.stop_display(),
             "source" => if value != self.source { self.source = value.into(); self.sound("notch") },
             "efface" => { (self.query, self.source) = (String::new(), "tout".into()); self.want = Some(".tout input".into()) }
             "profil" => {
@@ -1538,7 +1558,7 @@ impl Ui {
                 if let Some((a, false)) = c { self.act(a, "", win, on) }
             }
             "connect" => if matches!(self.machine().state, State::Lent(_)) { self.act("reprendre", "", win, on) } else if self.off() { self.wake_up(None) } else { self.connect(None) },
-            "stop" if self.mode == Mode::Display => self.orders.push(Order::StopDisplay),
+            "stop" if self.mode == Mode::Display => self.stop_display(),
             "stop" => self.stop_waking(),
             "tout" => self.open_all(),
             "ecran" => self.open_display(),
@@ -1565,7 +1585,8 @@ impl Ui {
             self.case_event(e, win);
             return;
         }
-        if self.in_session() {
+        if self.mode == Mode::Display && self.display_event(&e, win) { return }
+        if self.in_session() && self.mode != Mode::Display {
             if self.posed() && self.posed_event(&e, win) { return }
             if let Some(b) = &mut self.board { b.at(now); b.event(e, win) }
             self.gather();
@@ -1605,7 +1626,6 @@ impl Ui {
                     let k = win.screen().k as f64;
                     self.block.pointer(Some((x as f64 / k, y as f64 / k)));
                 }
-                if self.mode == Mode::Display { self.screen_since = now }
             }
             Event::Leave => { (self.pressed, self.held) = (None, None); win.point(None); self.block.pointer(None); }
             Event::Down(x, y) => {
@@ -1811,7 +1831,7 @@ impl Ui {
         }
         if k == Key::Escape {
             if self.console_back() || self.loan_back() { return }
-            match self.top() { Some(Kind::Request) => self.answer(false, false), Some(Kind::Notice) => self.orders.push(Order::Notice { act: "ferme".into(), value: String::new() }), Some(k) => self.close(k), None if self.mode == Mode::Connecting => self.cancel(), None if self.mode == Mode::Journey => self.step_back(win), None if self.mode == Mode::Display => self.orders.push(Order::StopDisplay), None => {} }
+            match self.top() { Some(Kind::Request) => self.answer(crate::near::Reply::No), Some(Kind::Notice) => self.orders.push(Order::Notice { act: "ferme".into(), value: String::new() }), Some(k) => self.close(k), None if self.mode == Mode::Connecting => self.cancel(), None if self.mode == Mode::Journey => self.step_back(win), None if self.mode == Mode::Display => self.orders.push(Order::StopDisplay), None => {} }
             return;
         }
         let here = win.focused();
@@ -1822,7 +1842,7 @@ impl Ui {
             match k {
                 Key::Down if n > 0 => self.pal.on = (self.pal.on + 1) % n,
                 Key::Up if n > 0 => self.pal.on = (self.pal.on + n - 1) % n,
-                Key::Enter => { let n = win.find(".pal [aria-selected=true]"); self.taken = if n == NONE { None } else { cover_of(win, n) }; self.found() }
+                Key::Enter => { let n = win.find(".pal [aria-selected=true]"); self.taken = if n == NONE { None } else { cover_of(win, n) }; if !repeat { self.enter() } }
                 Key::Back => self.erase(),
                 _ => {}
             }
@@ -1957,9 +1977,9 @@ impl Ui {
         match self.mode {
             Mode::Connecting => self.cancel(),
             Mode::Journey => self.step_back(win),
-            Mode::Display => self.orders.push(Order::StopDisplay),
+            Mode::Display => self.display_back(),
             _ => match self.top() {
-                Some(Kind::Request) => self.answer(false, false),
+                Some(Kind::Request) => self.answer(crate::near::Reply::No),
                 Some(Kind::Notice) => self.orders.push(Order::Notice { act: "ferme".into(), value: String::new() }),
                 Some(k) => self.close(k),
                 None if self.low || self.focus.starts_with("ti-") || self.focus == "tout" => { self.go("connect", win); }
@@ -2099,6 +2119,7 @@ impl Ui {
                 Later::Say(i, t) => self.say(i, t),
                 Later::Backdrop(b) => self.backdrop = Some(b),
                 Later::Look => {}
+                Later::Chosen => self.enter_waited(),
                 Later::Session => if self.mode == Mode::Lend {
                     // On entre dans l'image, comme dans une session.
                     self.mode = Mode::Session;
@@ -2108,7 +2129,8 @@ impl Ui {
                 Later::Countdown => {
                     self.ask_left = self.ask_left.saturating_sub(1);
                     if self.ask_left == 0 {
-                        self.orders.push(Order::Answer { accept: false, always: false });
+                        // Une vraie demande s'éteint chez l'ordinateur : rien à lui dire.
+                        if self.ask.as_ref().is_none_or(|a| a.told.is_none()) { self.orders.push(Order::Answer(String::new(), crate::near::Reply::No)) }
                         self.close(Kind::Request);
                         self.say("horloge", tx("link.titles.request.expire").into());
                     } else {
@@ -2141,8 +2163,7 @@ impl Ui {
         }
         if self.mode == Mode::Connecting && matches!(self.block.phase(), Phase::Inside | Phase::Handing | Phase::Gone) {
             self.mode = if self.screen_of.is_some() { Mode::Display } else { Mode::Session };
-            self.screen_since = now;
-            self.want = (self.mode == Mode::Display).then(|| ".sf-ecran [data-id=stop]".into());
+            if self.mode == Mode::Display { self.screen_from = now; self.stir_display() } else { self.want = None }
         }
         self.landing.is_some() || !self.timers.is_empty() || self.held.is_some() || !self.layers.iter().all(|l| l.closing.is_none()) || self.mode == Mode::Connecting
     }
@@ -2262,13 +2283,15 @@ impl Ui {
             Kind::Player => self.player_layer(),
             Kind::AsDisplay => {
                 let list = self.machine().list;
-                let l: Vec<Computer> = self.world.machines.iter().filter(|m| m.role == Role::Host && m.list == list).map(Machine::card).collect();
+                let l: Vec<Computer> = self.world.machines.iter().filter(|m| m.list == list && self.can_take(m)).map(Machine::card).collect();
                 vue::as_display(&l, &self.display.0, self.display.1, p, f)
             }
             Kind::Keys => self.keys_layer(),
             Kind::Request => {
-                let a = self.ask.clone().or_else(|| self.last_ask.clone()).unwrap_or(Ask { display: false, computer: String::new(), from: String::new() });
-                vue::request(&vue::Request { display: a.display, computer: &a.computer, from: &a.from, seconds: self.ask_left }, p, f)
+                let a = self.ask.clone().or_else(|| self.last_ask.clone()).unwrap_or(Ask { id: String::new(), display: false, computer: String::new(), from: String::new(), told: None });
+                // La demande connaît l'ordinateur par son identifiant ; la personne, par son nom.
+                let n = self.world.machines.iter().find(|m| m.id == a.computer).map_or(a.computer.as_str(), |m| &m.name);
+                vue::request(&vue::Request { display: a.display, computer: n, from: &a.from, seconds: self.ask_left, told: a.told.as_ref().map(|t| (t.0, &t.1)) }, p, f)
             }
         }
     }
@@ -2294,7 +2317,7 @@ impl Ui {
             Mode::Settings if self.salon.is_some() => self.salon_html(),
             Mode::Settings => if self.tele.is_some() { self.tele_html() } else { self.pages_html() },
             Mode::Session => html!("<div class=\"{}\" data-mode=\"session\"></div>", if self.desk() { "l-ui" } else { "t-ui" }),
-            Mode::Display => { let (id, right) = self.screen_of.clone().unwrap_or_default(); let n = self.world.machines.iter().find(|m| m.id == id).map_or(String::new(), |m| m.name.clone()); vue::being_display(&n, right, self.place) }
+            Mode::Display => self.display_body(),
         };
         self.body = body.clone();
         // L'ancien contenu s'efface dans l'écran même, pendant que le neuf entre.

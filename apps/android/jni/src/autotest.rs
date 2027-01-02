@@ -139,7 +139,7 @@ mod android {
             if console == 0 {
                 return 0;
             }
-            let console = Arc::new(*unsafe { Box::from_raw(console as *mut Console) });
+            let console = *unsafe { Box::from_raw(console as *mut Arc<Console>) };
             let (device, name) = (string(&mut env, &device), string(&mut env, &name));
             let Some(device) = super::device_from_json(&device) else { return 0 };
             let Ok(listener) = Listener::new(&mut env, &listener) else { return 0 };

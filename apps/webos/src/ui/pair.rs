@@ -17,7 +17,7 @@ pub fn draw(app: &App, cv: &mut Canvas, f: &mut Frame) {
     widgets::label(cv, 96.0, 104.0, tr("Ajouter un ordinateur ou une console", "Add a computer or a console"));
     match &app.add.step {
         // Dessinés par les écrans de la 0.90 (`crystal_steps`).
-        AddStep::List | AddStep::Added(_) => {}
+        AddStep::List | AddStep::Added(_) | AddStep::AwayVerify { .. } | AddStep::Access { .. } => {}
         AddStep::Code => code(app, cv, f),
         AddStep::Address => address(app, cv, f),
         AddStep::InviteVerify { fingerprint } => verify(cv, f, &app.invitation.computer, 0, fingerprint),

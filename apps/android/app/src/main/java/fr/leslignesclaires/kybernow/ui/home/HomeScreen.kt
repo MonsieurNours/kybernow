@@ -48,6 +48,8 @@ import kotlinx.coroutines.flow.collectLatest
 sealed interface TitleSaid {
     data class Star(val name: String, val on: Boolean) : TitleSaid
     data class Refused(val why: String) : TitleSaid
+    /** L'appareil n'est plus un écran de [name]. */
+    data class DisplayEnded(val name: String) : TitleSaid
 }
 
 /** Ce que l'accueil demande à l'app. */
@@ -126,6 +128,8 @@ class HomeActions(
     /** Le mot de passe a changé ; la Station a été réinstallée : leurs pages. */
     val password: (Host) -> Unit = {},
     val reinstalled: (Host) -> Unit = {},
+    /** « Utiliser cet appareil comme écran » (docs/ecran-en-plus.md). */
+    val display: () -> Unit = {},
 )
 
 /**
@@ -206,6 +210,8 @@ data class HomeState(
     val said: TitleSaid? = null,
     /** Les ordinateurs qu'un ami vient de rendre : « L'ordinateur est à vous », une minute. */
     val yours: Set<String> = emptySet(),
+    /** Un ordinateur en ligne sait se servir de cet appareil comme écran. */
+    val display: Boolean = false,
 )
 
 @Composable
@@ -216,6 +222,7 @@ fun HomeScreen(model: AppModel, actions: HomeActions, block: HomeBlock?) {
     val titles by model.titles.shelves.collectAsState()
     val planned by model.titles.planned.collectAsState()
     val yours by model.yours.collectAsState()
+    val able by app.near.able.collectAsState()
     var said by remember { mutableStateOf<TitleSaid?>(null) }
     LaunchedEffect(model) { model.titleSaid.collectLatest { said = it; delay(3600); said = null } }
     val selectedId by model.selected.collectAsState()
@@ -290,7 +297,7 @@ fun HomeScreen(model: AppModel, actions: HomeActions, block: HomeBlock?) {
         HomeState(
             hosts, selectedId, status, images, announced, screen, app.decoders, pads.count { !it.onScreen }, update.offered, waking, wakeNotes, connecting, refusals,
             borrowed, friends, borrowing, borrowErrors, known, lend, lendErrors, psState, hdr, origins, signingIn, watch, watchWord,
-            offers, stationTasks, fromOffer, hasAccount, accountCard, accountCardFinal, pairedBanner, pairedPending, accountSummaries, woken, titles, planned, said, yours,
+            offers, stationTasks, fromOffer, hasAccount, accountCard, accountCardFinal, pairedBanner, pairedPending, accountSummaries, woken, titles, planned, said, yours, able.isNotEmpty(),
         ),
         actions, block,
     )

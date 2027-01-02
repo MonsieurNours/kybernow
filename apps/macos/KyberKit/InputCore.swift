@@ -506,13 +506,23 @@ final class InputPipeline: @unchecked Sendable {
                 guard let ud else { return }
                 let box = Unmanaged<Callbacks>.fromOpaque(ud).takeUnretainedValue()
                 box.lock.withLock { box.padMotion }?(pad, wanted)
-            }
+            },
+            on_pad_sound: Self.padSound
         )
         core = kn_input_new(options, pointer.core, callbacks)
         gamepad.owner = self
         // Apple TV, iPhone, iPad : la combinaison est suivie par le pont de manettes (PadCombo), avant l'envoi.
         if Self.gamepadsFromApp { kn_input_set_combo_enabled(core, false) }
     }
+
+    // La carte son d'une DualSense branchée en USB ne s'ouvre que sur un Mac.
+    #if os(macOS)
+    private static let padSound: (@convention(c) (UnsafeMutableRawPointer?, Bool) -> Void)? = { _, wanted in
+        if wanted { DualSenseHaptics.shared.retain() } else { DualSenseHaptics.shared.release() }
+    }
+    #else
+    private static let padSound: (@convention(c) (UnsafeMutableRawPointer?, Bool) -> Void)? = nil
+    #endif
 
     #if os(macOS)
     private static let pasteboardChangeCount: (@convention(c) (UnsafeMutableRawPointer?) -> UInt64)? = { ud in

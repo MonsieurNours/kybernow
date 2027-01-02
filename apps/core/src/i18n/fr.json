@@ -194,6 +194,7 @@
     "near": "L’image a presque la taille de {place} : l’agrandir n’y gagnerait rien.",
     "active": "De {from} aux {to} de {place}.",
     "battery": "Éteint sur batterie. Vous pouvez l’allumer.",
+    "hdr": "En HDR, l’image reste étirée.",
     "slow": "Coupé tout seul : cet appareil n’allait pas assez vite.",
     "cut": "L’agrandissement s’est coupé : cet appareil n’allait pas assez vite."
   },
@@ -642,6 +643,7 @@
     "session_gone": "La session s’est terminée avant de passer ici.",
     "nobody_session": "Ouvrez KyberNow Link sur l’appareil où continuer.",
     "bring_sent": "Demande envoyée à l’appareil en session.",
+    "someone": "l’appareil en session",
     "on_hold": "La session n’est pas passée ici",
     "continue_help": "Votre session passe sur un autre appareil. Rien ne se ferme sur l’ordinateur.",
     "on": "En session sur {device}",

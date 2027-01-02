@@ -10,6 +10,19 @@ Rien n'est envoyé. Les textes sont dans la fiche de chaque boutique, en frança
 | LG Content Store | [lg-content-store.md](../lg-content-store.md) | Description : jeux et apps à l'accueil. Mêmes captures que Homebrew Channel. La fiche est en examen chez LG : à changer avec la version suivante |
 | Flathub | aucune | Pas prévu pour la 0.90 : une idée de la [feuille de route](../../ROADMAP.md). Le Flatpak reste joint à chaque version sur GitHub |
 
+## Un écran de plus : une ligne à ajouter après un essai
+
+Il n'a jamais été essayé sur un vrai appareil Android, une vraie Apple TV ni un vrai téléviseur LG : aucune fiche n'en parle. Après un essai réussi, ajouter :
+
+| Fiche | Français | English |
+|---|---|---|
+| App Store, nouveautés | • Votre appareil devient un écran de plus de votre ordinateur. | • Your device becomes one more display for your computer. |
+| Google Play, nouveautés | • Un écran de plus pour votre ordinateur. | • One more display for your computer. |
+| LG Content Store | Votre téléviseur peut aussi servir d'écran de plus à votre ordinateur : faites-y glisser une fenêtre. | Your TV can also be one more display for your computer: drag a window onto it. |
+| Homebrew Channel | | `* **One more display.** Use the TV as an extra display for your computer, and drag a window onto it.` |
+
+Google Play coupe les nouveautés à 500 caractères : recompter. Les autres lots (recherche sur Mac, ajout sans être devant l'ordinateur, consoles agrandies sous Linux, session sur Android, DualSense) ne changent aucune fiche.
+
 ## Captures à refaire
 
 Toutes montrent l'ancienne interface, sauf celles où l'on ne voit que l'image de l'ordinateur. La colonne « Page de vitrine » donne l'écran du catalogue ([tests/maquettes](../../tests/maquettes/README.md)) ; il se photographie depuis `tests/maquettes` :

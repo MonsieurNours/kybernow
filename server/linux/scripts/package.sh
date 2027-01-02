@@ -94,9 +94,13 @@ install -m 644 "$ROOT/server/linux/packaging/kybernow-admin.service" "$ROOT/serv
     "$ROOT/server/linux/packaging/kybernow-tray.service" "$TREE/usr/lib/systemd/user/"
 install -m 644 "$ROOT/server/linux/packaging/kybernow-station-update.socket" "$ROOT/server/linux/packaging/kybernow-station-update@.service" \
     "$ROOT/server/linux/packaging/kybernow-station-input.socket" "$ROOT/server/linux/packaging/kybernow-station-input@.service" \
+    "$ROOT/server/linux/packaging/kybernow-station-gamepad.socket" "$ROOT/server/linux/packaging/kybernow-station-gamepad@.service" \
     "$TREE/usr/lib/systemd/system/"
 install -m 644 "$ROOT/server/linux/packaging/60-kybernow-uinput.rules" "$TREE/usr/lib/udev/rules.d/"
 install -m 644 "$ROOT/server/linux/packaging/kybernow-station-modules.conf" "$TREE/usr/lib/modules-load.d/kybernow-station.conf"
+install -m 755 "$ROOT/server/linux/packaging/kybernow-station-gamepad" "$LIB/bin/"
+# Pas à sa place : kybernow-station-gamepad la pose quand on allume la fonction.
+install -D -m 644 "$ROOT/server/linux/packaging/60-kybernow-gamepad.conf" "$LIB/share/60-kybernow-gamepad.conf"
 install -m 644 "$ROOT/server/linux/packaging/kybernow-station.sysusers" "$TREE/usr/lib/sysusers.d/kybernow-station.conf"
 # Caméra : v4l2loopback (s'il est installé) chargé au démarrage avec le nom
 # « KyberNow Camera », et ouvert à la session de l'utilisateur.
@@ -138,6 +142,7 @@ owner="${SUDO_USER:-}"
 [ -z "$owner" ] && [ -n "${PKEXEC_UID:-}" ] && owner="$(id -nu "$PKEXEC_UID" 2>/dev/null || true)"
 dropin=/etc/systemd/system/kybernow-station-update.socket.d
 input=/etc/systemd/system/kybernow-station-input.socket.d
+gamepad=/etc/systemd/system/kybernow-station-gamepad.socket.d
 if [ -n "$owner" ] && [ "$owner" != root ] && id "$owner" >/dev/null 2>&1; then
     usermod -a -G kybernow-station "$owner" 2>/dev/null || gpasswd -a "$owner" kybernow-station >/dev/null 2>&1 || true
     if [ ! -f "$dropin/owner.conf" ]; then
@@ -152,6 +157,10 @@ if [ -f "$dropin/owner.conf" ] && [ ! -f "$input/owner.conf" ]; then
     mkdir -p "$input"
     cp "$dropin/owner.conf" "$input/owner.conf"
 fi
+if [ -f "$dropin/owner.conf" ] && [ ! -f "$gamepad/owner.conf" ]; then
+    mkdir -p "$gamepad"
+    cp "$dropin/owner.conf" "$gamepad/owner.conf"
+fi
 udevadm control --reload 2>/dev/null || true
 modprobe uinput 2>/dev/null || true
 modprobe uhid 2>/dev/null || true
@@ -163,6 +172,10 @@ systemctl enable kybernow-station-update.socket kybernow-station-input.socket 2>
 # une demande déjà acceptée garde sa connexion (une prise d entrée en cours
 # aussi).
 systemctl restart kybernow-station-update.socket kybernow-station-input.socket 2>/dev/null || true
+# La DualSense complète : seulement si l utilisateur l a allumée (kybernow-station-gamepad).
+systemctl try-restart kybernow-station-gamepad.socket 2>/dev/null || true
+rule=/etc/wireplumber/wireplumber.conf.d/60-kybernow-gamepad.conf
+[ ! -f "$rule" ] || cp /usr/lib/kybernow-station/share/60-kybernow-gamepad.conf "$rule"
 systemctl --global enable kybernow-admin.service kybernow-kyber.service kybernow-tray.service 2>/dev/null || true
 # Les sessions ouvertes relisent les services, et l icône déjà lancée repart
 # dans la nouvelle version (paquet posé à la main) : ancienne, elle ne répondait
@@ -192,7 +205,7 @@ PRERM='#!/bin/sh
 set -e
 case "$1" in
     remove | purge | 0)
-        systemctl disable --now kybernow-station-update.socket kybernow-station-input.socket 2>/dev/null || true
+        systemctl disable --now kybernow-station-update.socket kybernow-station-input.socket kybernow-station-gamepad.socket 2>/dev/null || true
         systemctl --global disable kybernow-admin.service kybernow-kyber.service kybernow-tray.service 2>/dev/null || true
         # Les sessions ouvertes gardaient la Station en marche, fichiers effacés.
         for u in $(loginctl list-users --no-legend 2>/dev/null | awk "{print \$2}"); do
@@ -222,7 +235,8 @@ case "$1" in
 esac
 case "$1" in
     purge | 0)
-        rm -rf /var/lib/kybernow-station /etc/systemd/system/kybernow-station-update.socket.d /etc/systemd/system/kybernow-station-input.socket.d
+        rm -f /etc/modules-load.d/kybernow-station-gamepad.conf /etc/wireplumber/wireplumber.conf.d/60-kybernow-gamepad.conf
+        rm -rf /var/lib/kybernow-station /etc/systemd/system/kybernow-station-update.socket.d /etc/systemd/system/kybernow-station-input.socket.d /etc/systemd/system/kybernow-station-gamepad.socket.d
         systemctl daemon-reload 2>/dev/null || true
         ;;
 esac
@@ -329,6 +343,8 @@ $(printf '%s' "$POSTRM" | sed 1d)
 /usr/lib/systemd/system/kybernow-station-update@.service
 /usr/lib/systemd/system/kybernow-station-input.socket
 /usr/lib/systemd/system/kybernow-station-input@.service
+/usr/lib/systemd/system/kybernow-station-gamepad.socket
+/usr/lib/systemd/system/kybernow-station-gamepad@.service
 /usr/lib/udev/rules.d/60-kybernow-uinput.rules
 /usr/lib/modules-load.d/kybernow-station.conf
 /usr/lib/sysusers.d/kybernow-station.conf

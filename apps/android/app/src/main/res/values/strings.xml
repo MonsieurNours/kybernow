@@ -383,9 +383,14 @@
     <string name="keys_delete">Del</string>
     <string name="this_phone">This phone</string>
     <string name="this_tablet">This tablet</string>
-    <string name="settings_sharp_by_profile">Comes with the Desktop and Max profiles.</string>
-    <string name="settings_standard_by_profile" formatted="true">The %1$s profile always sends sharp text.</string>
-    <string name="settings_sharp_or_hdr" formatted="true">With %1$s, it\'s either sharp text or HDR.</string>
+    <string name="mobile_ask">Connect on mobile data?</string>
+    <string name="mobile_cost">A session can use several gigabytes of your data plan per hour.</string>
+    <string name="mobile_always">Always allow</string>
+    <string name="mobile_setting">Sessions on mobile data</string>
+    <string name="mobile_setting_help">On mobile data, KyberNow Link asks before connecting.</string>
+    <string name="mobile_rate" formatted="true">On mobile data: about %1$s GB per hour at this bitrate.</string>
+    <string name="mobile_rate_high" formatted="true">High bitrate on mobile data: about %1$s GB per hour, and dropped frames if the network weakens.</string>
+    <string name="settings_no_sharp_here">This device can\'t decode sharp text in hardware.</string>
     <plurals name="share_guests">
         <item quantity="one">%d guest</item>
         <item quantity="other">%d guests</item>

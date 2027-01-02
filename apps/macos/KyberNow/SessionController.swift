@@ -842,7 +842,14 @@ final class SessionController: NSObject, ObservableObject {
     func withdraw() {
         guard near != nil, !withdrawing else { return }
         withdrawing = true
+        holdInputs()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { [weak self] in self?.end() }
+    }
+
+    /// Un écran de plus : rien ne part avant sa première image, ni pendant qu'il se retire (NearRules.swift).
+    private func holdInputs() {
+        let holds = NearRules.holds(display: near != nil, shown: revealedAt != nil, leaving: withdrawing)
+        allViews.forEach { $0.holdsInputs = holds }
     }
 
     /// L'ordinateur a un écran de plus, ou n'en a plus (Near.swift) : le pointeur
@@ -1890,6 +1897,7 @@ final class SessionController: NSObject, ObservableObject {
             self.mouseHintShown = true
             self.showHint(.mouse, after: 0)
         }
+        view.holdsInputs = NearRules.holds(display: near != nil, shown: revealedAt != nil, leaving: withdrawing)
         viewGroup.add(view)
     }
 
@@ -2201,6 +2209,8 @@ final class SessionController: NSObject, ObservableObject {
     }
 
     func setBar(_ visible: Bool) {
+        // Un écran de l'ordinateur n'a pas de barre : un raccourci montre « Arrêter ».
+        if visible, near != nil { return stir() }
         cancelBarTimers()
         if !visible { closePanel(); leaveKeyMode() }
         if !visible, padMode {
@@ -4118,6 +4128,7 @@ final class SessionController: NSObject, ObservableObject {
     /// de la connexion s'efface en même temps.
     private func enter() {
         steps.picture()
+        holdInputs()
         stageLeaving = true
         phase = .streaming
         KyberLog.app.notice("départ : \(SurfacePainter.says(self.tracing), privacy: .public) (\(self.surfaces.map { OverlayLog.place($0.window) }.joined(separator: " ; "), privacy: .public))")

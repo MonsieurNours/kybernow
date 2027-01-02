@@ -144,4 +144,5 @@ fn apply_sdl(app: &App, lives: &Lives, pads: &mut Pads) {
     pads.set_mouse(active.is_some_and(|s| s.pad_mouse));
     // La vibration en cours, venue de la session qui avait la main, s'arrête avec elle.
     pads.stop_rumble();
+    kybernow_core::playstation::dualsense::hd_haptics().set_still(active.is_some_and(|s| s.no_rumble));
 }

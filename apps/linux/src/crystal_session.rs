@@ -63,8 +63,13 @@ pub struct Flow {
     /// La réponse en route, et ce qu'Admin a dit de celle qui n'est pas partie.
     sent: Option<String>,
     unsent: Option<(String, String)>,
+    /// « Créneau annulé » se lit encore, jusque-là.
+    cancelled: Option<f64>,
     /// L'avis de « Comme la fenêtre » déjà montré ici.
     fit: Option<Instant>,
+    /// La demande d'un autre appareil déjà montrée ici ; la liste des appareils prêts se demande.
+    near: Option<String>,
+    looks: bool,
     /// L'ordinateur à rejoindre de nouveau, dès que la session d'avant a fini.
     again: Option<String>,
 }
@@ -141,6 +146,8 @@ fn image(app: &App, s: &SessionUi, flow: &Flow) -> Image {
         fps: st.fps.round() as u32,
         screen,
         smaller: kybernow_rules::upscale::worth(size, screen),
+        // Une image HDR a sa propre surface, que rien n'agrandit encore.
+        upscale_hdr: hdr,
         // L'écran qui suit la fenêtre change sans rien annoncer : la dernière image reste telle quelle.
         restarting: if s.follows || matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. }) { Restart::No } else { Restart::Now },
         follows: s.can_follow,
@@ -277,13 +284,26 @@ fn computer(app: &App, s: &SessionUi) -> Computer {
         let size = |l: &str| l.rsplit('—').next().and_then(size_of).unwrap_or((0, 0));
         return Computer { guest_chooses: true, displays: w.screens.iter().map(|x| size(&x.1)).collect(), shown: w.screens.iter().position(|x| x.0 == w.display).unwrap_or(0), ..Computer::default() };
     }
-    if s.visitor() || !app.multi_sessions() { return Computer::default() }
+    if s.visitor() { return Computer::default() }
+    if !app.multi_sessions() {
+        let mut c = Computer::default();
+        extra(app, s, &mut c);
+        return c;
+    }
     let others = app.store.hosts.iter().filter(|h| h.id != s.host).map(|h| {
         let open = app.session_of_host(&h.id).is_some();
         let online = open || !app.live.get(&h.id).is_some_and(|l| l.online == Online::Offline);
         Other { id: h.id.clone(), name: h.name.clone(), online, waking: !online && app.is_waking(&h.id), open, ..Other::default() }
     });
-    Computer { others: others.collect(), ..Computer::default() }
+    let mut c = Computer { others: others.collect(), ..Computer::default() };
+    extra(app, s, &mut c);
+    c
+}
+
+/// « Ajouter un écran » : face à une Station qui le permet pendant une session.
+fn extra(app: &App, s: &SessionUi, c: &mut Computer) {
+    let able = app.live.get(&s.host).map(|l| l.near).unwrap_or_default();
+    kybernow_ui::near::fill(&app.near, &s.host, able, s.picture_size.unwrap_or_default(), s.screens, c);
 }
 
 fn stats(s: &SessionUi) -> Stats {
@@ -484,6 +504,7 @@ fn told(ui: &mut Ui, app: &App, s: &SessionUi, flow: &mut Flow) {
         b.toast(toast("auto", crate::autotest::other_network(), crate::autotest::other_network_text(), Tone::Plain, vec![reply(crate::autotest::again(), "test")]), BANNER);
     }
     (flow.pyrowave, flow.network) = (s.pw_banner, s.auto_banner);
+    b.display_ask(app.near_adds(&s.host).filter(|_| !s.visitor()), &mut flow.near);
     fit(b, s, flow);
     let Some(c) = &s.console else { return };
     // Le clavier de la console est ouvert : ce que l'on tape se lit en bas, jusqu'à ce qu'il se ferme.
@@ -539,11 +560,23 @@ fn lending(ui: &mut Ui, app: &App, s: &SessionUi, flow: &mut Flow) {
     }
     // La carte reste jusqu'à la réponse de la Station ; pas partie, elle dit pourquoi et se refait.
     if !s.lend_busy && let Some(id) = flow.sent.take() {
-        match &s.lend_error { Some(e) => flow.unsent = Some((id, e.clone())), None => flow.answered.push(id) }
+        match &s.lend_error {
+            Some(e) => flow.unsent = Some((id, e.clone())),
+            None => {
+                // À un créneau, une seule réponse part d'ici : « Pas cette fois ».
+                if let Some(r) = flow.asked.take_if(|r| r.slot && r.id == id) && let Some(h) = app.store.host(&s.host) {
+                    flow.cancelled = Some(ui.now() + 6000.0);
+                    ui.show_loan(View::NoticeCancelled, Loan { friend: r.name, ..crate::crystal_lend::of_host(app, h) });
+                }
+                flow.answered.push(id);
+            }
+        }
     }
     let request = s.lend.as_ref().filter(|v| !v.lent() && !s.visitor()).and_then(|v| v.requests.iter().find(|r| !flow.answered.contains(&r.id)).map(|r| (v, r)));
     let Some((v, r)) = request else {
         flow.asked = None;
+        if flow.cancelled.is_some_and(|at| ui.now() < at) { return }
+        flow.cancelled = None;
         if ui.loan_view().is_some_and(|v| v.host() && v.over_video()) { ui.leave_loan() }
         return;
     };
@@ -558,7 +591,7 @@ fn lending(ui: &mut Ui, app: &App, s: &SessionUi, flow: &mut Flow) {
     let slot = v.notice.filter(|n| n.0 == LendNoticeKind::SlotStart).map(|n| n.1.saturating_sub(now));
     let ends = ends(ui, slot.unwrap_or(REQUEST));
     let l = Loan { request: r.id.clone(), friend: r.name.clone(), from: r.meta(), told: (!r.slot).then(|| crate::crystal_lend::steam_line(&r.name, r.steam)), ends, ..crate::crystal_lend::of_host(app, h) };
-    flow.asked = Some(r.clone());
+    (flow.asked, flow.cancelled) = (Some(r.clone()), None);
     ui.show_loan(if r.slot { View::NoticeSlot } else { View::NoticeRequest }, l);
 }
 
@@ -579,8 +612,10 @@ pub fn put(ui: &mut Ui, app: &mut App, session: Option<SessionId>, flow: &mut Fl
         }
     }
     let here = ui.in_session() && ui.board.is_some() && live(s);
+    let looks = here && ui.board.as_ref().is_some_and(|b| b.view.open && b.view.sub == Some(kybernow_ui::vues::session::Sub::Display));
     let held = here && ui.holds_input();
     let mut acts = Vec::new();
+    if std::mem::replace(&mut flow.looks, looks) != looks { acts.push(Action::NearLook(looks)) }
     // Ce qui est tenu se relâche chez l'ordinateur, une fois, à l'ouverture.
     if held && !s.held { acts.push(Action::ReleaseAll(id)) }
     (s.crystal, s.held) = (here, held);
@@ -626,7 +661,8 @@ fn keys(k: &str) -> &'static [u16] {
 
 /// Une réponse à un avis du prêt posé sur la session.
 fn loan(ui: &mut Ui, app: &mut App, id: SessionId, a: &LoanAsk, flow: &mut Flow) -> Option<Vec<Action>> {
-    let accept = match a { LoanAsk::Accept => Some(true), LoanAsk::Decline => Some(false), LoanAsk::SlotSeen | LoanAsk::Close => None, _ => return None };
+    let accept = match a { LoanAsk::Accept => Some(true), LoanAsk::Decline | LoanAsk::NotThisTime => Some(false), LoanAsk::SlotSeen | LoanAsk::Close => None, _ => return None };
+    if accept.is_none() && flow.cancelled.take().is_some() { return Some(Vec::new()) }
     let r = flow.asked.clone()?;
     let Some(yes) = accept else {
         flow.asked = None;
@@ -842,6 +878,8 @@ fn command(ui: &mut Ui, app: &mut App, id: SessionId, c: Command, flow: &mut Flo
         }
         C::Rumble(on) => {
             session!(|s| s.no_rumble = !on);
+            #[cfg(feature = "device")]
+            kybernow_core::playstation::dualsense::hd_haptics().set_still(!on);
             Vec::new()
         }
         C::PadMouse(on) => {
@@ -904,7 +942,26 @@ fn command(ui: &mut Ui, app: &mut App, id: SessionId, c: Command, flow: &mut Flo
         }
         C::FullScreen => vec![Action::ToggleFullscreen(Some(id))],
         C::Answer(a) if a == "hevc" => app.pyrowave_to_hevc(),
+        C::Answer(a) if a.starts_with("ecran") => {
+            let (yes, id) = a.split_once(':').unwrap_or_default();
+            app.near_answer(id, if yes == "ecranoui" { kybernow_ui::near::Reply::Once } else { kybernow_ui::near::Reply::No })
+        }
         C::Answer(_) => app.activate(Target::AutoBannerRetest),
+
+        // Un autre appareil devient un écran de cet ordinateur
+        C::AddDisplay(d) if !visitor => {
+            let left = app.near.left;
+            let l = app.near.ask(&host, &d, !left);
+            app.near_do(l)
+        }
+        C::CancelDisplay | C::RemoveDisplay => {
+            let l = app.near.stop(&host);
+            app.near_do(l)
+        }
+        C::DisplayLeft(left) => {
+            app.near.left = left;
+            Vec::new()
+        }
 
         // Partie sur une console
         C::ConsoleRest => app.activate(Target::BarPsRest),
@@ -931,7 +988,7 @@ fn command(ui: &mut Ui, app: &mut App, id: SessionId, c: Command, flow: &mut Flo
             vec![Action::Save, Action::Ps(crate::ps::PsAction::Changed { host_id })]
         }
         // Leur moteur n'est pas encore là : rien ne les propose (`vues::dispo`).
-        C::RemoteMouse(_) | C::AddDisplay(_) | C::CancelDisplay | C::RemoveDisplay | C::DisplayLeft(_) | C::Continue { .. } | C::CancelContinue | C::BringBack | C::Direct(_) => Vec::new(),
+        C::RemoteMouse(_) | C::AddDisplay(_) | C::Continue { .. } | C::CancelContinue | C::BringBack => Vec::new(),
     }
 }
 
@@ -1520,6 +1577,48 @@ mod tests {
             menu(&mut t, id);
             assert!(t.has(".ks-barre") && board(&t).session.share.request.is_some(), "{layout:?}");
         }
+    }
+
+    #[test]
+    fn pas_cette_fois_annule_le_creneau_pendant_la_session() {
+        let (mut t, id) = playing(Layout::Desktop);
+        let view = |id: &str| LendHostView { enabled: true, requests: vec![LendRequestUi { id: id.into(), name: "Sam".into(), app: "ios".into(), slot: true, ..Default::default() }], notice: Some((LendNoticeKind::SlotStart, now_secs() + 90)), ..Default::default() };
+        for r in ["r1", "r2"] {
+            t.app.lend_changed(id, Some(view(r)));
+            t.run(900.0);
+            assert!(t.c.ui.loan_view() == Some(View::NoticeSlot) && t.text().contains("1:"), "{}", t.text());
+            let acts = t.choose(".h-avis [data-a=pasfois]");
+            assert!(acts.iter().any(|a| matches!(a, Action::Lend(_, LendOp::Answer(g, false, _)) if g == r)), "{acts:?}");
+            t.app.lend_reply(id, Ok(view(r)));
+            t.run(300.0);
+            assert!(t.c.ui.loan_view() == Some(View::NoticeCancelled) && t.text().contains("Créneau annulé"), "{}", t.text());
+        }
+        t.run(6500.0);
+        assert!(t.c.ui.loan_view().is_none() && !t.has(".h-avis"), "il s'en va seul");
+    }
+
+    /// En HDR, l'image reste étirée : la ligne reste, grisée, et le dit ; plus de netteté, et le choix se garde.
+    #[test]
+    fn en_hdr_la_ligne_d_agrandissement_reste_grisee() {
+        let (mut t, id) = playing(Layout::Desktop);
+        t.app.machine.upscales = true;
+        t.app.store.hosts[0].settings.upscale = Some(true);
+        t.app.ask(id, Ask::Key('B'));
+        t.run(400.0);
+        t.c.ui.board.as_mut().unwrap().panel(kybernow_ui::vues::session::Pan::Image, true, None);
+        t.run(600.0);
+        const ROW: &str = "[data-a=bascule][data-v=agr]";
+        let off = |t: &Test| t.has(&format!("{ROW}[aria-disabled=true]"));
+        assert!(t.has(ROW) && !off(&t) && t.text().contains("Netteté"), "{}", t.text());
+        s(&mut t, id).hdr = Some(HdrUi { on: true, reason: None });
+        t.run(300.0);
+        assert!(off(&t) && t.has(&format!("{ROW}[aria-checked=false]")) && t.text().contains("En HDR, l’image reste étirée.") && !t.text().contains("Netteté"), "{}", t.text());
+        t.choose(ROW);
+        assert_eq!(t.app.store.hosts[0].settings.upscale, Some(true));
+        // Demandé, mais l'image n'est pas en HDR : elle s'agrandit.
+        s(&mut t, id).hdr = Some(HdrUi { on: true, reason: Some(crate::app::HdrReason::Format) });
+        t.run(300.0);
+        assert!(t.has(ROW) && !off(&t) && t.text().contains("Netteté"));
     }
 
     #[test]

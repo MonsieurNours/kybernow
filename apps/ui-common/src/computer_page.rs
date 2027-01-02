@@ -261,6 +261,11 @@ pub fn allow_direct(d: &mut Desk) -> Ask {
     d.put("away", json!({ "direct": true }), "away.direct", json!(true))
 }
 
+/// Ses réglages ne peuvent pas se lire d'ici : le droit manque, ou la première lecture a échoué. Pas encore lus, on ne le sait pas.
+pub fn unreadable(rights: Option<&crate::computer::Rights>, d: &Desk) -> bool {
+    rights.is_some_and(|r| !r.readable()) || !d.read() && d.failed.is_some()
+}
+
 /// Pourquoi ses réglages sont fermés : le titre, la phrase. `None` : ils sont ouverts, ou c'est le droit de cet appareil qui
 /// manque, et la page le dit. `lent` : la phrase d'un prêt en cours.
 pub fn closed(rights: Option<&crate::computer::Rights>, d: &Desk, name: &str, lent: Option<String>) -> Option<(String, String)> {

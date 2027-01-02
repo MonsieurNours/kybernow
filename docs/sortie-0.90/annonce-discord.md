@@ -14,23 +14,21 @@ KyberNow change de visage. Votre ordinateur sur tous vos appareils, avec un seul
 - **Votre ordinateur dans un navigateur, d'où que vous soyez.** Avec votre compte et une clé ajoutée une fois chez vous.
 - **Une session plus dégagée.** Au toucher, une petite poignée au bord de l'image ouvre tout le reste.
 - **Le clavier s'ouvre tout seul** sur téléphone et tablette, quand vous touchez un champ de texte.
-- **Un écran de plus** : un iPad, un iPhone ou un autre Mac, à côté de l'ordinateur.
+- **Un écran de plus** : votre tablette, votre téléphone, votre télé, un autre Mac ou un PC Linux. C'est tout nouveau, et peu essayé.
 - **Une connexion directe hors de chez vous**, si vous l'allumez.
-- **Des réglages rangés par lieu** : d'un côté cet appareil, de l'autre l'ordinateur.
-- **Les sessions oubliées se ferment d'elles-mêmes**, si vous le voulez.
+- **Des réglages plus clairs**, rangés par lieu.
 
 **Corrections marquantes**
 - Le son ne manque plus au début d'une session, et ne prend plus de retard au départ.
 - L'image ne devient plus floue après un menu ou un chargement.
 - Shield TV : image et son bien plus proches de vos commandes.
-- Station Linux : la molette répond et les clics tombent où vous visez.
-- Navigateur : vous choisissez la définition, et l'image se répare après une perte.
+- Navigateur : l'image se répare après une perte.
 
-Le gyroscope et le pavé tactile d'une DualSense passent aussi dans les jeux, et ses gâchettes adaptatives avec une Station Mac ou Linux. Nous n'avons pas pu l'essayer avec une vraie manette : dites-nous ce que vous voyez.
+Le gyroscope et le pavé tactile d'une DualSense passent aussi dans les jeux, et ses gâchettes adaptatives avec une Station Mac ou Linux. Les vibrations fines aussi, dans certains cas : les notes disent lesquels. Nous n'avons pas pu l'essayer avec une vraie manette : dites-nous ce que vous voyez.
 
 Merci à apierrr, Papy-Serra et e4glenight, pour leurs retours et leurs corrections.
 
-Mettez à jour l'app et la Station pour profiter de tout. Si quelque chose vous surprend dans la nouvelle interface, dites-le-nous ici.
+Mettez à jour l'app et la Station pour profiter de tout. La liste complète est dans les notes, avec ce que nous n'avons pas encore pu essayer. Si quelque chose vous surprend, dites-le-nous ici.
 
 → https://github.com/MonsieurNours/kybernow/releases/tag/v0.90.0
 ```
@@ -47,23 +45,21 @@ KyberNow has a new look. Your computer on all your devices, with one design ever
 - **Your computer in a browser, wherever you are.** With your account and a key added once at home.
 - **A clearer session.** On touch screens, a small handle at the edge of the picture opens everything else.
 - **The keyboard opens by itself** on phones and tablets, when you tap a text field.
-- **One more display**: an iPad, an iPhone or another Mac, next to the computer.
+- **One more display**: your tablet, your phone, your TV, another Mac or a Linux PC. Brand new, and barely tried so far.
 - **A direct connection away from home**, if you turn it on.
-- **Settings sorted by place**: this device on one side, the computer on the other.
-- **Forgotten sessions close by themselves**, if you want them to.
+- **Clearer settings**, sorted by place.
 
 **Notable fixes**
 - Sound is no longer missing at the start of a session, and no longer falls behind from the start.
 - The picture no longer turns blurry after a menu or a loading screen.
 - Shield TV: picture and sound much closer to your commands.
-- Linux Station: the mouse wheel responds and clicks land where you aim.
-- Browser: you choose the resolution, and the picture repairs itself after a loss.
+- Browser: the picture repairs itself after a loss.
 
-A DualSense's gyroscope and touchpad also reach the games, and its adaptive triggers with a Mac or Linux Station. We couldn't try it with a real controller: tell us what you see.
+A DualSense's gyroscope and touchpad also reach the games, and its adaptive triggers with a Mac or Linux Station. Fine haptics too, in some cases: the notes say which. We couldn't try it with a real controller: tell us what you see.
 
 Thanks to apierrr, Papy-Serra and e4glenight for their reports and fixes.
 
-Update both the app and the Station to get everything. If something in the new interface surprises you, tell us here.
+Update both the app and the Station to get everything. The full list is in the notes, with what we haven't been able to try yet. If something surprises you, tell us here.
 
 → https://github.com/MonsieurNours/kybernow/releases/tag/v0.90.0
 ```

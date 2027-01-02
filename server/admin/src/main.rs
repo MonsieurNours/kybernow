@@ -115,6 +115,14 @@ enum InputAction {
     Serve,
 }
 
+/// `kyber-admin gamepad …` (docs/dualsense.md, « Son de la manette »).
+#[derive(Subcommand)]
+enum GamepadAction {
+    /// Tient une DualSense USB pour la Station qui l'a demandée, le temps de
+    /// sa connexion (`kybernow-station-gamepad@.service`)
+    Serve,
+}
+
 #[derive(Parser)]
 #[command(version, about = "KyberNow Admin : interface web d'administration de KyberNow Station et de son serveur Kyber")]
 struct Cli {
@@ -217,6 +225,12 @@ enum Command {
     Input {
         #[command(subcommand)]
         action: InputAction,
+    },
+    /// Manette USB virtuelle d'une Station Linux (aide root lancée par systemd)
+    #[command(hide = true)]
+    Gamepad {
+        #[command(subcommand)]
+        action: GamepadAction,
     },
     /// Gestion du service Windows kyber-admin
     #[cfg(windows)]
@@ -919,6 +933,7 @@ fn main() -> Result<()> {
         Some(Command::RestartStation) => station::run(&data_dir),
         #[cfg(target_os = "linux")]
         Some(Command::Input { action: InputAction::Serve }) => input_service::serve(),
+        Some(Command::Gamepad { action: GamepadAction::Serve }) => input_service::serve_gamepad(),
         #[cfg(not(target_os = "linux"))]
         Some(Command::Input { .. }) => anyhow::bail!("réservé à la Station Linux"),
         Some(Command::Migrate { dry_run }) => migrate::command(&data_dir, dry_run),

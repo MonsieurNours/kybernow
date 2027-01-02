@@ -29,7 +29,7 @@ mod idle;
 #[path = "wake_tests.rs"]
 mod wake;
 
-const PASSWORD: &str = "mot-de-passe-long";
+pub(crate) const PASSWORD: &str = "mot-de-passe-long";
 
 pub(crate) struct Station {
     pub s: AppState,

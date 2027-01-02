@@ -5,7 +5,7 @@ title: Installer KyberNow Station sur Linux · KyberNow
 description: Installez KyberNow Station sur Ubuntu, Debian, Fedora, Bazzite ou SteamOS, puis retrouvez votre compte et ouvrez KyberNow Admin.
 rubrique: Installer la Station
 univers: commun
-relu: 2026-12-29
+relu: 2027-01-02
 duree: 5 min
 connexes: [ce-qu-il-vous-faut, connecter-un-appareil, link-linux-steam-deck, mettre-a-jour]
 ---
@@ -97,6 +97,16 @@ steamos-session-select plasma-persistent
 ```
 
 > Bon à savoir : la caméra de vos appareils arrive sur l'ordinateur sous le nom « KyberNow Camera », vue par les navigateurs et OBS. Pour que Zoom, Discord et les autres apps la voient aussi, installez v4l2loopback (`sudo apt install v4l2loopback-dkms` sous Ubuntu et Debian, `sudo dnf install akmod-v4l2loopback` sous Fedora, avec le dépôt RPM Fusion), puis redémarrez. Voir [Stylet, micro, caméra et enregistrement](/guide/stylet-micro-webcam/).
+
+## Les vibrations fines d'une DualSense
+
+Pour que les jeux envoient leurs vibrations fines et le son du haut-parleur à votre DualSense, la Station doit présenter la manette entière à Linux. C'est éteint au départ, car il faut les droits d'administrateur. Pour l'allumer :
+
+```sh
+sudo /usr/lib/kybernow-station/bin/kybernow-station-gamepad on
+```
+
+Le son de l'ordinateur s'interrompt un instant. La même commande avec `off` annule tout. Sans elle, la manette marche comme avant, avec des vibrations simples. Nous ne l'avons pas encore essayé avec une vraie manette dans un jeu : dites-nous ce que vous voyez.
 
 ## Ce que fait une Station Linux
 

@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use crate::AppState;
 use crate::activity::{DeviceInfo, Live, NewHost};
-use crate::near::{Arrival, Ask, Party};
+use crate::near::{Arrival, Ask, Moved, Party};
 use crate::share::Origin;
 
 /// Le nom d'une session passée, dans Kyber. Tiré au hasard à chaque passage,
@@ -91,10 +91,15 @@ impl Passage {
     }
 
     fn keep(&self, f: impl FnOnce(&mut Kept)) {
-        let mut kept = self.kept.lock().unwrap();
-        let before = kept.clone();
-        f(&mut kept);
-        if *kept != before
+        let before = self.kept.lock().unwrap().clone();
+        f(&mut self.kept.lock().unwrap());
+        self.save(&before);
+    }
+
+    /// Écrit ce qui est gardé, s'il n'est plus `before`.
+    fn save(&self, before: &Kept) {
+        let kept = self.kept.lock().unwrap();
+        if *kept != *before
             && let (Some(file), Ok(bytes)) = (&self.file, serde_json::to_vec_pretty(&*kept))
             && let Err(e) = crate::durable::write(file, bytes)
         {
@@ -121,7 +126,9 @@ impl Passage {
 
 /// Où est passée la session de cet appareil, s'il n'en a pas ouvert depuis.
 pub fn moved(s: &AppState, device_id: &str, user: &str) -> Option<Value> {
-    s.near.moved(&s.passage.gone(device_id, user)?)
+    // Jamais au milieu d'un passage : il note le départ avant de finir.
+    let gone = s.near.held(|| s.passage.gone(device_id, user))?;
+    s.near.moved(&gone)
 }
 
 /// L'app redemande sa session passée : Admin a redémarré.
@@ -222,6 +229,11 @@ pub fn take(s: &AppState, near: &str, secret: &str, me: (&Party, &str), wanted: 
     let mut id = crate::rights::device_key(s, &party.user, &claimed);
     let mut apart = None;
     if s.activity.live().is_some_and(|l| l.device_id == id) {
+        if s.rights.device_of(&party.user).is_none() {
+            // Un compte tapé à la main, et le même identifiant des deux côtés : la
+            // Station ne saurait plus les distinguer. La session reste où elle est.
+            return Err(crate::near::No::Unable);
+        }
         // Le même compte, ou l'identifiant de l'ancien : c'est la clé qui compte.
         id = format!("{id}#{}", &party.id[..8]);
         apart = Some(Apart { user: party.user.clone(), claimed, id: id.clone() });
@@ -235,6 +247,8 @@ pub fn take(s: &AppState, near: &str, secret: &str, me: (&Party, &str), wanted: 
     let host = NewHost { info, user: party.user.clone(), entry: party.entry.clone(), key: key.to_string(), kyber_name: kyber_name.clone(), profile: wanted.profile };
     let origin = Origin::Host { device_id: id.clone(), user: party.user.clone(), name: name.clone() };
     let mut old = None;
+    let before = s.passage.kept.lock().unwrap().clone();
+    let current = Current { kyber_name, device_id: id.clone(), user: party.user.clone() };
     let passes = |a: &Ask| {
         let Some(session) = a.session() else { return false };
         if s.preparing.load(Ordering::SeqCst) > 0 || s.lend.borrower().is_some() || !a.parties().iter().all(&allowed) {
@@ -247,7 +261,17 @@ pub fn take(s: &AppState, near: &str, secret: &str, me: (&Party, &str), wanted: 
                 s.share.given(&was.device_id, origin);
             }
         });
-        old.is_some()
+        let Some(old) = &old else { return false };
+        // Noté avant la fin du geste : l'ancien qui redemande aussitôt apprend qu'elle est passée.
+        let mut k = s.passage.kept.lock().unwrap();
+        k.moved.retain(|g| !(g.device_id == old.device_id && g.user == old.user));
+        k.moved.extend(Moved::by(a).map(|known| Gone { device_id: old.device_id.clone(), user: old.user.clone(), known }));
+        k.current = Some(current);
+        k.apart.retain(|o| apart.as_ref().is_none_or(|a| !(o.user == a.user && o.claimed == a.claimed)));
+        k.apart.extend(apart);
+        let more = k.apart.len().saturating_sub(MAX_APART);
+        k.apart.drain(..more);
+        true
     };
     if !s.near.take(near, &party.id, secret, Instant::now(), passes)? {
         return Ok(None);
@@ -259,20 +283,10 @@ pub fn take(s: &AppState, near: &str, secret: &str, me: (&Party, &str), wanted: 
     s.relay.no_more(&old.device_id);
     s.passage.leaving.lock().unwrap().push(Leaving { live: old.clone(), new: id.clone(), until: Instant::now() + crate::near::HANDOVER });
     *s.passage.awaited.lock().unwrap() = None;
+    // Ceux qui en ont rouvert une depuis ne sont plus partis.
     let all = s.near.all_moved();
-    s.passage.keep(|k| {
-        k.moved.retain(|g| all.contains(&g.known) && !(g.device_id == old.device_id && g.user == old.user));
-        if let Some(known) = all.into_iter().find(|m| m.near() == near) {
-            k.moved.push(Gone { device_id: old.device_id.clone(), user: old.user.clone(), known });
-        }
-        k.current = Some(Current { kyber_name, device_id: id, user: party.user.clone() });
-        if let Some(a) = apart {
-            k.apart.retain(|o| !(o.user == a.user && o.claimed == a.claimed));
-            k.apart.push(a);
-            let more = k.apart.len().saturating_sub(MAX_APART);
-            k.apart.drain(..more);
-        }
-    });
+    s.passage.kept.lock().unwrap().moved.retain(|g| all.contains(&g.known));
+    s.passage.save(&before);
     Ok(Some((old, together)))
 }
 
@@ -374,15 +388,16 @@ pub async fn plain(s: &AppState, live: &Live) {
 /// Chaque seconde : l'ancien à couper, et un nom que plus personne ne tient.
 pub fn tidy(s: &AppState) {
     part(s, None);
-    let Some(current) = s.passage.kept.lock().unwrap().current.clone() else { return };
-    let held = match s.activity.live() {
+    let (current, live) = s.near.held(|| (s.passage.kept.lock().unwrap().current.clone(), s.activity.live()));
+    let Some(current) = current else { return };
+    let held = match live {
         // Retrouvée à l'instant, elle reprend son nom ([`resumed`]).
         Some(l) => l.kyber_name == current.kyber_name || (l.device_id == current.device_id && l.user == current.user),
         // Admin vient de redémarrer : l'app va redemander sa session.
         None => s.passage.awaited.lock().unwrap().is_some_and(|at| at.elapsed() < COMES_BACK),
     };
     if !held {
-        s.passage.keep(|k| k.current = None);
+        s.passage.keep(|k| drop(k.current.take_if(|c| *c == current)));
         crate::cut::left(s, &current.kyber_name);
         tracing::info!("le nom d'une session passée est rendu");
     }

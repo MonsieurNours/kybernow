@@ -71,7 +71,8 @@ Celle de l'écran en plus : `what` vaut `session` (l'ancien envoie, le nouveau a
 | `ended`, autre `end` | rien n'a changé : la session est toujours à l'ancien | |
 
 - **Rien ne prolonge les 10 secondes**, pas même un signe de vie.
-- **Un passage ouvert puis abandonné compte comme une demande sans réponse** : l'attente avant de redemander s'allonge, pour cet appareil et pour son compte.
+- **Un passage ouvert puis abandonné, ou annulé de l'un ou l'autre côté, compte comme une demande sans réponse** : l'attente avant de redemander s'allonge, pour cet appareil et pour son compte. Un « oui » ne l'efface pas ; une session passée pour de bon, si.
+- **« Reprendre ici » ne dit rien de l'autre avant son accord** : dans la demande vue par celui qui l'a faite, `to` et `to_name` sont vides et `stops` manque. L'app attend sans nom, ou avec celui que l'accueil montre déjà (`News::session`).
 - **Une session ne passe qu'à un appareil à la fois.** Le jeton ne vaut que pour la session en cours au moment de la demande.
 - **Le format se donne avant l'ouverture** : acceptée, la demande porte à côté de son jeton `"image": { "codec": "hevc", "yuv444": false, "hdr": false }`, avec l'en-tête de PyroWave s'il y a lieu. L'app n'ouvre rien qu'elle ne saurait lire : elle arrête la demande et propose « Reprendre la main » (`near.take_format`).
 - **La question dit ce qui s'arrêtera** (`stops` : `share`, `recording`), avant que la personne réponde.
@@ -140,7 +141,7 @@ L'ancien peut encore dire `POST /api/stream/end` : la session n'est plus à lui,
 
 Kyber connaît un nom, pas un appareil. La session passée porte un nom à elle, `kn-suite-…`, tiré au hasard à chaque passage : couper l'ancien ne coupe donc pas le nouveau, même sous le même compte.
 
-- **Deux appareils qui se servent du même compte d'appareil** (des accès partagés entre les siens) restent deux appareils : au premier passage de l'un à l'autre, la Station donne au second un identifiant à lui, d'après sa clé, et le garde.
+- **Deux appareils qui se servent du même compte d'appareil** (des accès partagés entre les siens) restent deux appareils : au premier passage de l'un à l'autre, la Station donne au second un identifiant à lui, d'après sa clé, et le garde. Sous un compte tapé à la main, deux appareils qui annoncent le **même identifiant** ne se distinguent pas : le passage est refusé (`unable`), et la session reste où elle est.
 - Ce nom n'a pas de mot de passe. Tant que la session le porte, `prepare` et chaque signe de vie donnent un `kyber_token` neuf, comme à un compte KyberNow. **Le cœur s'en sert dès qu'il est là**, quel que soit le compte.
 - **Partout où un nom de Kyber décide d'un droit, celui-ci se ramène au compte et à l'appareil de la session en cours** : réglages devant l'ordinateur, retrait d'un seul appareil d'un compte.
 - Retirer ou bloquer l'appareil, ou couper son compte, ferme ce nom et celui du compte.
@@ -213,7 +214,7 @@ Les apps n'ont **ni seconde session, ni second décodeur** à gérer. Le cœur t
 | dire que l'image est affichée | `frame_displayed`, comme aujourd'hui ; le cœur appelle `take` |
 | savoir où en est le passage | `Platform::on_passage(step)` : `Watching`, `Taken`, `Failed(texte)` |
 | dire ce qui s'arrêtera | `Asked::stops`, à montrer sous la question |
-| savoir si le format se lit | `Mine::image`, comparé par le cœur aux `capabilities` ; sinon `Failed`, sans rien ouvrir |
+| savoir si le format se lit | `Mine::readable(capabilities)`, **avant** `near_open` ; non : `near_unreadable(demande)`, et `near.take_format` à la personne |
 | ne pas reprendre la session tout seul | rien : le cœur marque lui-même ses `prepare` automatiques |
 | l'ancien apprend le départ | `Platform::on_moved(moved)`, puis `Status::Ended { error: None }` |
 | la carte de l'accueil | `News::session` ; `near_ask(Some(id), What::Bring, …)` |

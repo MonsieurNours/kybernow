@@ -1,5 +1,6 @@
 //! Les réglages d'une console : l'image, le clavier et la souris, la manette, et la console elle-même.
 
+use kybernow_rules::upscale::Held;
 use super::consoles::{Console, back_bt, little};
 use super::dispo::{Fonction, has};
 use super::dessin_manette::{Lit, Model, drawing};
@@ -23,6 +24,10 @@ pub struct Prefs {
     pub full: bool,
     pub upscale: bool,
     pub sharp: u32,
+    /// L'agrandissement est éteint sans que la personne l'ait choisi.
+    pub held: Option<Held>,
+    /// La partie sera en HDR : l'image reste étirée, l'interrupteur est grisé.
+    pub stretched: bool,
     /// La taille de cet écran : « 2560 × 1440 ».
     pub screen: String,
     /// Les touches de chaque bouton ([`BUTTONS`]), telles qu'elles se lisent.
@@ -38,7 +43,7 @@ pub struct Prefs {
 
 impl Default for Prefs {
     fn default() -> Prefs {
-        Prefs { definition: 0, rate: 0, bitrate: 0, format: 0, full: true, upscale: true, sharp: 40, screen: String::new(), keys: Vec::new(), mouse_stick: true, sensitivity: 1.0, response: 2, tilt: 20, invert: false, rumble: 100, triggers: 100 }
+        Prefs { definition: 0, rate: 0, bitrate: 0, format: 0, full: true, upscale: true, sharp: 40, held: None, stretched: false, screen: String::new(), keys: Vec::new(), mouse_stick: true, sensitivity: 1.0, response: 2, tilt: 20, invert: false, rumble: 100, triggers: 100 }
     }
 }
 
@@ -138,7 +143,10 @@ pub fn range_of(key: &str) -> (f32, f32, f32) {
     match key { "debit" => (2.0, 100.0, 1.0), "nette" => (0.0, 100.0, 5.0), "sens" => (0.2, 5.0, 0.1), "incl" => (0.0, 50.0, 1.0), _ => (0.0, 100.0, 10.0) }
 }
 fn switch(name: &str, on: bool, key: &str) -> Html {
-    html!("<button class=\"inter \" role=\"switch\" aria-checked=\"{}\" aria-label=\"{}\" data-a=\"bascule\" data-v=\"{}\"><i></i></button>", on, name, key)
+    switch_off(name, on, key, false)
+}
+fn switch_off(name: &str, on: bool, key: &str, off: bool) -> Html {
+    html!("<button class=\"inter \" role=\"switch\" aria-checked=\"{}\" aria-label=\"{}\" data-a=\"bascule\" data-v=\"{}\" {}><i></i></button>", on, name, key, if off { Html("disabled=\"\"".into()) } else { Html::default() })
 }
 fn folded(on: bool, inner: Html) -> Html {
     html!("<div class=\"g-pli\" {}>{}</div>", if on { Html::default() } else { Html("hidden=\"\"".into()) }, inner)
@@ -161,8 +169,8 @@ fn picture(c: &Console) -> Html {
         when(has(Fonction::AgrandissementConsole), || html!(
             "<h3>{}</h3>{}{}",
             t("appliesRightAway"),
-            line(t("upscaleThePictureToThe"), &txv("games.settings.from19201080ToThis", &[("x", &p.screen)]), switch(t("upscaleThePictureToThe"), p.upscale, "agr")),
-            folded(p.upscale, line(t("sharpness"), "", slider("nette", t("sharpness"), p.sharp as f32, range_of("nette"), &percent(p.sharp))))
+            line(t("upscaleThePictureToThe"), &if p.stretched { super::stretched() } else { match p.held { Some(Held::Slow) => tx("session.upscaling.turnedItselfOffThisDevice").to_string(), Some(Held::Battery) => tx("session.upscaling.offOnBatteryYouCanTurn").into(), None => txv("games.settings.from19201080ToThis", &[("x", &p.screen)]) } }, switch_off(t("upscaleThePictureToThe"), p.upscale && !p.stretched, "agr", p.stretched)),
+            folded(p.upscale && !p.stretched, line(t("sharpness"), "", slider("nette", t("sharpness"), p.sharp as f32, range_of("nette"), &percent(p.sharp))))
         ))
     )
 }

@@ -71,7 +71,8 @@ The extra display's: `what` is `session` (the old one sends, the new one accepts
 | `ended`, any other `end` | nothing changed: the session still belongs to the old one | |
 
 - **Nothing extends the 10 seconds**, not even a heartbeat.
-- **A move opened then abandoned counts as an unanswered request**: the wait before asking again grows, for that device and for its account.
+- **A move opened then abandoned, or cancelled on either side, counts as an unanswered request**: the wait before asking again grows, for that device and for its account. A “yes” doesn't clear it; a session that really moved does.
+- **“Bring back here” says nothing about the other device before it agrees**: in the request as its author sees it, `to` and `to_name` are empty and `stops` is missing. The app waits without a name, or with the one its home already shows (`News::session`).
 - **A session moves to one device at a time.** The ticket is only good for the session running when the request was made.
 - **The format comes before opening**: once accepted, the request carries, next to its ticket, `"image": { "codec": "hevc", "yuv444": false, "hdr": false }`, with PyroWave's header when needed. The app opens nothing it couldn't read: it stops the request and offers “Take back control” (`near.take_format`).
 - **The question says what will stop** (`stops`: `share`, `recording`), before the person answers.
@@ -140,7 +141,7 @@ The old one can still call `POST /api/stream/end`: the session is no longer its 
 
 Kyber knows a name, not a device. The moved session has a name of its own, `kn-suite-…`, drawn at random for each move: cutting the old one therefore doesn't cut the new one, even under the same account.
 
-- **Two devices using the same device account** (access shared between one's own) stay two devices: on the first move between them, the Station gives the second an identifier of its own, from its key, and keeps it.
+- **Two devices using the same device account** (access shared between one's own) stay two devices: on the first move between them, the Station gives the second an identifier of its own, from its key, and keeps it. Under an account typed by hand, two devices announcing the **same identifier** can't be told apart: the move is refused (`unable`), and the session stays where it is.
 - That name has no password. As long as the session bears it, `prepare` and every heartbeat give a fresh `kyber_token`, as for a KyberNow account. **The core uses it whenever it is there**, whatever the account.
 - **Wherever a Kyber name decides a right, this one stands for the account and the device of the current session**: settings at the desk, removal of a single device of an account.
 - Removing or blocking the device, or cutting its account, closes this name and the account's.
@@ -213,7 +214,7 @@ Apps have **neither a second session nor a second decoder** to manage. The core 
 | say the picture is shown | `frame_displayed`, as today; the core calls `take` |
 | know how the move is going | `Platform::on_passage(step)`: `Watching`, `Taken`, `Failed(text)` |
 | say what will stop | `Asked::stops`, to show under the question |
-| know whether the format can be read | `Mine::image`, compared by the core with the `capabilities`; otherwise `Failed`, opening nothing |
+| know whether the format can be read | `Mine::readable(capabilities)`, **before** `near_open`; if not: `near_unreadable(request)`, and `near.take_format` to the person |
 | not take the session back on its own | nothing: the core marks its automatic `prepare` calls itself |
 | the old one learns it has left | `Platform::on_moved(moved)`, then `Status::Ended { error: None }` |
 | the home card | `News::session`; `near_ask(Some(id), What::Bring, …)` |

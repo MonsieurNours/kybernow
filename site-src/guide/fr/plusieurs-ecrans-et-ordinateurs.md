@@ -5,7 +5,7 @@ title: Plusieurs écrans et plusieurs ordinateurs · KyberNow
 description: Étendez la session à tous les écrans de votre Mac ou de votre PC, et ouvrez jusqu'à quatre ordinateurs à la fois, une fenêtre chacun.
 rubrique: Pendant la session
 univers: pro
-relu: 2026-12-29
+relu: 2027-01-02
 duree: 4 min
 connexes: [profils-et-qualite, clavier-et-raccourcis, link-mac, link-windows]
 ---
@@ -35,15 +35,21 @@ Ce qu'il faut savoir :
 « Écrans affichés » est grisé avec une définition sur mesure, une session dans une fenêtre, ou quand l'écran virtuel est coupé. Changé pendant une session, ce réglage vaut pour la suivante ; un profil choisi dans la barre s'applique à la session en cours.
 
 <!-- si ecranEnPlus -->
-## Un iPad, un iPhone ou un Mac comme écran de plus
+## Un autre appareil comme écran de plus
 
-Posez l'appareil à côté de l'ordinateur et faites-y glisser une fenêtre. Les écrans de l'ordinateur restent allumés.
+Un iPad, un iPhone, un Mac, un téléphone ou une tablette Android, un PC Linux, un Steam Deck, un Raspberry Pi ou une télé (Apple TV, Android TV, LG) peut servir d'écran. Posez l'appareil à côté de l'ordinateur et faites-y glisser une fenêtre. Les écrans de l'ordinateur restent allumés.
 
-1. Sur l'appareil, choisissez « Utiliser cet appareil comme écran », puis l'ordinateur, et « À gauche » ou « À droite ». Devant l'ordinateur, vous pouvez aussi choisir « Ajouter un écran » dans l'icône de la Station.
+1. Sur l'appareil, choisissez « Utiliser cet appareil comme écran » (« Écran » sur un téléphone Android, une télé ou un Steam Deck), puis l'ordinateur, et « À gauche » ou « À droite ». Devant l'ordinateur, vous pouvez aussi choisir « Ajouter un écran » dans l'icône de la Station.
 2. L'appareil accepte la première fois.
 3. Le toucher, le stylet, la souris et le clavier de l'appareil agissent sur cet écran.
 
+Pour arrêter, bougez la souris, ou glissez le doigt depuis le bord haut, et choisissez « Arrêter ». À la télé, une flèche de la télécommande ou Retour montre « Arrêter », puis <kbd>OK</kbd> arrête. L'écran n'a pas de son. Sur un téléviseur LG, le pointeur de la Magic Remote y agit aussi ; sur une Apple TV, une souris et un clavier Bluetooth.
+
+Sur Android, sous Linux et à la télé, gardez l'app à l'écran : si vous la quittez ou verrouillez l'appareil, l'écran se retire.
+
 Quand vous arrêtez, vos fenêtres reviennent sur les écrans de l'ordinateur. Sous Windows et Linux, l'écran ne s'ajoute pas pendant une session.
+
+> Bon à savoir : sous Linux, nous l'avons essayé sur un bureau GNOME seulement, pas encore sous KDE. Pas encore non plus sur un vrai appareil Android, une vraie télé, un Steam Deck ou un Raspberry Pi : dites-nous ce que vous voyez.
 <!-- fin -->
 
 ## Plusieurs ordinateurs à la fois

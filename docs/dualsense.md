@@ -18,7 +18,7 @@ Aucun réglage n'est nécessaire. En session, « Manette vue par les jeux : Auto
 | Lumière | oui | oui | oui | oui |
 | Voyants, touche du micro | oui | oui | non | oui |
 | Batterie | oui | oui | oui | oui |
-| Vibrations HD, haut-parleur | non | non | non | selon le pilote |
+| Vibrations HD, haut-parleur | manette complète allumée | oui, jamais essayé | non | selon le pilote |
 
 | Appareil | Gyroscope | Pavé tactile | Gâchettes adaptatives | Lumière | Batterie |
 |---|---|---|---|---|---|
@@ -34,11 +34,7 @@ Aucun réglage n'est nécessaire. En session, « Manette vue par les jeux : Auto
 
 Une DualShock 4 donne son gyroscope, son pavé et sa lumière de la même façon. Une manette Xbox présentée en DualSense garde ce qu'elle a : ses touches et ses vibrations.
 
-**Son.** Une DualSense branchée par câble est aussi une carte son : haut-parleur (voies 1 et 2), vibrations HD (voies 3 et 4), micro, prise casque. Ni uhid ni CoreHID ne créent de carte son.
-
-- **Vibrations HD : cela vaut la peine**, avec une Station Windows dont le pilote présente toute la manette. Le protocole les prévoit (`Haptics`) dans le format des parties PlayStation : 16 bits, stéréo, 3 kHz, 96 kbit/s, à jouer par le même anneau ([playstation.md](playstation.md)). Rien ne les envoie encore.
-- **Haut-parleur : plus tard.** Peu de jeux s'en servent, et il faudrait un codec de plus.
-- **Micro et prise casque : non.** KyberNow transporte déjà le micro et le son de l'appareil.
+**Son.** Une DualSense branchée par câble est aussi une carte son : haut-parleur (voies 1 et 2), vibrations HD (voies 3 et 4), micro, prise casque. Ni uhid ni CoreHID ne créent de carte son : la Station Linux branche donc une manette USB entière, et la Station Mac montre la carte à part (« Son de la manette », plus bas). Sous Windows, il y faut un pilote, à décider. Micro et prise casque ne passent pas : KyberNow transporte déjà le micro et le son de l'appareil.
 
 **Navigateur.** L'interface des manettes du web ne donne ni capteurs, ni pavé, ni gâchettes. WebHID le permettrait dans Chrome et Edge sur ordinateur, après un accord à donner à chaque site ; pas dans Safari, Firefox, ni sur téléphone. Pas écrit.
 
@@ -66,7 +62,9 @@ Un type d'entrée de kynput en plus, `GamepadExtra` (12), en plus des boutons, a
 3. L'app n'envoie que ce que les deux ont : `Motion` (gyroscope en 1/16 de degré par seconde, accéléromètre en 1/8192 de g, heure de la mesure), `Touch` (deux doigts, clic, micro), `Slide` (des doigts déjà posés qui glissent : ce message, qui voyage à part et peut arriver en retard ou en avance, n'en pose ni n'en lève aucun, et ne vaut que pour le même contact, numéroté par l'app), `Battery`.
 4. La Station renvoie `Effect` : le rapport de sortie d'une DualSense, réduit aux gâchettes et aux lumières. Volumes, micro et mise en veille ne passent jamais, et l'app les retire de son côté aussi. Des gâchettes, seuls passent les vrais effets (modes 0x01, 0x02, 0x05, 0x06, 0x11, 0x12, 0x21 à 0x23, 0x25 à 0x27) ; tout autre libère la gâchette, des deux côtés (`safe_trigger`). Les modes 0xFC à 0xFE règlent le moteur de la gâchette et pourraient dérégler une vraie manette.
 
-Chaque message porte un état entier : le suivant rattrape un perdu.
+5. À une manette qui sait les jouer, la Station envoie aussi `Haptics` et `Speaker` (« Son de la manette »).
+
+Chaque message porte un état entier : le suivant rattrape un perdu. Le son n'a pas d'état : 10 ms perdues manquent, rien de plus.
 
 | | Station 0.13.5 | Station 0.90 |
 |---|---|---|
@@ -76,6 +74,63 @@ Chaque message porte un état entier : le suivant rattrape un perdu.
 Rien n'est envoyé sans annonce parce qu'une Station 0.13.5 s'arrête sur un bouton de manette inconnu. Dans l'autre sens aussi : les effets n'arrivent qu'après `Caps`, qu'une app 0.13.5 n'envoie pas. Linux donne une couleur à la manette dès sa création, avant tout jeu ; elle est gardée et part avec la réponse à `Caps`.
 
 **Droits.** Un invité sans les manettes n'envoie ni ne reçoit rien de tout cela. Menu ouvert : doigts levés, rotation arrêtée. Session derrière une autre, droit retiré, appareil parti : pareil, et gâchettes et lumière rendues à la manette. Rendues aussi avant de changer « Manette vue par les jeux » en pleine partie, quand la liaison repart, à la fin de la session et en quittant l'app : le jeu qui les tenait ne les desserrera plus. Un effet encore en route vers la manette d'avant est ignoré. Un mouvement ne compte pas comme une présence ([sessions-inactives.md](sessions-inactives.md)) : une manette posée sur une table mesure toujours quelque chose. Un doigt ou un clic, si.
+
+## Son de la manette
+
+Écrit et essayé sans manette ni jeu (`kynput/src/dualsense_sound.rs`, correctif `0113` ; côté app, `apps/core/src/playstation/dualsense.rs`). **Les Stations Linux et Mac ont de quoi l'envoyer** (plus bas) ; pas encore celle de Windows.
+
+La Station reçoit ce qu'un jeu joue sur la carte son de sa DualSense (48 kHz, quatre voies), par tranches de 10 ms :
+
+| | Ce qui part | Débit |
+|---|---|---|
+| Vibrations HD (voies 3 et 4) | `Haptics` : 16 bits, stéréo, 3 kHz, comme une PlayStation | 96 kbit/s |
+| Haut-parleur (voie 2) | `Speaker` : 48 kHz, 4 bits par échantillon (ADPCM IMA) ; chaque message se lit seul | 192 kbit/s |
+
+- **Silence** : rien ne part. Le haut-parleur ne part que si le jeu y envoie son son : sur une vraie manette aussi, il est muet sinon.
+- **Réseau** : des paquets simples, jamais retransmis (`0113-kynet`). Un paquet perdu fait un trou de 10 ms ; quand un son remis à la ligne n'est toujours pas parti après 60 ms, les suivants sont jetés jusqu'à ce qu'il parte. Une ligne pleine d'image ne le fait pas taire : mesuré sur une vraie connexion bridée, avec une image un peu plus lourde que la ligne (20 à 230 Mbit/s), 98 % du son arrive, et le plus long trou est de 60 ms. Après une coupure, rien ne revient d'un coup, et ni le pointeur, ni les touches, ni l'image n'attendent ce son. L'app ne joue pas un paquet arrivé après un plus récent.
+- **Une manette sans carte son** (Bluetooth, téléphone, autre marque, et toute app 0.13.5) : la Station tire des vibrations HD une vibration simple. Un jeu qui ne parle qu'à la carte son se sent donc partout. Si le jeu demande lui-même une vibration simple, elle seule part.
+- **Dans l'app** : Mac, Windows et Linux ouvrent la carte son de la DualSense branchée en USB quand l'ordinateur annonce qu'il a du son pour elle, et la ferment à la fin de la session. Un invité sans les manettes ne l'ouvre pas ; elle suit ce droit en cours de session. Si le PC est lui-même une Station qui présente une DualSense à ses jeux, Link pour Linux et Link pour Windows la laissent tranquille. C'est la sortie qui sert déjà aux parties PlayStation. L'app dit alors à l'ordinateur ce que la manette sait jouer, et se reprend si le câble est retiré. 20 ms d'avance, 60 au plus.
+- **Deux DualSense sur le même appareil** : rien ne dit laquelle est la carte son. Aucune ne joue, plutôt que la mauvaise ; les deux vibrent simplement.
+- **Haut-parleur** : l'app l'allume au premier son (`speaker_effect`), au volume que lui donne Linux, et le rend à la fin. Le jeu ne règle pas son volume.
+- **« Vibrations » coupées** dans le menu de session de Linux : les vibrations HD se taisent aussi.
+
+**Pas écrit** : le son par Bluetooth ; une carte son de manette sur iPad, Android ou téléviseur LG ; un réglage du volume.
+
+### Station Linux, la manette entière
+
+uhid ne crée que la manette, pas sa carte son. Le noyau a un contrôleur USB virtuel, `vhci_hcd`, présent dans Debian, Ubuntu, Fedora et Arch : une DualSense entière s'y branche, ses quatre interfaces comprises, et Linux prend ses propres pilotes.
+
+**Écrit, essayé contre un faux noyau ; jamais avec le vrai module, ni dans un jeu.**
+
+**Éteinte d'office.** Charger un module du noyau demande les droits d'administrateur. `sudo /usr/lib/kybernow-station/bin/kybernow-station-gamepad on` le charge, maintenant et aux démarrages suivants, et ouvre le socket de l'aide ; `off` rend tout ; `state` dit `on`, `off` ou `missing`. Depuis une fenêtre, la même commande passe par `pkexec`, qui montre la demande de mot de passe du système. Le bouton dans Admin n'est pas écrit.
+
+**Sans elle** (jamais allumée, module absent, aide en panne, système immuable) : uhid, comme avant, sans le son. Si l'aide s'arrête en pleine session, la manette renaît aussitôt par uhid. Une aide lente ne retient pas les autres manettes : au bout de 300 ms, le branchement continue à part ; sans réponse en 5 secondes, uhid.
+
+**Qui fait quoi.**
+
+1. kynput, avec le compte de l'utilisateur, se connecte à `/run/kybernow-station/gamepad.sock` pour chaque manette PlayStation (correctifs `0113`, `dualsense_usb.rs`, et Linux `0114`).
+2. systemd lance l'aide root, `kyber-admin gamepad serve`. Elle vérifie que le compte est celui de la Station, crée une paire de sockets et en donne un bout au noyau.
+3. Le noyau parle USB/IP sur ce bout ; l'aide répond comme la manette (`server/gamepad-usb`, sans dépendance). La connexion fermée, la manette se débranche.
+
+**Sécurité.** Rien n'écoute sur le réseau : une paire de sockets et un socket local, et l'aide n'a pas de réseau (`PrivateNetwork`). Brancher n'importe quel périphérique USB donnerait une clé ou une carte réseau à un programme sans droits : l'aide ne sait présenter qu'une DualSense, et ne reçoit que des rapports de 64 octets. Un message trop grand ou une demande USB hors bornes ferme la connexion.
+
+**Carte son.** Une règle de WirePlumber (`60-kybernow-gamepad.conf`) garde les quatre voies ensemble et met cette carte en dernier, pour que le son de l'ordinateur n'y parte jamais de lui-même. Elle ne vise qu'une DualSense du contrôleur virtuel : ni une vraie, ni un autre appareil passé par ce contrôleur. `on` la pose et relance WirePlumber (le son s'interrompt un instant) ; `off` la retire. **À vérifier** : que les deux règles prennent, et ce que Proton voit.
+
+### Station Mac, la carte son à part
+
+La manette virtuelle de CoreHID reste ; le module son de la Station (`server/macos/audio-driver/KyberNowPad.h`) montre à côté une carte « DualSense Wireless Controller » à quatre voies, avec les identifiants de la vraie. Aucun pilote ni droit de plus : ce module est déjà celui du son et du micro de la Station.
+
+**Écrit, essayé en appelant le module comme le ferait le système ; jamais installé, ni essayé dans un jeu.**
+
+- **Le temps d'une session.** kynput lit une entrée cachée, « KyberNow Manette (retour) » (correctif Mac `0116`) : cette lecture fait apparaître la carte, son arrêt la retire, même si la Station s'arrête d'un coup.
+- **Jamais la sortie du Mac** : le module le refuse, et Link ne la prend pas pour une vraie manette.
+- **Ouverte et fermée sur un fil à part** : Core Audio peut y mettre du temps, et les autres manettes n'attendent pas. Le son n'est annoncé à l'app qu'une fois la carte ouverte.
+- **Une seule carte**, à la première DualSense de la première session : rien n'y dit à quelle manette un jeu s'adresse. Les autres vibrent comme avant.
+- **Module d'avant** (Station mise à jour, son pas encore remplacé) : pas de carte, rien d'autre ne change.
+
+**La limite** : macOS n'annonce pas de vibrations pour une manette virtuelle. Un jeu Mac qui ne passe que par GameController ne vibrera pas, carte ou pas. Un jeu qui cherche la carte son de la manette (un jeu Windows lancé sur Mac, par exemple) le pourra peut-être.
+
+**Pourquoi pas une manette USB entière**, comme sous Linux : macOS sait créer un contrôleur USB virtuel (`IOUSBHostControllerInterface`), avec un droit à demander à Apple, mais un projet qui s'en sert dit que les transferts du son n'y passent pas.
 
 ## Latence
 
@@ -113,6 +168,18 @@ Avec un flux à part, une touche n'attend pas plus qu'avant, et moins quand le r
 
 ## Une vraie DualSense sous Windows : à décider
 
+**Essai du 02/01/2027, dans une machine virtuelle seulement ; rien n'est livré ni posé chez personne.** usbip-win2 0.9.8.1, Windows 11 en ARM (26300), démarrage sécurisé actif (`server/gamepad-usb/src/windows.rs`, programme d'essai `examples/essai_windows.rs`) :
+
+- **Pose à notre façon**, sans l'installateur du projet : 22 secondes, sans redémarrage ; le filtre n'est inscrit que sur le concentrateur de notre contrôleur virtuel, aucun autre port USB n'a bougé. Le mode de réception qui provoque l'écran bleu connu n'est jamais demandé.
+- **Manette vue entière** : contrôleur de jeu, haut-parleur, micro. 500 touches sur 500 relues, 0,2 ms en médiane ; rapports de sortie et de fonction ; les quatre voies du son arrivent au niveau joué.
+- **Branchements** : vingt, trois fois de suite, et une coupure en plein son. Une hibernation, puis un arrêt de Windows, manette branchée et son en cours : propres. **Aucun écran bleu**, en deux passages, le second depuis une machine neuve.
+- **Une heure sans s'arrêter**, son et touches ensemble. Le son a eu des trous, jusqu'à 4 secondes : la machine virtuelle se fige par moments (un fil témoin, qui ne fait que se réveiller, s'arrête avec elle). La tenue du son reste à mesurer sur un vrai PC.
+- **Sortie son** : Windows prend toute carte qui arrive comme sortie par défaut. L'aide note ce qui était choisi, et le remet aussitôt (`default_sound.rs`) : onze branchements sur onze. Une vraie DualSense, ou la nôtre choisie ensuite à la main, n'est pas concernée.
+- **Retrait** : contrôleur, pilote, filtre et traces des manettes branchées partent sans redémarrage. Windows garde la clé du service du pilote, marquée à supprimer, jusqu'au redémarrage suivant ; après lui, l'ordinateur est identique à ce qu'il était. Le pilote se repose sans attendre ce redémarrage.
+- **Liaison** : le pilote vient à nous par TCP, sur 127.0.0.1, un port au hasard ouvert le temps d'un branchement ; la connexion doit être celle du système, et connaître un nom tiré au sort.
+
+Reste : un vrai PC (x64, veille ordinaire, tenue du son, jeux). Le programme qui la tiendrait pour kynput (`kybernow-gamepad.exe`) existe ; sans pilote posé par nous, kynput ne le cherche pas et la DualShock 4 reste.
+
 Étude du 29/12/2026, sur documents seulement ; **aucun pilote n'a été installé ni essayé**. Windows n'offre pas de quoi créer une manette sans pilote. Tout le reste est écrit et essayé contre un faux pilote (`kynput/src/dualsense_driver.rs`) ; sans pilote choisi, rien ne change.
 
 | Voie | Licence | Son de la manette | x64 | ARM64 | Signature | Risques |
@@ -125,6 +192,11 @@ Avec un flux à part, une touche n'attend pas plus qu'avant, et moins quand le r
 ViGEmBus reste dans tous les cas, et le choix « Xbox » ramène en arrière. Aucun pilote ne doit être promis pour les jeux en ligne : deux jeux refusent de démarrer avec un pilote voisin, et les éditeurs d'anti-triche ne publient pas de règle.
 
 ## Reste à essayer
+
+**Son de la manette, Station Mac** : module son installé, une session avec une DualSense ; la carte apparaît dans Configuration audio et MIDI, la sortie du Mac ne change pas, elle disparaît à la fin. Puis un jeu qui s'en sert.
+
+**Son de la manette, Station Linux** : dans une machine virtuelle d'abord (`kybernow-station-gamepad on`), sans manette : la carte à quatre voies apparaît, la sortie par défaut ne bouge pas, un son joué sur les voies 3 et 4 arrive à l'app. Puis avec une vraie DualSense branchée en USB sur un Mac, un PC ou un Linux : vibrations fines et haut-parleur dans un jeu qui s'en sert, câble retiré en pleine partie, une heure de suite.
+
 
 Avec une vraie DualSense. Rien n'a été essayé ainsi, Steam compris. Commencer par la Station Linux ou Mac, en USB puis en Bluetooth ; ensuite la Station Windows, avec « DualSense » choisi (gyroscope, pavé et lumière, sans les gâchettes). Les gestes 1 à 5 se voient dans Steam, « Tester la manette ».
 

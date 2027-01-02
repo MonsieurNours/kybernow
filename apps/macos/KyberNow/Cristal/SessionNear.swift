@@ -27,6 +27,8 @@ struct AddDisplayFacts {
 
 enum AddDisplayAction { case ask(String), place(NearPlace), cancel, back }
 
+// Celui de l'Apple TV, lu de loin, est dans Cristal/EcranEnPlusTV.swift.
+#if !os(tvOS)
 struct AddDisplayPanel: View {
     let facts: AddDisplayFacts
     var maxHeight: CGFloat = 722
@@ -89,6 +91,7 @@ struct AddDisplayPanel: View {
         .accessibilityElement(children: .contain)
     }
 }
+#endif
 
 /// Les mots que les catalogues d'écrans n'ont pas : ils viennent du cœur.
 enum NearText {
@@ -104,7 +107,7 @@ enum NearNotice {
         if r.what == .bring {
             func q(_ k: String) -> String { Ecran.link("titles.request.\(k)") }
             return NoticeFacts(id: "near." + r.id, icon: .suite, title: r.title, text: ([r.text] + r.stops).joined(separator: " "), actions: [
-                NoticeAction("no", t("common.decline")) { answer(.no) }, NoticeAction("once", q("une")) { answer(.once) }, NoticeAction("always", q("toujours"), primary: true) { answer(.always) },
+                NoticeAction("no", t("common.decline")) { answer(.no) }, NoticeAction("always", q("toujours")) { answer(.always) }, NoticeAction("once", q("une"), primary: true) { answer(.once) },
             ])
         }
         return NoticeFacts(id: "near." + r.id, icon: r.what == .screen ? .ecranplus : .suite, title: r.title, text: r.text,
@@ -150,7 +153,9 @@ extension HomeHero {
     mutating func elsewhere(_ s: NearSession, center: NearCenter) {
         let computer = id.uuidString
         if let mine = center.bringing(computer) {
-            detail = .line(mine.name.isEmpty ? Near.word("bring_sent") : t("addDisplay.requestSentTo", ["n": mine.name]))
+            // La Station ne nomme l'autre qu'une fois d'accord ; s'il est à soi, l'accueil le connaît déjà.
+            let device = mine.name.isEmpty ? s.device : mine.name
+            detail = .line(device.map { t("addDisplay.requestSentTo", ["n": $0]) } ?? Near.word("bring_sent"))
             actions = [HomeAction(id: "stopbring", title: t("addDisplay.cancel"), kind: .primary) { center.end(computer, mine.id) }] + actions.filter { $0.id == "settings" }
             return
         }
@@ -172,14 +177,14 @@ extension SessionController {
     var canAddDisplay: Bool { !isVisitor && desk?.able(host, during: true) == true }
 
     /// « Continuer sur… » de même ; une session à plusieurs écrans ne passe pas encore.
-    var canContinue: Bool { !isVisitor && desk?.able(host, .session, during: true) == true }
+    var canContinue: Bool { NearWhat.offered.contains(.session) && !isVisitor && desk?.able(host, .session, during: true) == true }
 
     /// Un autre appareil demande quelque chose à l'ordinateur de cette session, ou en prend la suite.
     var nearNotice: NoticeFacts? {
         guard !isVisitor, let center = desk?.center else { return nil }
         if let next = center.leaving[computerID] { return NearNotice.moves(to: next.name) { [weak self] in center.end(self?.computerID ?? "", next.id) } }
         guard let r = center.request, r.computerID == computerID else { return nil }
-        return NearNotice.asks(r) { [weak self] in self?.desk?.answer($0) }
+        return NearNotice.asks(r) { [weak self] in self?.desk?.answer($0, for: r.id) }
     }
 
     /// La page qui suit un départ : « La session continue sur iPad ».

@@ -18,8 +18,12 @@ enum Available {
 
     /// Jeux et apps à l'accueil (fonction 3).
     static let titles = true
-    /// Recherche ⌘K (fonction 11).
+    /// Recherche ⌘K (fonction 11) : sur ordinateur seulement.
+    #if os(macOS)
+    static var palette: Bool { searching }
+    #else
     static var palette: Bool { everything && searching }
+    #endif
     /// Cet appareil comme écran en plus (fonction 6).
     static var extraDisplay: Bool { true }
     /// Continuer sur un autre appareil (fonction 7).

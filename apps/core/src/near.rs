@@ -258,7 +258,9 @@ impl End {
             End::Failed => "near.failed",
             End::Cancelled | End::Format | End::Done => return None,
         };
-        Some(tr(lang, key, &[("device", device)]))
+        // « Reprendre ici » refusé : la Station ne dit pas qui.
+        let someone = tr(lang, "near.someone", &[]);
+        Some(tr(lang, key, &[("device", if device.is_empty() { &someone } else { device })]))
     }
 }
 
@@ -267,6 +269,8 @@ impl End {
 pub struct Mine {
     pub id: String,
     pub what: What,
+    /// Vide, comme son nom : « Reprendre ici », tant que l'autre n'a pas dit oui.
+    #[serde(default)]
     pub to: String,
     #[serde(default)]
     pub to_name: String,
@@ -285,6 +289,13 @@ pub struct Mine {
 }
 
 impl Mine {
+    /// L'image de la session se lit-elle ici ? Sinon, rien ne s'ouvre : l'app
+    /// le dit à la Station ([`Console::near_unreadable`]) et à la personne
+    /// (`near.take_format`). Inconnue, elle se regarde.
+    pub fn readable(&self, caps: crate::profile::Capabilities) -> bool {
+        self.image.as_ref().is_none_or(|i| i.read_by(caps).is_some())
+    }
+
     /// Ce que lit celui qui a demandé, une fois finie ; rien s'il n'y a rien à dire.
     pub fn end_text(&self, lang: Lang, computer: &str) -> Option<String> {
         let device = &self.to_name;
@@ -1035,6 +1046,7 @@ fn answer_call(console: Option<&Console>, v: &Value) -> Result<Value, NearError>
             Some(m) => json!(m.end_text(i18n::current(), word("computer").unwrap_or_default())),
             None => json!(read::<End>(v, "end").and_then(|e| e.text(i18n::current(), word("device").unwrap_or_default()))),
         },
+        "reads" => json!(read::<Mine>(v, "mine").zip(read(v, "capabilities")).is_none_or(|(m, caps)| m.readable(caps))),
         "stops" => json!(ask()?.stops_text(i18n::current())),
         "unreadable" => {
             console()?.near_unreadable(field("ask")?)?;
@@ -1229,6 +1241,9 @@ pub(crate) mod tests {
             assert_eq!(says(what, end), None, "{what:?} {end}");
         }
         assert!(says(What::Session, "refused").unwrap().contains("iPad"));
+        // La Station ne dit pas qui a refusé : une phrase entière quand même.
+        let unnamed: Mine = serde_json::from_value(json!({ "id": "a", "what": "bring", "to": "", "to_name": "", "state": "ended", "end": "refused" })).unwrap();
+        assert_eq!(unnamed.end_text(Lang::Fr, "Atelier").unwrap(), "La demande a été refusée sur l’appareil en session.");
         // Une app d'avant lit « passed » comme une demande finie, pas comme une erreur.
         assert_eq!(serde_json::from_value::<Stage>(json!("passed")).unwrap(), Stage::Passed);
     }
@@ -1248,6 +1263,9 @@ pub(crate) mod tests {
         let image = |codec: &str, yuv444| Image { codec: codec.into(), yuv444, hdr: false };
         let caps = Capabilities { hevc: true, ..Default::default() };
         assert_eq!(image("hevc", false).read_by(caps), Some((Codec::Hevc, false)));
+        // Ce qu'une app demande avant d'ouvrir.
+        let reads = |codec: &str| answer_call(None, &json!({ "call": "reads", "mine": { "id": "a", "what": "bring", "state": "accepted", "ticket": "t", "image": { "codec": codec } }, "capabilities": { "hevc": true } })).unwrap();
+        assert_eq!((reads("hevc"), reads("av1"), reads("vvc")), (json!(true), json!(false), json!(false)));
         assert_eq!(image("h264", false).read_by(Capabilities::default()), Some((Codec::H264, false)));
         for (codec, yuv444) in [("hevc", true), ("av1", false), ("pyrowave", false), ("inconnu", false)] {
             assert_eq!(image(codec, yuv444).read_by(caps), None, "{codec}");

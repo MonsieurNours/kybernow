@@ -14,6 +14,9 @@
 // que ce qui a été joué depuis moins d'un tour d'anneau : sans rien de joué,
 // silence (sans vider l'anneau : plusieurs apps peuvent lire le micro).
 //
+// Manette (docs/dualsense.md) : la carte son d'une DualSense, le temps d'une
+// session, dans KyberNowPad.h.
+//
 // Objets : le module (kAudioObjectPlugInObject), l'appareil, son flux
 // d'entrée (retour) et son flux de sortie ; puis les deux appareils du micro
 // et leur flux. Pas de commandes (volume) : le son
@@ -52,11 +55,17 @@ enum {
     kObjectMicStream = 6,
     kObjectMicFeed = 7,
     kObjectMicFeedStream = 8,
+    kObjectPad = 9,
+    kObjectPadStream = 10,
+    kObjectPadReturn = 11,
+    kObjectPadReturnStream = 12,
 };
 
 static bool IsMicObject(AudioObjectID id) { return id >= kObjectMic && id <= kObjectMicFeedStream; }
 static bool IsMicDevice(AudioObjectID id) { return id == kObjectMic || id == kObjectMicFeed; }
-static bool IsDevice(AudioObjectID id) { return id == kObjectDevice || IsMicDevice(id); }
+static bool IsPadObject(AudioObjectID id) { return id >= kObjectPad && id <= kObjectPadReturnStream; }
+static bool IsPadDevice(AudioObjectID id) { return id == kObjectPad || id == kObjectPadReturn; }
+static bool IsDevice(AudioObjectID id) { return id == kObjectDevice || IsMicDevice(id) || IsPadDevice(id); }
 
 /// Images par tour d'anneau (et période de l'horodatage zéro).
 #define kRingFrames 16384
@@ -151,6 +160,15 @@ static OSStatus Mic_StartIO(AudioObjectID id);
 static OSStatus Mic_StopIO(AudioObjectID id);
 static OSStatus Mic_GetZeroTimeStamp(Float64 *outSampleTime, UInt64 *outHostTime, UInt64 *outSeed);
 static OSStatus Mic_DoIO(AudioObjectID stream, UInt32 op, UInt32 frames, const AudioServerPlugInIOCycleInfo *info, void *main);
+
+static UInt32 DeviceList(AudioObjectID ids[5]);
+static OSStatus Pad_GetPropertyDataSize(AudioObjectID id, const AudioObjectPropertyAddress *a, UInt32 *out);
+static OSStatus Pad_GetPropertyData(AudioObjectID id, const AudioObjectPropertyAddress *a, UInt32 inDataSize, UInt32 *outSize, void *outData);
+static OSStatus Pad_SetPropertyData(AudioObjectID id, const AudioObjectPropertyAddress *a, UInt32 inDataSize, const void *inData);
+static OSStatus Pad_StartIO(AudioObjectID id);
+static OSStatus Pad_StopIO(AudioObjectID id);
+static OSStatus Pad_GetZeroTimeStamp(Float64 *outSampleTime, UInt64 *outHostTime, UInt64 *outSeed);
+static OSStatus Pad_DoIO(AudioObjectID stream, UInt32 op, UInt32 frames, const AudioServerPlugInIOCycleInfo *info, void *main);
 
 // ----------------------------------------------------------------------------
 // Interface COM
@@ -277,7 +295,7 @@ static OSStatus KN_RemoveDeviceClient(AudioServerPlugInDriverRef d, AudioObjectI
 static OSStatus KN_PerformDeviceConfigurationChange(AudioServerPlugInDriverRef d, AudioObjectID id, UInt64 action, void *info) {
     (void)action; (void)info;
     if (d != gDriverRef || !IsDevice(id)) return kAudioHardwareBadObjectError;
-    if (IsMicDevice(id)) return 0;
+    if (id != kObjectDevice) return 0;
     pthread_mutex_lock(&gStateMutex);
     if (gPendingSampleRate > 0.0) gSampleRate = gPendingSampleRate;
     if (gPendingChannels > 0) gChannels = gPendingChannels;
@@ -294,13 +312,19 @@ static OSStatus KN_PerformDeviceConfigurationChange(AudioServerPlugInDriverRef d
 static OSStatus KN_AbortDeviceConfigurationChange(AudioServerPlugInDriverRef d, AudioObjectID id, UInt64 action, void *info) {
     (void)action; (void)info;
     if (d != gDriverRef || !IsDevice(id)) return kAudioHardwareBadObjectError;
-    if (IsMicDevice(id)) return 0;
+    if (id != kObjectDevice) return 0;
     pthread_mutex_lock(&gStateMutex);
     gPendingSampleRate = 0.0;
     gPendingChannels = 0;
     pthread_mutex_unlock(&gStateMutex);
     return 0;
 }
+
+/// Une propriété rendue d'un coup, si la place donnée suffit.
+#define NEED(sz) do { if (inDataSize < (sz)) return kAudioHardwareBadPropertySizeError; } while (0)
+#define PUT(type, value) do { NEED(sizeof(type)); *(type *)outData = (value); *outSize = sizeof(type); return 0; } while (0)
+
+#include "KyberNowPad.h"
 
 // ----------------------------------------------------------------------------
 // Propriétés
@@ -331,6 +355,10 @@ static OSStatus KN_IsPropertySettable(AudioServerPlugInDriverRef d, AudioObjectI
         *out = (id == kObjectMicStream || id == kObjectMicFeedStream) && a->mSelector == kAudioStreamPropertyIsActive;
         return 0;
     }
+    if (IsPadObject(id)) {
+        *out = !IsPadDevice(id) && a->mSelector == kAudioStreamPropertyIsActive;
+        return 0;
+    }
     if (id == kObjectDevice && a->mSelector == kAudioDevicePropertyNominalSampleRate) *out = true;
     if (IsStream(id) && (a->mSelector == kAudioStreamPropertyVirtualFormat || a->mSelector == kAudioStreamPropertyPhysicalFormat ||
                          a->mSelector == kAudioStreamPropertyIsActive))
@@ -343,6 +371,7 @@ static OSStatus KN_GetPropertyDataSize(AudioServerPlugInDriverRef d, AudioObject
     (void)pid; (void)qs; (void)q;
     if (d != gDriverRef || a == NULL || out == NULL) return kAudioHardwareIllegalOperationError;
     if (IsMicObject(id)) return Mic_GetPropertyDataSize(id, a, out);
+    if (IsPadObject(id)) return Pad_GetPropertyDataSize(id, a, out);
     switch (id) {
     case kObjectPlugIn:
         switch (a->mSelector) {
@@ -351,7 +380,11 @@ static OSStatus KN_GetPropertyDataSize(AudioServerPlugInDriverRef d, AudioObject
         case kAudioObjectPropertyOwner: *out = sizeof(AudioObjectID); return 0;
         case kAudioObjectPropertyManufacturer: *out = sizeof(CFStringRef); return 0;
         case kAudioObjectPropertyOwnedObjects:
-        case kAudioPlugInPropertyDeviceList: *out = 3 * sizeof(AudioObjectID); return 0;
+        case kAudioPlugInPropertyDeviceList: {
+            AudioObjectID ids[5];
+            *out = DeviceList(ids) * sizeof(AudioObjectID);
+            return 0;
+        }
         case kAudioPlugInPropertyTranslateUIDToDevice: *out = sizeof(AudioObjectID); return 0;
         case kAudioPlugInPropertyResourceBundle: *out = sizeof(CFStringRef); return 0;
         }
@@ -414,13 +447,13 @@ static OSStatus KN_GetPropertyDataSize(AudioServerPlugInDriverRef d, AudioObject
     return kAudioHardwareBadObjectError;
 }
 
-#define NEED(sz) do { if (inDataSize < (sz)) return kAudioHardwareBadPropertySizeError; } while (0)
 
 static OSStatus KN_GetPropertyData(AudioServerPlugInDriverRef d, AudioObjectID id, pid_t pid, const AudioObjectPropertyAddress *a,
                                    UInt32 qs, const void *q, UInt32 inDataSize, UInt32 *outSize, void *outData) {
     (void)pid;
     if (d != gDriverRef || a == NULL || outSize == NULL || outData == NULL) return kAudioHardwareIllegalOperationError;
     if (IsMicObject(id)) return Mic_GetPropertyData(id, a, inDataSize, outSize, outData);
+    if (IsPadObject(id)) return Pad_GetPropertyData(id, a, inDataSize, outSize, outData);
     pthread_mutex_lock(&gStateMutex);
     Float64 rate = gSampleRate;
     UInt32 channels = gChannels;
@@ -437,9 +470,10 @@ static OSStatus KN_GetPropertyData(AudioServerPlugInDriverRef d, AudioObjectID i
         case kAudioObjectPropertyManufacturer: NEED(sizeof(CFStringRef)); *(CFStringRef *)outData = CFSTR(kManufacturer); *outSize = sizeof(CFStringRef); return 0;
         case kAudioObjectPropertyOwnedObjects:
         case kAudioPlugInPropertyDeviceList: {
-            AudioObjectID ids[3] = {kObjectDevice, kObjectMic, kObjectMicFeed};
+            AudioObjectID ids[5];
+            UInt32 count = DeviceList(ids);
             UInt32 n = inDataSize / sizeof(AudioObjectID);
-            if (n > 3) n = 3;
+            if (n > count) n = count;
             memcpy(outData, ids, n * sizeof(AudioObjectID));
             *outSize = n * sizeof(AudioObjectID);
             return 0;
@@ -452,6 +486,11 @@ static OSStatus KN_GetPropertyData(AudioServerPlugInDriverRef d, AudioObjectID i
                 if (CFStringCompare(uid, CFSTR(kDeviceUID), 0) == kCFCompareEqualTo) result = kObjectDevice;
                 else if (CFStringCompare(uid, CFSTR(kMicUID), 0) == kCFCompareEqualTo) result = kObjectMic;
                 else if (CFStringCompare(uid, CFSTR(kMicFeedUID), 0) == kCFCompareEqualTo) result = kObjectMicFeed;
+                else if (CFStringCompare(uid, CFSTR(kPadReturnUID), 0) == kCFCompareEqualTo) result = kObjectPadReturn;
+                else if (CFStringCompare(uid, CFSTR(kPadUID), 0) == kCFCompareEqualTo) {
+                    AudioObjectID ids[5];
+                    if (DeviceList(ids) == 5) result = kObjectPad;
+                }
             }
             *(AudioObjectID *)outData = result;
             *outSize = sizeof(AudioObjectID);
@@ -600,6 +639,7 @@ static OSStatus KN_SetPropertyData(AudioServerPlugInDriverRef d, AudioObjectID i
     (void)pid; (void)qs; (void)q;
     if (d != gDriverRef || a == NULL || inData == NULL) return kAudioHardwareIllegalOperationError;
     if (IsMicObject(id)) return Mic_SetPropertyData(id, a, inDataSize, inData);
+    if (IsPadObject(id)) return Pad_SetPropertyData(id, a, inDataSize, inData);
     if (id == kObjectDevice && a->mSelector == kAudioDevicePropertyNominalSampleRate) {
         if (inDataSize != sizeof(Float64)) return kAudioHardwareBadPropertySizeError;
         Float64 rate = *(const Float64 *)inData;
@@ -636,6 +676,7 @@ static OSStatus KN_StartIO(AudioServerPlugInDriverRef d, AudioObjectID id, UInt3
     (void)client;
     if (d != gDriverRef || !IsDevice(id)) return kAudioHardwareBadObjectError;
     if (IsMicDevice(id)) return Mic_StartIO(id);
+    if (IsPadDevice(id)) return Pad_StartIO(id);
     pthread_mutex_lock(&gStateMutex);
     if (gIORunning == 0) {
         // Aucune E/S en cours : l'anneau se vide sans le verrou de l'horloge,
@@ -655,6 +696,7 @@ static OSStatus KN_StopIO(AudioServerPlugInDriverRef d, AudioObjectID id, UInt32
     (void)client;
     if (d != gDriverRef || !IsDevice(id)) return kAudioHardwareBadObjectError;
     if (IsMicDevice(id)) return Mic_StopIO(id);
+    if (IsPadDevice(id)) return Pad_StopIO(id);
     pthread_mutex_lock(&gStateMutex);
     if (gIORunning > 0) gIORunning--;
     pthread_mutex_unlock(&gStateMutex);
@@ -666,6 +708,7 @@ static OSStatus KN_GetZeroTimeStamp(AudioServerPlugInDriverRef d, AudioObjectID 
     (void)client;
     if (d != gDriverRef || !IsDevice(id)) return kAudioHardwareBadObjectError;
     if (IsMicDevice(id)) return Mic_GetZeroTimeStamp(outSampleTime, outHostTime, outSeed);
+    if (IsPadDevice(id)) return Pad_GetZeroTimeStamp(outSampleTime, outHostTime, outSeed);
     pthread_mutex_lock(&gIOMutex);
     UInt64 now = mach_absolute_time();
     Float64 ticksPerRing = gHostTicksPerFrame * (Float64)kRingFrames;
@@ -682,8 +725,8 @@ static OSStatus KN_WillDoIOOperation(AudioServerPlugInDriverRef d, AudioObjectID
                                      Boolean *outInPlace) {
     (void)client;
     if (d != gDriverRef || !IsDevice(id)) return kAudioHardwareBadObjectError;
-    bool will = (id != kObjectMicFeed && op == kAudioServerPlugInIOOperationReadInput) ||
-                (id != kObjectMic && op == kAudioServerPlugInIOOperationWriteMix);
+    bool will = (id != kObjectMicFeed && id != kObjectPad && op == kAudioServerPlugInIOOperationReadInput) ||
+                (id != kObjectMic && id != kObjectPadReturn && op == kAudioServerPlugInIOOperationWriteMix);
     if (outWill) *outWill = will;
     if (outInPlace) *outInPlace = true;
     return 0;
@@ -702,6 +745,7 @@ static OSStatus KN_DoIOOperation(AudioServerPlugInDriverRef d, AudioObjectID id,
     if (d != gDriverRef || !IsDevice(id)) return kAudioHardwareBadObjectError;
     if (main == NULL || frames == 0 || frames > kRingFrames) return 0;
     if (IsMicDevice(id)) return Mic_DoIO(stream, op, frames, info, main);
+    if (IsPadDevice(id)) return Pad_DoIO(stream, op, frames, info, main);
     UInt32 channels = gChannels;
     Float32 *buf = main;
     if (op == kAudioServerPlugInIOOperationWriteMix && stream == kObjectStreamOutput) {
@@ -796,7 +840,6 @@ static OSStatus Mic_GetPropertyDataSize(AudioObjectID id, const AudioObjectPrope
     return kAudioHardwareUnknownPropertyError;
 }
 
-#define PUT(type, value) do { NEED(sizeof(type)); *(type *)outData = (value); *outSize = sizeof(type); return 0; } while (0)
 
 static OSStatus Mic_GetPropertyData(AudioObjectID id, const AudioObjectPropertyAddress *a, UInt32 inDataSize, UInt32 *outSize, void *outData) {
     pthread_mutex_lock(&gStateMutex);

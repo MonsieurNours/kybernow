@@ -193,7 +193,9 @@ final class AppModel: ObservableObject {
         #if DEBUG
         // La vitrine ne parle ni n'écoute le réseau : aucun vrai ordinateur sur une photographie.
         if !TouchVitrine.on { listen() }
-        if !demo || RealNetwork.trial != nil { near.attach(self) } else { near.demo = true }
+        // Face à la Station d'essai déclarée, rien n'est posé.
+        near.demo = demo && RealNetwork.trial == nil
+        if !TouchVitrine.on { near.attach(self) }
         #else
         listen()
         near.attach(self)
@@ -290,6 +292,7 @@ final class AppModel: ObservableObject {
         welcome.applyDemo(selected: selectedHost)
         // `-demoWaking YES` : le réveil de l'ordinateur choisi, déjà lancé.
         if UserDefaults.standard.bool(forKey: "demoWaking"), let host = selectedHost { store.wake(host) }
+        demoNear()
         switch UserDefaults.standard.string(forKey: "screen") {
         case "add": add()
         case "join": join()
@@ -318,6 +321,17 @@ final class AppModel: ObservableObject {
         // `-screen hdrCalibration -calibrationStep 0…3` (avec `-hdrScreen YES`) : l'écran « Réglage du HDR ».
         case "hdrCalibration": calibrating = true
         case "settings": if let id = selected { settingsPage = .computer(id, Self.demoSection?.page) }
+        // `-screen display [-demoPlace left] [-demoSlowImage 6] [-demoDisplayThen leaving]` : cet appareil, écran de plus du premier ordinateur.
+        case "display":
+            launched = true
+            // L'accueil d'abord, comme en vrai : le bloc en part.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                guard let self, let h = store.ordered.first, let o = NearOpened(demo: "1", computer: h.id.uuidString, name: h.name, place: UserDefaults.standard.string(forKey: "demoPlace") == "left" ? .left : .right) else { return }
+                openAsDisplay(o)
+            }
+            if UserDefaults.standard.string(forKey: "demoDisplayThen") == "leaving" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 9) { [weak self] in self?.session?.withdraw() }
+            }
         case "connecting", "restarting", "session", "bar":
             if let host = selectedHost {
                 launched = true
@@ -452,9 +466,34 @@ final class AppModel: ObservableObject {
     /// Une session d'un autre fichier de l'app (Cristal/NearTouch.swift).
     func begin(_ controller: SessionController) {
         session = controller
+        #if DEBUG
+        if store.demo, controller.near != nil { return controller.demo(.image) }
+        #endif
         controller.start()
     }
     func endSession() { session = nil }
+
+    #if DEBUG
+    /// Comme sur l'Apple TV : `-demoAsked YES`, le premier ordinateur demande cet appareil quatre secondes plus tard ;
+    /// `-demoAskedTwice 8`, une autre demande la remplace alors ; `-demoPatience 3`, au lieu de 60 s ; `-demoWaiting 20`, l'écran se prépare.
+    private func demoNear() {
+        let args = UserDefaults.standard, patience = args.double(forKey: "demoPatience")
+        guard store.demo, let h = store.ordered.first else { return }
+        if patience > 0 { NearCenter.patience = .seconds(patience) }
+        func ask(_ id: String, _ from: NearWho?, after: Double) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + after) { [weak self] in
+                self?.near.center.show(request: NearRequest(id: id, what: .screen, place: .right, from: from, computerID: h.id.uuidString, computer: h.name, until: Date().addingTimeInterval(60)))
+            }
+        }
+        if args.bool(forKey: "demoAsked") { ask("1", nil, after: 4) }
+        if args.double(forKey: "demoAskedTwice") > 0 { ask("2", NearWho(id: "9", name: "iPad de Léa"), after: args.double(forKey: "demoAskedTwice")) }
+        // Après l'arrivée au premier plan, qui annule ce qui se préparait.
+        let wait = args.double(forKey: "demoWaiting")
+        if wait > 0, let o = NearOpened(demo: "1", computer: h.id.uuidString, name: h.name, place: .right) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.near.center.pose(opening: o, after: wait) }
+        }
+    }
+    #endif
 
     /// « Regarder » un ordinateur du compte (droit `view`) : une session
     /// d'invité spectateur, étapes titrées « Regarder {nom} ». Une session à

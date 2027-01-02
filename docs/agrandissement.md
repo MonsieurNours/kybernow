@@ -70,6 +70,25 @@ La super-résolution de VideoToolbox a été écartée : sa version « à faible
 - Rien n'est créé avant la première image agrandie ; éteint, ou quand l'image a la taille de l'écran, le tracé est celui d'avant.
 - Une carte qui ne sait pas dire combien de temps elle dessine n'agrandit pas : rien n'arrêterait un appareil qui ne suit pas. Le réglage ne se montre alors pas.
 
+## Comment, sur Android
+
+`apps/android/jni/src/enlarge.rs` et `enlarge_gl.rs`, `apps/android/jni/shaders/fsr.glsl` : FidelityFX Super Resolution 1.0 d'AMD (licence MIT, notice dans le fichier), en OpenGL ES 3.
+
+- **Éteint, le chemin est celui d'avant.** Le décodeur écrit droit dans la surface de l'écran ; l'agrandissement ne coûte que la lecture d'un drapeau par image. Rien n'est créé. C'est aussi le cas quand l'image a la taille de l'écran.
+- **Allumé, le décodeur change de sortie sans se rouvrir** (`AMediaCodec_setOutputSurface`) : il écrit dans une file à part, que la puce graphique lit sans copie, et c'est elle qui dessine sur la surface. Ses nuanceurs se préparent sur un autre fil : l'image reste directe d'ici là. Se couper fait le chemin inverse, entre deux images, sans image clé ni écran noir.
+- **Ce qui est compté** : du moment où le décodeur lâche l'image à la fin du travail de la puce, passage par la file compris. C'est le retard ajouté, et toutes ces puces savent le dire.
+- **Les vrais pixels de l'écran** : un boîtier dessine souvent son interface en 1080p et sort en 4K. L'image est agrandie aux pixels de la sortie.
+- **En HDR, pas encore** : aucun appareil ne l'a montré. L'image va droit à l'écran ; le réglage se montre grisé, avec « En HDR, l'image reste étirée. », et « Netteté » se cache. Le dessin est écrit (PQ sur 10 bits d'un bout à l'autre, si la puce a `GL_EXT_YUV_target` et une surface HDR10) ; pour l'essayer : `adb shell setprop debug.kybernow.agrandir_hdr 1`, puis relancer l'app.
+- **PyroWave** : deux passes de plus dans le tampon de commandes de Vulkan (`kn_enlarge.h`), avec les mêmes nuanceurs, préparés sur un autre fil : l'image reste étirée d'ici là. Le décodage compte dans la mesure : c'est la même puce.
+- **Un bureau immobile** n'envoie plus d'image : quand le réglage change, l'app en redemande une (PyroWave redessine la sienne).
+- **Un téléviseur agrandit déjà lui-même**, sans retard, par une puce qui ne verrait plus passer l'image : l'agrandissement y reste éteint et le réglage ne s'y montre pas. L'app le reconnaît à ses entrées HDMI ou à son écran intégré.
+- **Un boîtier** (Shield, box) ne montre le réglage que si sa sortie est au moins 1,2 fois plus grande que l'image. Réglé en 1080p, il laisse le téléviseur agrandir.
+- **Une puce qui ne sait pas** (OpenGL ES 3 sans ce qu'il faut, rendu par le processeur) : le réglage ne se montre ni en session, ni dans les réglages.
+- Sur batterie : Android le dit, et un boîtier n'y est jamais.
+- **Vérifié** dans l'émulateur (Android 17, puce du Mac), par `apps/android/tests/agrandir/run.sh` : éteint, le décodeur ne quitte jamais l'écran ; allumer, éteindre et la coupure automatique en pleine session gardent le même décodeur, en H.264 et en HEVC ; un bureau immobile suit le réglage ; une page de texte ressemble plus à l'original agrandie qu'étirée, et garde ses couleurs, en OpenGL ES comme en Vulkan.
+- **Une console** suit le même chemin et sa propre règle (`Upscale::console()`). Son réglage est dans sa page, rubrique Image.
+- **Pas essayé** : une vraie console, un vrai appareil (coût, coupure), une vraie session, PyroWave en session, le HDR, la sortie 4K d'une Shield.
+
 ## Mesuré
 
 Mac M4 Max, le 29/12/2026, par `apps/macos/tests/upscale/run.sh nettete` et `cout`. La référence est la même image, dessinée directement à la taille de l'écran.
@@ -127,7 +146,8 @@ Après `Wait`, redessiner la dernière image au bout du délai : un bureau immob
 
 ## Pas encore là
 
-- Android, téléviseurs LG et client web n'ont pas d'agrandisseur : ils étirent l'image, et le réglage ne s'y montre pas.
-- Linux : pour un ordinateur seulement, et en SDR. Une image HDR a sa propre surface, que rien n'agrandit encore ; une partie sur une console est étirée. Sur un Raspberry Pi, jamais : sa puce graphique n'en a pas la force.
+- Téléviseurs LG et client web n'ont pas d'agrandisseur : ils étirent l'image, et le réglage ne s'y montre pas.
+- Android : pour un ordinateur et pour une console, en SDR.
+- Linux : pour un ordinateur et pour une console, en SDR. Une image HDR a sa propre surface, que rien n'agrandit encore : le réglage reste, grisé, avec « En HDR, l'image reste étirée. », et la netteté disparaît. Sur un Raspberry Pi, jamais : sa puce graphique n'en a pas la force.
 - Windows : pour un ordinateur seulement. Une partie sur une console y est étirée, et le réglage ne s'y montre pas.
 - Apple TV : pour une console seulement. Pour un ordinateur, le réglage reste caché : le téléviseur agrandit déjà l'image lui-même, et il faudrait d'abord mesurer.

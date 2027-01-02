@@ -1,6 +1,9 @@
 package fr.leslignesclaires.kybernow.session.bar
 
 import fr.leslignesclaires.kybernow.core.Lend
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.runtime.produceState
 import fr.leslignesclaires.kybernow.ui.cristal.Held
 import fr.leslignesclaires.kybernow.ui.cristal.take
@@ -86,9 +89,13 @@ internal class Offer(val title: String, val primary: Boolean = false, val first:
 @Composable
 internal fun NoticeCard(text: String, modifier: Modifier = Modifier, icon: String? = null, detail: String = "", warn: Boolean = false, spoken: String? = null, offers: List<Offer> = emptyList()) {
     val e = LocalEm.current
+    val page = LocalOnPage.current
+    val onPage = page != null
     val tv = LocalTv.current
     val p = LocalCristal.current
-    BoxWithConstraints(modifier) {
+    // Une demande reste jusqu'à deux minutes : la page lui laisse la place. Un avis bref passe devant, puis s'en va.
+    if (page != null && offers.isNotEmpty()) androidx.compose.runtime.DisposableEffect(page) { onDispose { page.taken = 0 } }
+    BoxWithConstraints(if (page != null && offers.isNotEmpty()) modifier.onGloballyPositioned { page.taken = it.boundsInRoot().bottom.roundToInt() } else modifier) {
         val narrow = maxWidth < 600.dp
         val words = @Composable { m: Modifier ->
             Column(m) {
@@ -98,7 +105,7 @@ internal fun NoticeCard(text: String, modifier: Modifier = Modifier, icon: Strin
         }
         val acts = @Composable { offers.forEach { Act(it.title, it.go, primary = it.primary, enabled = it.enabled, small = !tv) } }
         Row(
-            Modifier.widthIn(max = if (tv) 960.dp else 46f.em).ground(Glass.pane, CutShape(if (tv) 12.dp else 8.dp, 12.dp)).heightIn(min = if (tv) 84.dp else 48.dp)
+            Modifier.widthIn(max = if (tv) 960.dp else 46f.em).ground(if (onPage) Glass.pane.copy(alpha = 1f) else Glass.pane, CutShape(if (tv) 12.dp else 8.dp, 12.dp), if (onPage) Glass.line else Color.Unspecified).heightIn(min = if (tv) 84.dp else 48.dp)
                 .padding(start = 1.05f.em, end = 1.4f.em, top = 0.5f.em, bottom = 0.5f.em).semantics { liveRegion = LiveRegionMode.Polite },
             Arrangement.spacedBy(0.6f.em), Alignment.CenterVertically,
         ) {
@@ -117,7 +124,7 @@ private fun icon(c: Capsule): String? = when (c) {
     is Capsule.ShareRequest, is Capsule.LendRequest, is Capsule.ShareRights, is Capsule.LendNotice, is Capsule.LendHostNotice -> Icons.guests
     is Capsule.RecordingNotice -> Icons.recordings
     Capsule.ByRelay, is Capsule.PathNotice -> Signs.globe
-    is Capsule.Back -> Icons.ok
+    is Capsule.Back, Capsule.PictureLightened -> Icons.ok
     is Capsule.MicNotice, Capsule.MicNoAccess -> Icons.micro
     is Capsule.CameraNotice -> Signs.camera
     is Capsule.PenNotice -> Icons.stylet
@@ -131,7 +138,7 @@ fun Notices(ui: SessionUi, modifier: Modifier = Modifier) = CompositionLocalProv
     val c by ui.state.capsule.collectAsState()
     val tv = ui.tv
     val low = !tv && ui.barOpen && ui.panel != null
-    BoxWithConstraints(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
+    BoxWithConstraints(modifier.fillMaxSize().windowInsetsPadding(if (LocalOnPage.current != null) WindowInsets.safeDrawing else WindowInsets.displayCutout)) {
         // Un avis à boutons ne se pose jamais sur le tiroir : à côté s'il y a la place, sinon il attend qu'il se ferme. À la
         // télé, un panneau ouvert le cache de même.
         val beside = maxWidth > 600.dp && maxWidth - 416.dp >= 300.dp
@@ -140,16 +147,22 @@ fun Notices(ui: SessionUi, modifier: Modifier = Modifier) = CompositionLocalProv
         val pyro = pyroNotice(ui)
         val network = otherNetwork(ui)
         val capsule = c?.takeUnless { it is Capsule.Reconnecting || it is Capsule.ResolutionLowered && pyro != null }
-        val asks = capsule is Capsule.ShareRequest || capsule is Capsule.LendRequest || capsule is Capsule.Weak || capsule == null
-        val answers = asks && !quiet && (capsule != null || pyro != null || network != null)
+        val near = ui.near?.let { n -> n.request(n.center.request.collectAsState().value) }
+        val asks = capsule is Capsule.ShareRequest || capsule is Capsule.LendRequest || capsule is Capsule.Weak || capsule == null || near != null
+        val answers = asks && !quiet && (capsule != null || near != null || pyro != null || network != null)
         if (tv) SideEffect { ui.noticeAsks = answers }
         if (asks && quiet) return@BoxWithConstraints
         Box(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = if (tv) 44.dp else 14.dp).padding(end = if (asks) aside else 0.dp).then(if (tv && answers) Modifier.focusRequester(ui.notice).focusGroup() else Modifier), if (low && !asks) Alignment.BottomCenter else Alignment.TopCenter) { when {
+            // C'est à qui se sert de l'ordinateur d'y répondre, sans que l'image soit couverte.
+            near != null -> Held(near.id) {
+                val say = { a: fr.leslignesclaires.kybernow.model.NearCenter.Answer -> ui.near?.center?.answer(near.id, a); Unit }
+                NoticeCard(near.title, icon = if (near.what == fr.leslignesclaires.kybernow.core.NearWhat.SCREEN) Icons.ecranplus else Icons.suite, detail = near.text, offers = listOf(Offer(t.session("common.decline")) { say(fr.leslignesclaires.kybernow.model.NearCenter.Answer.NO) }, Offer(t.session("common.accept"), true) { say(fr.leslignesclaires.kybernow.model.NearCenter.Answer.ONCE) }))
+            }
             capsule is Capsule.ShareRequest -> Held(capsule) { NoticeCard(capsuleText(capsule), icon = Icons.guests, offers = answers(t, ui.state.share.collectAsState().value?.requests?.firstOrNull { it.name == capsule.name }?.let { r -> { ok: Boolean -> if (ok) ui.actions.shareAccept(r) else ui.actions.shareRefuse(r); ui.state.dismiss() } }) { ui.shareOpen = true }) }
             capsule is Capsule.LendRequest -> Held(capsule) { LendAsk(ui, capsule) }
             capsule is Capsule.Weak -> NoticeCard(
                 capsuleText(capsule), icon = Signs.pulse, detail = t.session("weakNetwork.theBitrateWentFromTo", "n" to "${capsule.from}", "m" to "${capsule.to}"), warn = true,
-                offers = listOfNotNull(Offer(t.session("weakNetwork.seeWhy"), !Available.lighten) { ui.state.dismiss(); ui.statsOpen = true }, if (Available.lighten) Offer(t.session("weakNetwork.lightenThePicture"), true) {} else null),
+                offers = listOfNotNull(Offer(t.session("weakNetwork.seeWhy"), !ui.canLighten()) { ui.state.dismiss(); ui.statsOpen = true }, if (ui.canLighten()) Offer(t.session("weakNetwork.lightenThePicture"), true) { ui.actions.lighten() } else null),
             )
             capsule != null -> NoticeCard(capsuleText(capsule), icon = icon(capsule))
             pyro != null -> Pyro(ui, pyro)
@@ -309,7 +322,7 @@ fun Questions(ui: SessionUi) = CompositionLocalProvider(LocalEm provides if (ui.
     val idle by ui.state.idle.collectAsState()
     when {
         // On appuyait encore dans le jeu quand l'image s'est coupée : cet appui ne déconnecte pas.
-        again != null && ui.passageDone -> Held(Unit) { Question(t.session("connectionLost.theConnectionDropped"), t.session("connectionLost.yourComputerKeepsRunningThe"), listOf(Offer(t.session(if (ui.guest) "leave.leave" else "common.disconnect")) { ui.actions.quit() }), true, t.session("connectionLost.reconnecting") + " ${again.attempt} / ${again.max}") }
+        again != null && ui.passageDone -> Held(Unit) { Question(t.session("connectionLost.theConnectionDropped"), t.session("connectionLost.yourComputerKeepsRunningThe"), listOfNotNull(Offer(t.session(if (ui.guest) "leave.leave" else "common.disconnect")) { ui.actions.quit() }, Offer(t.session("connectionLost.tryAgain"), true) { ui.actions.tryAgain() }.takeIf { ui.settings != null }), true, t.session("connectionLost.reconnecting") + " ${again.attempt} / ${again.max}") }
         idle?.visible == true -> idle?.let { StillThere(ui, it) }
         ui.leaveAsk -> {
             val rec = ui.state.recording.collectAsState().value?.active == true
@@ -318,7 +331,7 @@ fun Questions(ui: SessionUi) = CompositionLocalProvider(LocalEm provides if (ui.
             Question(
                 t.session("leave.disconnectFrom", "n" to ui.computerName), listOfNotNull(if (rec) t.session("leave.recordingStopsAndTheFile") else null, if (guests.isNotEmpty()) t.session("leave.sharingStops", "n" to who) else null).joinToString(" "),
                 // Un OK de trop ne coupe ni l'enregistrement, ni le partage.
-                listOf(Offer(t.session("leave.stay"), first = true) { ui.leaveAsk = false }, Offer(t.session("common.disconnect"), true) { ui.leaveAsk = false; ui.actions.quit() }),
+                listOf(Offer(t.session("leave.stay"), first = true) { ui.leaveAsk = false }, Offer(t.session("common.disconnect"), true) { ui.actions.quit(); ui.leaveAsk = false }),
             )
         }
         ui.giveBackConfirm && ui.borrower -> Question(
@@ -335,3 +348,9 @@ fun Questions(ui: SessionUi) = CompositionLocalProvider(LocalEm provides if (ui.
         }
     }
 }
+
+/** L'avis se pose sur une page de texte, pas sur l'image : il ne laisse rien voir au travers. */
+internal val LocalOnPage = androidx.compose.runtime.staticCompositionLocalOf<OnPage?> { null }
+
+/** [taken] : la hauteur qu'une demande occupe en haut de la page, en pixels. */
+internal class OnPage { var taken by mutableStateOf(0) }

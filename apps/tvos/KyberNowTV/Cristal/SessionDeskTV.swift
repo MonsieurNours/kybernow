@@ -115,7 +115,8 @@ extension SessionController {
 extension SessionController {
     /// L'avis du moment ; nil : l'image seule. Un seul à la fois.
     var noticeShown: NoticeFacts? {
-        guard phase == .streaming, idle == nil, sheet == nil else { return nil }
+        guard phase == .streaming, idle == nil, sheet == nil, near == nil else { return nil }
+        if let nearNotice { return nearNotice }
         if let g = isVisitor ? nil : share.requests.first, !sharePanelOpen {
             return NoticeFacts(id: "ask." + g.id, icon: .sessionPartage, title: t("share.wantsToJoin", ["n": g.name]), text: ShareText.requestDetail(g), actions: [
                 NoticeAction("no", t("common.decline")) { [weak self] in self?.answer(g, false) },

@@ -20,7 +20,7 @@ object SessionMode {
 
     /**
      * Les choix de cet ordinateur pour le cœur (`plan::Choices`) : le profil, le format choisi à la main s'il est lu par
-     * l'appareil (PyroWave : le cœur le garde au départ si la Station le propose, sinon HEVC), le débit à la main, le
+     * l'appareil (PyroWave : le cœur le garde au départ si la Station le propose, sinon HEVC), le débit et le texte net à la main, le
      * transport, le résultat du test d'Auto, « Débit adaptatif », le plafond de l'encodeur. [codec] remplace le format
      * choisi ; [profile] celui de la session (changé dans la barre) ; [hevcInstead] : « Passer en HEVC » du bandeau de
      * PyroWave, pour la fin de la session.
@@ -35,6 +35,7 @@ object SessionMode {
             "pyrowave" -> o.put("codec", "pyrowave")
         }
         if (set.mbps > 0) o.put("mbps", set.mbps)
+        set.sharp?.let { o.put("yuv444", it) }
         if (set.transport != "auto") o.put("reliable", set.reliable)
         if (profile == Profile.AUTO) set.autoResult?.let { r -> runCatching { o.put("auto", JSONObject(r)) } }
         o.put("fixed", !set.adaptive)
@@ -63,6 +64,36 @@ object SessionMode {
         val m = p?.optJSONObject("mode")
         val planned = if (m != null) Triple(m.optInt("width", w), m.optInt("height", h), m.optInt("refresh", r)) else mode
         return Plan(settings, fitDecoder(planned, settings.optString("codec"), decoders))
+    }
+
+    /** Une autre définition choisie en session : la demander, rien à faire, ou la garder pour la prochaine connexion. */
+    enum class Resize { ASK, DONE, LATER }
+
+    /**
+     * [wanted] : le mode à obtenir ; [asked] : le dernier demandé à l'ordinateur ; [shown] : celui qu'il affiche, nul s'il ne l'a pas
+     * dit. Tant qu'un changement est en route, les deux diffèrent : revenir à la taille affichée se demande aussi. [able] : la
+     * session a son écran virtuel. [cut] : la liaison est coupée ; un changement demandé là prendrait la place de la question.
+     */
+    fun resize(wanted: Triple<Int, Int, Int>, asked: Triple<Int, Int, Int>, shown: Triple<Int, Int, Int>?, able: Boolean, cut: Boolean): Resize = when {
+        !able || cut || wanted.third != asked.third -> Resize.LATER
+        wanted == asked && wanted == (shown ?: asked) -> Resize.DONE
+        else -> Resize.ASK
+    }
+
+    /** Le texte net que la session demandera avec ce plan ([now]), celui du profil sans le choix fait à la main, et pourquoi il manque. */
+    class Colours(val sharp: Boolean, val byProfile: Boolean, val refused: Refused?) {
+        enum class Refused { H264, AV1, DEVICE }
+    }
+
+    fun colours(host: Host, decoders: Decoders, mode: Triple<Int, Int, Int>, profile: Profile = host.settings.profile, now: Plan = plan(host, decoders, mode, profile)): Colours {
+        val own = if (host.settings.sharp == null) now else plan(host.copy(settings = host.settings.copy(sharp = null)), decoders, mode, profile)
+        val no = when (now.codec) {
+            "h264" -> Colours.Refused.H264
+            "av1" -> Colours.Refused.AV1
+            "pyrowave" -> null
+            else -> if (decoders.hevc444) null else Colours.Refused.DEVICE
+        }
+        return Colours(now.settings.optBoolean("yuv444"), own.settings.optBoolean("yuv444"), no)
     }
 
     /**

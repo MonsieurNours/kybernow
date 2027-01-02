@@ -27,7 +27,7 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_consoleNewR
     kybernow_core::ffi_guard!({
         let (host, user, password, pinned) = (string(&mut env, &host), string(&mut env, &user), string(&mut env, &password), optional(&mut env, &pinned));
         let route = optional(&mut env, &route).and_then(|r| serde_json::from_str::<RelayRoute>(&r).ok());
-        Box::into_raw(Box::new(Console::new(&host, port as u16, &user, &password, pinned).with_relay(route))) as jlong
+        crate::exports::hand_over(Console::new(&host, port as u16, &user, &password, pinned).with_relay(route))
     })
 }
 

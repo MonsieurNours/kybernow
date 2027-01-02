@@ -194,6 +194,7 @@
     "near": "The picture nearly matches {place}: upscaling it would gain nothing.",
     "active": "From {from} to {place}’s {to}.",
     "battery": "Off on battery. You can turn it on.",
+    "hdr": "In HDR, the picture stays stretched.",
     "slow": "Turned itself off: this device was too slow.",
     "cut": "Upscaling turned itself off: this device was too slow."
   },
@@ -642,6 +643,7 @@
     "session_gone": "The session ended before it could move here.",
     "nobody_session": "Open KyberNow Link on the device to continue on.",
     "bring_sent": "Request sent to the device in session.",
+    "someone": "the device in session",
     "on_hold": "The session didn’t move here",
     "continue_help": "Your session moves to another device. Nothing closes on the computer.",
     "on": "In session on {device}",

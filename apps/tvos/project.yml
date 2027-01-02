@@ -122,8 +122,9 @@ targets:
       # La 0.90 (docs/link-ui.md, « Version 0.90 ») : composants communs aux apps
       # Apple, bloc de cristal, jetons et images de brand/v3, textes communs.
       - path: ../apple/Cristal
-        # « Écran en plus » : pas sur l'Apple TV.
-        excludes: [KNNear.swift]
+      # Écran en plus (docs/ecran-en-plus.md) : ce que l'app en montre est dans Cristal/EcranEnPlusTV.swift.
+      - path: ../macos/KyberNow/NearDesk.swift
+      - path: ../macos/KyberNow/Cristal/SessionNear.swift
       - path: ../apple/Block
       - path: ../../brand/v3/produits/swift/KyberNowTokens.swift
       - path: ../../brand/v3/produits/swift/BlockProgram.swift

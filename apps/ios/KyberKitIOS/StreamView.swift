@@ -150,7 +150,21 @@ public final class StreamView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
     private var lastHover: CGPoint?
 
     private let keyboardMouse = KeyboardMouse()
-    private var input: InputPipeline?
+    /// La chaîne de la session.
+    private var attached: InputPipeline?
+    /// Celle qui reçoit les gestes ; aucune tant que les commandes sont retenues.
+    private var input: InputPipeline? { holdsInputs ? nil : attached }
+    /// Un écran de plus, avant sa première image ou quand il se retire : rien ne part
+    /// à l'ordinateur, et ce qui était tenu est relâché.
+    public var holdsInputs = false {
+        willSet { if newValue, !holdsInputs { releaseAll() } }
+        didSet {
+            guard holdsInputs != oldValue else { return }
+            keyboardMouse.held = holdsInputs
+            GamepadBridge.shared.setCaptured(holdsInputs)
+            if !holdsInputs { updateRelative() }
+        }
+    }
     private var layout: OpaquePointer?
     private var hostSize = CGSize(width: 1920, height: 1080)
     /// Pointeur de l'ordinateur et position tenue par l'app, dans le cœur.
@@ -257,8 +271,8 @@ public final class StreamView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
     /// Rappelé à chaque redémarrage de l'image sans `detach` entre les deux
     /// (le cœur arrête la chaîne précédente, SessionEngine en crée une neuve).
     func attach(input: InputPipeline, hostSize: CGSize) {
-        if self.input != nil { keyboardMouse.detach() }
-        self.input = input
+        if attached != nil { keyboardMouse.detach() }
+        attached = input
         self.hostSize = hostSize
         rebuildLayout()
         GamepadBridge.shared.setPointer(pointer)
@@ -289,13 +303,13 @@ public final class StreamView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
 
     public func detach() {
         GamepadBridge.shared.setPointer(nil)
-        GamepadBridge.shared.detach(keeping: input)
-        keyboardMouse.detach(keeping: input)
+        GamepadBridge.shared.detach(keeping: attached)
+        keyboardMouse.detach(keeping: attached)
         pointer.reset()
         releasePointerButtons()
         forgetStickyModifiers()
-        input?.flushKeys()
-        input = nil
+        attached?.flushKeys()
+        attached = nil
         mouseSeen = false
         pointerLayer.isHidden = true
         if isFirstResponder { resignFirstResponder() }

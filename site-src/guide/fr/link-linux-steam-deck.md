@@ -5,7 +5,7 @@ title: KyberNow Link sur Linux et Steam Deck · KyberNow
 description: Installez KyberNow Link en Flatpak sur un PC Linux, un Steam Deck ou une Steam Machine, et jouez à votre ordinateur à la manette.
 rubrique: Connecter un appareil
 univers: commun
-relu: 2026-12-29
+relu: 2027-01-02
 duree: 10 min
 connexes: [connecter-un-appareil, clavier-et-raccourcis, profils-et-qualite, installer-station-linux]
 ---
@@ -67,11 +67,13 @@ Sur une Steam Machine, un PC sous SteamOS ou Bazzite branché à la télé, ou l
 
 Par un VPN, choisissez « Ajouter un ordinateur », puis « Entrer une adresse » : l'adresse IP ou le nom de l'ordinateur, et le port d'Admin. Comparez ensuite les quatre groupes de l'empreinte avec ceux qu'affiche Admin, puis « Ce sont les mêmes ». Sur le Deck, tapez avec le pavé à l'écran ou le clavier de Steam.
 
+Si vous n'êtes pas devant l'ordinateur, choisissez « Je ne suis pas devant l'ordinateur » sur la page du code. Comparez les quatre groupes de l'empreinte avec ceux d'Admin, puis entrez l'identifiant et le mot de passe choisis à l'installation de la Station.
+
 <!-- capture : deck.accueil | L'accueil sur le Steam Deck, avec la légende des boutons. -->
 
 ## Vos jeux et vos apps
 
-Sous l'ordinateur choisi : celui que vous venez de quitter, vos favoris, puis les derniers ouverts. Un clic, ou A à la manette, ouvre la session et lance le titre. Si l'ordinateur est en veille, l'app le réveille d'abord. « Tout voir » donne la liste entière, avec une recherche. La Station doit être à jour. Au clavier, Ctrl + K cherche un ordinateur, un jeu ou un réglage.
+Sous l'ordinateur choisi : celui que vous venez de quitter, vos favoris, puis les derniers ouverts. Un clic, ou A à la manette, ouvre la session et lance le titre. Si l'ordinateur est en veille, l'app le réveille d'abord. « Tout voir » donne la liste entière, avec une recherche. La Station doit être à jour. Au clavier, Ctrl + K cherche un ordinateur, même celui d'un ami, un jeu ou un réglage.
 
 ## À la manette
 

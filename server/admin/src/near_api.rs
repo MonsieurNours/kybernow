@@ -545,15 +545,19 @@ pub async fn take(State(s): State<AppState>, method: Method, OriginalUri(uri): O
     // pu arriver pendant le geste. Un seul non, et cette session est coupée.
     let live = s.activity.live().filter(|l| l.user == party.user && l.key.as_deref() == Some(&c.proved.key));
     let Some(live) = live else { return Err(refusal(No::NoSession)) };
-    if !on(&s) || s.lend.borrower().is_some() || !still(&s, &party) {
+    let may = || on(&s) && s.lend.borrower().is_none() && still(&s, &party) && s.activity.live().is_some_and(|l| l.kyber_name == live.kyber_name);
+    if may() {
+        if passed.is_some() && !hdr {
+            crate::passage::plain(&s, &live).await;
+        }
+        if let Some(axum::Extension(via)) = &req.via {
+            s.relay.grant_device(via, &live.device_id, &live.user);
+        }
+    }
+    // Et encore après l'attente de l'écran et l'accès au relais, donné en dernier.
+    if !may() {
         crate::passage::undo(&s, &live).await;
         return Err(refusal(No::NoSession));
-    }
-    if passed.is_some() && !hdr {
-        crate::passage::plain(&s, &live).await;
-    }
-    if let Some(axum::Extension(via)) = &req.via {
-        s.relay.grant_device(via, &live.device_id, &live.user);
     }
     let holder = req.via.as_ref().and_then(|axum::Extension(via)| s.relay.device_holder(via, &live.device_id));
     Ok(Json(crate::passage::answer(&s, &live, holder)))

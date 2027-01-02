@@ -30,33 +30,12 @@ D'après le contrat, `docs/envoyer.md`, encore en relecture.
 
 ## 3. L'écran en plus, sur les autres appareils
 
-Android, Android TV, Apple TV, Windows, Linux et LG, un lot chacun. À chaque fusion, ajouter l'appareil à la liste, aux quatre endroits : la puce des notes, l'annonce, le titre du guide, `llms.txt`. S'ils y sont tous, dire « un autre de vos appareils » au lieu de la liste :
+Il ne manque que Windows. À sa fusion, dans la puce des notes, l'annonce, le guide et `llms.txt`, dire « un autre de vos appareils » au lieu de la liste :
 
 | Où | Français | English |
 |---|---|---|
 | Notes | **Un autre de vos appareils devient un écran de plus.** | **Another of your devices becomes one more display.** |
-| Guide, pour une télé | Sur une télé, l'écran ne fait qu'afficher, sauf avec une souris ou un clavier branchés. | On a TV, the display only shows the picture, unless a mouse or a keyboard is connected. |
 
-À vérifier : comment on l'arrête à la télécommande, app par app.
+## 4. Android, à écrire quand les lots sont fusionnés
 
-## 4. L'agrandissement sur Android
-
-| Où | Français | English |
-|---|---|---|
-| Notes, puce « Android et Android TV » | Une image plus petite que votre écran est agrandie avec netteté, sauf en profil Jeu et sur batterie : c'est dans Réglages › Image. | A picture smaller than your screen is upscaled sharply, except in the Game profile and on battery: it is in Settings › Picture. |
-| Guide, `profils-et-qualite.md`, « La définition » | ajouter Android à « Sur Mac, iPhone, iPad, Windows et Linux » | add Android to “On Mac, iPhone, iPad, Windows and Linux” |
-
-À vérifier : téléphone et tablette seulement, ou télé aussi ; la valeur au départ.
-
-## 5. La recherche sur Mac
-
-| Où | Français | English |
-|---|---|---|
-| Notes, puce « Mac » | ⌘ K cherche un ordinateur, un jeu ou un réglage. | ⌘ K looks for a computer, a game or a setting. |
-| Guide, `link-mac.md`, « Vos jeux et vos apps » | Au clavier, ⌘ K cherche un ordinateur, un jeu ou un réglage. | From the keyboard, ⌘ K looks for a computer, a game or a setting. |
-
-## 6. La DualSense complète
-
-Les notes et le guide disent déjà ce qui passe aujourd'hui, et que nous ne l'avons pas essayé avec une vraie manette dans un jeu. Garder cette réserve. **Rien sur Windows de plus que le gyroscope, le pavé tactile et la lumière** tant que son pilote n'est pas tranché : ni gâchettes adaptatives, ni « comme si elle était branchée ».
-
-Quand le lot est fusionné, relire le tableau de [docs/dualsense.md](../../docs/dualsense.md), puis compléter la puce « Votre DualSense » et « La manette vue par les jeux », dans `clavier-et-raccourcis.md`, avec ce qu'il ajoute, Station par Station.
+L'image d'une console PlayStation agrandie, l'avis en données mobiles, « Titres trouvés ».

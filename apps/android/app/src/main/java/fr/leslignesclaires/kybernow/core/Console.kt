@@ -296,6 +296,9 @@ class ConsoleClient private constructor(private var handle: Long) : ComputerLink
         return Reply.Failed(code, o.optString("error"), device, seconds)
     }
 
+    /** La console du cœur, pour un appel défini dans un autre fichier ([NearLink]). */
+    internal fun <T> lent(call: (Long) -> T): T = call(handle)
+
     /** Un appel du cœur qui répond comme les autres (`{code, value}` ou `{code, error}`), défini dans un autre fichier ([syncTitles]…). */
     internal fun <T> read(call: (Long) -> String?, value: (Any?) -> T): Reply<T> = parse(call(handle), value)
 
@@ -393,6 +396,11 @@ class ConsoleClient private constructor(private var handle: Long) : ComputerLink
     override suspend fun wakeFromHere(targets: List<WakeTarget>, name: String): JSONObject? = withContext(Dispatchers.IO) {
         ComputerNative.wakeFrom(WakeTarget.toJson(targets), name, handle)?.let { runCatching { JSONObject(it) }.getOrNull() }
     }
+
+    override suspend fun foundTitles(title: String?, shown: Boolean?): Reply<TitlesSettings> = titlesSettings(title = title, shown = shown)
+
+    override suspend fun starTitle(computer: String, title: String, on: Boolean): Reply<TitlesSettings> =
+        when (val r = setFavourite(computer, title, on)) { is Reply.Ok -> titlesSettings(); is Reply.Failed -> r }
 
     // KyberNow Share, côté hôte (compte de l'appareil en session). Refus : le texte d'Admin ou du cœur
     // (409 sans session de cet appareil ou partage coupé, 404 Station antérieure à la 0.8.0).

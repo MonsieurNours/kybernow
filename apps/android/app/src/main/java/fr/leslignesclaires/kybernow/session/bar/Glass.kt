@@ -238,10 +238,10 @@ internal fun Flex(modifier: Modifier, height: Dp, stretch: Boolean, content: @Co
 
 /** Un bouton d'un panneau. */
 @Composable
-internal fun Act(title: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: String? = null, primary: Boolean = false, bare: Boolean = false, enabled: Boolean = true, small: Boolean = false) {
+internal fun Act(title: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: String? = null, primary: Boolean = false, bare: Boolean = false, enabled: Boolean = true, small: Boolean = false, spoken: String? = null) {
     val e = LocalEm.current
     val p = LocalCristal.current
-    Command(onClick, modifier.alpha(if (enabled) 1f else 0.5f), 6.dp, if (primary) p.fill else Color.Transparent, enabled = enabled, chamfer = if (primary) 9.dp else 0.dp, line = if (primary || bare) Color.Unspecified else Color(0x47E3EDF0)) {
+    Command(onClick, modifier.alpha(if (enabled) 1f else 0.5f), 6.dp, if (primary) p.fill else Color.Transparent, label = spoken, enabled = enabled, chamfer = if (primary) 9.dp else 0.dp, line = if (primary || bare) Color.Unspecified else Color(0x47E3EDF0)) {
         Row(Modifier.heightIn(min = if (LocalTv.current) 62.dp else 44.dp).padding(horizontal = (if (small) 0.85f else if (bare) 0.8f else 1.05f).em), Arrangement.spacedBy(0.5f.em, Alignment.CenterHorizontally), Alignment.CenterVertically) {
             if (icon != null) Sign(icon, 1.3f, if (primary) p.onFill else Glass.second, filled = icon == Signs.dot)
             KText(title, KnStyle.body(e * 0.97f, 600, 1.35f), color = ink(if (primary) p.onFill else if (bare) Glass.second else Glass.text), wrap = Wrap.Balance, align = 0, shaded = false)

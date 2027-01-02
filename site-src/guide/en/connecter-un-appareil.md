@@ -7,7 +7,7 @@ description: Install KyberNow Link, add your computer over the network, with a c
 rubrique: Connecter un appareil
 rubrique_en: Connect a device
 univers: commun
-relu: 2026-12-29
+relu: 2027-01-02
 duree: 3 min
 connexes: [ce-qu-il-vous-faut, compte-kybernow, hors-de-chez-vous, profils-et-qualite]
 ---
@@ -75,7 +75,7 @@ Every app finds the computer on the network and accepts an address.
 | [Apple TV](/guide/apple-tv/) | Your Mac's computers | A code or the Station's account |
 | [iPhone and iPad](/guide/iphone-ipad/) | Scan a QR code, your Mac's computers | A code or the Station's account |
 | [Android](/guide/android/) | Scan a QR code (phone, tablet) | A code or the Station's account |
-| [LG TV](/guide/televiseur-lg/) | | A code |
+| [LG TV](/guide/televiseur-lg/) | | A code or the Station's account |
 | [Raspberry Pi](/guide/raspberry-pi/) | | A code or the Station's account |
 | [Browser](/guide/navigateur/) | Admin's address followed by /link | The Admin password |
 

@@ -121,7 +121,7 @@ class HandleView(context: Context, private val menuLabel: String, private val ke
     /** Suit la session : là quand rien n'est ouvert, avec ce que le bas montre. [seen] : ce qui compte dans l'état. */
     suspend fun follow(ui: SessionUi) = snapshotFlow {
         val keys = ui.console == null && ui.keyboardMouseAllowed()
-        listOf(ui.passageDone && !ui.leaving && !ui.barOpen && !ui.shortcutsOpen, ui.padShown, ui.keyboardOpen, keys)
+        listOf(ui.passageDone && !ui.leaving && !ui.barOpen && !ui.shortcutsOpen && !ui.settingsOpen, ui.padShown, ui.keyboardOpen, keys)
     }.combine(ui.state.ended) { f, e -> f to e }.combine(ui.state.shareRole) { x, _ -> x }.collect { (f, e) ->
         val (free, pad, open, keys) = f
         visibility = if (free && e == null) VISIBLE else GONE

@@ -627,8 +627,57 @@ fn dix_ouvertures_abandonnees() {
         stay(&n, &[("ipad", "lea"), ("mac", "lea")], now);
         assert_eq!(n.beat(&a, "ipad", &secret, now), Err(Some(End::Failed)));
     }
-    // Un accord donné entre-temps efface l'attente ; sans lui, elle grandirait.
-    assert!(waits[1..].iter().all(|w| *w >= 5), "{waits:?}");
+    // Un « oui » n'efface pas l'attente : elle grandit, puis reste au plus haut.
+    assert_eq!(waits, [0, 5, 15, 60, 300, 300, 300, 300, 300, 300]);
+}
+
+#[test]
+fn seule_une_session_passee_efface_l_attente() {
+    let t = Instant::now();
+    let n = home(t);
+    let asks = |what, from: &str, to: &str, at| n.ask(wish(what, Some(from), Some(to)), &held("mac"), at).map(|v| id(&v));
+    // L'ancien annule : cela compte aussi, dans les deux sens.
+    let (a, _) = opened(&n, t);
+    assert!(n.stop(&a, Some("mac"), false, t).is_some());
+    assert_eq!((asks(What::Session, "mac", "ipad", t), asks(What::Bring, "ipad", "mac", t)), (Err(No::TooSoon), Err(No::TooSoon)));
+    // Un oui à autre chose n'y change rien.
+    let now = after(t, 5);
+    stay(&n, &[("ipad", "lea"), ("mac", "lea")], now);
+    let screen = asks(What::Screen, "mac", "ipad", now).unwrap();
+    n.answer(&screen, "ipad", Reply::Once, 0, now).unwrap();
+    n.end(&screen, End::Cancelled, now);
+    let (b, _) = opened(&n, now);
+    n.stop(&b, Some("ipad"), false, now);
+    assert_eq!(asks(What::Session, "mac", "ipad", after(now, 14)), Err(No::TooSoon), "la deuxième fois, quinze secondes");
+    // La session passe pour de bon : tout repart de zéro.
+    let now = after(now, 15);
+    stay(&n, &[("ipad", "lea"), ("mac", "lea")], now);
+    let (c, secret) = opened(&n, now);
+    assert_eq!(n.take(&c, "ipad", &secret, now, |_| true), Ok(true));
+    n.settled("ipad", now);
+    let back = n.ask(wish(What::Bring, Some("mac"), Some("ipad")), &held("ipad"), now);
+    assert!(back.is_ok(), "{back:?}");
+}
+
+#[test]
+fn reprendre_ici_ne_dit_rien_avant_le_oui() {
+    let t = Instant::now();
+    let n = home(t);
+    let bring = || Wish { stops: vec!["share", "recording"], ..wish(What::Bring, Some("max"), None) };
+    let a = n.ask(bring(), &held("mac"), t).unwrap();
+    let hidden = |v: &Value| (v["to"] == json!("")) && (v["to_name"] == json!("")) && v.get("stops").is_none();
+    assert!(hidden(&a) && hidden(&n.news(Some("max"), &ALL, false, t)["asked"][0]), "{a}");
+    assert_eq!(n.news(Some("mac"), &ALL, false, t)["ask"]["stops"], json!(["share", "recording"]), "celui qui répond, lui, le sait");
+    // Refusé : toujours rien.
+    n.answer(&id(&a), "mac", Reply::No, 0, t).unwrap();
+    assert!(hidden(&n.news(Some("max"), &ALL, false, t)["asked"][0]));
+    // Accepté : il sait d'où vient la session.
+    let now = after(t, 15);
+    stay(&n, &[("max", "max"), ("mac", "lea")], now);
+    let a = n.ask(bring(), &held("mac"), now).unwrap();
+    n.answer(&id(&a), "mac", Reply::Once, 0, now).unwrap();
+    let seen = n.news(Some("max"), &ALL, false, now)["asked"].as_array().unwrap().iter().find(|v| v["id"] == a["id"]).unwrap().clone();
+    assert!(!hidden(&seen) && seen["ticket"].is_string(), "{seen}");
 }
 
 #[test]

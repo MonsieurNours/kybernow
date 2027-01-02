@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.model
 
+import fr.leslignesclaires.kybernow.core.Core
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -51,6 +52,8 @@ data class HostSettings(
     val codec: String = "auto",
     /** 0 : celui du profil (Mbit/s, calé sur la 4K à 60 Hz). */
     val mbps: Int = 0,
+    /** « Texte net » (4:4:4) choisi à la main ; nul : celui du profil. Le cœur ne le demande que si le format et l'appareil le prennent. */
+    val sharp: Boolean? = null,
     /** `auto`, `stereo`, `5.1`, `7.1`, `computer` (le son reste sur l'ordinateur). */
     val audio: String = "auto",
     /** « Manette vue par les jeux » ([PadView], docs/dualsense.md) : `auto`, `dualsense`, `xbox`, ou `asis` (« Fidèle » d'avant la 0.90). */
@@ -106,6 +109,12 @@ data class HostSettings(
      * défaut, pour un profil comme pour un débit choisi. À part du profil : il ne fait jamais passer en « Personnalisé ».
      */
     val adaptive: Boolean = true,
+    /**
+     * « Agrandir l'image à la taille de l'écran » (docs/agrandissement.md) : ce que la personne a choisi, qui gagne toujours ;
+     * nul : rien, la règle du cœur décide selon le profil. Propre à cet appareil, comme [sharpness] (en %), et hors du profil.
+     */
+    val upscale: Boolean? = null,
+    val sharpness: Int = 40,
     /** Le dernier test du profil Auto appliqué pour cet ordinateur (`AutoResult` du cœur, JSON) ; nul : jamais fait. */
     val autoResult: String? = null,
     /**
@@ -136,7 +145,7 @@ data class HostSettings(
     val ctrlCommandCode get() = when (ctrlCommand) { null -> -1; true -> 1; false -> 0 }
 
     /** Les réglages s'écartent du profil : « Personnalisé ». */
-    val custom get() = codec != "auto" || mbps != 0 || transport != "auto"
+    val custom get() = codec != "auto" || mbps != 0 || transport != "auto" || sharp != null
 
     /** Le transport du profil : celui du test pour Auto, sinon celui du profil. */
     val profileReliable: Boolean get() = if (profile == Profile.AUTO) AutoProfile.reliable(autoResult) ?: profile.reliable else profile.reliable
@@ -148,8 +157,11 @@ data class HostSettings(
         else -> profileReliable
     }
 
-    /** Choisir un profil remet le format, le débit et le transport à ceux du profil. */
-    fun apply(p: Profile) = copy(profile = p, codec = "auto", mbps = 0, transport = "auto")
+    /** Choisir un profil remet le format, le débit, le texte net et le transport à ceux du profil. */
+    fun apply(p: Profile) = copy(profile = p, codec = "auto", mbps = 0, transport = "auto", sharp = null)
+
+    /** Choisir le texte net ou non : ce que le profil donne déjà ([byProfile]) n'est pas un écart. */
+    fun withSharp(on: Boolean, byProfile: Boolean) = copy(sharp = if (on == byProfile) null else on)
 
     /** Choisir le transport : celui du profil n'est pas un écart. */
     fun withTransport(reliable: Boolean) = copy(transport = if (reliable == profileReliable) "auto" else if (reliable) "reliable" else "fast")
@@ -162,7 +174,8 @@ data class HostSettings(
         .put("clipboard", clipboard).put("camera1080", camera1080).put("cameraSeen", cameraSeen).put("ctrlCommand", ctrlCommand ?: JSONObject.NULL).put("reconnect", reconnect).put("direct", direct).put("keepPicture", keepPicture).put("transport", transport)
         .put("onScreenPad", onScreenPad).put("padLayout", padLayout).put("padSize", padSize)
         .put("padOpacity", padOpacity).put("padHaptics", padHaptics).put("hdr", hdr)
-        .put("adaptive", adaptive).put("autoResult", autoResult ?: JSONObject.NULL)
+        .put("sharp", sharp ?: JSONObject.NULL).put("adaptive", adaptive).put("autoResult", autoResult ?: JSONObject.NULL)
+        .put("upscale", upscale ?: JSONObject.NULL).put("sharpness", sharpness)
         .put("encoderMax", encoderMax ?: JSONObject.NULL).put("microphone", microphone)
         .put("pen", pen)
 
@@ -180,6 +193,7 @@ data class HostSettings(
                 virtualDisplay = o.optBoolean("virtualDisplay", d.virtualDisplay),
                 codec = o.optString("codec", d.codec),
                 mbps = o.optInt("mbps", d.mbps),
+                sharp = if (o.has("sharp") && !o.isNull("sharp")) o.optBoolean("sharp") else d.sharp,
                 audio = o.optString("audio", d.audio),
                 padView = PadView.parse(o.optString("padView")) ?: PadView.fromFormer(o.optBoolean("xbox360", true)),
                 combo = o.optBoolean("combo", d.combo),
@@ -207,6 +221,8 @@ data class HostSettings(
                 padHaptics = o.optInt("padHaptics", d.padHaptics).coerceIn(0, 3),
                 hdr = o.optBoolean("hdr", d.hdr),
                 adaptive = o.optBoolean("adaptive", d.adaptive),
+                upscale = if (o.isNull("upscale")) null else o.optBoolean("upscale"),
+                sharpness = o.optInt("sharpness", d.sharpness).coerceIn(0, 100),
                 autoResult = if (o.has("autoResult") && !o.isNull("autoResult")) o.optString("autoResult").takeIf { it.isNotEmpty() } else null,
                 encoderMax = if (o.isNull("encoderMax")) null else o.optInt("encoderMax", 0).takeIf { it > 0 },
                 microphone = o.optBoolean("microphone", d.microphone),
@@ -508,6 +524,11 @@ class HostStore(private val context: Context) {
      */
     var onSettingsChanged: ((Host, Host) -> Unit)? = null
 
+    /** Un ordinateur n'est plus dans l'app, sous aucune forme (le même peut venir d'un compte et y être ajouté). */
+    var onGone: ((Host) -> Unit)? = null
+
+    private fun tellGone(before: List<Host>) = before.filter { b -> _hosts.value.none { it.id == b.id || it.fingerprint != null && Core.sameFingerprint(it.fingerprint, b.fingerprint) } }.forEach { onGone?.invoke(it) }
+
     fun update(id: String, f: (Host) -> Host) {
         val before = get(id)
         save(_hosts.value.map { if (it.id == id) f(it) else it })
@@ -523,7 +544,9 @@ class HostStore(private val context: Context) {
     }
 
     fun remove(id: String) {
-        save(_hosts.value.filterNot { it.id == id })
+        val before = _hosts.value
+        save(before.filterNot { it.id == id })
+        tellGone(before)
         forgetPassword(id)
         imageFile(id).delete()
         forgetStationMemory(id)
@@ -542,6 +565,7 @@ class HostStore(private val context: Context) {
         save(after)
         val gone = before.filter { b -> after.none { it.id == b.id } }
         gone.forEach { imageFile(it.id).delete(); forgetStationMemory(it.id) }
+        tellGone(before)
         if (gone.any { it.id == selectedId }) selectedId = after.firstOrNull()?.id ?: _borrowed.value.firstOrNull()?.id
     }
 

@@ -224,6 +224,22 @@ async fn deux_appareils_du_meme_compte() {
     assert!(here["kyber_token"]["user"] == "kn-suite-essai" && other["kyber_token"].is_null(), "{here} {other}");
 }
 
+/// Un compte tapé à la main, et le même identifiant des deux côtés (un
+/// appareil recopié sur un autre) : refusé, et la session reste où elle est.
+#[tokio::test]
+async fn deux_appareils_indiscernables_ne_se_passent_rien() {
+    let st = ready();
+    let s = st.s.clone();
+    let _kyber = fake_kyber(&st).await;
+    s.kyber.upsert_user("inconnu", crate::rights_tests::PASSWORD).unwrap();
+    let (mac, ipad) = (Phone::new(2, "inconnu"), Phone::new(1, "inconnu"));
+    session(&s, &mac).await;
+    let near = json!({ "near": "essai", "secret": "essai", "session": { "device": { "id": "id-inconnu", "name": "iPad" } } }).to_string();
+    let (code, got) = ipad.call(&s, Method::POST, TAKE, &near).await;
+    assert_eq!((code, got["code"].as_str()), (StatusCode::CONFLICT, Some("unable")), "{got}");
+    assert_eq!(s.activity.live().unwrap().device_id, "id-inconnu");
+}
+
 /// Revenir aussitôt, avant que l'ancienne connexion soit coupée : elle l'est
 /// alors, et le compte n'est pas tenu dehors ensuite.
 #[tokio::test]

@@ -3939,6 +3939,9 @@ impl Worker {
         let caps = self.capabilities().unwrap_or(Capabilities { hevc: true, ..Capabilities::default() });
         let read = o.image.as_ref().map_or(Some((Codec::Hevc, false)), |i| i.read_by(caps));
         let Some((codec, yuv444)) = read else {
+            if let Some(Err(e)) = self.console.as_ref().map(|c| c.near_unreadable(&o.near)) {
+                warn!("passage : format refusé, pas dit ({})", e.text(Lang::Fr));
+            }
             return Err(self.passage_failed(t("near.take_format", &[])));
         };
         // La connexion d'hôte demandera le même format : un seul encodage.

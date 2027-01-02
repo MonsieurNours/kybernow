@@ -129,7 +129,7 @@ private fun shelf(v: HomeTitles?, lent: Boolean = false, why: String = ""): Shel
     HomeTitles.Shelf.Ready -> Shelf.Titles(v.titles.map { title(it, v.canLaunch) }, v.resume != null && v.titles.firstOrNull()?.id == v.resume, v.canLaunch && !lent, v.note.orEmpty(), lent && v.canLaunch, why)
 }
 
-private fun title(x: HomeTitle, opens: Boolean) = Title(x.id, x.name, !x.game, null, x.source, x.sourceText, x.favourite && opens, x.opened, file = x.image, data = x.data, initials = x.initials, from = x.from, to = x.to)
+internal fun title(x: HomeTitle, opens: Boolean) = Title(x.id, x.name, !x.game, null, x.source, x.sourceText, x.favourite && opens, x.opened, file = x.image, data = x.data, initials = x.initials, from = x.from, to = x.to)
 
 /** L'heure, en secondes, relue chaque seconde : un préavis qui s'écoule. */
 @Composable

@@ -29,6 +29,9 @@ mod link;
 mod log_file;
 mod media;
 mod mic;
+mod lock;
+mod near;
+mod seen;
 mod offer;
 mod os;
 mod pads;
@@ -51,6 +54,7 @@ use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use kybernow_core::enlarge::Enlarge;
 use kybernow_core::console::{DeviceInfo, Mode};
 use kybernow_core::focus::FocusId;
 use kybernow_core::gamepads;
@@ -73,6 +77,8 @@ use crate::window_follow::{Follower, Room, Tell};
 
 /// Ce qui revient à la boucle principale (fils de fond, rappels du cœur).
 pub enum Event {
+    /// Un appareil proche, ou la réponse à un appel.
+    Near(kybernow_ui::near_core::Heard),
     /// « Envoyer le journal » : l'étape suivante, ou la fin au bureau.
     Journal(journal::JournalEvent),
     HostInfo {
@@ -90,6 +96,8 @@ pub enum Event {
         pyrowave: bool,
         virtual_display: Option<bool>,
         /// Écrans que la Station sait créer (multi-écrans ; 1 : une Station antérieure).
+        /// Ce qu'elle sait faire des appareils proches ; `None` : elle n'a pas répondu.
+        near: Option<kybernow_ui::near::Able>,
         max_screens: Option<usize>,
         station: Option<crate::app::StationLive>,
         /// Les cartes réseau de l'ordinateur (vide : Station 0.4.9, ou rien de neuf).
@@ -119,6 +127,8 @@ pub enum Event {
     LoanOver(SessionId),
     /// « Avec un compte d'ami » : l'empreinte que présente la Station (`None` : pas de réponse).
     FriendProbed { address: String, port: u16, fingerprint: Option<String> },
+    AwayProbed { address: String, port: u16, fingerprint: Option<String> },
+    SignedIn { attempt: u32, answer: crate::away::SignedIn },
     /// La vue du prêt, relue hors session.
     LendSeen { host: String, asked: u32, view: crate::app::LendHostView },
     /// « Avec un compte d'ami » : l'ordinateur vérifié (à garder, son état, le mot de passe donné), ou le refus.
@@ -225,6 +235,8 @@ pub enum SessionEvent {
     Rumble(GamepadRumble),
     /// Gâchettes, lumière et voyants d'une manette (`InputPlatform::pad_effect`).
     PadEffect(PadId, [u8; EFFECT_SIZE]),
+    /// L'ordinateur a le son des manettes : la carte son d'une DualSense en USB sert (`InputPlatform::pad_sound`).
+    PadSound(bool),
     Combo,
     GameFullscreen(bool),
     /// Le micro (`Platform::on_microphone`) : coupé, en attente de l'ordinateur, envoyé, ou refusé avec sa raison.
@@ -717,6 +729,8 @@ struct PrevWindow {
 
 /// État de la session en cours.
 struct Live {
+    /// La carte son de la manette, tenue tant que l'ordinateur s'en sert.
+    pad_sound: Option<ps::PadSound>,
     /// La session de l'app (`App::sessions`) que cet état accompagne.
     id: SessionId,
     handle: session::Handle,
@@ -1133,6 +1147,8 @@ pub fn run(args: &[String]) {
         app.pending_link = Some(l);
     }
     jobs::discover(tx.clone());
+    near::start(tx.clone());
+    lock::start(os::is_os());
     // Comptes KyberNow : l'accueil d'après la liste gardée, puis les listes à jour du relais.
     accounts::sync(&mut app);
     app.sync_baseline();
@@ -1378,6 +1394,13 @@ pub fn run(args: &[String]) {
         }
         raise_active(&app, &wins, &mut raised);
         sync_keyboard_grab(&app, &lives, &mut wins);
+        // Les appareils proches : ce que l'app présente, et l'écran en plus de chaque ordinateur en session. Les actions de ce
+        // tour sont déjà parties : celles-ci passent en tête du suivant, tout de suite.
+        let unseen = unseen(&app, &wins);
+        asked.extend(near::turn(&mut app, unseen, device_info));
+        for l in lives.iter() {
+            l.handle.session.set_extra_display(if l.guest { 0 } else { app.near.extras.get(&l.host).map_or(0, |x| x.display) });
+        }
         // Les consoles PlayStation : recherches, partie (images, statistiques, barre).
         if ps.tick(&mut app, &mut wins, !lives.is_empty()) {
             dirty = true;
@@ -1680,7 +1703,7 @@ pub fn run(args: &[String]) {
             let win = &mut wins.list[wi];
             let strip = hint_only.then(|| (ui::HINT_STRIP * win.cv.k).ceil() as c_int);
             let session = win.session;
-            draw_frame(win, show_ui, strip, session.and_then(|id| lives.get(id)), session.and_then(|id| app.session_by(id)), &app);
+            draw_frame(win, show_ui, strip, session.and_then(|id| lives.get(id)), session.and_then(|id| ps.enlarge(id)), session.and_then(|id| app.session_by(id)), &app);
             win.present = false;
             // La latence : l'image de l'écran principal de la session, une fois montrée dans sa fenêtre principale.
             if !win.extra
@@ -1720,6 +1743,8 @@ pub fn run(args: &[String]) {
         tray::unsay();
     }
     app.store.save();
+    near::leave();
+    seen::stop();
     unsafe { sdl::SDL_Quit() };
     log::info!("{}", log_file::STOPPED);
 }
@@ -1779,6 +1804,18 @@ fn sync_background(lives: &mut Lives, wins: &Wins, id: SessionId) {
     }
 }
 
+/// Plus aucune fenêtre de l'app à l'écran : cachée près de l'horloge, réduite, ou couverte en entier sous Wayland. KyberNow Link OS n'a que la sienne.
+fn unseen(app: &App, wins: &Wins) -> bool {
+    if os::is_os() { return false }
+    if wins.list.iter().all(|w| unsafe { sdl::SDL_GetWindowFlags(w.window) } & (sdl::SDL_WINDOW_HIDDEN | sdl::SDL_WINDOW_MINIMIZED) != 0) { return true }
+    // La question ne se pose que si l'app peut devenir un écran, ou en est un : il n'y a alors que sa fenêtre.
+    if app.near_computers().is_empty() || app.sessions.iter().any(|s| s.near.is_none()) {
+        seen::stop();
+        return false;
+    }
+    seen::lost(wins.list[0].window)
+}
+
 fn stop_all(lives: &Lives, wins: &Wins) {
     if lives.is_empty() {
         return;
@@ -1818,7 +1855,7 @@ fn sync_keyboard_grab(app: &App, lives: &Lives, wins: &mut Wins) {
         // Barre ou menu ouverts, le mode est suspendu (Alt+Tab revient au système, pour passer à un logiciel de cet
         // appareil) ; il reprend quand tout se referme.
         let want = lives.get(id).is_some()
-            && app.session_by(id).is_some_and(|s| s.running() && s.keyboard_mouse() && !s.ui_owns_input())
+            && app.session_by(id).is_some_and(|s| s.running() && s.keyboard_mouse() && s.near.is_none() && !s.ui_owns_input())
             && match app.immersive_of(id) {
                 "never" => false,
                 "always" => true,
@@ -1859,6 +1896,13 @@ fn nav(app: &mut App, wins: &mut Wins, n: Nav) -> Vec<Action> {
         Some(f) => f.nav(app, n, session),
         None => app.nav(n),
     }
+}
+
+/// Pendant que cet appareil est un écran, même tout fermé : la première touche montre « Arrêter », A l'arrête.
+fn near_nav(app: &mut App, wins: &mut Wins, n: Nav) -> Vec<Action> {
+    let wi = app.active_id().and_then(|id| wins.main_of(id)).unwrap_or(0);
+    let session = wins.list[wi].session;
+    wins.list[wi].front.as_mut().map(|f| f.nav(app, n, session)).unwrap_or_default()
 }
 
 /// Un événement pour un écran de la 0.90 : vrai s'il l'a pris.
@@ -2025,8 +2069,8 @@ impl App {
 /// Compose la fenêtre : l'image de l'ordinateur pendant la session,
 /// l'interface si elle est montrée (`strip` : seulement ce bandeau du haut,
 /// en pixels), le pointeur de l'ordinateur. `live` et `s` : la session que
-/// montre cette fenêtre (aucune : l'accueil).
-fn draw_frame(win: &mut Win, show_ui: bool, strip: Option<c_int>, live: Option<&Live>, s: Option<&SessionUi>, app: &App) {
+/// montre cette fenêtre (aucune : l'accueil) ; `console` : l'agrandissement d'une partie.
+fn draw_frame(win: &mut Win, show_ui: bool, strip: Option<c_int>, live: Option<&Live>, console: Option<&Enlarge>, s: Option<&SessionUi>, app: &App) {
     unsafe {
         sdl::SDL_SetRenderDrawColor(win.renderer, 0, 0, 0, 255);
         sdl::SDL_RenderClear(win.renderer);
@@ -2042,7 +2086,7 @@ fn draw_frame(win: &mut Win, show_ui: bool, strip: Option<c_int>, live: Option<&
                 sdl::SDL_RenderFillRect(win.renderer, &r);
                 Some(r)
             }
-            (true, None) => win.video.draw(win.renderer, win.out_size, live.map(|l| (&l.handle.shared.enlarge, !win.extra))),
+            (true, None) => win.video.draw(win.renderer, win.out_size, live.map(|l| &l.handle.shared.enlarge).or(console).map(|e| (e, !win.extra))),
             // Hors de l'image (connexion, fin) : la sous-surface se retire.
             (false, hdr) => {
                 if hdr.is_some() {
@@ -2096,17 +2140,21 @@ fn draw_frame(win: &mut Win, show_ui: bool, strip: Option<c_int>, live: Option<&
 /// appareil), et la batterie : l'image en place est redessinée, elle ne repart pas. Rien pour un invité ou un ami, ni
 /// sur un appareil qui ne sait pas agrandir.
 fn follow_upscale(app: &mut App, si: usize, l: &mut Live, wins: &mut Wins, present: &mut bool, dirty: &mut bool) {
-    let enlarge = &l.handle.shared.enlarge;
-    let battery = app.machine.on_battery();
     let computer = app.store.host(&app.sessions[si].host).filter(|_| !app.sessions[si].visitor() && app.machine.upscales);
+    let set = computer.map(|h| (h.settings.upscale, h.settings.profile.id(), h.settings.sharpness));
+    let redraw = set_upscale(app, si, &l.handle.shared.enlarge, &mut l.upscaling, set, dirty);
+    for w in wins.list.iter_mut().filter(|w| w.session == Some(l.id) && (redraw || w.video.settled())) {
+        (w.present, *present) = (true, true);
+    }
+}
+
+/// Donne à l'image le réglage `set` (le choix, le profil, la netteté), ordinateur ou console. Vrai : elle se redessine.
+fn set_upscale(app: &mut App, si: usize, enlarge: &Enlarge, started: &mut bool, set: Option<(Option<bool>, &str, u8)>, dirty: &mut bool) -> bool {
     let before = enlarge.turn();
-    if let Some(h) = computer.map(|h| &h.settings) {
-        if !l.upscaling {
-            l.upscaling = true;
-            enlarge.remember(app.cuts.clone());
-        }
+    if let Some((choice, profile, sharpness)) = set {
+        if !std::mem::replace(started, true) { enlarge.remember(app.cuts.clone()) }
         // Le même réglage redonné ne fait rien.
-        enlarge.set(h.upscale, h.profile.id(), h.sharpness, battery);
+        enlarge.set(choice, profile, sharpness, app.machine.on_battery());
     }
     if std::mem::take(&mut app.sessions[si].upscale_again) {
         enlarge.again();
@@ -2119,16 +2167,13 @@ fn follow_upscale(app: &mut App, si: usize, l: &mut Live, wins: &mut Wins, prese
     if view.is_none() && app.machine.upscales {
         (app.machine.upscales, *dirty) = (false, true);
     }
-    let cut = view.is_some_and(|v| v.cut) && l.upscaling;
+    let cut = view.is_some_and(|v| v.cut) && *started;
     let s = &mut app.sessions[si];
     if cut != s.upscale_cut {
         s.upscale_cut = cut;
         *dirty = true;
     }
-    let redraw = enlarge.turn() != before;
-    for w in wins.list.iter_mut().filter(|w| w.session == Some(l.id) && (redraw || w.video.settled())) {
-        (w.present, *present) = (true, true);
-    }
+    enlarge.turn() != before
 }
 
 /// Ce qui se règle à chaque tour pendant une session : pour la session active, souris des jeux ou du
@@ -2189,7 +2234,7 @@ fn session_tick(app: &mut App, l: &mut Live, wins: &mut Wins, dirty: &mut bool, 
         let (remote_hidden, visible_for) = l.handle.shared.pointer_summary();
         let s = &mut app.sessions[si];
         let current = s.relative;
-        let wanted = streaming && !s.ui_owns_input() && s.keyboard_mouse() && MOUSE_RULES.wants_relative(l.mouse, l.game_fullscreen, remote_hidden, visible_for, current);
+        let wanted = streaming && !s.ui_owns_input() && s.keyboard_mouse() && s.near.is_none() && MOUSE_RULES.wants_relative(l.mouse, l.game_fullscreen, remote_hidden, visible_for, current);
         if wanted != current {
             s.relative = wanted;
             l.handle.shared.relative.store(wanted, Ordering::Relaxed);
@@ -2637,6 +2682,7 @@ fn handle_pen(app: &App, lives: &Lives, wins: &Wins) {
             && let Some(s) = app.session_by(id)
             && app.screen == Screen::Session
             && !s.ui_owns_input()
+            && app.near_lets(s)
             && !s.relative
             && matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. })
             && let Some(l) = lives.get(id)
@@ -2725,7 +2771,9 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
     // La souris, elle, reste sur le chemin de l'image pendant un menu déroulant de la barre (`panel_open`).
     let pointer_in_game = routed.and_then(|id| app.session_by(id)).is_some_and(|s| at_image(s) && !s.panel_open());
     let at_watch = in_game && routed.and_then(|id| app.session_by(id)).is_some_and(|s| s.role().is_some_and(|r| !r.plays()));
-    let input = routed.and_then(|id| lives.get(id)).and_then(|l| l.handle.shared.current_input());
+    // Un écran en plus ne reçoit rien avant sa première image, ni pendant qu'il se retire.
+    let lets = routed.and_then(|id| app.session_by(id)).is_none_or(|s| app.near_lets(s));
+    let input = routed.filter(|_| lets).and_then(|id| lives.get(id)).and_then(|l| l.handle.shared.current_input());
     if kind == sdl::SDL_MOUSEMOTION {
         wins.hover = Some(wins.list[wi].id);
     }
@@ -3054,6 +3102,8 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
             kybernow_core::micro::set_device_has_microphone(!app.mics.is_empty());
             *dirty = true;
         }
+        sdl::SDL_AUDIODEVICEADDED => ps::PadSound::changed(None),
+        sdl::SDL_AUDIODEVICEREMOVED => ps::PadSound::changed(Some(ev.u32(8))),
         sdl::SDL_CONTROLLERDEVICEADDED => {
             let (index, _, _) = ev.pad();
             if let Some(slot) = pads.add(index) {
@@ -3143,6 +3193,14 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
                 *dirty = true;
                 return;
             }
+            // Un écran en plus ne reçoit pas de manette : ses boutons montrent et choisissent « Arrêter ».
+            if in_game && app.session().is_some_and(|s| s.near.is_some()) {
+                if is_button && down && let Some(n) = pads.nav(slot, is_button, which, down) {
+                    actions.extend(near_nav(app, wins, n));
+                    *dirty = true;
+                }
+                return;
+            }
             // Un invité sans les manettes (KyberNow Share : spectateur, ou clavier et souris seuls) n'envoie aucune
             // touche de manette, donc la combinaison du menu ne se forme pas : Start, Select ou B l'ouvrent. En
             // manette-souris (clavier et souris donnés), B est le clic du milieu : Start et Select seulement.
@@ -3217,7 +3275,7 @@ fn combo_key(which: u8) -> Option<usize> {
 #[allow(clippy::too_many_arguments)]
 fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, wins: &mut Wins, actions: &mut Vec<Action>, pairing: &mut Vec<Arc<AtomicBool>>, tx: &Sender<Event>) {
     match e {
-        Event::HostInfo { id, online, away, relay, os, gpu, av1, pyrowave, virtual_display, max_screens, station, rights, wake, own_device, share, lend, lend_view, gamepads, hdr, error } => {
+        Event::HostInfo { id, online, away, relay, os, gpu, av1, pyrowave, virtual_display, max_screens, near, station, rights, wake, own_device, share, lend, lend_view, gamepads, hdr, error } => {
             let entry = app.live.entry(id.clone()).or_insert_with(HostLive::default);
             entry.error = error;
             let was = entry.online;
@@ -3230,6 +3288,8 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
             };
             // D'un chemin à l'autre, les droits ne sont pas les mêmes.
             if entry.online == Online::Away && was != Online::Away { entry.rights = None }
+            // Hors de chez soi, ce qu'elle a dit sur le réseau vaut encore.
+            entry.near = near.or(away.then_some(entry.near)).unwrap_or_default();
             if online {
                 entry.virtual_display = virtual_display;
                 entry.max_screens = max_screens;
@@ -3274,6 +3334,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
             actions.extend(crate::crystal_settings::replied(app, &host, reply));
         }
         Event::Reread { id, lent } => app.lend_reread(&id, lent),
+        Event::Near(h) => actions.extend(near::heard(app, h)),
         Event::Titles { id } => {
             titles::show(app, &id);
         }
@@ -3381,6 +3442,8 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
         },
         Event::LendStatus { id, live, refused } => app.borrowed_seen(&id, live, refused),
         Event::LoanOver(session) => app.loan_over(session),
+        Event::AwayProbed { address, port, fingerprint } => app.away_probed(address, port, fingerprint),
+        Event::SignedIn { attempt, answer } => actions.extend(app.signed_in(attempt, answer)),
         Event::FriendProbed { address, port, fingerprint } => app.friend_probed(address, port, fingerprint),
         Event::InviteLooked { attempt, seen } => actions.extend(app.invitation_looked(attempt, seen)),
         Event::LendSeen { host, asked, view } => app.lend_seen(&host, asked, view),
@@ -3751,6 +3814,11 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
         SessionEvent::Rumble(_) if app.session_by(id).is_some_and(|s| s.no_rumble) => {}
         SessionEvent::Rumble(r) => pads.rumble(r.id as usize, r.large_motor, r.small_motor, r.duration_ms),
         SessionEvent::PadEffect(pad, report) => pads.game_effect(pad as usize, &report),
+        SessionEvent::PadSound(wanted) => {
+            if let Some(l) = lives.get_mut(id) {
+                l.pad_sound = wanted.then(ps::PadSound::retain);
+            }
+        }
         // La combinaison de la manette n'arrive que de la session qui reçoit ses boutons : l'active.
         SessionEvent::Combo => {
             if app.active == Some(id) {
@@ -4524,7 +4592,22 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         Action::LendAfter { host, expected } => {
             if let Some(h) = app.store.host(&host).cloned() { jobs::lend_after(h, app.lend_asked, expected, tx.clone()) }
         }
+        Action::AwayProbe { address, port } => jobs::away_probe(address, port, tx.clone()),
+        Action::SignIn { attempt, name, address, port, fingerprint, user, password } => jobs::sign_in(attempt, jobs::Target { name, address, port, fingerprint: Some(fingerprint) }, user, password, tx.clone()),
         Action::FriendProbe { address, port } => jobs::friend_probe(address, port, tx.clone()),
+        Action::Near(a) => near::ask(a),
+        Action::NearLook(on) => near::look(on),
+        Action::NearRelease => for s in app.sessions.iter().filter(|s| s.near.is_some()) {
+            if let Some(p) = lives.get(s.id).and_then(|l| l.handle.shared.current_input()) { p.release_all() }
+        },
+        Action::OpenDisplay { computer, right, opened } => {
+            app.near.opened();
+            match kybernow_ui::near_core::opened(&opened) {
+                Some(o) if app.sessions.is_empty() => open_session(app, lives, wins, tx, &computer, crate::model::Profile::Jeu, None, None, Some((o, right))),
+                // Une session vient de s'ouvrir ici : l'écran se retire tout de suite.
+                o => if let Some(o) = o { near::ask(kybernow_ui::near::Ask::Call { computer, call: serde_json::json!({ "call": "stop", "ask": o.near }), then: kybernow_ui::near::Then::Nothing }) },
+            }
+        }
         Action::Reread(id) => {
             let away = app.live.get(&id).is_some_and(|l| l.online == Online::Away);
             if let Some(h) = app.store.host(&id).cloned() { jobs::reread(h, away, tx.clone()) }
@@ -4571,24 +4654,24 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
 /// fenêtre sont ceux des deux aides du cœur (`screens_for_extra_session`, `extra_session_window`). Elle est
 /// inscrite au registre et devient la session active. Le même ordinateur deux fois : sa fenêtre passe devant.
 fn connect(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<Event>, host: &str, profile: crate::model::Profile) {
-    open_session(app, lives, wins, tx, host, profile, None, None);
+    open_session(app, lives, wins, tx, host, profile, None, None, None);
 }
 
 /// Ouvre la session d'invité d'un partage (KyberNow Share) : elle compte comme une session de plus (quatre au
 /// plus, une fenêtre chacune, le registre du cœur). Sans place pour elle, l'invité repart de la Station.
 fn connect_guest(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<Event>, found: share::Found) {
-    open_session(app, lives, wins, tx, "", crate::model::Profile::Jeu, Some(found), None);
+    open_session(app, lives, wins, tx, "", crate::model::Profile::Jeu, Some(found), None, None);
 }
 
 /// Regarder : la session de qui regarde l'ordinateur `host` de l'accueil, un invité spectateur de son partage.
 fn connect_watcher(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<Event>, host: &str, found: share::Found) {
-    open_session(app, lives, wins, tx, host, crate::model::Profile::Jeu, Some(found), None);
+    open_session(app, lives, wins, tx, host, crate::model::Profile::Jeu, Some(found), None, None);
 }
 
 /// Ouvre la session d'emprunt d'un prêt accordé (prêt de l'ordinateur) : comme une session d'invité, une session de plus
 /// sur l'ordinateur d'un ami, sans réglages ni presse-papiers. Sans place pour elle, l'ordinateur est rendu.
 fn connect_borrower(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<Event>, loan: lend::Loan, source: crate::app::BorrowSource) {
-    open_session(app, lives, wins, tx, "", crate::model::Profile::Jeu, None, Some((loan, source)));
+    open_session(app, lives, wins, tx, "", crate::model::Profile::Jeu, None, Some((loan, source)), None);
 }
 
 /// L'écran de cet appareil pour un emprunt : la Station fait l'écran virtuel à sa taille (définition et fréquence de
@@ -4675,9 +4758,10 @@ fn guest_host(found: &share::Found, title: &str) -> crate::model::Host {
 
 /// Une session de plus : celle d'un ordinateur de l'appareil (`found` nul), ou celle d'un invité.
 #[allow(clippy::too_many_arguments)]
-fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<Event>, host: &str, profile: crate::model::Profile, guest: Option<share::Found>, loan: Option<(lend::Loan, crate::app::BorrowSource)>) {
+fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<Event>, host: &str, profile: crate::model::Profile, guest: Option<share::Found>, loan: Option<(lend::Loan, crate::app::BorrowSource)>, display: Option<(kybernow_core::near::Opened, bool)>) {
     // Une session sur l'ordinateur de quelqu'un d'autre (invité d'un partage, emprunt) : ni réglages, ni écrans de plus.
-    let visitor = guest.is_some() || loan.is_some();
+    // Un écran en plus n'a rien d'une session à soi non plus : l'image, le pointeur et le clavier.
+    let visitor = guest.is_some() || loan.is_some() || display.is_some();
     // Le titre choisi (docs/titres.md), pris dès l'entrée : quoi qu'il arrive ici, il ne s'ouvrira pas une autre fois.
     let chosen = app.take_title(host).filter(|_| !visitor);
     if !visitor
@@ -4767,6 +4851,7 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
     let first_mode = match (&guest, surface) {
         // Un emprunt : l'écran virtuel que la Station a fait à la taille de cet appareil.
         _ if loan.is_some() => loan.as_ref().map(|(l, _)| (l.borrowed.display.width, l.borrowed.display.height, l.borrowed.display.refresh)).unwrap_or_default(),
+        _ if display.is_some() => display.as_ref().map(|(o, _)| (o.display.width, o.display.height, o.display.refresh)).unwrap_or_default(),
         // Un invité : l'écran du partage (celui de l'hôte), dans la fenêtre qu'il a.
         (Some(f), _) => (f.joined.display.width, f.joined.display.height, f.joined.display.refresh),
         (None, Some((display, refresh))) => app.mode_for(&h, display, refresh),
@@ -4823,7 +4908,7 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
         Some(w) => w.screen_hdr(),
         None => wins.list[0].screen_hdr(),
     };
-    let handle = session::start(chosen, id, &h, settings.clone(), mode, &app.machine, relative, device, if visitor { None } else { base.clone() }, current, guest.as_ref(), loan.as_ref().map(|(l, _)| l), screen_hdr, tx.clone());
+    let handle = session::start(chosen, id, &h, settings.clone(), mode, &app.machine, relative, device, if visitor { None } else { base.clone() }, current, guest.as_ref(), loan.as_ref().map(|(l, _)| l), display.as_ref().map(|(o, _)| o.clone()), if display.is_some() { None } else { screen_hdr }, tx.clone());
     // Lu à la première préparation : la Station réserve la plus grande taille.
     let mut follower = Follower::default();
     if follows {
@@ -4880,12 +4965,13 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
         }
         None => SessionUi::new(id, &h.id, &h.name, profile, light, relative, plan.as_ref().map_or(1, Vec::len)),
     };
+    ui.near = display.as_ref().map(|d| d.1);
     ui.fullscreen = first && app.fullscreen;
     ui.pw_wired = wired;
     (ui.can_follow, ui.follows) = (can_follow, follows);
     // « HDR » dans la barre et le menu : la puce de l'ordinateur (hôte, emprunt) sur un écran HDR ; un invité n'en a pas.
     // « Micro » : le choix retenu pour cet ordinateur (un invité part coupé) ; donné au cœur juste après le départ.
-    let mic_ui = app.mic_choice(borrow_key.as_deref().unwrap_or(&h.id), guest.is_some()).map(kybernow_core::micro::MicUi::new);
+    let mic_ui = app.mic_choice(borrow_key.as_deref().unwrap_or(&h.id), guest.is_some()).filter(|_| display.is_none()).map(kybernow_core::micro::MicUi::new);
     if let Some(m) = &mic_ui {
         handle.session.set_microphone(m.on);
         ui.mic = Some(mic::view(m, guest.is_some()));
@@ -4900,6 +4986,7 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
     handle.session.set_pad_view(kybernow_core::input::PadView::parse(ui.pads_seen).unwrap_or_default());
     if let Some(d) = app.live.get(&h.id).and_then(|l| l.station.as_ref()).and_then(|s| s.dualsense) { handle.session.set_pad_station(d) }
     ui.hdr = match (&guest, &borrow_key) {
+        _ if display.is_some() => None,
         (Some(_), _) => None,
         (None, Some(key)) => app.borrowed_hdr_ui(key),
         (None, None) => app.hdr_ui(&h),
@@ -4925,7 +5012,8 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
         upscaling: false,
         path: crate::app::PathKind::Direct,
         relay_error: None,
-        mouse: mouse_mode(&h.settings.mouse),
+        // Jamais de déplacement relatif vers un écran en plus : la Station les refuse.
+        mouse: if display.is_some() { MouseMode::Desktop } else { mouse_mode(&h.settings.mouse) },
         typing: false,
         escape_down: None,
         camera: None,
@@ -4949,6 +5037,7 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
         changed: None,
         mic: None,
         mic_ui,
+        pad_sound: None,
     };
     let vsync = if first { wants_vsync(app, &h) } else { false };
     if first {
@@ -4972,6 +5061,10 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
     // Plusieurs écrans : la fenêtre de l'app en plein écran sur l'écran principal, une fenêtre
     // plein écran de plus par autre écran (le fond de la connexion, dès le départ comme sur Mac) ;
     // ensuite le cœur annonce ce qu'il a pris et les fenêtres le suivent (`follow_screens`).
+    if display.is_some() && app.multi_screens() {
+        // L'écran a la taille de celui-ci : au bureau, la fenêtre le remplit, puis redevient ce qu'elle était.
+        take_over_main_window(app, &mut l, wins, current);
+    }
     if let Some(plan) = plan.as_deref() {
         take_over_main_window(app, &mut l, wins, plan[0].device);
         sync_windows(wins, id, &title, &plan_screens(plan), plan[0].device, &l.devices);
@@ -5252,7 +5345,7 @@ mod tests {
             assert!(w.video.upload(w.renderer, &frame), "l'image de la fenêtre {i} ne part pas à sa texture");
             assert!(w.has_frame());
             let s = app.session_by(1);
-            draw_frame(w, false, None, None, s, &app);
+            draw_frame(w, false, None, None, None, s, &app);
             let r = w.video_rect.expect("l'image est posée dans la fenêtre");
             assert!(r.w > 0 && r.h > 0 && r.w <= w.out_size.0 && r.h <= w.out_size.1);
         }
@@ -5265,7 +5358,7 @@ mod tests {
             upload_ui(w);
             assert!(!w.ui.is_null());
             let s = app.session_by(1);
-            draw_frame(w, true, None, None, s, &app);
+            draw_frame(w, true, None, None, None, s, &app);
         }
 
         // Plusieurs ordinateurs : la session suivante a sa fenêtre, décorée, à son nom, centrée aux deux tiers de l'écran.
@@ -5284,7 +5377,7 @@ mod tests {
         second.sizes();
         let (pw, ph) = (second.out_size.0 as u32, second.out_size.1 as u32);
         second.cv.resize(pw, ph, 1.0);
-        draw_frame(second, false, None, None, s, &app);
+        draw_frame(second, false, None, None, None, s, &app);
         // Sa session est la sienne : la fin de la première ne ferme pas la fenêtre de la seconde.
         wins.close_extras(1);
         assert_eq!(wins.list.iter().map(|w| (w.session, w.extra)).collect::<Vec<_>>(), vec![(Some(1), false), (Some(2), false)]);
