@@ -206,6 +206,14 @@ impl Engine {
     /// `Err` : cette puce graphique ne sait pas, et pourquoi. Le fil appelant
     /// ne garde pas le contexte.
     pub fn new(hdr: bool) -> Result<Self, String> {
+        let mut e = Self::open(hdr)?;
+        let made = e.prepare();
+        unsafe { eglMakeCurrent(e.display, null_mut(), null_mut(), null_mut()) };
+        made.map(|()| e)
+    }
+
+    /// Le contexte, pris par ce fil, et ce que la puce dit savoir faire.
+    fn open(hdr: bool) -> Result<Self, String> {
         unsafe {
             let display = eglGetDisplay(null_mut());
             if eglInitialize(display, null_mut(), null_mut()) == 0 {
@@ -248,10 +256,25 @@ impl Engine {
             let mut e = Self { display, config, context, idle: null_mut(), extra, passes: [pass(), pass(), pass()], frame: 0, metadata, hdr, target: None };
             e.idle = eglCreatePbufferSurface(display, config, [0x3057, 1, 0x3056, 1, EGL_NONE].as_ptr());
             e.current(e.idle)?;
-            let made = e.prepare();
-            eglMakeCurrent(display, null_mut(), null_mut(), null_mut());
-            made.map(|()| e)
+            e.check()?;
+            Ok(e)
         }
+    }
+
+    /// Cette puce graphique sait-elle agrandir en SDR ? Demandé une fois, hors
+    /// session, sans préparer de nuanceur : sinon, le réglage ne se montre pas.
+    pub fn able() -> bool {
+        static ABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ABLE.get_or_init(|| {
+            // Sur un fil à part : celui qui demande garde son contexte.
+            let asked = std::thread::spawn(|| Self::open(false).map(|_| ())).join();
+            match asked {
+                Ok(Err(e)) => log::info!("agrandissement : pas ici, {e}"),
+                Ok(Ok(())) => return true,
+                Err(_) => {}
+            }
+            false
+        })
     }
 
     fn current(&self, surface: Ptr) -> Result<(), String> {
@@ -261,7 +284,7 @@ impl Engine {
         Ok(())
     }
 
-    fn prepare(&mut self) -> Result<(), String> {
+    fn check(&self) -> Result<(), String> {
         unsafe {
             let card = text(glGetString(0x1F01));
             // Les essais acceptent un rendu par le processeur, toujours trop lent pour agrandir.
@@ -274,6 +297,12 @@ impl Engine {
                     return Err(format!("{name} absente ({card})"));
                 }
             }
+            Ok(())
+        }
+    }
+
+    fn prepare(&mut self) -> Result<(), String> {
+        unsafe {
             let fsr = |body: &str| format!("{FSR_HEAD}{FSR}{body}");
             self.passes = [
                 link(if self.hdr { READ_HDR } else { READ }, "crop", "")?,
@@ -283,7 +312,7 @@ impl Engine {
             glGenTextures(1, &mut self.frame);
             glBindTexture(GL_EXTERNAL, self.frame);
             filter(GL_EXTERNAL, GL_LINEAR);
-            log::info!("agrandissement : prêt ({card}{})", if self.hdr { ", HDR10" } else { "" });
+            log::info!("agrandissement : prêt ({}{})", text(glGetString(0x1F01)), if self.hdr { ", HDR10" } else { "" });
             Ok(())
         }
     }
@@ -334,8 +363,9 @@ impl Engine {
     }
 
     /// Dessine `image` et la donne à l'écran. Rend la main la puce graphique
-    /// ayant fini, avec ce que cela a duré (ms) : le retard ajouté.
-    pub fn draw(&mut self, image: &Image, ready: Option<OwnedFd>, sharpness: f32) -> Result<f64, String> {
+    /// ayant fini, avec ce que cela a duré depuis `start`, où le décodeur l'a
+    /// lâchée (ms) : le retard ajouté, passage par la file compris.
+    pub fn draw(&mut self, image: &Image, ready: Option<OwnedFd>, sharpness: f32, start: Instant) -> Result<f64, String> {
         let Some(t) = &self.target else { return Err("pas de surface".into()) };
         let buffer = image.hardware_buffer().map_err(|e| format!("image illisible ({e:?})"))?;
         let desc = buffer.describe();
@@ -347,7 +377,6 @@ impl Engine {
             _ => (w, h),
         };
         let (from, to) = ((t.from.0 as f32, t.from.1 as f32), (t.to.0 as f32, t.to.1 as f32));
-        let start = Instant::now();
         unsafe {
             while glGetError() != 0 {}
             let client = (self.extra.client_buffer)(buffer.as_ptr().cast());

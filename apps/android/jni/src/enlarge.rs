@@ -132,9 +132,21 @@ impl Enlarger {
             return Way::Direct(b);
         }
         if let Err(e) = self.enter(host, codec, size, to) {
-            rule.unavailable(&e);
-            return if self.leave(host, codec) { Way::Direct(b) } else { Way::Broken };
+            if host.window().is_some() {
+                rule.unavailable(&e);
+                return if self.leave(host, codec) { Way::Direct(b) } else { Way::Broken };
+            }
+            // La surface manque un instant : rien à reprocher à la puce, à refaire à son retour.
+            self.due = Some(self.last);
+            if self.queue.is_none() {
+                return Way::Direct(b);
+            }
+            let _ = codec.release_output_buffer(b, false);
+            return Way::Lost;
         }
+        let start = Instant::now();
+        // Perdue en route sur un bureau immobile, aucune autre ne la remplacerait : à redemander.
+        self.due = Some(self.last);
         if let Err(e) = codec.release_output_buffer(b, true) {
             log::warn!("agrandissement : image refusée par la file ({e:?})");
             return Way::Lost;
@@ -143,7 +155,7 @@ impl Enlarger {
         let drawn = match q.take() {
             Some((image, ready)) => {
                 self.missed = 0;
-                engine.draw(&image, ready, sharpness)
+                engine.draw(&image, ready, sharpness, start)
             }
             None if self.missed + 1 < MISSED => {
                 self.missed += 1;
@@ -153,6 +165,7 @@ impl Enlarger {
         };
         match drawn {
             Ok(ms) => {
+                self.due = None;
                 rule.drawn(ms);
                 Way::Shown
             }
@@ -170,7 +183,7 @@ impl Enlarger {
     /// rien ; vrai, une fois : en redemander une.
     pub fn stale(&mut self, host: &dyn MediaHost) -> bool {
         let Some((rule, _)) = host.enlarge() else { return false };
-        if self.last.elapsed() < STILL || (!rule.is_on() && self.queue.is_none()) {
+        if host.window().is_none() || self.last.elapsed() < STILL || (!rule.is_on() && self.queue.is_none()) {
             return false;
         }
         let due = self.due.is_some_and(|t| Instant::now() >= t) && !matches!(&self.card, Card::Warming(t) if !t.is_finished());
@@ -241,7 +254,7 @@ impl Enlarger {
                 true
             }
             Err(e) => {
-                if let Some((rule, _)) = host.enlarge() {
+                if let Some((rule, _)) = host.enlarge().filter(|_| host.window().is_some()) {
                     rule.unavailable(&format!("surface pas reprise ({e:?})"));
                 }
                 false

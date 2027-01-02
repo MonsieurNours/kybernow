@@ -1571,10 +1571,14 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_upscaleMemo
 
 /// Pour les réglages, session ouverte ou non : `{on, help, cut}` ; `help` dit
 /// pourquoi il est éteint sans que la personne l'ait choisi, vide sinon.
+/// Nul : cette puce graphique ne sait pas agrandir.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_upscaleSetting<'a>(mut env: Env<'a>, _: JClass<'a>, choice: jint, profile: JString<'a>, battery: jboolean) -> jstring {
     kybernow_core::ffi_guard!({
         let profile = string(&mut env, &profile);
+        if !crate::enlarge_gl::Engine::able() {
+            return std::ptr::null_mut();
+        }
         let (choice, battery) = (upscale_choice(choice), battery != 0);
         let slow = crate::enlarge::cuts().is_some_and(|c| c.has(&profile));
         let held = kybernow_core::enlarge::held(choice, &profile, battery, slow, kybernow_core::i18n::current());
@@ -1603,6 +1607,16 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_upscaleForg
 pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_upscaleWorth(_: Env, _: JClass, w: jint, h: jint, to_w: jint, to_h: jint) -> jboolean {
     let n = |v: jint| v.max(0) as u32;
     kybernow_core::rules::upscale::worth((n(w), n(h)), (n(to_w), n(to_h))) as jboolean
+}
+
+/// Pourquoi il n'y a rien à agrandir de `w` × `h` à `to_w` × `to_h` pixels.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_upscaleNothing(mut env: Env, _: JClass, w: jint, h: jint, to_w: jint, to_h: jint) -> jstring {
+    kybernow_core::ffi_guard!({
+        use kybernow_core::upscale::State;
+        let state = if w < to_w && h < to_h { State::Near } else { State::Fits };
+        give(&mut env, &state.text(kybernow_core::i18n::current(), false).unwrap_or_default())
+    })
 }
 
 /// Les réglages de l'ordinateur, au départ puis à chaque changement ; le même

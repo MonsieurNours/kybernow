@@ -76,13 +76,14 @@ VideoToolbox super-resolution was ruled out: its “low latency” version refus
 
 - **Off, the path is the one from before.** The decoder writes straight into the screen's surface; upscaling only costs reading a flag per picture. Nothing is created. The same goes when the picture has the screen's size.
 - **On, the decoder changes its output without being reopened** (`AMediaCodec_setOutputSurface`): it writes into a separate queue, which the graphics chip reads without a copy, and the chip draws on the surface. Its shaders are prepared on another thread: the picture stays direct until then. Turning itself off goes the other way, between two pictures, with no key frame and no black screen.
-- **What is counted**: from the start of the drawing to the end of the chip's work. That is the added delay, and all these chips can tell it.
+- **What is counted**: from the moment the decoder lets go of the picture to the end of the chip's work, the queue included. That is the added delay, and all these chips can tell it.
 - **The screen's real pixels**: a box often draws its interface in 1080p and outputs 4K. The picture is upscaled to the output's pixels.
 - **In HDR, not yet**: no device has shown it. The picture goes straight to the screen and the setting doesn't show. The drawing is written (10-bit PQ from end to end, if the chip has `GL_EXT_YUV_target` and an HDR10 surface); to try it: `adb shell setprop debug.kybernow.agrandir_hdr 1`, then start the app again.
-- **PyroWave**: two more passes in the Vulkan command buffer (`kn_enlarge.h`), with the same shaders. Decoding counts in the measurement: it is the same chip.
+- **PyroWave**: two more passes in the Vulkan command buffer (`kn_enlarge.h`), with the same shaders, prepared on another thread: the picture stays stretched until then. Decoding counts in the measurement: it is the same chip.
 - **A still desktop** sends no more pictures: when the setting changes, the app asks for one (PyroWave draws its own again).
 - **A TV already upscales by itself**, with no delay, in a chip the picture would no longer go through: upscaling stays off there and the setting doesn't show. The app recognises it by its HDMI inputs or its built-in screen.
 - **A box** (Shield, set-top box) shows the setting only if its output is at least 1.2 times larger than the picture. Set to 1080p, it lets the TV upscale.
+- **A chip that can't** (OpenGL ES 3 without what it takes, drawing by the processor): the setting shows neither in the session nor in the settings.
 - On battery: Android says so, and a box never is.
 - **Checked** in the emulator (Android 17, the Mac's chip), with `apps/android/tests/agrandir/run.sh`: off, the decoder never leaves the screen; turning it on, off and the automatic cut in mid-session keep the same decoder, in H.264 and HEVC; a still desktop follows the setting; a page of text looks more like the original upscaled than stretched, and keeps its colours, in OpenGL ES as in Vulkan.
 - **Not tried**: a real device (cost, cut), a real session, PyroWave in a session, HDR, a Shield's 4K output.

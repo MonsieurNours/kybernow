@@ -7,7 +7,7 @@ description: Immersive mode, the game mouse, each app's shortcuts, and the contr
 rubrique: Pendant la session
 rubrique_en: During a session
 univers: commun
-relu: 2026-12-29
+relu: 2027-01-02
 duree: 6 min
 connexes: [profils-et-qualite, apple-tv, link-linux-steam-deck, televiseur-lg]
 ---
@@ -104,6 +104,10 @@ In “Controls”, “Controller seen by games” sets what the computer shows t
 | Xbox | Every controller appears as an Xbox controller. |
 
 Depending on the computer and your device, the gyroscope, touchpad and light get through as well. During the session, the app shows what works with your controller, and why the rest doesn't. The on-screen controller is always seen as an Xbox controller.
+
+With a Mac Station, a DualSense plugged by cable into a Mac or a Windows or Linux PC also gets the game's fine haptics and the sound of its speaker. Over Bluetooth, on a phone or with another controller, you feel a simple rumble. With a Linux Station, they must first be [turned on](/guide/installer-station-linux/).
+
+> Good to know: we have not tried it with a real DualSense in a game yet. Tell us what you see.
 
 ## A stick that moves by itself
 

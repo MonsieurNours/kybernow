@@ -383,10 +383,13 @@ impl DecodeLoop {
                     self.pw_config = None;
                     self.pw_failed = false;
                     self.pw_announced = None;
+                    self.pw_last = None;
                     let steps = self.flow.codec(c);
                     self.apply(steps, None);
                 }
                 Msg::Config(bytes) => {
+                    // La dernière image n'a plus ce format : ne plus la redessiner.
+                    self.pw_last = None;
                     let steps = self.flow.config(&bytes);
                     self.apply(steps, None);
                 }
@@ -721,11 +724,23 @@ impl DecodeLoop {
             Draw::Plain => None,
         };
         if want.is_some() || self.pw_large {
-            if !self.pw.as_ref()?.enlarge(want) {
-                self.pw = None;
-                return None;
-            }
-            self.pw_large = want.is_some();
+            use crate::pyrowave::Enlarged;
+            self.pw_large = match self.pw.as_ref()?.enlarge(want) {
+                Enlarged::Done => want.is_some(),
+                // Redessinée dès qu'ils sont prêts, même sur un bureau immobile.
+                Enlarged::Later => {
+                    self.pw_due = Some(Instant::now() + Duration::from_millis(50));
+                    false
+                }
+                Enlarged::Never => {
+                    rule.unavailable("refusé par la puce graphique");
+                    false
+                }
+                Enlarged::Lost => {
+                    self.pw = None;
+                    return None;
+                }
+            };
         }
         Some(self.pw_large)
     }

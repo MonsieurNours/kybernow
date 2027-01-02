@@ -90,6 +90,8 @@ class UpscalingTest {
         assertFalse(Upscaling.onBattery(power(BatteryManager.BATTERY_PLUGGED_USB)))
         assertFalse("un boîtier", Upscaling.onBattery(power(0, present = false)))
         assertFalse(Upscaling.onBattery(null as Intent?))
+        assertTrue(Upscaling.unplugged(Intent(Intent.ACTION_POWER_DISCONNECTED)))
+        assertFalse(Upscaling.unplugged(Intent(Intent.ACTION_POWER_CONNECTED)))
     }
 
     @Test
@@ -131,6 +133,24 @@ class UpscalingTest {
     fun un_boitier_qui_n_a_rien_a_agrandir_n_en_parle_pas() {
         settings(FormFactor.TV, 3840, 2160)
         rule.onNode(hasContentDescription(agrandir, substring = true)).assertDoesNotExist()
+    }
+
+    /** Une puce qui ne sait pas : pas d'interrupteur sans effet. */
+    @Test
+    fun une_puce_qui_ne_sait_pas_n_en_parle_pas() {
+        FakeCore.upscales = false
+        try {
+            settings(FormFactor.PHONE, 2400, 1080)
+            rule.onNode(hasContentDescription(agrandir)).assertDoesNotExist()
+        } finally { FakeCore.upscales = true }
+    }
+
+    @Test
+    fun rien_a_agrandir_se_dit_sans_exemple() {
+        set = HostSettings(profile = Profile.DESKTOP, resolution = 1080)
+        rule.activity.sendStickyBroadcast(power(BatteryManager.BATTERY_PLUGGED_AC))
+        settings(FormFactor.PHONE, 1920, 1080)
+        rule.onNode(hasText("Déjà la taille.")).assertExists()
     }
 
     @Test

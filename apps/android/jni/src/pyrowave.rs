@@ -91,8 +91,8 @@ mod native {
         unsafe { kn_pw_frame(s.0, data.as_ptr(), data.len()) }
     }
 
-    pub fn enlarge(s: &Raw, (w, h): (u32, u32), sharpness: f32) -> bool {
-        unsafe { kn_pw_enlarge(s.0, w, h, sharpness) != 0 }
+    pub fn enlarge(s: &Raw, (w, h): (u32, u32), sharpness: f32) -> i32 {
+        unsafe { kn_pw_enlarge(s.0, w, h, sharpness) }
     }
 
     pub fn cost(s: &Raw) -> f64 {
@@ -118,6 +118,19 @@ pub enum Shown {
     /// Incomplète, illisible ou pas d'image de swapchain à temps : sautée.
     Skipped,
     /// Surface perdue ou device en erreur : session à refaire.
+    Lost,
+}
+
+/// La réponse de `kn_pw_enlarge`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)]
+pub enum Enlarged {
+    Done,
+    /// Les nuanceurs se préparent à côté : comme avant d'ici là.
+    Later,
+    /// Cette puce ne sait pas.
+    Never,
+    /// Surface perdue.
     Lost,
 }
 
@@ -191,17 +204,22 @@ impl PwSession {
     }
 
     /// Les images suivantes agrandies à tant de pixels, avec cette netteté ;
-    /// `None` : comme avant. Faux : surface perdue.
+    /// `None` : comme avant.
     #[allow(unused_variables)]
-    pub fn enlarge(&self, to: Option<((u32, u32), f32)>) -> bool {
+    pub fn enlarge(&self, to: Option<((u32, u32), f32)>) -> Enlarged {
         #[cfg(feature = "pyrowave")]
         {
             let (to, sharpness) = to.unwrap_or_default();
-            native::enlarge(&self.raw, to, sharpness)
+            match native::enlarge(&self.raw, to, sharpness) {
+                1 => Enlarged::Done,
+                2 => Enlarged::Later,
+                3 => Enlarged::Never,
+                _ => Enlarged::Lost,
+            }
         }
         #[cfg(not(feature = "pyrowave"))]
         {
-            true
+            Enlarged::Never
         }
     }
 

@@ -214,12 +214,13 @@ struct FingerprintGroups: View {
 
 // MARK: - Dialogue
 
-/// Une question au centre de la fenêtre, l'accueil assombri derrière.
+/// Une question est à l'écran : la recherche attend.
 struct KNDialogShown: PreferenceKey {
     static let defaultValue = false
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = nextValue() || value }
 }
 
+/// Une question au centre de la fenêtre, l'accueil assombri derrière.
 struct KNDialog<Content: View>: View {
     let shown: Bool
     var width: CGFloat = 560

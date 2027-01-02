@@ -63,25 +63,25 @@ inline void begin(VkCommandBuffer cmd, VkImageView view, VkExtent2D size)
 	vkCmdSetScissor(cmd, 0, 1, &scissor);
 }
 
-struct Passes
+// Les deux nuanceurs, pour un format d'écran : longs à préparer, donc sur un
+// autre fil. Ils servent à toutes les tailles.
+struct Shaders
 {
 	VkDevice device = VK_NULL_HANDLE;
-	VkExtent2D from = {}, to = {};
 	VkFormat format = VK_FORMAT_UNDEFINED;
-	// À la taille reçue (c'est là que l'app dessine), puis agrandie.
-	VkImage images[2] = {};
-	VkDeviceMemory memory[2] = {};
-	VkImageView views[2] = {};
-	VkSampler sampler = VK_NULL_HANDLE;
 	VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
 	VkPipelineLayout layout = VK_NULL_HANDLE;
-	VkDescriptorPool pool = VK_NULL_HANDLE;
-	VkDescriptorSet sets[2] = {};
 	VkPipeline pipelines[2] = {};
 
-	bool ready(VkExtent2D f, VkExtent2D t, VkFormat fmt) const
+	bool create(VkDevice d, VkFormat fmt)
 	{
-		return pipelines[1] && f.width == from.width && f.height == from.height && t.width == to.width && t.height == to.height && fmt == format;
+		destroy();
+		device = d;
+		format = fmt;
+		if (make())
+			return true;
+		destroy();
+		return false;
 	}
 
 	// Puce graphique au repos.
@@ -89,67 +89,21 @@ struct Passes
 	{
 		if (!device)
 			return;
-		for (int i = 0; i < 2; i++)
-		{
-			vkDestroyPipeline(device, pipelines[i], nullptr);
-			vkDestroyImageView(device, views[i], nullptr);
-			vkDestroyImage(device, images[i], nullptr);
-			vkFreeMemory(device, memory[i], nullptr);
-		}
-		vkDestroyDescriptorPool(device, pool, nullptr);
+		for (auto p : pipelines)
+			vkDestroyPipeline(device, p, nullptr);
 		vkDestroyPipelineLayout(device, layout, nullptr);
 		vkDestroyDescriptorSetLayout(device, set_layout, nullptr);
-		vkDestroySampler(device, sampler, nullptr);
 		*this = {};
 	}
 
-	// `memory_type` : le type de mémoire de la puce pour ces bits. Faux : tout est rendu.
-	template <typename F>
-	bool create(VkDevice d, VkExtent2D f, VkExtent2D t, VkFormat fmt, F memory_type)
-	{
-		destroy();
-		device = d;
-		from = f;
-		to = t;
-		format = fmt;
-		if (make(memory_type))
-			return true;
-		destroy();
-		return false;
-	}
-
-	// L'image à sa taille est dessinée dans `images[0]` (prête à être lue) :
-	// l'agrandit, puis la pose, plus nette, sur la cible, prête à être dessinée.
-	void record(VkCommandBuffer cmd, VkImageView target, float sharpness)
-	{
-		barrier(cmd, images[1], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, false);
-		pass(cmd, 0, views[1], from, sharpness);
-		barrier(cmd, images[1], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, true);
-		pass(cmd, 1, target, to, sharpness);
-	}
-
 private:
-	void pass(VkCommandBuffer cmd, int i, VkImageView target, VkExtent2D size, float sharpness)
+	bool make()
 	{
-		begin(cmd, target, to);
-		vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines[i]);
-		vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &sets[i], 0, nullptr);
-		Push p = { { float(size.width), float(size.height) }, { float(to.width), float(to.height) }, sharpness };
-		vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(p), &p);
-		vkCmdDraw(cmd, 3, 1, 0, 0);
-		vkCmdEndRendering(cmd);
-	}
-
-	template <typename F>
-	bool make(F memory_type)
-	{
-		VkSamplerCreateInfo si = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO };
-		si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
 		VkDescriptorSetLayoutBinding b = { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr };
 		VkDescriptorSetLayoutCreateInfo li = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
 		li.bindingCount = 1;
 		li.pBindings = &b;
-		if (vkCreateSampler(device, &si, nullptr, &sampler) != VK_SUCCESS || vkCreateDescriptorSetLayout(device, &li, nullptr, &set_layout) != VK_SUCCESS)
+		if (vkCreateDescriptorSetLayout(device, &li, nullptr, &set_layout) != VK_SUCCESS)
 			return false;
 		VkPushConstantRange range = { VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(Push) };
 		VkPipelineLayoutCreateInfo pl = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
@@ -157,23 +111,8 @@ private:
 		pl.pSetLayouts = &set_layout;
 		pl.pushConstantRangeCount = 1;
 		pl.pPushConstantRanges = &range;
-		VkDescriptorPoolSize size = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2 };
-		VkDescriptorPoolCreateInfo dp = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
-		dp.maxSets = 2;
-		dp.poolSizeCount = 1;
-		dp.pPoolSizes = &size;
-		if (vkCreatePipelineLayout(device, &pl, nullptr, &layout) != VK_SUCCESS || vkCreateDescriptorPool(device, &dp, nullptr, &pool) != VK_SUCCESS)
+		if (vkCreatePipelineLayout(device, &pl, nullptr, &layout) != VK_SUCCESS)
 			return false;
-		VkDescriptorSetLayout both[2] = { set_layout, set_layout };
-		VkDescriptorSetAllocateInfo da = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
-		da.descriptorPool = pool;
-		da.descriptorSetCount = 2;
-		da.pSetLayouts = both;
-		if (vkAllocateDescriptorSets(device, &da, sets) != VK_SUCCESS)
-			return false;
-		for (int i = 0; i < 2; i++)
-			if (!image(i, i ? to : from, memory_type))
-				return false;
 		VkShaderModule vert = module(full_vert, sizeof(full_vert)), easu = module(easu_frag, sizeof(easu_frag)), rcas = module(rcas_frag, sizeof(rcas_frag));
 		bool ok = vert && easu && rcas && pipeline(vert, easu, pipelines[0]) && pipeline(vert, rcas, pipelines[1]);
 		for (auto m : { vert, easu, rcas })
@@ -188,44 +127,6 @@ private:
 		sm.pCode = code;
 		VkShaderModule m = VK_NULL_HANDLE;
 		return vkCreateShaderModule(device, &sm, nullptr, &m) == VK_SUCCESS ? m : VK_NULL_HANDLE;
-	}
-
-	template <typename F>
-	bool image(int i, VkExtent2D size, F memory_type)
-	{
-		VkImageCreateInfo ii = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
-		ii.imageType = VK_IMAGE_TYPE_2D;
-		ii.format = format;
-		ii.extent = { size.width, size.height, 1 };
-		ii.mipLevels = 1;
-		ii.arrayLayers = 1;
-		ii.samples = VK_SAMPLE_COUNT_1_BIT;
-		ii.tiling = VK_IMAGE_TILING_OPTIMAL;
-		ii.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-		if (vkCreateImage(device, &ii, nullptr, &images[i]) != VK_SUCCESS)
-			return false;
-		VkMemoryRequirements req;
-		vkGetImageMemoryRequirements(device, images[i], &req);
-		VkMemoryAllocateInfo ai = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
-		ai.allocationSize = req.size;
-		ai.memoryTypeIndex = memory_type(req.memoryTypeBits);
-		if (vkAllocateMemory(device, &ai, nullptr, &memory[i]) != VK_SUCCESS || vkBindImageMemory(device, images[i], memory[i], 0) != VK_SUCCESS)
-			return false;
-		VkImageViewCreateInfo vi = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
-		vi.image = images[i];
-		vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
-		vi.format = format;
-		vi.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
-		if (vkCreateImageView(device, &vi, nullptr, &views[i]) != VK_SUCCESS)
-			return false;
-		VkDescriptorImageInfo info = { sampler, views[i], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
-		VkWriteDescriptorSet w = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
-		w.dstSet = sets[i];
-		w.descriptorCount = 1;
-		w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-		w.pImageInfo = &info;
-		vkUpdateDescriptorSets(device, 1, &w, 0, nullptr);
-		return true;
 	}
 
 	bool pipeline(VkShaderModule vert, VkShaderModule frag, VkPipeline &out)
@@ -266,6 +167,145 @@ private:
 		info.pDynamicState = &ds;
 		info.layout = layout;
 		return vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &info, nullptr, &out) == VK_SUCCESS;
+	}
+};
+
+struct Passes
+{
+	VkDevice device = VK_NULL_HANDLE;
+	const Shaders *shaders = nullptr;
+	VkExtent2D from = {}, to = {};
+	// À la taille reçue (c'est là que l'app dessine), puis agrandie.
+	VkImage images[2] = {};
+	VkDeviceMemory memory[2] = {};
+	VkImageView views[2] = {};
+	VkSampler sampler = VK_NULL_HANDLE;
+	VkDescriptorPool pool = VK_NULL_HANDLE;
+	VkDescriptorSet sets[2] = {};
+	bool made = false;
+
+	bool ready(VkExtent2D f, VkExtent2D t) const
+	{
+		return made && f.width == from.width && f.height == from.height && t.width == to.width && t.height == to.height;
+	}
+
+	// Puce graphique au repos.
+	void destroy()
+	{
+		if (!device)
+			return;
+		for (int i = 0; i < 2; i++)
+		{
+			vkDestroyImageView(device, views[i], nullptr);
+			vkDestroyImage(device, images[i], nullptr);
+			vkFreeMemory(device, memory[i], nullptr);
+		}
+		vkDestroyDescriptorPool(device, pool, nullptr);
+		vkDestroySampler(device, sampler, nullptr);
+		*this = {};
+	}
+
+	// `sh` leur survit. `memory_type` : le type de mémoire de la puce pour ces bits. Faux : tout est rendu.
+	template <typename F>
+	bool create(const Shaders &sh, VkExtent2D f, VkExtent2D t, F memory_type)
+	{
+		destroy();
+		device = sh.device;
+		shaders = &sh;
+		from = f;
+		to = t;
+		made = make(memory_type);
+		if (made)
+			return true;
+		destroy();
+		return false;
+	}
+
+	// L'image à sa taille est dessinée dans `images[0]` (prête à être lue) :
+	// l'agrandit, puis la pose, plus nette, sur la cible, prête à être dessinée.
+	void record(VkCommandBuffer cmd, VkImageView target, float sharpness)
+	{
+		barrier(cmd, images[1], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, false);
+		pass(cmd, 0, views[1], from, sharpness);
+		barrier(cmd, images[1], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, true);
+		pass(cmd, 1, target, to, sharpness);
+	}
+
+private:
+	void pass(VkCommandBuffer cmd, int i, VkImageView target, VkExtent2D size, float sharpness)
+	{
+		begin(cmd, target, to);
+		vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, shaders->pipelines[i]);
+		vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, shaders->layout, 0, 1, &sets[i], 0, nullptr);
+		Push p = { { float(size.width), float(size.height) }, { float(to.width), float(to.height) }, sharpness };
+		vkCmdPushConstants(cmd, shaders->layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(p), &p);
+		vkCmdDraw(cmd, 3, 1, 0, 0);
+		vkCmdEndRendering(cmd);
+	}
+
+	template <typename F>
+	bool make(F memory_type)
+	{
+		VkSamplerCreateInfo si = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO };
+		si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+		if (vkCreateSampler(device, &si, nullptr, &sampler) != VK_SUCCESS)
+			return false;
+		VkDescriptorPoolSize size = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2 };
+		VkDescriptorPoolCreateInfo dp = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
+		dp.maxSets = 2;
+		dp.poolSizeCount = 1;
+		dp.pPoolSizes = &size;
+		if (vkCreateDescriptorPool(device, &dp, nullptr, &pool) != VK_SUCCESS)
+			return false;
+		VkDescriptorSetLayout both[2] = { shaders->set_layout, shaders->set_layout };
+		VkDescriptorSetAllocateInfo da = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
+		da.descriptorPool = pool;
+		da.descriptorSetCount = 2;
+		da.pSetLayouts = both;
+		if (vkAllocateDescriptorSets(device, &da, sets) != VK_SUCCESS)
+			return false;
+		for (int i = 0; i < 2; i++)
+			if (!image(i, i ? to : from, memory_type))
+				return false;
+		return true;
+	}
+
+	template <typename F>
+	bool image(int i, VkExtent2D size, F memory_type)
+	{
+		VkImageCreateInfo ii = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
+		ii.imageType = VK_IMAGE_TYPE_2D;
+		ii.format = shaders->format;
+		ii.extent = { size.width, size.height, 1 };
+		ii.mipLevels = 1;
+		ii.arrayLayers = 1;
+		ii.samples = VK_SAMPLE_COUNT_1_BIT;
+		ii.tiling = VK_IMAGE_TILING_OPTIMAL;
+		ii.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+		if (vkCreateImage(device, &ii, nullptr, &images[i]) != VK_SUCCESS)
+			return false;
+		VkMemoryRequirements req;
+		vkGetImageMemoryRequirements(device, images[i], &req);
+		VkMemoryAllocateInfo ai = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
+		ai.allocationSize = req.size;
+		ai.memoryTypeIndex = memory_type(req.memoryTypeBits);
+		if (vkAllocateMemory(device, &ai, nullptr, &memory[i]) != VK_SUCCESS || vkBindImageMemory(device, images[i], memory[i], 0) != VK_SUCCESS)
+			return false;
+		VkImageViewCreateInfo vi = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
+		vi.image = images[i];
+		vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
+		vi.format = shaders->format;
+		vi.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+		if (vkCreateImageView(device, &vi, nullptr, &views[i]) != VK_SUCCESS)
+			return false;
+		VkDescriptorImageInfo info = { sampler, views[i], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+		VkWriteDescriptorSet w = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
+		w.dstSet = sets[i];
+		w.descriptorCount = 1;
+		w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+		w.pImageInfo = &info;
+		vkUpdateDescriptorSets(device, 1, &w, 0, nullptr);
+		return true;
 	}
 };
 } // namespace kn_enlarge

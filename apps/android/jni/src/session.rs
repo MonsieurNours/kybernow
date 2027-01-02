@@ -126,6 +126,9 @@ impl Shared {
     /// Ce que le panneau Image montre de l'agrandissement (`enlarge::View`), et
     /// s'il y a de quoi agrandir (`worth`) ; `None` : ne pas proposer le réglage.
     pub fn enlarge_view(&self) -> Option<serde_json::Value> {
+        if self.untried_hdr() {
+            return None;
+        }
         let view = self.enlarge.view(kybernow_core::i18n::current(), false)?;
         let worth = kybernow_core::rules::upscale::worth(self.video_size(), self.picture_size());
         let mut v = serde_json::to_value(view).ok()?;
@@ -135,8 +138,12 @@ impl Shared {
 
     /// En HDR, rien à agrandir tant qu'aucun appareil ne l'a montré : l'image
     /// va droit à l'écran, et le réglage ne se montre pas.
+    fn untried_hdr(&self) -> bool {
+        self.hdr.load(Ordering::Acquire) && !crate::enlarge::tries_hdr()
+    }
+
     fn picture_size(&self) -> (u32, u32) {
-        if self.hdr.load(Ordering::Acquire) && !crate::enlarge::tries_hdr() {
+        if self.untried_hdr() {
             return (0, 0);
         }
         let p = self.picture.load(Ordering::Relaxed);

@@ -50,10 +50,12 @@ open class FakeCore : Core.Source {
             .put("port", o.getInt("port")).put("fingerprint", txt.opt("fp") ?: JSONObject.NULL).toString()
     }
     /** La règle du cœur (`kybernow_rules::upscale`), réduite : éteint en Jeu et sur batterie tant que rien n'est choisi. */
-    override fun upscaleSetting(choice: Int, profile: String, battery: Boolean): String {
+    override fun upscaleSetting(choice: Int, profile: String, battery: Boolean): String? {
+        if (!upscales) return null
         val held = choice < 0 && profile != "jeu" && battery
         return JSONObject().put("on", choice == 1 || choice < 0 && profile != "jeu" && !battery).put("cut", false).put("help", if (held) "Éteint sur batterie. Vous pouvez l’allumer." else "").toString()
     }
+    override fun upscaleNothing(w: Int, h: Int, toW: Int, toH: Int) = if (w < toW && h < toH) "Presque la taille." else "Déjà la taille."
     override fun upscaleWorth(w: Int, h: Int, toW: Int, toH: Int) = minOf(toW.toDouble() / w, toH.toDouble() / h) >= if (minOf(w, h) >= 2000) 1.5 else 1.2
     override fun recordingClock(seconds: Long) = "%02d:%02d".format(seconds / 60, seconds % 60)
     /** Les réglages d'un profil (`StreamSettings::for_profile`), écrits d'avance. */
@@ -183,6 +185,9 @@ open class FakeCore : Core.Source {
     private fun ok(value: JSONObject) = JSONObject().put("code", 0).put("value", value).toString()
 
     companion object {
+        /** La puce graphique sait agrandir. */
+        var upscales = true
+
         /** `PenChoice::ui_json` du cœur, en français, écrit d'avance. */
         fun penJson(shown: Boolean, mode: String): String = JSONObject()
             .put("shown", shown).put("mode", mode).put("title", "Stylet").put("label", if (mode == "mouse") "Souris" else "Pression")

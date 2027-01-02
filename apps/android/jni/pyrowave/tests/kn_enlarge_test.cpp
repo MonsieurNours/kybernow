@@ -7,6 +7,7 @@
 
 #include "kn_enlarge.h"
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -72,8 +73,17 @@ int main(int argc, char **argv)
 	// La cible, l'image de départ et l'arrivée en mémoire lisible. Deux jeux de
 	// passes : le second, à l'envers, prouve qu'elles se refont et se rendent.
 	VkFormat format = VK_FORMAT_R8G8B8A8_UNORM;
+	kn_enlarge::Shaders shaders;
 	kn_enlarge::Passes passes;
-	if (!passes.create(d, to, from, format, device_memory) || !passes.create(d, from, to, format, device_memory) || !passes.ready(from, to, format))
+	auto clock = [] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
+	double start = clock();
+	if (!shaders.create(d, format))
+		return 3;
+	double made = clock();
+	if (!passes.create(shaders, to, from, device_memory))
+		return 3;
+	printf("nuanceurs : %.1f ms, sur un autre fil ; images : %.1f ms, sur celui de l'image\n", made - start, clock() - made);
+	if (!passes.create(shaders, from, to, device_memory) || !passes.ready(from, to))
 		return 3;
 	VkImageCreateInfo ti = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
 	ti.imageType = VK_IMAGE_TYPE_2D;
@@ -156,6 +166,7 @@ int main(int argc, char **argv)
 		return 1;
 	fclose(f);
 	passes.destroy();
+	shaders.destroy();
 	printf("%s : %ux%u -> %ux%u\n", props.deviceName, from.width, from.height, to.width, to.height);
 	return 0;
 }

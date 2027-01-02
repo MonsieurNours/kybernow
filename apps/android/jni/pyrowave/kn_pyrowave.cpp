@@ -23,6 +23,7 @@
 #include <android/native_window.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdarg>
@@ -30,6 +31,7 @@
 #include <cstring>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #define LOG_TAG "KyberNow"
@@ -381,6 +383,11 @@ struct kn_pw_session
 	VkExtent2D large = {};
 	float sharpness = 0;
 	kn_enlarge::Passes enlarge;
+	// Les nuanceurs se préparent sur `making` ; ce fil seul y touche tant que `made` dit `Making`.
+	enum { None, Making, Made, Refused };
+	kn_enlarge::Shaders shaders;
+	std::atomic<int> made { None };
+	std::thread making;
 	// Du départ de la dernière image au travail fini de la puce, décodage compris (ms).
 	double cost = 0;
 
@@ -893,6 +900,35 @@ bool configure_locked(kn_pw_session *s)
 	return true;
 }
 
+bool shaders_ready(kn_pw_session *s)
+{
+	return s->made == kn_pw_session::Made && s->shaders.format == s->format;
+}
+
+// Les nuanceurs de l'agrandissement, pour le format de l'écran ; l'image n'attend pas.
+int prepare_shaders(kn_pw_session *s)
+{
+	if (s->made == kn_pw_session::Refused)
+		return KN_PW_ENLARGE_NEVER;
+	if (shaders_ready(s))
+		return KN_PW_ENLARGE_DONE;
+	if (s->made == kn_pw_session::Making || s->format == VK_FORMAT_UNDEFINED)
+		return KN_PW_ENLARGE_LATER;
+	if (s->making.joinable())
+		s->making.join();
+	vkDeviceWaitIdle(s->g->device);
+	s->enlarge.destroy();
+	s->made = kn_pw_session::Making;
+	s->making = std::thread([s, device = s->g->device, format = s->format] {
+		auto start = std::chrono::steady_clock::now();
+		bool ok = s->shaders.create(device, format);
+		LOGI("PyroWave : agrandissement %s en %lld ms", ok ? "prêt" : "refusé",
+		     (long long)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count());
+		s->made = ok ? kn_pw_session::Made : kn_pw_session::Refused;
+	});
+	return KN_PW_ENLARGE_LATER;
+}
+
 int frame_locked(kn_pw_session *s, const uint8_t *data, size_t size)
 {
 	Gpu *g = s->g;
@@ -912,10 +948,20 @@ int frame_locked(kn_pw_session *s, const uint8_t *data, size_t size)
 	if (s->swapchain == VK_NULL_HANDLE && !create_swapchain(s))
 		return KN_PW_LOST;
 
-	if (s->large.width && !s->enlarge.ready({ s->width, s->height }, s->large, s->format))
+	// L'écran a changé de format depuis : étirée, le temps que d'autres nuanceurs soient prêts.
+	if (s->large.width && !shaders_ready(s))
 	{
 		vkDeviceWaitIdle(g->device);
-		if (!s->enlarge.create(g->device, { s->width, s->height }, s->large, s->format,
+		s->enlarge.destroy();
+		s->large = {};
+		s->cost = 0;
+		if (!create_swapchain(s))
+			return KN_PW_LOST;
+	}
+	if (s->large.width && !s->enlarge.ready({ s->width, s->height }, s->large))
+	{
+		vkDeviceWaitIdle(g->device);
+		if (!s->enlarge.create(s->shaders, { s->width, s->height }, s->large,
 		                       [&](uint32_t bits) { return memory_type(g, bits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT); }))
 		{
 			LOGW("PyroWave : agrandissement impossible, image étirée");
@@ -1077,7 +1123,10 @@ void close_locked(kn_pw_session *s)
 	VkDevice d = s->g->device;
 	vkDeviceWaitIdle(d);
 	destroy_planes(s);
+	if (s->making.joinable())
+		s->making.join();
 	s->enlarge.destroy();
+	s->shaders.destroy();
 	destroy_swapchain(s);
 	destroy_sampler(s);
 	if (s->pipeline)
@@ -1240,15 +1289,18 @@ int kn_pw_enlarge(kn_pw_session *s, uint32_t width, uint32_t height, float sharp
 {
 	std::lock_guard<std::mutex> holder(lock);
 	if (!s || !s->configured)
-		return 0;
+		return KN_PW_ENLARGE_LOST;
 	s->sharpness = sharpness;
 	if (s->large.width == width && s->large.height == height)
-		return 1;
+		return KN_PW_ENLARGE_DONE;
+	if (width)
+		if (int r = prepare_shaders(s); r != KN_PW_ENLARGE_DONE)
+			return r;
 	vkDeviceWaitIdle(s->g->device);
 	s->large = { width, height };
 	if (!width)
 		s->enlarge.destroy();
-	return create_swapchain(s) ? 1 : 0;
+	return create_swapchain(s) ? KN_PW_ENLARGE_DONE : KN_PW_ENLARGE_LOST;
 }
 
 double kn_pw_cost(kn_pw_session *s)

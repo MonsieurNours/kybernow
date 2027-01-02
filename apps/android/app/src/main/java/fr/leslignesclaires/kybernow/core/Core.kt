@@ -28,7 +28,8 @@ object Core {
         fun pyrowaveLoweredText(width: Int, height: Int, refresh: Int, mbps: Int): String
         fun discoveryFound(json: String): String?
         fun recordingClock(seconds: Long): String
-        fun upscaleSetting(choice: Int, profile: String, battery: Boolean): String
+        fun upscaleSetting(choice: Int, profile: String, battery: Boolean): String?
+        fun upscaleNothing(w: Int, h: Int, toW: Int, toH: Int): String
         fun upscaleWorth(w: Int, h: Int, toW: Int, toH: Int): Boolean
         fun accountSettingsApply(valuesJson: String, baseJson: String, capsJson: String): String
         fun accountSettingsFromStream(settingsJson: String): String
@@ -70,6 +71,7 @@ object Core {
         override fun discoveryFound(json: String) = Native.discoveryFound(json)
         override fun recordingClock(seconds: Long) = Native.recordingClock(seconds)
         override fun upscaleSetting(choice: Int, profile: String, battery: Boolean) = Native.upscaleSetting(choice, profile, battery)
+        override fun upscaleNothing(w: Int, h: Int, toW: Int, toH: Int) = Native.upscaleNothing(w, h, toW, toH)
         override fun upscaleWorth(w: Int, h: Int, toW: Int, toH: Int) = Native.upscaleWorth(w, h, toW, toH)
         override fun accountSettingsApply(valuesJson: String, baseJson: String, capsJson: String) = Native.accountSettingsApply(valuesJson, baseJson, capsJson)
         // Android n'a pas de mode immersif : rien à joindre.
@@ -276,8 +278,9 @@ object Core {
     /** Le temps d'un enregistrement : « 02:14 », « 59:59 », « 1:02:14 ». */
     fun recordingClock(seconds: Long): String = ask("temps de l'enregistrement", "") { recordingClock(seconds.coerceAtLeast(0)) }
 
-    /** « Agrandir l'image » hors session ([fr.leslignesclaires.kybernow.model.Upscaling]) ; nul sans réponse du cœur. */
+    /** « Agrandir l'image » hors session ([fr.leslignesclaires.kybernow.model.Upscaling]) ; nul sans réponse du cœur, ou si la puce ne sait pas. */
     fun upscaleSetting(choice: Int, profile: String, battery: Boolean): String? = ask("agrandissement", null) { upscaleSetting(choice, profile, battery) }
+    fun upscaleNothing(from: Pair<Int, Int>, to: Pair<Int, Int>): String = ask("agrandissement", "") { upscaleNothing(from.first, from.second, to.first, to.second) }
     fun upscaleWorth(from: Pair<Int, Int>, to: Pair<Int, Int>): Boolean = ask("agrandissement", false) { upscaleWorth(from.first, from.second, to.first, to.second) }
 
     /** La liste des raccourcis (docs/link-ui.md, « Raccourcis ») pour ce contexte ; nulle sans réponse du cœur. */

@@ -45,6 +45,9 @@ object Upscaling {
     fun onBattery(context: Context): Boolean =
         onBattery(context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)))
 
+    /** L'avis de branchement ou de débranchement, pris au mot. */
+    internal fun unplugged(i: Intent): Boolean = i.action == Intent.ACTION_POWER_DISCONNECTED
+
     /** Un boîtier sans batterie n'est jamais « sur batterie », quoi qu'il en dise. */
     internal fun onBattery(i: Intent?): Boolean =
         i != null && i.getBooleanExtra(BatteryManager.EXTRA_PRESENT, true) && i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 1) == 0

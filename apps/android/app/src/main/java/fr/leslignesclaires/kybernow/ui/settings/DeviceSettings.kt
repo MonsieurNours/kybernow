@@ -174,7 +174,7 @@ private fun picture(t: Texts, state: HostSettingsState, actions: HostSettingsAct
                     actions.update { it.copy(upscale = on) }
                     if (on) live?.again?.invoke()
                 },
-                said = u.help.ifEmpty { if (!small) t.settings("upscaling.rien") else t.settings(if (u.on) "upscaling.etat" else "upscaling.coupe", "a" to said(from), "b" to said(to)) },
+                said = u.help.ifEmpty { if (!small) Core.upscaleNothing(from, to) else t.settings(if (u.on) "upscaling.etat" else "upscaling.coupe", "a" to said(from), "b" to said(to)) },
                 warn = u.cut,
             ))
             add(Setting("nettete", t.settings("setting.nettete.label"), t.settings("setting.nettete.help"), Control.Level(set.sharpness, 0, 100, 5, "%") { n -> actions.update { it.copy(sharpness = n) } }, enabled = u.on))

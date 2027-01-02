@@ -30,14 +30,11 @@ D'après le contrat, `docs/envoyer.md`, encore en relecture.
 
 ## 3. L'écran en plus, sur les autres appareils
 
-iPhone, iPad, Mac, Linux, Steam Deck, Raspberry Pi et LG y sont déjà. Restent Android, Android TV, Apple TV et Windows. À chaque fusion, ajouter l'appareil à la liste, aux quatre endroits : la puce des notes, l'annonce, le titre du guide, `llms.txt`. S'ils y sont tous, dire « un autre de vos appareils » au lieu de la liste :
+Il ne manque que Windows. À sa fusion, dans la puce des notes, l'annonce, le guide et `llms.txt`, dire « un autre de vos appareils » au lieu de la liste :
 
 | Où | Français | English |
 |---|---|---|
 | Notes | **Un autre de vos appareils devient un écran de plus.** | **Another of your devices becomes one more display.** |
-| Guide, pour une télé | Sur une télé, l'écran ne fait qu'afficher, sauf avec une souris ou un clavier branchés. | On a TV, the display only shows the picture, unless a mouse or a keyboard is connected. |
-
-À vérifier : comment on l'arrête à la télécommande, app par app.
 
 ## 4. L'agrandissement sur Android
 
@@ -47,9 +44,3 @@ iPhone, iPad, Mac, Linux, Steam Deck, Raspberry Pi et LG y sont déjà. Restent 
 | Guide, `profils-et-qualite.md`, « La définition » | ajouter Android à « Sur Mac, iPhone, iPad, Windows et Linux » | add Android to “On Mac, iPhone, iPad, Windows and Linux” |
 
 À vérifier : téléphone et tablette seulement, ou télé aussi ; la valeur au départ.
-
-## 5. La DualSense complète
-
-Les notes et le guide disent déjà ce qui passe aujourd'hui, et que nous ne l'avons pas essayé avec une vraie manette dans un jeu. Garder cette réserve. **Rien sur Windows de plus que le gyroscope, le pavé tactile et la lumière** tant que son pilote n'est pas tranché : ni gâchettes adaptatives, ni « comme si elle était branchée ».
-
-Quand le lot est fusionné, relire le tableau de [docs/dualsense.md](../../docs/dualsense.md), puis compléter la puce « Votre DualSense » et « La manette vue par les jeux », dans `clavier-et-raccourcis.md`, avec ce qu'il ajoute, Station par Station.

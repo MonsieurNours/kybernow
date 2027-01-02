@@ -991,12 +991,13 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     /** Un invité, un ami, ou un téléviseur, qui agrandit lui-même : éteint, et rien ne s'en montre. */
     private val upscales by lazy { hostSession && !Upscaling.television(this, screenDisplay) }
     private var powerWatch: android.content.BroadcastReceiver? = null
+    private var onBattery = false
 
     /** Le réglage de l'ordinateur, au départ et à chaque changement ; [again] : la personne vient de l'allumer. */
     private fun applyUpscale(again: Boolean = false) {
         if (handle == 0L || !upscales) return
         val set = host.settings
-        Native.sessionSetUpscale(handle, Upscaling.choice(set.upscale), ui.profile.id, set.sharpness, Upscaling.onBattery(this), again)
+        Native.sessionSetUpscale(handle, Upscaling.choice(set.upscale), ui.profile.id, set.sharpness, onBattery, again)
         state.upscale.value = state.readUpscale?.invoke()
     }
 
@@ -1005,10 +1006,15 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (!upscales) return
         state.readUpscale = { handle.takeIf { it != 0L }?.let { Upscaling.View.parse(Native.sessionUpscale(it)) } }
         val r = object : android.content.BroadcastReceiver() {
-            override fun onReceive(context: android.content.Context, intent: Intent) = applyUpscale()
+            // L'avis lui-même le dit : relue à cet instant, la batterie peut encore se croire branchée.
+            override fun onReceive(context: android.content.Context, intent: Intent) {
+                onBattery = Upscaling.unplugged(intent)
+                applyUpscale()
+            }
         }
         registerReceiver(r, android.content.IntentFilter(Intent.ACTION_POWER_CONNECTED).apply { addAction(Intent.ACTION_POWER_DISCONNECTED) })
         powerWatch = r
+        onBattery = Upscaling.onBattery(this)
         applyUpscale()
         Upscaling.live = Upscaling.Live(host.id, state.upscale) { applyUpscale(again = true) }
     }

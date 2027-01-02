@@ -76,13 +76,14 @@ La super-résolution de VideoToolbox a été écartée : sa version « à faible
 
 - **Éteint, le chemin est celui d'avant.** Le décodeur écrit droit dans la surface de l'écran ; l'agrandissement ne coûte que la lecture d'un drapeau par image. Rien n'est créé. C'est aussi le cas quand l'image a la taille de l'écran.
 - **Allumé, le décodeur change de sortie sans se rouvrir** (`AMediaCodec_setOutputSurface`) : il écrit dans une file à part, que la puce graphique lit sans copie, et c'est elle qui dessine sur la surface. Ses nuanceurs se préparent sur un autre fil : l'image reste directe d'ici là. Se couper fait le chemin inverse, entre deux images, sans image clé ni écran noir.
-- **Ce qui est compté** : du début du dessin à la fin du travail de la puce. C'est le retard ajouté, et toutes ces puces savent le dire.
+- **Ce qui est compté** : du moment où le décodeur lâche l'image à la fin du travail de la puce, passage par la file compris. C'est le retard ajouté, et toutes ces puces savent le dire.
 - **Les vrais pixels de l'écran** : un boîtier dessine souvent son interface en 1080p et sort en 4K. L'image est agrandie aux pixels de la sortie.
 - **En HDR, pas encore** : aucun appareil ne l'a montré. L'image va droit à l'écran et le réglage ne se montre pas. Le dessin est écrit (PQ sur 10 bits d'un bout à l'autre, si la puce a `GL_EXT_YUV_target` et une surface HDR10) ; pour l'essayer : `adb shell setprop debug.kybernow.agrandir_hdr 1`, puis relancer l'app.
-- **PyroWave** : deux passes de plus dans le tampon de commandes de Vulkan (`kn_enlarge.h`), avec les mêmes nuanceurs. Le décodage compte dans la mesure : c'est la même puce.
+- **PyroWave** : deux passes de plus dans le tampon de commandes de Vulkan (`kn_enlarge.h`), avec les mêmes nuanceurs, préparés sur un autre fil : l'image reste étirée d'ici là. Le décodage compte dans la mesure : c'est la même puce.
 - **Un bureau immobile** n'envoie plus d'image : quand le réglage change, l'app en redemande une (PyroWave redessine la sienne).
 - **Un téléviseur agrandit déjà lui-même**, sans retard, par une puce qui ne verrait plus passer l'image : l'agrandissement y reste éteint et le réglage ne s'y montre pas. L'app le reconnaît à ses entrées HDMI ou à son écran intégré.
 - **Un boîtier** (Shield, box) ne montre le réglage que si sa sortie est au moins 1,2 fois plus grande que l'image. Réglé en 1080p, il laisse le téléviseur agrandir.
+- **Une puce qui ne sait pas** (OpenGL ES 3 sans ce qu'il faut, rendu par le processeur) : le réglage ne se montre ni en session, ni dans les réglages.
 - Sur batterie : Android le dit, et un boîtier n'y est jamais.
 - **Vérifié** dans l'émulateur (Android 17, puce du Mac), par `apps/android/tests/agrandir/run.sh` : éteint, le décodeur ne quitte jamais l'écran ; allumer, éteindre et la coupure automatique en pleine session gardent le même décodeur, en H.264 et en HEVC ; un bureau immobile suit le réglage ; une page de texte ressemble plus à l'original agrandie qu'étirée, et garde ses couleurs, en OpenGL ES comme en Vulkan.
 - **Pas essayé** : un vrai appareil (coût, coupure), une vraie session, PyroWave en session, le HDR, la sortie 4K d'une Shield.
