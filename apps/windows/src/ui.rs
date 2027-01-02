@@ -5244,6 +5244,7 @@ pub fn run(args: Vec<String>) {
             near::near_offer,
             near::near_answer,
             near::near_accepted,
+            near::near_cancel,
             near::near_drop,
             sticks::sticks_open,
             sticks::sticks_close,

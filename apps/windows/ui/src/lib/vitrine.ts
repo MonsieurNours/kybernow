@@ -372,7 +372,7 @@ export async function prepare(q: URLSearchParams): Promise<(app: unknown) => voi
     welcome_state: { show: false, card: false, card_final: false, relay: '' },
     app_info: { version: '', channel: 'stable', language: fr ? 'fr' : 'en', lang: fr ? 'fr' : 'en', update: null, battery: 'alleger' },
     home_hdr: false,
-    near_state: { ask: null, computers: modele.computers.filter((c) => c.online).map((c) => c.id) },
+    near_state: { ask: null, computers: modele.computers.filter((c) => c.online).map((c) => c.id), waits: null },
     connect: { screens: 1, windowed: false },
   }
   // Ces planches montrent l'accueil sans la recherche ni les listes d'équipe, comparées avec `link.*`.

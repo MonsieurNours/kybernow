@@ -91,7 +91,7 @@
     display?: { name: string; image: string | null }
   } | null>(null)
   /** Écran en plus : la demande à montrer, et les ordinateurs à qui proposer ce PC. */
-  let near = $state<NearView>({ ask: null, computers: [] })
+  let near = $state<NearView>({ ask: null, computers: [], waits: null })
   let nearAsk = $state<NearAsk | null>(null)
   let offering = $state(false)
   /** Le bord par où l'image entre ; le bloc s'y tient jusqu'à ce qu'il soit refermé. */
@@ -860,17 +860,19 @@
     }
   }
 
-  /** « Ajouter cet écran ». Un autre appareil est en session sur l'ordinateur : c'est lui qui accepte. */
+  /** « Ajouter cet écran ». Un autre appareil est en session sur l'ordinateur : c'est lui qui accepte (`near.waits`). */
   async function offer(id: string, place: 'left' | 'right') {
-    try {
-      const waits = await invoke<string | null>('near_offer', { id, place })
-      if (!waits) return
-      await load(['session'], i18n.lang === 'en' ? 'en' : 'fr')
-      brief = { text: tx('session', 'addDisplay.requestSentTo', { n: waits }), icon: 'ecranplus' }
-    } catch (e) {
-      brief = { text: String(e), icon: 'non' }
-    }
+    await invoke('near_offer', { id, place }).catch((e) => (brief = { text: String(e), icon: 'non' }))
   }
+  /** L'attente de cet accord se voit tant qu'elle dure, avec « Annuler ». */
+  let waiting = $state<NoticeText | null>(null)
+  $effect(() => {
+    const [n, lang] = [near.waits, i18n.lang === 'en' ? ('en' as const) : ('fr' as const)]
+    if (n === null) return void (waiting = null)
+    let here = true
+    load(['session'], lang).then(() => here && (waiting = { text: tx('session', 'addDisplay.requestSentTo', { n }), icon: 'ecranplus', ok: tx('session', 'addDisplay.cancel') }))
+    return () => (here = false)
+  })
   async function answerNear(a: NearAsk, answer: NearAnswer) {
     if (answer === 'no' || answer === 'never') brief = { text: tx('link', 'titles.request.refus'), icon: 'non' }
     await invoke('near_answer', { ask: a.id, answer }).catch((e) => (brief = { text: String(e), icon: 'non' }))
@@ -1620,7 +1622,7 @@
 </div>
 
 <!-- Au-dessus de tout : l'accueil, les réglages, une feuille. -->
-<div data-tint={selectedConsole ? 'rubis' : tintOf(selected?.id)}><Notice notice={brief} onend={() => (brief = null)} /></div>
+<div data-tint={selectedConsole ? 'rubis' : tintOf(selected?.id)}><Notice notice={brief ?? waiting} onend={() => (brief ? (brief = null) : void invoke('near_cancel').catch((e) => console.error('near_cancel :', e)))} /></div>
 
 {#snippet borrowing(sheet: LendSheetKind)}
   {#if steps}

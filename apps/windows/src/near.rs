@@ -125,7 +125,12 @@ impl Desk {
                     self.waiting.remove(&m.id);
                     todo.push(Todo::Open { computer: from.id.clone(), ask: m.id.clone(), ticket: ticket.clone(), place: m.place });
                 }
-                (Stage::Ended, _) if self.waiting.remove(&m.id).is_some() => todo.extend(m.end.and_then(|e| e.text(lang, &m.to_name)).map(Todo::Said)),
+                // Le nom d'alors : `to` et `to_name` désignent ce PC une fois que tous ont dit oui.
+                (Stage::Ended, _) => {
+                    if let Some((_, to, _)) = self.waiting.remove(&m.id) {
+                        todo.extend(m.end.and_then(|e| e.text(lang, &to)).map(Todo::Said));
+                    }
+                }
                 _ => {}
             }
         }
@@ -150,6 +155,11 @@ impl Desk {
         }
         self.waiting.insert(id.to_string(), (computer.to_string(), to.to_string(), now + WAITS_MS));
         false
+    }
+
+    /// De qui on attend une réponse, tant qu'on l'attend.
+    pub fn waits_for(&self) -> Option<String> {
+        self.waiting.values().max_by_key(|w| w.2).map(|w| w.1.clone())
     }
 
     /// Les demandes restées sans réponse : leur ordinateur, leur numéro et de qui on l'attendait. `all` : la personne
@@ -359,6 +369,42 @@ mod tests {
         assert_eq!(todo[0], Todo::Open { computer: "a".into(), ask: "2".into(), ticket: "y".into(), place: Place::Left });
         assert!(matches!(&todo[1], Todo::Said(t) if t.contains("iPad")) && todo.len() == 2);
         assert!(d.heard(&atelier(), Some(n), &c, 0, Lang::Fr).is_empty());
+    }
+
+    /// La réponse telle que l'écrit la Station (`Ask::view`) : proposé pendant la session d'un autre appareil, `to` est
+    /// d'abord celui qui doit dire oui, puis ce PC lui-même. Seul le numéro dit que la demande est à nous.
+    #[test]
+    fn propose_pendant_la_session_d_un_autre() {
+        let c = Consents::default();
+        let told = |v: serde_json::Value| -> News { serde_json::from_value(serde_json::json!({ "tag": "t", "ask": null, "asked": [v], "receiving": [], "watched": [], "leaving": [] })).unwrap() };
+        let waiting = serde_json::json!({ "id": "n1", "what": "screen", "to": "ipad", "to_name": "iPad de Léa", "state": "waiting", "place": "right" });
+        let start = || {
+            let mut d = Desk::default();
+            let m: Mine = serde_json::from_value(waiting.clone()).unwrap();
+            assert!(m.state == Stage::Waiting && m.ticket.is_none());
+            assert!(!d.asked("a", &m.id, &m.to_name, m.ticket.is_some(), 0), "rien ne s'ouvre avant l'accord");
+            assert!(d.heard(&atelier(), Some(told(waiting.clone())), &c, 1000, Lang::Fr).is_empty());
+            assert_eq!(d.waits_for().as_deref(), Some("iPad de Léa"));
+            d
+        };
+        let mut d = start();
+        let yes = serde_json::json!({ "id": "n1", "what": "screen", "to": "ce-pc", "to_name": "PC du salon", "state": "accepted", "place": "right", "ticket": "j" });
+        assert_eq!(d.heard(&atelier(), Some(told(yes.clone())), &c, 2000, Lang::Fr), [Todo::Open { computer: "a".into(), ask: "n1".into(), ticket: "j".into(), place: Place::Right }]);
+        assert!(d.waits_for().is_none() && d.heard(&atelier(), Some(told(yes)), &c, 3000, Lang::Fr).is_empty(), "une seule fois");
+        // Retirée : rien à dire. Refusée : le nom de qui a refusé, même quand la réponse porte celui de ce PC.
+        let ended = |end: &str, to: &str| serde_json::json!({ "id": "n1", "what": "screen", "to": "x", "to_name": to, "state": "ended", "place": "right", "end": end });
+        let mut d = start();
+        assert!(d.heard(&atelier(), Some(told(ended("cancelled", "iPad de Léa"))), &c, 2000, Lang::Fr).is_empty() && d.waits_for().is_none());
+        for to in ["iPad de Léa", "PC du salon"] {
+            let mut d = start();
+            let todo = d.heard(&atelier(), Some(told(ended("refused", to))), &c, 2000, Lang::Fr);
+            assert!(matches!(&todo[..], [Todo::Said(t)] if t.contains("iPad de Léa")), "{todo:?}");
+            assert!(d.waits_for().is_none());
+        }
+        // La demande d'un autre appareil ne nous ouvre rien.
+        let mut d = Desk::default();
+        let other = serde_json::json!({ "id": "n2", "what": "screen", "to": "ce-pc", "to_name": "PC du salon", "state": "accepted", "place": "right", "ticket": "j" });
+        assert!(d.heard(&atelier(), Some(told(other)), &c, 0, Lang::Fr).is_empty());
     }
 
     #[test]

@@ -92,6 +92,8 @@ pub struct NearView {
     ask: Option<AskView>,
     /// Les ordinateurs à qui proposer ce PC ; vide, la commande ne se montre pas.
     computers: Vec<String>,
+    /// L'appareil en session qui doit dire oui : l'attente se voit, et s'annule.
+    waits: Option<String>,
 }
 
 /// `near-open` : l'écran se prépare, le bloc va au bord.
@@ -185,6 +187,13 @@ fn abandon(app: &AppHandle, all: bool) {
             say(app, text);
         }
     }
+    publish(app);
+}
+
+/// « Annuler » pendant l'attente : la demande s'en va aussi de l'appareil qui devait répondre.
+#[tauri::command(async)]
+pub fn near_cancel(app: AppHandle) {
+    abandon(&app, true);
 }
 
 // MARK: - Se présenter
@@ -282,7 +291,9 @@ fn hello(state: &UiState) -> Hello {
 /// L'accueil montre la demande et la commande ; rien ne part si rien ne change.
 fn publish(app: &AppHandle) {
     let state = app.state::<UiState>();
+    let waits = state.near.desk.locked().waits_for();
     let view = NearView {
+        waits,
         ask: state.near.desk.locked().request.as_ref().map(|r| AskView::new(r, i18n::lang())),
         computers: if presence(&state).offers() { state.near.known.locked().iter().map(|k| k.0.id.clone()).collect() } else { Vec::new() },
     };
@@ -472,10 +483,10 @@ pub fn near_state(state: tauri::State<'_, UiState>) -> NearView {
     state.near.shown.locked().clone().unwrap_or_default()
 }
 
-/// « Ajouter cet écran ». Rend le nom de l'appareil en session qui doit dire oui, s'il y en a un : la suite arrive par
-/// les nouvelles de l'ordinateur.
+/// « Ajouter cet écran ». Un appareil en session doit d'abord dire oui : l'attente se montre (`NearView::waits`), la suite
+/// arrive par les nouvelles de l'ordinateur.
 #[tauri::command(async)]
-pub fn near_offer(app: AppHandle, id: String, place: Place) -> Result<Option<String>, String> {
+pub fn near_offer(app: AppHandle, id: String, place: Place) -> Result<(), String> {
     let state = app.state::<UiState>();
     let (station, console) = console_named(&state, &id).ok_or_else(|| t("errors.unknown_computer", &[]))?;
     let mine = console.near_ask(None, What::Screen, place, None).map_err(|e| refusal(&e, &station.name))?;
@@ -484,19 +495,19 @@ pub fn near_offer(app: AppHandle, id: String, place: Place) -> Result<Option<Str
     match mine.ticket {
         Some(ticket) if here => {
             receive(&app, &id, &mine.id, &ticket, place);
-            Ok(None)
         }
-        Some(_) => Ok(None),
+        Some(_) => {}
         None => {
+            publish(&app);
             // L'ordinateur peut disparaître entre-temps : il ne dirait jamais que c'est fini.
             let app = app.clone();
             background("kybernow-near-wait", move || {
                 std::thread::sleep(Duration::from_millis(crate::near::WAITS_MS + 500));
                 abandon(&app, false);
             });
-            Ok(Some(mine.to_name))
         }
     }
+    Ok(())
 }
 
 /// « {ordinateur} est verrouillé » se dit avec son nom ; le reste, tel que la Station l'écrit.
