@@ -483,9 +483,7 @@ S = [
 ("keys_delete", "Suppr", "Del"),
 ("this_phone", "Ce téléphone", "This phone"),
 ("this_tablet", "Cette tablette", "This tablet"),
-("settings_sharp_by_profile", "Vient avec les profils Bureau et Max.", "Comes with the Desktop and Max profiles."),
-("settings_standard_by_profile", "Le profil %1$s envoie toujours le texte net.", "The %1$s profile always sends sharp text."),
-("settings_sharp_or_hdr", "Avec %1$s, c'est le texte net ou le HDR.", "With %1$s, it's either sharp text or HDR."),
+("settings_no_sharp_here", "Cet appareil ne décode pas le texte net en matériel.", "This device can't decode sharp text in hardware."),
 ]
 
 # Pluriels : (clé, {quantité: (français, anglais)}). Android choisit la quantité selon la langue :

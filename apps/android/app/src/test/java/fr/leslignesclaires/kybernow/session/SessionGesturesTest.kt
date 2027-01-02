@@ -53,6 +53,8 @@ class SessionGesturesTest {
             override fun quit() { asked += "quitter vers ${ui.next}" }
             override fun setSilent(on: Boolean) { ui.silent = on; asked += "silence $on" }
             override fun setVibrates(on: Boolean) { ui.vibrates = on; asked += "vibrations $on" }
+            override fun setSharp(on: Boolean) { asked += "texte net $on" }
+            override fun openSettings() { asked += "réglages"; ui.barOpen = false; ui.settingsOpen = true }
             override fun lighten() { asked += "alléger" }
             override fun wakeOther(id: String) { asked += "réveiller $id" }
         }, guest = guest, computerName = "Atelier").apply { passageDone = true; settings = inner.settings; vibrates = true }
@@ -130,6 +132,40 @@ class SessionGesturesTest {
         assertEquals(Capsule.PictureLightened, ui.state.capsule.value)
         rule.waitForIdle(); afterHold()
         rule.onNodeWithText("Image en 1920", substring = true).assertExists()
+    }
+
+    /** « Tous les réglages » : la page prend tout l'écran, la barre n'est plus composée dessous. */
+    @Test fun tous_les_reglages_s_ouvrent_par_dessus_la_session() {
+        val ui = session(); ui.settingsPage = { androidx.compose.foundation.text.BasicText("La page") }
+        show(ui); open(ui, Panel.PICTURE)
+        rule.onNodeWithText("Tous les réglages").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("réglages"), asked)
+        rule.onNodeWithText("La page").assertExists()
+        rule.onNodeWithText("Se déconnecter").assertDoesNotExist()
+        assertTrue(ui.covering)
+        // La session s'arrête : la page s'en va avec le reste.
+        rule.runOnIdle { ui.closeAll() }
+        rule.onNodeWithText("La page").assertDoesNotExist()
+    }
+
+    /** Un invité ou un ami n'a pas les réglages de l'ordinateur. */
+    @Test fun sans_ordinateur_a_soi_pas_de_reglages() {
+        val ui = session(); show(ui); open(ui, Panel.PICTURE)
+        rule.onNodeWithText("Tous les réglages").assertDoesNotExist()
+    }
+
+    @Test fun le_texte_net_se_choisit_en_session() {
+        val ui = session(); ui.colours = fr.leslignesclaires.kybernow.model.SessionMode.Colours(sharp = false, byProfile = false, refused = null)
+        ui.hdrState = fr.leslignesclaires.kybernow.model.HdrState.HIDDEN
+        show(ui); open(ui, Panel.PICTURE)
+        rule.onNodeWithText("Texte net").performScrollTo().performClick()
+        assertEquals(listOf("texte net true"), asked)
+        // Le format ne le prend pas : grisé, avec la raison.
+        rule.runOnIdle { ui.colours = fr.leslignesclaires.kybernow.model.SessionMode.Colours(false, false, fr.leslignesclaires.kybernow.model.SessionMode.Colours.Refused.H264) }
+        rule.onNodeWithText("Le texte net et le HDR demandent HEVC.").assertExists()
+        rule.onNodeWithText("Texte net").performClick()
+        assertEquals(1, asked.size)
     }
 
     private fun others(ui: SessionUi) { ui.others = listOf(Other("Studio", true, KnTokens.Tint.Glacier, "s"), Other("Grenier", false, KnTokens.Tint.Spectre, "g"), Other("Cave", false, KnTokens.Tint.Spectre, "c", wakes = false)) }

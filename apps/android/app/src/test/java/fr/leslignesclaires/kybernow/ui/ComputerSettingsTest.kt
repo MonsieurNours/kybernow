@@ -290,23 +290,27 @@ class ComputerSettingsTest {
 
     // 4
 
+    /** Bureau envoie le texte net : on le voit choisi, et « Standard » se choisit. Le HDR passe avant lui. */
     @Test
-    fun avec_le_profil_bureau_standard_n_est_pas_propose_et_le_dit() {
-        set = HostSettings(profile = Profile.DESKTOP, hdr = true)
-        show(FormFactor.PHONE, hdr = HdrState(true, true), start = "image")
-        rule.onNodeWithText("Avec Bureau, c'est le texte net ou le HDR.", substring = true).assertExists()
-        val plain = rule.onNode(hasContentDescription("Standard") or hasText("Standard") and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected))
-        plain.assertIsNotEnabled()
-        assertTrue("le HDR reste", set.hdr)
+    fun avec_le_profil_bureau_standard_se_choisit() {
+        set = HostSettings(profile = Profile.DESKTOP)
+        show(FormFactor.PHONE, start = "image")
+        rule.onNodeWithText("Couleurs complètes (4:4:4)", substring = true).assertExists()
+        plain().performClick()
+        assertEquals(false, set.sharp)
+        assertTrue(set.custom)
     }
 
     @Test
-    fun avec_bureau_sans_ecran_hdr_la_phrase_ne_parle_pas_de_hdr() {
-        set = HostSettings(profile = Profile.DESKTOP)
-        show(FormFactor.PHONE, start = "image")
-        rule.onNodeWithText("Le profil Bureau envoie toujours le texte net.", substring = true).assertExists()
-        rule.onNodeWithText("le texte net ou le HDR", substring = true).assertDoesNotExist()
+    fun le_hdr_allume_laisse_la_place_au_standard() {
+        set = HostSettings(profile = Profile.DESKTOP, hdr = true)
+        show(FormFactor.PHONE, hdr = HdrState(true, true), start = "image")
+        plain().performClick()
+        assertFalse(set.hdr)
+        assertEquals(false, set.sharp)
     }
+
+    private fun plain() = rule.onNode(hasContentDescription("Standard") or hasText("Standard") and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)).performScrollTo()
 
     // 5 et 6
 

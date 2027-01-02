@@ -32,6 +32,15 @@ internal fun thisDevice(inline: Boolean = false): String {
     return if (inline) s.replaceFirstChar { it.lowercase() } else s
 }
 
+/** Pourquoi « Texte net » ne se choisit pas ; nul : il se choisit. */
+@Composable
+internal fun sharpRefused(t: Texts, why: SessionMode.Colours.Refused?): String? = when (why) {
+    SessionMode.Colours.Refused.H264 -> t.settings("couleursNon.h264")
+    SessionMode.Colours.Refused.AV1 -> t.settings("couleursNon.av1")
+    SessionMode.Colours.Refused.DEVICE -> stringResource(R.string.settings_no_sharp_here)
+    null -> null
+}
+
 /** Ce que la session demandera avec un profil : le plan du cœur, le même que celui de la session. */
 internal class Planned(val codec: String, val mbps: Int, val width: Int, val height: Int, val hz: Int, val fullColour: Boolean, val reliable: Boolean, val sharp: Boolean = false)
 
@@ -104,25 +113,24 @@ private fun picture(t: Texts, state: HostSettingsState, actions: HostSettingsAct
         Control.Button(t.settings(if (tested == null) "debit.tester" else "debit.refaire")) { actions.retest() },
     )
 
-    // Couleurs : le texte net vient du profil (Bureau, Max) quand l'appareil le décode ; le HDR allumé l'éteint.
+    // Couleurs : le texte net se choisit ; sans choix, le profil décide (Bureau, Max). Le HDR et lui ne vont pas ensemble.
     val hdr = state.hdr
     val hdrOn = hdr.on(set.hdr)
-    // Bureau et Max envoient toujours le texte net : « Standard » n'y mènerait nulle part, et couperait le HDR pour rien.
-    val byProfile = !Available.sharpText
-    val plainOff = if (byProfile && now.sharp) stringResource(if (hdr.shown && hdr.available) R.string.settings_sharp_or_hdr else R.string.settings_standard_by_profile, profile) else null
-    val sharpOff = if (byProfile && !now.sharp) stringResource(R.string.settings_sharp_by_profile) else null
+    val tones = remember(state.host, state.decoders, state.screen) { SessionMode.colours(state.host, state.decoders, SessionMode.screenMode(state.screen, set)) }
+    val noSharp = sharpRefused(t, tones.refused)
+    val colour = if (hdrOn) 2 else if (now.fullColour) 1 else 0
     val colours = Setting(
         "couleurs", t.settings("setting.couleurs.label"), t.settings("setting.couleurs.help"),
         Control.Choice(
             listOfNotNull(
-                Option(t.settings("value.couleurs.0"), t.settings("couleursT.0"), plainOff),
-                Option(t.settings("value.couleurs.1"), t.settings("couleursT.1"), sharpOff),
+                Option(t.settings("value.couleurs.0"), t.settings("couleursT.0")),
+                Option(t.settings("value.couleurs.1"), t.settings("couleursT.1"), noSharp),
                 // Rien d'un HDR sur un écran qui ne l'est pas.
                 if (hdr.shown) Option(t.settings("value.couleurs.2"), t.settings("couleursT.2"), if (hdr.available) null else hdr.reason ?: "") else null,
             ),
-            if (hdrOn) 2 else if (now.fullColour) 1 else 0,
-        ) { i -> actions.update { it.copy(hdr = i == 2) } },
-        said = listOfNotNull(if (hdr.shown && !hdr.available) hdr.reason else t.settings("couleursT." + if (hdrOn) 2 else if (now.fullColour) 1 else 0), plainOff).joinToString(" "),
+            colour,
+        ) { i -> actions.update { if (i == 2) it.copy(hdr = true) else it.withSharp(i == 1, tones.byProfile).copy(hdr = if (hdrOn) false else it.hdr) } },
+        said = if (hdr.shown && !hdr.available) hdr.reason.orEmpty() else t.settings("couleursT.$colour"),
     )
     val transport = Setting(
         "transport", t.settings("setting.transport.label"), t.settings("setting.transport.help"),

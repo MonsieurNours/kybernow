@@ -127,7 +127,7 @@ internal fun PicturePanel(ui: SessionUi) {
             Segments(t.settings("setting.hz.label"), rates.map { it to if (it == 0) t.settings("value.hz.0") else "$it" }, set.refresh) { v -> ui.keep("hz") { it.copy(refresh = v) } }
         }
         Restore(ui)
-        if (Available.settingsInSession) Act(t.session("common.allSettings"), {}, icon = Icons.reglages, bare = true)
+        if (ui.settingsPage != null || Available.everything) Act(t.session("common.allSettings"), { ui.actions.openSettings() }, icon = Icons.reglages, bare = true)
     } }
 }
 
@@ -142,9 +142,14 @@ private fun Restore(ui: SessionUi) {
 private fun Hdr(ui: SessionUi, first: Boolean) {
     val t = texts()
     val h = ui.hdrState
-    if (!h.shown) return
-    Line(t.settings("setting.couleurs.label"), h.reason ?: t.session("hdr.richerColoursAndBrighterHighlights"), under = true, first = first) {
-        Segments(t.settings("setting.couleurs.label"), listOfNotNull(0 to t.settings("value.couleurs.0"), (1 to t.settings("value.couleurs.1")).takeIf { Available.sharpText }, 2 to t.session("common.hdr")), if (h.on(ui.hdrChoice)) 2 else 0, off = { it == 2 && !h.available }) { if (it != 1) ui.actions.setHdr(it == 2) }
+    val c = ui.colours
+    val sharp = c != null || Available.everything
+    if (!h.shown && !sharp) return
+    val now = if (h.on(ui.hdrChoice)) 2 else if (c?.sharp == true) 1 else 0
+    val no = fr.leslignesclaires.kybernow.ui.settings.sharpRefused(t, c?.refused)
+    val help = when { h.shown && h.reason != null -> h.reason; now == 2 -> t.session("hdr.richerColoursAndBrighterHighlights"); !sharp -> t.session("hdr.richerColoursAndBrighterHighlights"); now == 0 && no != null -> no; else -> t.settings("couleursT.$now") }
+    Line(t.settings("setting.couleurs.label"), help, under = true, first = first) {
+        Segments(t.settings("setting.couleurs.label"), listOfNotNull(0 to t.settings("value.couleurs.0"), (1 to t.settings("value.couleurs.1")).takeIf { sharp }, (2 to t.session("common.hdr")).takeIf { h.shown }), now, off = { it == 2 && !h.available || it == 1 && no != null }) { if (it == 2 || c == null) ui.actions.setHdr(it == 2) else ui.actions.setSharp(it == 1) }
     }
 }
 
@@ -463,7 +468,7 @@ internal fun ComputerPanel(ui: SessionUi) {
             }
         }
         Restore(ui)
-        if (Available.settingsInSession && watch == null) Act(t.session("displays.yourComputer"), {}, icon = Icons.reglages, bare = true)
+        if ((ui.settingsPage != null || Available.everything) && watch == null) Act(t.session("displays.yourComputer"), { ui.actions.openSettings() }, icon = Icons.reglages, bare = true)
     }
 }
 
