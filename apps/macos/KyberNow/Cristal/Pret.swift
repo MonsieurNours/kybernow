@@ -213,6 +213,13 @@ extension LendFacts {
     }
 }
 
+/// Un lien donne une autre empreinte que celle qu'on connaît : on garde la nôtre.
+enum BorrowTrust {
+    static func changed(_ host: String) -> String {
+        String(localized: "Ce lien ne vient pas de l'ordinateur que vous connaissez chez \(host). Si \(host) a réinstallé KyberNow Station, retirez cet ordinateur, puis ajoutez-le de nouveau.")
+    }
+}
+
 // MARK: - Les fins, plein cadre
 
 /// « Camille a repris l'ordinateur. » : sur la dernière image, floue et sombre.

@@ -1026,7 +1026,8 @@ final class PlayStationStore: ObservableObject {
             let ready = await wake(c, registered: registered)
             waking.remove(c.id)
             // Parti ailleurs pendant le réveil : la console est allumée, la partie ne s'ouvre pas toute seule.
-            guard ready, still?() != false else { return }
+            guard still?() != false else { return }
+            guard ready else { return app.show(PSText.end(.unreachable) ?? "", warning: true) }
             play(c, app: app)
         }
         #endif
@@ -1198,7 +1199,7 @@ final class PlayStationStore: ObservableObject {
         let a = PSNAccount(name: "Matthieu_PSN"), b = PSNAccount(name: "Camille-92"), old = PSNAccount(name: nil)
         accounts = [a, b, old]
         accountIDs = [a.id: "AAAAAAAAAAA=", b.id: "AQEBAQEBAQE=", old.id: "AgICAgICAgI="]
-        let salon = PlayStation.Found(address: "192.168.1.110", hostID: "DEMO-SALON", name: "PS5 du salon", model: "PS5", state: "ready", target: "PS5_1", runningApp: "Astro Bot")
+        let salon = PlayStation.Found(address: "192.168.1.110", hostID: "DEMO-SALON", name: "PS5 du salon", model: "PS5", state: UserDefaults.standard.bool(forKey: "demoStandby") ? "standby" : "ready", target: "PS5_1", runningApp: "Astro Bot")
         let lea = PlayStation.Found(address: "192.168.1.111", hostID: "DEMO-LEA", name: "PS5 de Léa", model: "PS5", state: "standby", target: "PS5_1", runningApp: nil)
         var console = PlayStationConsole(name: salon.name, hostID: salon.hostID, model: salon.model, address: salon.address, target: salon.target)
         console.account = b.id

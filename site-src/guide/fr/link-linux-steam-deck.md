@@ -88,6 +88,7 @@ Sur un PC, au clavier : Ctrl+Alt+Maj+D se déconnecte, Ctrl+Alt+Maj+F passe en
 - **Sur le Deck** : ceux par défaut, c'est-à-dire le profil Jeu, la définition « Comme cet écran » (1280 × 800 sur le Deck, à sa fréquence) et « Affichage des images » sur Auto. Débranché, le Deck limite les images par seconde et le débit pour tenir plus longtemps (« Alléger »).
 - **Sur un écran à fréquence variable** (FreeSync, VRR) : laissez « Affichage des images » sur Auto. Chaque image s'affiche dès qu'elle est décodée, et l'écran suit la cadence du flux. L'écran du Steam Deck, lui, ne la gère pas.
 - **Pour un texte bien net au bureau** : dans les réglages de l'ordinateur, Image › Couleurs, choisissez « Texte net ». Il ne marche qu'en HEVC et demande plus de débit ; le processeur décode si la carte graphique ne sait pas le faire.
+- **Sur un bureau agrandi** (150 %, 200 %) : l'app suit l'échelle du bureau, et l'image de l'ordinateur garde tous les pixels de votre écran. Si le texte de l'ordinateur paraît trop petit, choisissez « Sur mesure » dans « Définition », puis 75 % ou 50 % de votre écran.
 - **Le réseau** : un Wi-Fi 5 GHz ou 6 GHz près de la box, ou un câble Ethernet sur la station d'accueil.
 
 ## Mettre à jour l'app

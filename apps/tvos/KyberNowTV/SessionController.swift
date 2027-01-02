@@ -73,6 +73,12 @@ final class SessionController: SessionModel {
 
     /// La scène de l'app : le bloc s'ouvre sur l'image, et se referme sur elle.
     private var stage: StageDirector? { AppModel.shared?.stage }
+    /// L'emprunt : une réponse de l'hôte, ou sa fin, plein cadre.
+    @Published private var lendPage: StagePage?
+    /// La demande est partie à cette heure : le temps qui reste se compte ici.
+    private let askedAt = Date()
+    /// La dernière image d'un emprunt, gardée pour sa fin.
+    private var farewell: CGImage?
     /// L'échec affiché, et quoi faire.
     @Published private(set) var problem: SessionProblem?
     /// Les trois étapes de la connexion (docs/plongee.md, « Les étapes ») : un
@@ -271,9 +277,18 @@ final class SessionController: SessionModel {
 
     // MARK: - Déroulé
 
-    func start() {
+    /// La scène et « Annuler », avant même que la connexion parte.
+    private var settled = false
+    func settle() {
+        guard !settled else { return }
+        settled = true
         stageTitles = Available.titles && AppModel.current?.titles.shelves[host.id] != nil
         stage?.sessionBegins()
+        stepChanged()
+    }
+
+    func start() {
+        settle()
         let settings = host.settings
         let mode = TVDisplay.mode(for: settings)
         streamMode = mode
@@ -517,9 +532,15 @@ final class SessionController: SessionModel {
 
     /// La page à côté du bloc.
     var stagePage: StagePage {
+        if let lendPage { return lendPage }
         if let problem { return .problem(problem) }
         guard revealedAt == nil else { return .none }
         switch phase {
+        case .preparing where borrowFlow != nil && loan == nil:
+            // L'emprunt d'abord : l'hôte, ou l'ordinateur qui se prépare.
+            let stop: () -> Void = { [weak self] in self?.end() }
+            if case let .waiting(h)? = borrowFlow?.state { return .lend(.waiting(h, computer: title, since: askedAt, cancel: stop)) }
+            return .lend(.preparing(computer: title, cancel: stop))
         // Coupée avant la première image, la connexion continue : ses étapes restent, et « Annuler » avec elles.
         case .preparing, .connecting, .starting, .reconnecting:
             return .steps(ConnectionSteps(title: isVisitor ? title : host.name, source: .live(steps), first: firstStep) { [weak self] in self?.end() })
@@ -531,6 +552,30 @@ final class SessionController: SessionModel {
     private var firstStep: String? {
         if case let .waiting(host)? = borrowFlow?.state { return LendText.waiting(host) }
         return isBorrower ? LendText.preparing : nil
+    }
+
+    /// L'emprunt refusé, resté sans réponse, ou fini. nil : une autre panne, que son message dit mieux.
+    private func lendFinished(_ reason: String) -> StagePage? {
+        let h = lendHost, close = HomeAction(id: "close", title: lendWords("close")) { [weak self] in self?.dismissFailure() }
+        if loan == nil {
+            switch borrowFlow?.failure {
+            case .refused?: return .lend(.declined(h, computer: title, close: close))
+            case .expired?: return .lend(.unanswered(h, computer: title, again: { [weak self] in self?.comeBack() }, close: close))
+            // On revenait, et le code ne sert plus : le prêt a fini entre-temps.
+            case .noCode? where borrowSource?.returning == true: return .farewell(LendFarewell(title: String(localized: "Le prêt est terminé.").replacingOccurrences(of: "'", with: "’"), actions: [close]), farewell)
+            default: return nil
+            }
+        }
+        // Le nom de l'appareil n'est pas un prénom : la phrase s'arrête avant « À bientôt ».
+        let name = borrowSource?.name ?? "", whole = lendWords("yourGamesAreClosedSee", ["a": name])
+        let bye = name.isEmpty || name == GuestName.deviceName ? whole.range(of: ". ").map { String(whole[..<$0.lowerBound]) + "." } ?? whole : whole
+        if let text = lendEndText {
+            let words = switch lendEnd { case .takenBack?: lendWords("tookBackTheComputer", ["h": h]); case .left?: LendFarewell.gaveBack; default: text.replacingOccurrences(of: "'", with: "’") }
+            return .farewell(LendFarewell(title: words, text: bye, actions: [close]), farewell)
+        }
+        guard canComeBack else { return nil }
+        return .farewell(LendFarewell(title: lendWords("theConnectionDropped"), text: lendWords("theComputerWillWaitFor", ["t": "%t"]), clock: LendClock(end: Date().addingTimeInterval(900), total: 900),
+                                      actions: [HomeAction(id: "back", title: lendWords("comeBack"), kind: .primary) { [weak self] in self?.comeBack() }, close]), farewell)
     }
 
     /// Un échec : ce que l'on sait tout de suite, puis ce que l'ordinateur en dit, une fois interrogé.
@@ -554,8 +599,9 @@ final class SessionController: SessionModel {
             return
         }
         if isBorrower {
-            let back = HomeAction(id: "back", title: LendText.comeBack, kind: .primary) { [weak self] in self?.comeBack() }
             if canComeBack { watchLoan() }
+            if let page = lendFinished(String(reason)) { lendPage = page; return }
+            let back = HomeAction(id: "back", title: LendText.comeBack, kind: .primary) { [weak self] in self?.comeBack() }
             if let text = lendEndText {
                 problem = .ended(name, sentence: text, lead: canComeBack ? LendText.comeBackHint : nil, actions: canComeBack ? [back, home] : [home])
             } else {
@@ -1194,7 +1240,7 @@ final class SessionController: SessionModel {
             guard let self, self.canComeBack, case .failed = self.phase else { return }
             let text = String(localized: "Le prêt est terminé.")
             self.lendEndText = text
-            self.problem = .ended(self.title, sentence: text, lead: nil, actions: [SessionProblem.backHome(true) { [weak self] in self?.dismissFailure() }])
+            self.lendPage = self.lendFinished(text)
         })
     }
 
@@ -1212,7 +1258,11 @@ final class SessionController: SessionModel {
     override func fail(_ message: String) {
         KyberLog.app.error("session : \(message, privacy: .public)")
         // Tombée en route : sa dernière image et ses mesures se gardent comme une fin voulue.
-        if revealedAt != nil { recordEnd(last: engine?.snapshot(maxWidth: 1920), hdr: streamHDR) }
+        if revealedAt != nil {
+            let last = engine?.snapshot(maxWidth: 1920)
+            if isBorrower { farewell = last }
+            recordEnd(last: last, hdr: streamHDR)
+        }
         GamepadBridge.shared.onMenuRequest = nil
         padsWatch = nil
         GamepadBridge.shared.macKeys = false
@@ -1220,6 +1270,25 @@ final class SessionController: SessionModel {
         (menuOpen, panel, sheet) = (false, nil, nil)
         phase = .failed(message)
         showProblem(message)
+        if revealedAt == nil { rereadLoan() }
+    }
+
+    /// Ouvert du Top Shelf, l'app n'avait pas encore lu le prêt : s'il y en a un, l'accueil dit « Prêté à… ».
+    private func rereadLoan() {
+        guard !isVisitor, store.lends[host.id]?.isLent != true, store.status[host.id]?.info?.lend?.available != false else { return }
+        #if DEBUG
+        if store.demo {
+            guard UserDefaults.standard.bool(forKey: "demoLateLoan") else { return }
+            return loaned(LendView(state: .lent, borrower: LendBorrower(name: "Léa", until: Date().addingTimeInterval(3 * 3600)), notice: nil))
+        }
+        #endif
+        guard let console = store.console(for: host) else { return }
+        Task { if let view = try? await console.lendState() { loaned(view) } }
+    }
+    private func loaned(_ view: LendView) {
+        guard view.isLent, case .failed = phase else { return }
+        store.setLend(view, for: host.id)
+        dismissFailure()
     }
 
     /// Ce que `end()` et `fail()` défont tous les deux (avant, l'échec gardait
@@ -1257,3 +1326,6 @@ final class SessionController: SessionModel {
 final class SessionMeter: ObservableObject {
     @Published var stats: VideoStats?
 }
+
+/// Un texte du prêt ; dans la session, `lend` est autre chose.
+private func lendWords(_ key: String, _ values: [String: String] = [:]) -> String { lend(key, values) }

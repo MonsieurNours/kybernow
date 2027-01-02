@@ -201,6 +201,14 @@ public struct AccountTVCode: Sendable, Equatable {
         json = text
     }
 
+    #if DEBUG
+    /// Vitrine et démonstration : un code qui ne vient d'aucun relais.
+    public init(demo code: String) {
+        (self.code, relay, interval) = (code, "share.kybernow.app", 5)
+        (urlComplete, urlLabel, json) = ("https://share.kybernow.app/tv#" + code, "share.kybernow.app/tv", "{}")
+    }
+    #endif
+
     /// « Le code change dans {n} min. » ; 0 : échu.
     public var minutesLeft: Int { Int(kn_account_tv_minutes_left(json)) }
 }

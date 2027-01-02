@@ -169,9 +169,9 @@ extension SessionController {
 
 extension NoticeFacts {
     /// « Retour ou {c} : menu et raccourcis », la combinaison dessinée à sa place.
-    static func arrival(_ s: String) -> NoticeFacts {
+    static func arrival(_ s: String, combo: String = SessionController.combo) -> NoticeFacts {
         let p = s.components(separatedBy: "{c}")
-        return NoticeFacts(id: "arrival", icon: .pad, lead: p[0].trimmingCharacters(in: .whitespaces), combo: SessionController.combo, text: p.count > 1 ? p[1] : "")
+        return NoticeFacts(id: "arrival", icon: .pad, lead: p[0].trimmingCharacters(in: .whitespaces), combo: combo, text: p.count > 1 ? p[1] : "")
     }
 }
 
