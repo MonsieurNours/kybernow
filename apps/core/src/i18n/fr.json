@@ -193,6 +193,7 @@
     "near": "L’image a presque la taille de {place} : l’agrandir n’y gagnerait rien.",
     "active": "De {from} aux {to} de {place}.",
     "battery": "Éteint sur batterie. Vous pouvez l’allumer.",
+    "hdr": "En HDR, l’image reste étirée.",
     "slow": "Coupé tout seul : cet appareil n’allait pas assez vite.",
     "cut": "L’agrandissement s’est coupé : cet appareil n’allait pas assez vite."
   },

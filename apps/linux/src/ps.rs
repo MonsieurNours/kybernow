@@ -1267,7 +1267,9 @@ impl App {
                 if desktop {
                     rows.push(toggle(Setting::PsFullscreen, tr("Ouvrir la partie en plein écran", "Open the game in full screen"), String::new(), st.fullscreen));
                 }
-                if self.machine.upscales {
+                if self.machine.upscales && self.ps_stretched(c) {
+                    rows.push(Row { enabled: false, ..toggle(Setting::PsUpscale, tx("games.settings.upscaleThePictureToThe"), kybernow_ui::vues::stretched(), false) });
+                } else if self.machine.upscales {
                     let (on, held) = self.ps_upscales(c);
                     let screen = format!("{} × {}", self.machine.display.0, self.machine.display.1);
                     let help = match held { Some(Held::Slow) => tx("session.upscaling.turnedItselfOffThisDevice").to_string(), Some(Held::Battery) => tx("session.upscaling.offOnBatteryYouCanTurn").into(), None => txv("games.settings.from19201080ToThis", &[("x", &screen)]) };
@@ -1334,6 +1336,11 @@ impl App {
         (upscale::on(choice, Some(UPSCALE), battery, slow), upscale::held(choice, Some(UPSCALE), battery, slow))
     }
 
+    /// La partie sera en HDR : son image a sa propre surface, que rien n'agrandit encore.
+    pub fn ps_stretched(&self, c: &PsConsole) -> bool {
+        self.ps_hdr_ui(c).is_some_and(|u| u.lit())
+    }
+
     /// La personne l'allume ou l'éteint. Rallumé : une coupure s'efface, pour la partie en cours aussi.
     pub fn ps_upscale(&mut self, on: bool) {
         let Some(id) = self.selected_console().map(|c| c.host_id.clone()) else { return };
@@ -1372,6 +1379,7 @@ impl App {
                 self.ps_edit(|st| st.codec = ["auto", "h264", "h265"][pick(3)].into());
             }
             Setting::PsFullscreen => self.ps_edit(|st| st.fullscreen = !st.fullscreen),
+            Setting::PsUpscale if self.selected_console().is_some_and(|c| self.ps_stretched(c)) => {}
             Setting::PsUpscale => { let on = self.selected_console().is_some_and(|c| !self.ps_upscales(c).0); self.ps_upscale(on) }
             Setting::PsSharpness => self.ps_edit(|st| st.sharpness = (pick(21) * 5) as u8),
             Setting::PsRumble => self.ps_edit(|st| st.rumble = (pick(11) * 10) as u8),
