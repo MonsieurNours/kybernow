@@ -98,7 +98,10 @@ private struct HomeStage: View {
     @State private var list: String?
     @Environment(\.colorScheme) private var scheme
 
-    private enum Menu { case account, add, psn, titles }
+    private enum Menu { case account, add, psn, titles, search }
+    @State private var finder: SearchDesk?
+    /// Une question ou une feuille par-dessus l'accueil : la recherche attend.
+    @State private var asked = false
     @StateObject private var hdr = HDRScreenWatch()
 
     // MARK: Ce qui est choisi
@@ -208,6 +211,10 @@ private struct HomeStage: View {
         .ignoresSafeArea()
         .environment(\.knCommands, commands)
         .background(KN.Colors.background.color)
+        .onPreferenceChange(KNDialogShown.self) { on in MainActor.assumeIsolated { asked = on; if on, menu == .search { menu = nil } } }
+        // ⌘K, tant que cette fenêtre a le clavier : celle d'une session le garde pour l'ordinateur.
+        .background { Button("") { toggleSearch() }.keyboardShortcut("k").disabled(!searches).opacity(0).accessibilityHidden(true) }
+        .onChange(of: searches) { _, can in if !can, menu == .search { menu = nil } }
         .onExitCommand { if menu != nil { menu = nil } else if let p = journey.page { if p == .signingIn { journey.cancelSignIn() } else { journey.back() } } else if app.homePage != .home { app.homePage = .home } }
         .task(id: lentCard) { if let id = featuredBorrowed?.id { titles.showLent(await borrowed.titles(id), for: id) } }
         .task(id: discovery.found.map(\.id)) { await found.resolve(discovery.found) }
@@ -300,7 +307,7 @@ private struct HomeStage: View {
         } else if let p = journey.page {
             JourneyView(model: journey, page: p, app: app, found: found, accounts: app.accounts, layout: l)
         } else if nothing {
-            Header(app: app, accounts: app.accounts, version: updates.available, open: false, openSettings: { app.openAppSettings() }, account: false) {}
+            Header(app: app, accounts: app.accounts, version: updates.available, open: false, openSettings: { app.openAppSettings() }, account: false, search: toggleSearch) {}
             EmptyHome(app: app, found: found.newcomers(app.store).first, layout: l)
         } else {
             switch app.homePage {
@@ -355,7 +362,7 @@ private struct HomeStage: View {
     // MARK: En-tête
 
     private var header: some View {
-        Header(app: app, accounts: app.accounts, version: updates.available, open: menu == .account, openSettings: { app.openAppSettings() }, consoles: featuredConsole == nil ? nil : { menu = nil; app.consoles.openAccounts() }) { menu = menu == .account ? nil : .account }
+        Header(app: app, accounts: app.accounts, version: updates.available, open: menu == .account, openSettings: { app.openAppSettings() }, consoles: featuredConsole == nil ? nil : { menu = nil; app.consoles.openAccounts() }, search: toggleSearch) { menu = menu == .account ? nil : .account }
     }
 
     // MARK: Rangée du bas
@@ -426,6 +433,18 @@ private struct HomeStage: View {
         app.homePage = .home
     }
 
+    /// À l'accueil et à la fin d'une session ; ni pendant un parcours, ni sous une question.
+    private var searches: Bool {
+        guard Available.palette, !asked, !welcome.showing, journey.page == nil else { return false }
+        switch app.homePage { case .home, .ended, .consoleEnded: return true; case .password, .reinstalled: return false }
+    }
+    private func toggleSearch() {
+        if menu == .search { menu = nil; return }
+        guard searches else { return }
+        finder = SearchDesk(defaults: app.defaults) { x in menu = nil; app.choose(x) { menu = .account } }
+        menu = .search
+    }
+
     private func showAll(_ id: UUID) { titles.settles(id); search = TitleSearch(); menu = .titles }
     private func unlessSettling(_ id: UUID, _ act: () -> Void) { if !titles.settling(id) { act() } }
 
@@ -465,9 +484,11 @@ private struct HomeStage: View {
     // MARK: Menus et avis
 
     @ViewBuilder private func menus(_ u: CGFloat) -> some View {
+        // Relu à chaque changement de l'accueil, pas à chaque image de l'ouverture.
+        let known = menu == .search ? app.searchable(featured ?? hosts.first) : nil
         // Un clic à côté referme.
         if menu != nil {
-            (menu == .titles ? KN.color(0x05070A, scheme == .dark ? 0.64 : 0.58) : .clear).contentShape(Rectangle()).onTapGesture { menu = nil }.accessibilityHidden(true)
+            (menu == .titles || menu == .search ? KN.color(0x05070A, scheme == .dark ? 0.64 : 0.58) : .clear).contentShape(Rectangle()).onTapGesture { menu = nil }.accessibilityHidden(true)
         }
         KNSurface(shown: menu == .account, from: commands.frames["account"]) {
             AccountMenu(app: app, accounts: app.accounts) { menu = nil }
@@ -492,6 +513,14 @@ private struct HomeStage: View {
         }
         .shadow(color: KN.color(0x05070A, 0.3), radius: 26 * u, y: 14 * u)
         .padding(.top, 58 * u)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        KNSurface(shown: menu == .search, from: commands.frames["search"], steady: true) {
+            if let desk = finder {
+                SearchPanel(all: known, desk: desk, picture: app.searchPicture) { menu = nil }.id(ObjectIdentifier(desk))
+            }
+        }
+        .shadow(color: KN.color(0x05070A, 0.3), radius: 26 * u, y: 14 * u)
+        .padding(.top, 92 * u)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         KNSurface(shown: menu == .add, from: commands.frames["add"]) {
             VStack(spacing: 0) {

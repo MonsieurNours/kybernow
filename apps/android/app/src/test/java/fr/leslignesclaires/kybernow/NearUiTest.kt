@@ -174,6 +174,58 @@ class NearUiTest {
         assertEquals(null, center.opening.value)
     }
 
+    /** Retour pendant l'attente annule ; il quittait l'app. */
+    @Test fun retour_pendant_l_attente_annule() {
+        val center = NearCenter(CoroutineScope(Dispatchers.Unconfined), { "" }, {}, { 0 }, { _, n, _ -> Result.success(if (n == "ask") JSONObject("""{"id":"q","what":"screen","state":"waiting"}""") else null) }, silent, Dispatchers.Unconfined)
+        center.start(listOf(NearComputer("a", "Atelier", "fp", null)), "{}")
+        var back: androidx.activity.OnBackPressedDispatcher? = null
+        show(FormFactor.PHONE) { back = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher; val opening by center.opening.collectAsState(); NearPages(null, false, hosts, "a", NearPlace.RIGHT, { _, _ -> }, { _, _ -> }, {}, opening, center::cancel) }
+        for (wait in listOf(100L, 1500L)) {
+            rule.runOnUiThread { center.offer("a", NearPlace.RIGHT) }
+            rule.mainClock.advanceTimeBy(wait)
+            rule.runOnUiThread { assertTrue(back!!.hasEnabledCallbacks()); back!!.onBackPressed() }
+            assertEquals("après $wait ms", null, center.opening.value)
+            rule.mainClock.advanceTimeBy(1500)
+        }
+    }
+
+    /** À la télé, la commande visée disparaît à chaque étape : le focus reste dans le panneau. */
+    @Test @Config(qualifiers = "fr-w960dp-h540dp-land-television-xhdpi") fun a_la_tele_le_focus_suit_la_demande() {
+        FakeCore.install()
+        try {
+            var said: NearListener? = null
+            val center = NearCenter(CoroutineScope(Dispatchers.Unconfined), { "" }, {}, { 0 }, { _, _, _ -> Result.success(null) }, object : NearWaiting by silent {
+                override fun start(computers: List<NearComputer>, hello: String, listener: NearListener): Long { said = listener; return 1 }
+            }, Dispatchers.Unconfined)
+            center.start(listOf(NearComputer("a", "Atelier", "fp", null)), "{}")
+            val ui = FullSession(androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>(), true, true).plainHost().apply { state.virtualDisplay.value = false; state.displays.value = listOf(fr.leslignesclaires.kybernow.session.DisplayInfo(1, 2560, 1440), fr.leslignesclaires.kybernow.session.DisplayInfo(2, 1920, 1080)); near = SessionNear(center, "a").apply { canAdd = true } }
+            rule.setContent { LocalInputModeManager.current.requestInputMode(InputMode.Keyboard); KnTheme(FormFactor.TV) { fr.leslignesclaires.kybernow.session.SessionOverlay(ui) } }
+            fun settle() { rule.mainClock.advanceTimeBy(600); rule.waitForIdle() }
+            fun news(json: String) { rule.runOnUiThread { said!!.onNear("a", json) }; settle() }
+            val devices = """"devices":[{"id":"t","name":"Tablette","kind":"tablet","can":["screen"]}]"""
+            settle()
+            repeat(4) { if (ui.panel != fr.leslignesclaires.kybernow.session.bar.Panel.COMPUTER) press(Key.DirectionLeft) }
+            press(Key.DirectionUp); settle()
+            repeat(4) { if (at() != "Ajouter un écran") press(Key.DirectionRight) }
+            assertEquals("Ajouter un écran", at())
+            press(Key.DirectionCenter); settle(); news("{$devices}")
+            assertTrue("la liste : " + at(), ui.inPanel)
+            repeat(6) { if (at() != "Tablette") press(Key.DirectionDown) }
+            assertEquals("Tablette", at())
+            press(Key.DirectionCenter); news("""{$devices,"asked":[{"id":"q","what":"screen","to":"t","name":"Tablette","state":"waiting"}]}""")
+            assertEquals("Annuler", at())
+            press(Key.DirectionCenter); news("""{$devices,"asked":[{"id":"q","what":"screen","to":"t","name":"Tablette","state":"ended","end":"stopped"}]}""")
+            assertTrue("la liste revient : " + at(), ui.inPanel)
+            repeat(8) { if (at() != "Annuler") press(Key.DirectionDown) }
+            press(Key.DirectionCenter); settle()
+            assertTrue("le panneau revient : " + at(), ui.inPanel)
+            // Une flèche vers le bas en sort toujours, vers son groupe.
+            repeat(8) { if (ui.inPanel) press(Key.DirectionDown) }
+            settle()
+            assertTrue(!ui.inPanel && ui.panel != null)
+        } finally { FakeCore.reset() }
+    }
+
     /** Pendant une session, la demande d'un autre appareil : un appui déjà parti n'y répond pas. */
     @Test @Config(qualifiers = "fr-w914dp-h411dp-land-xhdpi") fun l_avis_en_session_attend_d_etre_lu() {
         FakeCore.install()

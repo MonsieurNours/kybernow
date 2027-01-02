@@ -263,6 +263,8 @@ class DisplayActivity : AppCompatActivity(), SurfaceHolder.Callback {
     private fun failed(e: Ended) {
         if (left) return
         overlay.visibility = View.GONE
+        // Plus d'image : l'appareil peut s'endormir sur cette page.
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         app.near.center.end(opened.computerId, opened.id)
         stage.fail {
             val t = texts()

@@ -264,7 +264,9 @@ struct KNButton: View {
                 KNText(title, .custom(text, weight: kind == .bare ? 550 : 600), color: ink(s), wrap: .balance, maxLines: flows ? nil : 1, align: flows ? .center : .leading)
                     // Un aplat suffit à son texte.
                     .environment(\.knTextShadowOff, kind == .primary)
-                if let key { KNKey(key).padding(.leading, 2 * u) }
+                    // Servi avant la touche : à égalité, chacun n'aurait que la moitié de la place, et le titre se coupe.
+                    .layoutPriority(key == nil ? 0 : 1)
+                if let key { KNKey(key).fixedSize().padding(.leading, 2 * u) }
                 if let trailing { KNIcon(trailing, side: KNIcon.side(for: text * (size == .small ? 0.9 : 1)) * u, color: ink(s)) }
             }
             .padding(.horizontal, side * u).padding(.vertical, flows ? 6 * u : 0)

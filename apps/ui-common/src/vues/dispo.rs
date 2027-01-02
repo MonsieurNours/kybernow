@@ -22,14 +22,8 @@ pub enum Fonction {
     Agrandissement,
     /// La même chose pour une partie sur une console.
     AgrandissementConsole,
-    /// 12 : la fin des sessions inactives.
-    Inactivite,
     /// Ajouter un ordinateur sans être devant : son identifiant et son mot de passe Admin.
     SansEtreDevant,
-    /// Le lanceur de l'emprunteur dessiné par l'app : la Station montre le sien dans l'image, et n'en donne pas la liste.
-    Lanceur,
-    /// « Pas cette fois » : annuler le créneau d'un ami. La Station sait refuser une demande, pas un créneau.
-    PasCetteFois,
     /// Changer d'ordinateur par une liste de travail (« Studio Méridien ») : les équipes du compte.
     Listes,
 }
@@ -38,6 +32,7 @@ thread_local! {
     static VITRINE: Cell<bool> = const { Cell::new(false) };
     static WINDOW: Cell<bool> = const { Cell::new(false) };
     static UPSCALES: Cell<bool> = const { Cell::new(false) };
+    static DISPLAYS: Cell<bool> = const { Cell::new(false) };
 }
 
 /// L'app a une fenêtre que l'on redimensionne, et sait la faire suivre : un bureau, jamais une télé ni une console portable.
@@ -48,6 +43,11 @@ pub fn window_follows(on: bool) {
 /// L'app sait agrandir l'image d'un ordinateur, ici et maintenant : ni sur un téléviseur LG, ni sur un Raspberry Pi.
 pub fn upscales(on: bool) {
     UPSCALES.set(on);
+}
+
+/// Un ordinateur au moins peut prendre cet appareil comme écran, maintenant (docs/ecran-en-plus.md).
+pub fn becomes_display(on: bool) {
+    DISPLAYS.set(on);
 }
 
 /// La vitrine montre tout, telle que dessinée.
@@ -68,15 +68,11 @@ pub fn has(f: Fonction) -> bool {
         Fonction::Titres => true,
         Fonction::ConnexionDirecte => true,
         Fonction::ManetteVue => true,
-        Fonction::EcranEnPlus => false,
+        Fonction::EcranEnPlus => DISPLAYS.get(),
         Fonction::Continuer => false,
         Fonction::CommeLaFenetre => WINDOW.get(),
-        Fonction::Agrandissement => UPSCALES.get(),
-        Fonction::AgrandissementConsole => false,
-        Fonction::Inactivite => false,
-        Fonction::SansEtreDevant => false,
-        Fonction::Lanceur => false,
-        Fonction::PasCetteFois => false,
+        Fonction::Agrandissement | Fonction::AgrandissementConsole => UPSCALES.get(),
+        Fonction::SansEtreDevant => true,
         Fonction::Listes => true,
     }
 }

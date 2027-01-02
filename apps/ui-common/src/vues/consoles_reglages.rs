@@ -1,5 +1,6 @@
 //! Les réglages d'une console : l'image, le clavier et la souris, la manette, et la console elle-même.
 
+use kybernow_rules::upscale::Held;
 use super::consoles::{Console, back_bt, little};
 use super::dispo::{Fonction, has};
 use super::dessin_manette::{Lit, Model, drawing};
@@ -23,6 +24,8 @@ pub struct Prefs {
     pub full: bool,
     pub upscale: bool,
     pub sharp: u32,
+    /// L'agrandissement est éteint sans que la personne l'ait choisi.
+    pub held: Option<Held>,
     /// La taille de cet écran : « 2560 × 1440 ».
     pub screen: String,
     /// Les touches de chaque bouton ([`BUTTONS`]), telles qu'elles se lisent.
@@ -38,7 +41,7 @@ pub struct Prefs {
 
 impl Default for Prefs {
     fn default() -> Prefs {
-        Prefs { definition: 0, rate: 0, bitrate: 0, format: 0, full: true, upscale: true, sharp: 40, screen: String::new(), keys: Vec::new(), mouse_stick: true, sensitivity: 1.0, response: 2, tilt: 20, invert: false, rumble: 100, triggers: 100 }
+        Prefs { definition: 0, rate: 0, bitrate: 0, format: 0, full: true, upscale: true, sharp: 40, held: None, screen: String::new(), keys: Vec::new(), mouse_stick: true, sensitivity: 1.0, response: 2, tilt: 20, invert: false, rumble: 100, triggers: 100 }
     }
 }
 
@@ -161,7 +164,7 @@ fn picture(c: &Console) -> Html {
         when(has(Fonction::AgrandissementConsole), || html!(
             "<h3>{}</h3>{}{}",
             t("appliesRightAway"),
-            line(t("upscaleThePictureToThe"), &txv("games.settings.from19201080ToThis", &[("x", &p.screen)]), switch(t("upscaleThePictureToThe"), p.upscale, "agr")),
+            line(t("upscaleThePictureToThe"), &match p.held { Some(Held::Slow) => tx("session.upscaling.turnedItselfOffThisDevice").to_string(), Some(Held::Battery) => tx("session.upscaling.offOnBatteryYouCanTurn").into(), None => txv("games.settings.from19201080ToThis", &[("x", &p.screen)]) }, switch(t("upscaleThePictureToThe"), p.upscale, "agr")),
             folded(p.upscale, line(t("sharpness"), "", slider("nette", t("sharpness"), p.sharp as f32, range_of("nette"), &percent(p.sharp))))
         ))
     )

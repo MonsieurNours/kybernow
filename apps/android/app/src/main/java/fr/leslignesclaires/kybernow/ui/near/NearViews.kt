@@ -1,6 +1,7 @@
 package fr.leslignesclaires.kybernow.ui.near
 
 import android.os.SystemClock
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -181,6 +182,8 @@ private fun BoxScope.Preparing(opening: NearCenter.Opening?, form: Form, bottom:
     var shown by remember { mutableStateOf<NearCenter.Opening?>(null) }
     var name by remember { mutableStateOf("") }
     LaunchedEffect(opening) { if (opening != null) { delay(400); name = opening.name }; shown = opening }
+    // Retour annule, même avant que l'attente se montre : il quittait l'app.
+    BackHandler(opening != null, stop)
     val t = texts()
     Dialog(shown != null && opening != null, t.session("addDisplay.requestSentTo", "n" to name), stop, form, bottom = bottom, acts = listOf(JourneyAct(t.session("addDisplay.cancel"), go = stop)), dismissible = false)
 }

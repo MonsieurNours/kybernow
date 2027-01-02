@@ -11,6 +11,7 @@ import fr.leslignesclaires.kybernow.core.HostInfo
 import fr.leslignesclaires.kybernow.core.Near
 import fr.leslignesclaires.kybernow.core.NearPlace
 import fr.leslignesclaires.kybernow.core.NearWhat
+import fr.leslignesclaires.kybernow.ui.cristal.Texts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,7 +37,7 @@ class NearDesk(private val app: KyberNowApp) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val prefs = app.getSharedPreferences("near", Context.MODE_PRIVATE)
-    val center = NearCenter(scope, { prefs.getString("consents", "").orEmpty() }, { prefs.edit().putString("consents", it).apply() }, SystemClock::elapsedRealtime)
+    val center = NearCenter(scope, { prefs.getString("consents", "").orEmpty() }, { prefs.edit().putString("consents", it).apply() }, SystemClock::elapsedRealtime, silent = { Texts.of(app).games("send.isntAnsweringAnyMore", "a" to it) })
 
     private val _able = MutableStateFlow<Set<String>>(emptySet())
     /** Ceux à qui proposer cet appareil comme écran ; vide, la commande ne se montre pas. */
@@ -48,6 +49,7 @@ class NearDesk(private val app: KyberNowApp) {
         set(v) = prefs.edit().putString("place", v.id).apply()
 
     private var seen = emptyList<Seen>()
+    private val trust = Trust<Seen>(SystemClock::elapsedRealtime)
     private var screen: JSONObject? = null
     private var front = false
     private var refreshing: Job? = null
@@ -57,13 +59,16 @@ class NearDesk(private val app: KyberNowApp) {
     init {
         app.registerActivityLifecycleCallbacks(Front())
         scope.launch { app.sessions.map { it > 0 }.distinctUntilChanged().collect { soon() } }
+        // Parti de l'app, à la main ou avec son compte : il redemandera.
+        app.hosts.onGone = { it.fingerprint?.let(center::forget) }
         // Une demande frappe, comme celles d'un partage ou d'un prêt (docs/sons.md).
         scope.launch { center.request.filterNotNull().distinctUntilChanged { a, b -> a.id == b.id }.collect { app.sounds.play(UiSound.KNOCK, "near." + it.id) } }
     }
 
     /** L'accueil vient de relire ses ordinateurs ; il ne les relit plus pendant une session, et ce qu'il en a dit tient. */
     fun seen(list: List<Seen>) {
-        seen = list
+        // Une lecture ratée ne dit pas que l'ordinateur est parti : ce qui l'attend tient encore un peu.
+        seen = trust.keep(list, { it.host.id }, { it.info == null && !it.watchOnly && (!it.online || it.away) })
         _able.value = list.filter { able(it) }.map { it.host.id }.toSet()
         soon()
     }
@@ -83,7 +88,7 @@ class NearDesk(private val app: KyberNowApp) {
             NearComputer(s.host.id, s.host.name, fp, link(s) ?: return@mapNotNull null)
         }
         links.keys.filter { id -> list.none { it.id == id } }.forEach { links.remove(it)?.second?.drop() }
-        if (list.isEmpty()) return center.stop()
+        if (list.isEmpty()) return center.alone()
         center.start(list, hello())
     }
 
@@ -135,5 +140,21 @@ class NearDesk(private val app: KyberNowApp) {
         override fun onActivityPaused(a: Activity) {}
         override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}
         override fun onActivityDestroyed(a: Activity) {}
+    }
+}
+
+/**
+ * Ce qu'on savait d'un ordinateur tient [patience] après sa dernière réponse, le temps que la lecture suivante dise s'il est
+ * vraiment parti. Une réponse, même un refus, compte aussitôt ; retiré de la liste, il ne reste pas.
+ */
+internal class Trust<T>(private val now: () -> Long, private val patience: Long = 20_000) {
+    private val last = HashMap<String, Pair<T, Long>>()
+
+    fun keep(list: List<T>, id: (T) -> String, missed: (T) -> Boolean): List<T> {
+        last.keys.retainAll(list.map(id).toSet())
+        return list.map { s ->
+            if (!missed(s)) s.also { last[id(s)] = s to now() }
+            else last[id(s)]?.takeIf { now() - it.second < patience }?.first ?: s
+        }
     }
 }
