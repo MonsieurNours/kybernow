@@ -132,6 +132,8 @@ sealed class Capsule {
     data class ShareNotice(val text: String) : Capsule()
     /** Caméra de l'appareil : un refus ou un problème (le texte du cœur). */
     data class CameraNotice(val text: String) : Capsule()
+    /** « Alléger l'image » est fait. */
+    data object PictureLightened : Capsule()
     /** Hôte : un invité demande à rejoindre par le relais (« Léa demande à rejoindre »), à accepter ou à refuser dans le panneau. */
     data class ShareRequest(val name: String) : Capsule()
     /** Emprunt : le préavis de 2 min (« Fin du prêt dans 2 min : sauvegardez votre partie. ») ; [text] : celui du cœur. */

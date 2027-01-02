@@ -490,6 +490,10 @@ object Native {
     // HDR (docs/hdr.md).
     /** Le choix « HDR » changé en session (barre, menu) : l'image est relancée, [SessionListener.onHdr] suit. */
     @JvmStatic external fun sessionSetHdr(handle: Long, hdr: Boolean)
+    /** « Couper le son ici » : l'appareil se tait, l'ordinateur continue de jouer. */
+    @JvmStatic external fun sessionSetSilent(handle: Long, on: Boolean)
+    /** « Alléger l'image » : l'écran de la session refait à ce mode, pour cette session. */
+    @JvmStatic external fun sessionSetMode(handle: Long, width: Int, height: Int, refresh: Int)
     /** « Connexion directe » allumée ou éteinte pendant la session, sans arrêter l'image ; [SessionListener.onDirect] suit. */
     @JvmStatic external fun sessionSetDirect(handle: Long, on: Boolean)
     /** L'écran de l'appareil gagne ou perd le HDR, ou ses valeurs changent (`luminanceJson` : `{max, full_frame, min, sdr_white}`, nul : par défaut). */

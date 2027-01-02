@@ -927,6 +927,26 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionSetH
     })
 }
 
+/// « Couper le son ici » : l'appareil se tait, l'ordinateur continue de jouer.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionSetSilent(_: Env, _: JClass, h: jlong, on: jboolean) {
+    kybernow_core::ffi_guard!({
+        if let Some(h) = handle(h) {
+            h.session.set_silent(on != 0);
+        }
+    })
+}
+
+/// « Alléger l'image » : l'écran de la session refait à ce mode, l'image relancée.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionSetMode(_: Env, _: JClass, h: jlong, width: jint, height: jint, refresh: jint) {
+    kybernow_core::ffi_guard!({
+        if let (Some(h), true) = (handle(h), width > 0 && height > 0 && refresh > 0) {
+            h.session.set_mode(kybernow_core::console::Mode { width: width as u32, height: height as u32, refresh: refresh as u32 });
+        }
+    })
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionSetDirect(_: Env, _: JClass, h: jlong, on: jboolean) {
     kybernow_core::ffi_guard!({

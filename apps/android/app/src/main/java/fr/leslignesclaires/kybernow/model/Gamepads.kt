@@ -179,6 +179,17 @@ class Gamepads(private val context: Context) : InputManager.InputDeviceListener 
             if (!v) stopRumble()
         }
 
+    private val prefs = context.getSharedPreferences("manettes", Context.MODE_PRIVATE)
+    private val _vibrates = MutableStateFlow(prefs.getBoolean("vibrations", true))
+    /** « Vibrations » : celles que renvoient les jeux, sur toutes les manettes ; gardé sur l'appareil. L'écran de test, lui, vibre toujours. */
+    val vibrates: StateFlow<Boolean> = _vibrates
+
+    fun setVibrates(on: Boolean) {
+        _vibrates.value = on
+        prefs.edit().putBoolean("vibrations", on).apply()
+        if (!on) stopRumble()
+    }
+
     private val writer = RumbleWriter(written = { onRumbleWritten(it) }, play = ::play)
 
     /**
@@ -188,6 +199,10 @@ class Gamepads(private val context: Context) : InputManager.InputDeviceListener 
      * du fil des vibrations ([RumbleWriter]).
      */
     fun rumble(deviceId: Int, large: Int, small: Int, durationMs: Int) {
+        if (_vibrates.value) send(deviceId, large, small, durationMs)
+    }
+
+    private fun send(deviceId: Int, large: Int, small: Int, durationMs: Int) {
         if (!rumbleOn) return
         val order = RumbleOrder(large.coerceIn(0, 65535) * 255 / 65535, small.coerceIn(0, 65535) * 255 / 65535, durationMs)
         writer.post(deviceId, order, (byDevice(deviceId)?.link ?: PadLink.WIRELESS).rumbleSpacingMs)
@@ -243,7 +258,7 @@ class Gamepads(private val context: Context) : InputManager.InputDeviceListener 
             1 -> 0 to 52000
             else -> 52000 to 52000
         }
-        rumble(deviceId, l, s, 600)
+        send(deviceId, l, s, 600)
     }
 
     companion object {

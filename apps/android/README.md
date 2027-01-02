@@ -69,7 +69,7 @@ Où sont passés les éléments de l'ancienne barre et de l'ancien menu de la t�
 
 Un réglage que la session ne peut pas changer (son, définition, images par seconde, presse-papiers) est gardé, et sa ligne dit « À partir de la prochaine connexion ». « Manette vue par les jeux » change tout de suite : la manette se reconnecte un instant pour l'ordinateur.
 
-Dessinés dans la vitrine, pas encore dans l'app (`Available.kt`) : couper le son ici, agrandissement et netteté, texte net au choix, « Continuer sur… », les autres ordinateurs, « Alléger l'image », « Réessayer » pendant une coupure, raccourcis B et O.
+Dessinés dans la vitrine, pas encore dans l'app (`Available.kt`) : agrandissement et netteté, texte net au choix, « Continuer sur… », « Réessayer » pendant une coupure, raccourcis B et O.
 
 Où sont passés les anciens réglages (`ui/settings/`, une seule description pour le téléphone, la tablette, la télé et la recherche : `Setting.kt`) :
 

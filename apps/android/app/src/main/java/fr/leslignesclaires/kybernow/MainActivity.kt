@@ -732,6 +732,8 @@ class MainActivity : AppCompatActivity() {
             Handovers.Then.ACCOUNT -> signIn(KyberNowApp.instance.accounts.signInRelay(), Route.Home)
             Handovers.Then.JOURNAL -> route = Route.JournalCode
             Handovers.Then.AGAIN -> if (host != null) connect(host, r.title) else KyberNowApp.instance.ps.store.console(r.host)?.let(::playConsole)
+            // Depuis la session : l'autre ordinateur s'ouvre à la suite.
+            Handovers.Then.OPEN -> r.next?.let { KyberNowApp.instance.hosts.get(it) }?.let { h -> model.select(h.id); connect(h) }
             Handovers.Then.NOTHING -> {}
         }
     }

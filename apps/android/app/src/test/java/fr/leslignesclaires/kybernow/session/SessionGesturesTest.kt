@@ -1,0 +1,149 @@
+package fr.leslignesclaires.kybernow.session
+
+import android.app.Application
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
+import fr.leslignesclaires.kybernow.FakeCore
+import fr.leslignesclaires.kybernow.FullSession
+import fr.leslignesclaires.kybernow.afterHold
+import fr.leslignesclaires.kybernow.core.FormFactor
+import fr.leslignesclaires.kybernow.model.Gamepads
+import fr.leslignesclaires.kybernow.session.bar.Panel
+import fr.leslignesclaires.kybernow.ui.KnTheme
+import fr.leslignesclaires.kybernow.ui.KnTokens
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** En session : couper le son ici, les vibrations, alléger l'image, passer à un autre ordinateur. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = Application::class, qualifiers = "fr-w914dp-h411dp-land-xxhdpi")
+class SessionGesturesTest {
+    @get:Rule val rule = createComposeRule()
+    private val context get() = ApplicationProvider.getApplicationContext<Application>()
+    private val asked = mutableListOf<String>()
+
+    @Before fun fakeCore() = FakeCore.install()
+    @After fun realCore() = FakeCore.reset()
+
+    private fun session(guest: Boolean = false): SessionUi {
+        val inner = FullSession(context, true, false).plainHost()
+        lateinit var ui: SessionUi
+        ui = SessionUi("Atelier", false, inner.state, object : SessionActions by inner.actions {
+            override fun quit() { asked += "quitter vers ${ui.next}" }
+            override fun setSilent(on: Boolean) { ui.silent = on; asked += "silence $on" }
+            override fun setVibrates(on: Boolean) { ui.vibrates = on; asked += "vibrations $on" }
+            override fun lighten() { asked += "alléger" }
+            override fun wakeOther(id: String) { asked += "réveiller $id" }
+        }, guest = guest, computerName = "Atelier").apply { passageDone = true; settings = inner.settings; vibrates = true }
+        ui.state.share.value = null
+        ui.state.recording.value = null
+        return ui
+    }
+
+    private fun show(ui: SessionUi) { rule.setContent { KnTheme(FormFactor.PHONE, motion = false) { SessionOverlay(ui) } }; rule.waitForIdle(); afterHold() }
+    private fun open(ui: SessionUi, p: Panel) { rule.runOnIdle { ui.barOpen = true; ui.open(p) }; rule.waitForIdle(); afterHold() }
+    private fun flip(name: String) { rule.onAllNodes(hasContentDescription(name) or SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription, listOf(name))).onFirst().performScrollTo().performClick(); rule.waitForIdle() }
+
+    @Test fun le_son_se_coupe_ici_et_la_barre_le_dit() {
+        val ui = session(); show(ui); open(ui, Panel.SOUND)
+        flip("Couper le son ici")
+        assertEquals(listOf("silence true"), asked)
+        rule.runOnIdle { ui.panel = null }
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodesWithText("Son coupé", substring = true).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test fun les_vibrations_se_coupent_et_une_console_n_en_dit_rien() {
+        val ui = session(); show(ui); open(ui, Panel.CONTROLS)
+        flip("Vibrations")
+        assertEquals(listOf("vibrations false"), asked)
+        rule.runOnIdle { ui.vibrates = null }
+        rule.onNodeWithText("Vibrations").assertDoesNotExist()
+    }
+
+    @Test fun le_choix_des_vibrations_se_garde() {
+        val pads = Gamepads(context)
+        assertTrue(pads.vibrates.value)
+        pads.setVibrates(false)
+        assertFalse(pads.vibrates.value)
+        assertFalse("relu au lancement suivant", Gamepads(context).vibrates.value)
+    }
+
+    @Test fun l_image_ne_s_allege_que_si_elle_peut() {
+        val ui = session()
+        ui.state.virtualDisplay.value = true
+        fun can(w: Int, h: Int, r: Int): Boolean { ui.state.mode.value = Triple(w, h, r); return ui.canLighten() }
+        assertTrue(can(2560, 1440, 120))
+        assertTrue("plus d'images que 60", can(1920, 1080, 120))
+        assertFalse(can(1920, 1080, 60))
+        assertFalse(can(1280, 720, 60))
+        ui.state.virtualDisplay.value = false
+        assertFalse("le vrai écran de l'ordinateur ne change pas", can(2560, 1440, 120))
+        ui.state.virtualDisplay.value = true
+        ui.lightened = true
+        assertFalse("une fois par session", can(2560, 1440, 120))
+        assertFalse(session(guest = true).also { it.state.mode.value = Triple(3840, 2160, 60) }.canLighten())
+    }
+
+    @Test fun l_avis_du_reseau_propose_d_alleger() {
+        val ui = session()
+        ui.state.mode.value = Triple(2560, 1440, 120); ui.state.virtualDisplay.value = true
+        show(ui)
+        rule.runOnIdle { ui.state.capsule.value = Capsule.Weak(55, 24) }
+        rule.waitForIdle(); afterHold()
+        rule.onNodeWithText("Alléger l’image").performClick()
+        assertEquals(listOf("alléger"), asked)
+        rule.runOnIdle { ui.lightened = true }
+        rule.onNodeWithText("Alléger l’image").assertDoesNotExist()
+        rule.onNodeWithText("Voir pourquoi").assertExists()
+    }
+
+    private fun others(ui: SessionUi) { ui.others = listOf(Other("Studio", true, KnTokens.Tint.Glacier, "s"), Other("Grenier", false, KnTokens.Tint.Spectre, "g"), Other("Cave", false, KnTokens.Tint.Spectre, "c", wakes = false)) }
+
+    @Test fun un_autre_ordinateur_s_ouvre_ou_se_reveille() {
+        val ui = session().also(::others); show(ui); open(ui, Panel.COMPUTER)
+        rule.onNode(hasContentDescription("Réveiller, Grenier") and hasClickAction()).performScrollTo().performClick()
+        // Sans adresse MAC : rien à proposer.
+        rule.onNode(hasContentDescription("Réveiller, Cave")).assertDoesNotExist()
+        rule.onNode(hasContentDescription("Ouvrir, Studio") and hasClickAction()).performScrollTo().performClick()
+        assertEquals(listOf("réveiller g", "quitter vers s"), asked)
+        rule.runOnIdle { ui.others = listOf(Other("Grenier", false, KnTokens.Tint.Spectre, "g", waking = true)) }
+        rule.onNodeWithText("Réveil de l’ordinateur…").assertExists()
+    }
+
+    @Test fun rester_oublie_l_ordinateur_qui_devait_suivre() {
+        val ui = session().also(::others)
+        ui.state.recording.value = FullSession(context, true, false).state.recording.value
+        show(ui)
+        rule.runOnIdle { ui.goTo("s") }
+        rule.waitForIdle(); afterHold()
+        assertTrue("l'enregistrement s'arrêterait : la question d'abord", asked.isEmpty() && ui.leaveAsk)
+        rule.onNodeWithText("Rester").performClick()
+        rule.waitForIdle()
+        assertNull(ui.next)
+        rule.runOnIdle { ui.goTo("s") }
+        rule.waitForIdle(); afterHold()
+        rule.onNodeWithText("Se déconnecter").performClick()
+        assertEquals(listOf("quitter vers s"), asked)
+    }
+}

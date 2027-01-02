@@ -144,7 +144,7 @@ private fun pictureState(ui: SessionUi): String {
 private fun soundState(ui: SessionUi): String {
     val t = texts()
     val a by ui.state.audioOutput.collectAsState()
-    if (ui.console?.muted == true) return t.session("common.soundOff")
+    if (ui.console?.muted == true || ui.silent) return t.session("common.soundOff")
     return when (a?.first) { null -> ""; 6 -> "5.1"; 8 -> "7.1"; else -> t.session("channels.stereo") }
 }
 
@@ -221,7 +221,7 @@ private fun PanelBody(ui: SessionUi, p: Panel) = when (p) {
 @Composable
 internal fun hasComputer(ui: SessionUi): Boolean {
     val displays by ui.state.displays.collectAsState()
-    return ui.console == null && !ui.borrower && if (ui.guest) ui.watch?.screens?.isNotEmpty() == true else displays.isNotEmpty() || Available.handoff || Available.otherComputers
+    return ui.console == null && !ui.borrower && if (ui.guest) ui.watch?.screens?.isNotEmpty() == true else displays.isNotEmpty() || Available.handoff || ui.others.isNotEmpty()
 }
 
 // Au toucher : le tiroir

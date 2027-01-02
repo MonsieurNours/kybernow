@@ -41,6 +41,7 @@ import fr.leslignesclaires.kybernow.model.Announced
 import fr.leslignesclaires.kybernow.model.BorrowedComputer
 import fr.leslignesclaires.kybernow.ui.lend.Borrowing
 import fr.leslignesclaires.kybernow.model.Host
+import fr.leslignesclaires.kybernow.ui.home.tint
 import fr.leslignesclaires.kybernow.model.Profile
 import fr.leslignesclaires.kybernow.R
 import fr.leslignesclaires.kybernow.core.AutotestListener
@@ -541,6 +542,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        kn.peers = null
         closeAutoTest()
         super.onCleared()
     }
@@ -1043,6 +1045,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             _waking.value = _waking.value - id
             // Le temps d'un réveil, on regarde ailleurs : un avis bref dit que l'ordinateur est là.
         }
+    }
+
+    // Après `_waking` : lus dès la première session.
+    init {
+        kn.peers = fr.leslignesclaires.kybernow.Peers(
+            combine(store.hosts, _status, _waking, kn.accounts.accounts, kn.accounts.computers) { hosts, status, waking, _, _ ->
+                val watchOnly = kn.accounts.watchRights(hosts)
+                hosts.filter { watchOnly[it.id] != true }.map { h -> fr.leslignesclaires.kybernow.Peer(h.id, h.name, h.tint(), status[h.id]?.online == true, h.id in waking, h.wakeTargets.isNotEmpty()) }
+            },
+            ::wake, { but -> hosts.value.filter { it.id != but }.forEach { poll(it) } },
+        )
     }
 
     private suspend fun fetchPreview(h: Host, password: String) {
