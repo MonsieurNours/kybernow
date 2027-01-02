@@ -63,7 +63,7 @@ import kotlin.math.roundToInt
 /** Ce que l'accueil demande. */
 class StageActions(
     val go: (Int) -> Unit = {}, val profile: (Int) -> Unit = {}, val account: () -> Unit = {}, val settings: () -> Unit = {},
-    val add: () -> Unit = {}, val join: () -> Unit = {}, val scan: () -> Unit = {}, val display: () -> Unit = {}, val more: () -> Unit = {}, val shelf: ShelfActions = ShelfActions(),
+    val add: () -> Unit = {}, val join: () -> Unit = {}, val scan: () -> Unit = {}, /** Nul : aucun ordinateur ne sait s'en servir, la commande ne se montre pas. */ val display: (() -> Unit)? = null, val more: () -> Unit = {}, val shelf: ShelfActions = ShelfActions(),
 )
 
 /** Les barres du système, en points : l'accueil passe dessous, ses commandes non. */
@@ -259,7 +259,7 @@ private fun Bottom(a: StageActions) {
         add(Entry("ajout", Icons.plus, t.link("tel.add"), t.link("phone.home.add"), a.add))
         add(Entry("joindre", Icons.code, t.link("tel.join"), t.link("phone.home.join"), a.join))
         add(Entry("scan", Icons.scan, t.link("tel.scan"), t.link("phone.home.scan"), a.scan))
-        if (Available.extraDisplay) add(Entry("ecran", Icons.ecranplus, t.link("titles.useAsDisplay.court"), t.link("titles.useAsDisplay.menu"), a.display))
+        if (a.display != null || Available.everything) add(Entry("ecran", Icons.ecranplus, t.link("titles.useAsDisplay.court"), t.link("titles.useAsDisplay.menu"), a.display ?: {}))
     }
     Row(Modifier.drawBehind { val w = 1.dp.toPx(); drawLine(p.line, Offset(0f, w / 2), Offset(size.width, w / 2), w) }.padding(top = 5.dp)) {
         for (e in all) Pressable(e.go, Modifier.weight(1f).command(e.key), label = e.said, focus = FocusLook(gap = (-3).dp)) { s ->

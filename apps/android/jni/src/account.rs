@@ -365,7 +365,7 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_consoleNewA
         let route = optional(&mut env, &route).and_then(|r| serde_json::from_str::<RelayRoute>(&r).ok());
         let Ok(params) = serde_json::from_str::<AccessParams>(&access) else { return 0 };
         let console = Console::account(&host, port as u16, account::StationAccess::new(params), pinned).with_relay(route);
-        Box::into_raw(Box::new(console)) as jlong
+        crate::exports::hand_over(console)
     })
 }
 
