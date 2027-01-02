@@ -55,11 +55,9 @@ Les écrans de l'iPad qui viennent du Mac (accueil, réglages) ne sont pas dans 
 | 1 | Les jeux de votre ordinateur sur la télé du salon. | `tv.accueil.titres` | oui |
 | 2 | L'image en 4K et en HDR, le son en 5.1 ou 7.1. | `session.tele.pan.stats` | oui |
 | 3 | Jusqu'à quatre manettes, pour jouer à plusieurs. | `manettes.quatre` | oui |
-| 4 | Ajoutez votre ordinateur sans rien taper. | `ajouter.tele.a2` | attendre le nouvel écran |
-| 5 | Réglez l'image et le son de chaque ordinateur. | `tvset.image` | attendre les nouveaux réglages |
+| 4 | Ajoutez votre ordinateur sans rien taper. | `ajouter.tele.a2` | oui |
+| 5 | Réglez l'image et le son de chaque ordinateur. | `tvset.image` | oui |
 | 6 | La télécommande sert aussi de souris. | `session.tele.image` | non, si seule l'image de l'ordinateur se voit |
-
-Les captures 4 et 5 restent vraies si la suite de l'app Apple TV n'arrive pas avant la sortie.
 
 ### Google Play
 

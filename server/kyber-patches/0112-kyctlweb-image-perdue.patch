@@ -1,0 +1,735 @@
+diff --git a/kyclient/src/enums.rs b/kyclient/src/enums.rs
+--- a/kyclient/src/enums.rs
++++ b/kyclient/src/enums.rs
+@@ -132,6 +132,8 @@
+ 
+     /// KyberNow: ask the host for a keyframe (the decoder lost a reference).
+     RequestKeyframe,
++    /// KyberNow (0112): a frame is missing, the decoder goes on without it.
++    RequestKeyframeForLoss,
+     SetBitrate {
+         bitrate: u32,
+     },
+diff --git a/kyclient/src/keyframe_pace.rs b/kyclient/src/keyframe_pace.rs
+--- a/kyclient/src/keyframe_pace.rs
++++ b/kyclient/src/keyframe_pace.rs
+@@ -0,0 +1,119 @@
++// KyberNow (server/kyber-patches/0112): the keyframes a share guest asks for.
++//
++// A guest usually reads the host's own picture: each keyframe weighs on the
++// host and on every other guest, and the Station takes three requests within
++// ten seconds for a device that falls behind, and encodes a picture apart for
++// it. So a guest asks every two seconds at most, as in the apps.
++
++use crate::AuthCredentials;
++
++const GUEST_SPACING_MS: f64 = 2_000.0;
++
++/// When the last keyframe was (or will be) asked for, in ms.
++#[derive(Debug, Default)]
++pub(crate) struct KeyframePace(Option<f64>);
++
++impl KeyframePace {
++    /// A frame is missing: in how long to ask for a keyframe. `None`: a
++    /// request already put off serves this one too.
++    pub(crate) fn wait_ms(&mut self, guest: bool, now_ms: f64) -> Option<f64> {
++        let at = match self.0 {
++            Some(last) if guest && last > now_ms && last - now_ms <= GUEST_SPACING_MS => return None,
++            // A clock that went back holds no request back.
++            Some(last) if guest && last <= now_ms => (last + GUEST_SPACING_MS).max(now_ms),
++            _ => now_ms,
++        };
++        self.0 = Some(at);
++        Some(at - now_ms)
++    }
++
++    /// The decoder is stopped until a keyframe, and gives up after three
++    /// seconds: its request leaves at once, a guest's too.
++    pub(crate) fn urgent(&mut self, now_ms: f64) {
++        self.0 = Some(self.0.filter(|last| *last - now_ms <= GUEST_SPACING_MS).map_or(now_ms, |last| last.max(now_ms)));
++    }
++}
++
++/// Whether these credentials are those of a KyberNow Share guest: only their
++/// token carries a role (`kn_role`, 0019). It is read, not checked.
++pub(crate) fn is_guest(credentials: &AuthCredentials) -> bool {
++    match credentials {
++        AuthCredentials::Jwt { token } => {
++            token.split('.').nth(1).is_some_and(|claims| base64url(claims).windows(9).any(|w| w == b"\"kn_role\""))
++        }
++        _ => false,
++    }
++}
++
++/// What precedes the first character that is not base64url.
++fn base64url(text: &str) -> Vec<u8> {
++    let (mut out, mut bits, mut n) = (Vec::with_capacity(text.len() * 3 / 4), 0u32, 0);
++    for c in text.bytes() {
++        let v = match c {
++            b'A'..=b'Z' => c - b'A',
++            b'a'..=b'z' => c - b'a' + 26,
++            b'0'..=b'9' => c - b'0' + 52,
++            b'-' => 62,
++            b'_' => 63,
++            _ => break,
++        };
++        bits = bits << 6 | u32::from(v);
++        n += 6;
++        if n >= 8 {
++            n -= 8;
++            out.push((bits >> n) as u8);
++        }
++    }
++    out
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn jwt(claims: &str) -> AuthCredentials {
++        AuthCredentials::Jwt { token: format!("eyJhbGciOiJIUzI1NiJ9.{claims}.c2ln") }
++    }
++
++    #[test]
++    fn a_guest_is_known_by_the_role_of_its_token() {
++        // {"aud":"kyber","sub":"kn-guest-1","kn_role":"spectator"}
++        assert!(is_guest(&jwt("eyJhdWQiOiJreWJlciIsInN1YiI6ImtuLWd1ZXN0LTEiLCJrbl9yb2xlIjoic3BlY3RhdG9yIn0")));
++        // {"aud":"kyber","sub":"kybernow"}
++        assert!(!is_guest(&jwt("eyJhdWQiOiJreWJlciIsInN1YiI6Imt5YmVybm93In0")));
++        for token in ["", ".", "a.b", "a.!!.c"] {
++            assert!(!is_guest(&AuthCredentials::Jwt { token: token.into() }));
++        }
++    }
++
++    #[test]
++    fn a_guest_asks_every_two_seconds_the_host_at_once() {
++        let mut pace = KeyframePace::default();
++        assert_eq!(pace.wait_ms(true, 1_000.0), Some(0.0));
++        assert_eq!(pace.wait_ms(true, 1_300.0), Some(1_700.0), "put off");
++        assert_eq!(pace.wait_ms(true, 2_300.0), None, "the one put off serves it");
++        assert_eq!(pace.wait_ms(true, 3_500.0), Some(1_500.0));
++        assert_eq!(pace.wait_ms(true, 9_000.0), Some(0.0));
++        assert_eq!(pace.wait_ms(true, 2_000.0), Some(0.0), "the clock went back");
++        let mut pace = KeyframePace::default();
++        for now in [0.0, 300.0, 900.0] {
++            assert_eq!(pace.wait_ms(false, now), Some(0.0));
++        }
++    }
++
++    #[test]
++    fn a_stopped_decoder_does_not_wait_and_the_next_loss_counts_it() {
++        // A frame is missing, then the decoder fails 100 ms later.
++        let mut pace = KeyframePace::default();
++        assert_eq!(pace.wait_ms(true, 0.0), Some(0.0));
++        pace.urgent(100.0);
++        assert_eq!(pace.wait_ms(true, 300.0), Some(1_800.0));
++        // The same, with a request already put off: it is not forgotten.
++        pace.urgent(400.0);
++        assert_eq!(pace.wait_ms(true, 500.0), None);
++        assert_eq!(pace.wait_ms(true, 2_200.0), Some(1_900.0));
++        // The clock went back.
++        pace.urgent(-50_000.0);
++        assert_eq!(pace.wait_ms(true, -49_000.0), Some(1_000.0));
++    }
++}
+diff --git a/kyclient/src/lib.rs b/kyclient/src/lib.rs
+--- a/kyclient/src/lib.rs
++++ b/kyclient/src/lib.rs
+@@ -26,6 +26,8 @@
+ pub mod event_manager;
+ mod host_events;
+ mod host_service;
++#[cfg(target_family = "wasm")]
++mod keyframe_pace;
+ pub(crate) mod http;
+ mod message_bus;
+ pub mod metrics;
+@@ -250,6 +252,9 @@
+     metrics: Option<MetricsProducer>,
+     /// KyberNow: a keyframe request is being sent (see `Message::RequestKeyframe`).
+     keyframe_in_flight: Arc<std::sync::atomic::AtomicBool>,
++    /// KyberNow (0112): a guest's requests are spaced out.
++    #[cfg(target_family = "wasm")]
++    keyframe_pace: keyframe_pace::KeyframePace,
+ 
+     state: Arc<Mutex<State>>,
+     reconnection_state: ReconnectionState,
+@@ -310,6 +315,8 @@
+             message_sender,
+             metrics,
+             keyframe_in_flight: Arc::new(std::sync::atomic::AtomicBool::new(false)),
++            #[cfg(target_family = "wasm")]
++            keyframe_pace: Default::default(),
+             state,
+             reconnection_state: ReconnectionState::new(auto_reconnection),
+ 
+@@ -833,25 +840,18 @@
+                 // guest on the host's picture may be spaced out: log it,
+                 // never stop the main loop for it. The request runs off the
+                 // main loop, bounded to a second and one at a time.
+-                use std::sync::atomic::Ordering::SeqCst;
+-                if !self.keyframe_in_flight.swap(true, SeqCst) {
+-                    let http_client = self.http_client.clone();
+-                    let in_flight = self.keyframe_in_flight.clone();
+-                    runtime::spawn(async move {
+-                        let request = host_service::force_idr(&http_client);
+-                        let deadline = runtime::sleep(Duration::from_secs(1));
+-                        futures::pin_mut!(request, deadline);
+-                        match futures::future::select(request, deadline).await {
+-                            futures::future::Either::Left((Ok(()), _)) => {}
+-                            futures::future::Either::Left((Err(err), _)) => {
+-                                warn!("Keyframe request failed: {err:?}");
+-                            }
+-                            futures::future::Either::Right(_) => {
+-                                warn!("Keyframe request not answered within 1 s");
+-                            }
+-                        }
+-                        in_flight.store(false, SeqCst);
+-                    });
++                #[cfg(target_family = "wasm")]
++                self.keyframe_pace.urgent(js_sys::Date::now());
++                self.send_keyframe_request(Duration::ZERO);
++            }
++            // KyberNow (0112): a guest's are spaced out.
++            Message::RequestKeyframeForLoss => {
++                #[cfg(target_family = "wasm")]
++                if let Some(wait) = self.keyframe_pace.wait_ms(
++                    keyframe_pace::is_guest(&self.conn_params.credentials),
++                    js_sys::Date::now(),
++                ) {
++                    self.send_keyframe_request(Duration::from_millis(wait as u64));
+                 }
+             }
+             Message::BitrateChanged { bitrate } => self.bitrate_changed(bitrate)?,
+@@ -1002,6 +1002,35 @@
+         }
+ 
+         Ok(())
++    }
++
++    /// KyberNow: `POST /force_idr` in `wait`, off the main loop, one at a
++    /// time: one put off holds no other back.
++    fn send_keyframe_request(&self, wait: Duration) {
++        use std::sync::atomic::Ordering::SeqCst;
++        let http_client = self.http_client.clone();
++        let in_flight = self.keyframe_in_flight.clone();
++        runtime::spawn(async move {
++            if !wait.is_zero() {
++                runtime::sleep(wait).await;
++            }
++            if in_flight.swap(true, SeqCst) {
++                return;
++            }
++            let request = host_service::force_idr(&http_client);
++            let deadline = runtime::sleep(Duration::from_secs(1));
++            futures::pin_mut!(request, deadline);
++            match futures::future::select(request, deadline).await {
++                futures::future::Either::Left((Ok(()), _)) => {}
++                futures::future::Either::Left((Err(err), _)) => {
++                    warn!("Keyframe request failed: {err:?}");
++                }
++                futures::future::Either::Right(_) => {
++                    warn!("Keyframe request not answered within 1 s");
++                }
++            }
++            in_flight.store(false, SeqCst);
++        });
+     }
+ 
+     fn bitrate_changed(&self, bitrate: u32) -> Result<()> {
+diff --git a/kyclient/src/platform/web/message.rs b/kyclient/src/platform/web/message.rs
+--- a/kyclient/src/platform/web/message.rs
++++ b/kyclient/src/platform/web/message.rs
+@@ -80,6 +80,9 @@
+             VideoPlayerEvent::KeyframeNeeded => {
+                 self.send(Message::RequestKeyframe);
+             }
++            VideoPlayerEvent::KeyframeWanted => {
++                self.send(Message::RequestKeyframeForLoss);
++            }
+             VideoPlayerEvent::DecoderError => {
+                 self.send(Message::VideoDecodeError);
+             }
+diff --git a/kywebplayer/src/video/decoder.rs b/kywebplayer/src/video/decoder.rs
+--- a/kywebplayer/src/video/decoder.rs
++++ b/kywebplayer/src/video/decoder.rs
+@@ -69,6 +69,8 @@
+     keyframe_since_reset: bool,
+     /// When a keyframe was last asked for, until the next keyframe.
+     keyframe_requested_at: Option<u64>,
++    /// KyberNow (0112): the frames lost on the way.
++    gap: super::gap::Gap,
+     /// Reception dates of the frames handed to the decoder, read back by the
+     /// output callback in the same order.
+     recv_dates: Rc<RefCell<VecDeque<i64>>>,
+@@ -128,6 +130,7 @@
+             recovering_since: None,
+             keyframe_since_reset: false,
+             keyframe_requested_at: None,
++            gap: Default::default(),
+             recv_dates: cbs.recv_dates,
+             kymux_codec,
+             force_software_decoding,
+@@ -215,6 +218,7 @@
+             self.pending_config = Some(data.clone());
+         }
+         self.waiting_keyframe = true;
++        self.gap.reset();
+         let now = Instant::now().raw_us();
+         self.recovering_since.get_or_insert(now);
+         self.keyframe_since_reset = false;
+@@ -226,6 +230,11 @@
+         Ok(())
+     }
+ 
++    /// KyberNow (0112): the transport gave up on a frame, before the next one.
++    pub fn missing_frame(&mut self) {
++        self.gap.missing();
++    }
++
+     /// Asks the host for a keyframe (through kyclient), at most once every
+     /// `KEYFRAME_RETRY_US`: the previous request may have been lost, refused,
+     /// or its keyframe dropped on the way.
+@@ -321,6 +330,7 @@
+             self.pending_config = Some(data.clone());
+             self.config = Some((decoder_config, data));
+             self.waiting_keyframe = true;
++            self.gap.reset();
+             Ok(false)
+         } else {
+             let header = &packet.header;
+@@ -350,6 +360,19 @@
+                 if self.recovering_since.take().is_some() {
+                     info!("Video decoder restarted");
+                 }
++            }
++
++            // KyberNow (0112): a frame is missing, and the browser may decode
++            // the next ones without an error, on a wrong reference. It goes
++            // on, and a keyframe is asked for until the picture is whole.
++            let hevc = self.kymux_codec == packet::CODEC_H265;
++            let mark = (hevc || self.kymux_codec == packet::CODEC_H264)
++                .then(|| packet.data.subarray(0, super::gap::PREFIX).to_vec())
++                .and_then(|start| super::gap::mark(&start, hevc));
++            let now = Instant::now().raw_us();
++            if self.gap.damaged(mark, header.is_key, header.pts) && self.gap.asks(now) {
++                info!("Video frame missing: asking for a keyframe");
++                self.listener.on_event(VideoPlayerEvent::KeyframeWanted);
+             }
+ 
+             let type_ = if header.is_key {
+diff --git a/kywebplayer/src/video/gap.rs b/kywebplayer/src/video/gap.rs
+--- a/kywebplayer/src/video/gap.rs
++++ b/kywebplayer/src/video/gap.rs
+@@ -0,0 +1,372 @@
++// KyberNow (server/kyber-patches/0112): the frames lost on the way.
++//
++// Each HEVC or H.264 frame of a KyberNow Station carries its number, in an
++// SEI before its first slice (0060, docs/reprise-apres-perte.md). A browser
++// may decode a frame whose reference is missing without any error: the
++// picture then stays damaged until the next keyframe, which may never come.
++// A jump in the numbers tells the loss, and the decoder asks for a keyframe.
++// The transport tells it too (`missing`), for the frames without a number:
++// AV1, the libavconv engine of the Linux Station. Nothing here stops the
++// decoding: a damaged picture is better than a frozen one.
++
++const UUID: &[u8; 16] = b"KyberNow:reprise";
++
++/// What is read of a frame: its mark comes before the first slice.
++pub(crate) const PREFIX: u32 = 512;
++
++/// Between two requests for the same loss, in µs: a keyframe is heavy, on a
++/// network that already has too little room.
++const RETRY_US: u64 = 1_000_000;
++/// Between two requests when the picture was whole in between: another loss.
++/// Twice as long each time they follow one another, up to `RETRY_US`.
++const AGAIN_US: u64 = 300_000;
++/// Without a request for this long, the losses no longer follow one another.
++const CALM_US: u64 = 3_000_000;
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(crate) struct Mark {
++    number: u32,
++    /// A repair: the frame depends on nothing newer than this pts.
++    bound: Option<u64>,
++}
++
++/// The mark of an AnnexB frame, or of its first bytes.
++pub(crate) fn mark(data: &[u8], hevc: bool) -> Option<Mark> {
++    let mut at = next_start(data, 0)?;
++    loop {
++        let first = *data.get(at)?;
++        let (slice, sei, header) = if hevc {
++            let kind = (first >> 1) & 0x3f;
++            (kind < 32, kind == 39, 2)
++        } else {
++            let kind = first & 0x1f;
++            ((1..=5).contains(&kind), kind == 6, 1)
++        };
++        if slice {
++            return None;
++        }
++        let next = next_start(data, at);
++        if sei {
++            let end = next.map_or(data.len(), |n| n - 3);
++            if let Some(mark) = data.get(at + header..end).and_then(|unit| sei_mark(&unescape(unit))) {
++                return Some(mark);
++            }
++        }
++        at = next?;
++    }
++}
++
++/// The first byte after the next start code.
++fn next_start(data: &[u8], from: usize) -> Option<usize> {
++    data.get(from..)?.windows(3).position(|w| w == [0, 0, 1]).map(|i| from + i + 3)
++}
++
++/// Without the emulation prevention bytes.
++fn unescape(unit: &[u8]) -> Vec<u8> {
++    let (mut out, mut zeros) = (Vec::with_capacity(unit.len()), 0);
++    for &b in unit {
++        if zeros >= 2 && b == 3 {
++            zeros = 0;
++            continue;
++        }
++        zeros = if b == 0 { zeros + 1 } else { 0 };
++        out.push(b);
++    }
++    out
++}
++
++fn sei_mark(rbsp: &[u8]) -> Option<Mark> {
++    let mut i = 0;
++    let number = |i: &mut usize| {
++        let mut n = 0usize;
++        loop {
++            let b = *rbsp.get(*i)?;
++            *i += 1;
++            n += b as usize;
++            if b != 0xff {
++                return Some(n);
++            }
++        }
++    };
++    while i < rbsp.len() && rbsp[i] != 0x80 {
++        let kind = number(&mut i)?;
++        let size = number(&mut i)?;
++        let payload = rbsp.get(i..i.checked_add(size)?)?;
++        if kind == 5 && size >= 20 && &payload[..16] == UUID {
++            return Some(Mark {
++                number: u32::from_be_bytes(payload[16..20].try_into().ok()?),
++                bound: payload.get(20..28).and_then(|b| b.try_into().ok()).map(u64::from_be_bytes),
++            });
++        }
++        i += size;
++    }
++    None
++}
++
++/// Follows the frames handed to the decoder.
++#[derive(Debug, Default)]
++pub(crate) struct Gap {
++    /// The number of the last frame handed, if it has one.
++    number: Option<u32>,
++    /// The pts of the last frame handed.
++    pts: Option<u64>,
++    /// A frame is missing since: the pts of the last one before it.
++    intact: Option<u64>,
++    asked: Option<Asked>,
++}
++
++/// The last request for a keyframe.
++#[derive(Clone, Copy, Debug)]
++struct Asked {
++    at: u64,
++    /// The picture was whole since.
++    whole: bool,
++    /// Then, the next request waits this long.
++    again: u64,
++}
++
++impl Gap {
++    /// A new configuration or decoder: a keyframe comes first.
++    pub(crate) fn reset(&mut self) {
++        *self = Self { asked: self.asked.map(|a| Asked { whole: true, ..a }), ..Self::default() };
++    }
++
++    /// The picture is damaged: whether to ask for a keyframe now.
++    pub(crate) fn asks(&mut self, now_us: u64) -> bool {
++        let mut again = AGAIN_US;
++        if let Some(last) = self.asked {
++            let since = now_us.saturating_sub(last.at);
++            if since < if last.whole { last.again } else { RETRY_US } {
++                return false;
++            }
++            if since < CALM_US {
++                again = (last.again * 2).min(RETRY_US);
++            }
++        }
++        self.asked = Some(Asked { at: now_us, whole: false, again });
++        true
++    }
++
++    /// The transport gave up on a frame. Before any frame, a keyframe is
++    /// waited for anyway.
++    pub(crate) fn missing(&mut self) {
++        self.intact = self.intact.or(self.pts);
++    }
++
++    /// A frame goes to the decoder. Whether the picture is damaged, until a
++    /// keyframe or a frame that repairs it.
++    pub(crate) fn damaged(&mut self, mark: Option<Mark>, key: bool, pts: u64) -> bool {
++        if key {
++            self.reset();
++        } else if let Some(mark) = mark {
++            if self.number.is_some_and(|n| mark.number != n.wrapping_add(1)) {
++                self.missing();
++            }
++            // The Station's own repair names only frames from before the loss.
++            if let (Some(bound), Some(intact)) = (mark.bound, self.intact)
++                && bound <= intact
++            {
++                self.intact = None;
++                self.asked = self.asked.map(|a| Asked { whole: true, ..a });
++            }
++        }
++        self.number = mark.map(|m| m.number).or(self.number);
++        self.pts = Some(pts);
++        self.intact.is_some()
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    /// A frame as the Station sends it: its SEI, then a slice.
++    fn frame(hevc: bool, number: u32, bound: Option<u64>) -> Vec<u8> {
++        let mut payload = UUID.to_vec();
++        payload.extend(number.to_be_bytes());
++        payload.extend(bound.map(|b| b.to_be_bytes().to_vec()).unwrap_or_default());
++        let mut rbsp = vec![5, payload.len() as u8];
++        rbsp.extend(payload);
++        rbsp.push(0x80);
++        let mut out = if hevc { vec![0, 0, 0, 1, 39 << 1, 1] } else { vec![0, 0, 0, 1, 6] };
++        let mut zeros = 0;
++        for b in rbsp {
++            if zeros >= 2 && b <= 3 {
++                out.push(3);
++                zeros = 0;
++            }
++            zeros = if b == 0 { zeros + 1 } else { 0 };
++            out.push(b);
++        }
++        out.extend(if hevc { vec![0, 0, 1, 1 << 1, 1, 0xaa] } else { vec![0, 0, 1, 0x41, 0xaa] });
++        out
++    }
++
++    #[test]
++    fn the_mark_is_read_in_h264_and_hevc() {
++        for hevc in [false, true] {
++            for (number, bound) in [(0, None), (1, Some(0)), (258, None), (u32::MAX, Some(1 << 40))] {
++                let f = frame(hevc, number, bound);
++                assert_eq!(mark(&f, hevc), Some(Mark { number, bound }), "{hevc} {number}");
++                // Cut anywhere: no mark rather than a wrong one, never a panic.
++                for end in 0..f.len() {
++                    let cut = mark(&f[..end], hevc);
++                    assert!(cut.is_none() || cut.unwrap().number == number, "{hevc} {number} {end}");
++                }
++            }
++        }
++    }
++
++    #[test]
++    fn no_mark_in_the_slice_nor_in_other_messages() {
++        let mut slice_first = vec![0, 0, 1, 0x41];
++        slice_first.extend(frame(false, 7, None));
++        assert_eq!(mark(&slice_first, false), None);
++        // Another message before it is skipped.
++        let mut other = vec![0, 0, 1, 6, 1, 2, 9, 9, 0x80];
++        other.extend(frame(false, 7, None));
++        assert_eq!(mark(&other, false).map(|m| m.number), Some(7));
++        for data in [&[][..], &[0, 0, 1], &[0, 0, 1, 6], &[0, 0, 1, 6, 0xff, 0xff], &[0, 0, 1, 6, 5, 200, 1]] {
++            assert_eq!(mark(data, false), None);
++        }
++    }
++
++    fn m(number: u32, bound: Option<u64>) -> Option<Mark> {
++        Some(Mark { number, bound })
++    }
++
++    #[test]
++    fn a_hole_damages_until_a_keyframe() {
++        let mut g = Gap::default();
++        assert!(!g.damaged(m(1, None), true, 10));
++        assert!(!g.damaged(m(2, None), false, 20));
++        assert!(g.damaged(m(4, None), false, 40), "3 is missing");
++        assert!(g.damaged(m(5, None), false, 50), "and nothing repaired it");
++        assert!(!g.damaged(m(6, None), true, 60), "the keyframe does");
++        assert!(!g.damaged(m(7, None), false, 70));
++        // Lost just before a keyframe: nothing to ask for.
++        assert!(!g.damaged(m(9, None), true, 90));
++    }
++
++    #[test]
++    fn the_stations_repair_counts_only_from_before_the_loss() {
++        let mut g = Gap::default();
++        g.damaged(m(1, None), true, 10);
++        g.damaged(m(2, None), false, 20);
++        assert!(!g.damaged(m(5, Some(20)), false, 50), "the repair comes right after the hole");
++        assert!(g.damaged(m(7, None), false, 70));
++        assert!(g.damaged(m(8, Some(70)), false, 80), "it names a frame from after the loss");
++        assert!(!g.damaged(m(9, Some(50)), false, 90));
++    }
++
++    #[test]
++    fn a_second_hole_does_not_move_the_reference() {
++        let mut g = Gap::default();
++        g.damaged(m(1, None), true, 10);
++        g.damaged(m(2, None), false, 20);
++        assert!(g.damaged(m(4, None), false, 40));
++        assert!(g.damaged(m(6, None), false, 60));
++        // Meant for another device of a shared encoder: 40 was already damaged.
++        assert!(g.damaged(m(7, Some(40)), false, 70));
++        assert!(!g.damaged(m(8, Some(20)), false, 80));
++    }
++
++    #[test]
++    fn a_number_that_goes_back_is_a_hole_except_on_a_keyframe() {
++        let mut g = Gap::default();
++        g.damaged(m(50, None), true, 10);
++        assert!(g.damaged(m(50, None), false, 20));
++        assert!(!g.damaged(m(3, None), true, 30), "a keyframe starts from its own number");
++        assert!(!g.damaged(m(4, None), false, 40));
++        assert!(g.damaged(m(2, None), false, 50));
++    }
++
++    #[test]
++    fn numbers_wrap_and_frames_without_one_change_nothing() {
++        let mut g = Gap::default();
++        g.damaged(m(u32::MAX, None), true, 10);
++        assert!(!g.damaged(m(0, None), false, 20));
++        let mut g = Gap::default();
++        for pts in 0..5 {
++            assert!(!g.damaged(None, pts == 0, pts));
++        }
++        // The first number seen is a start, not a hole.
++        assert!(!g.damaged(m(40, None), false, 6));
++        g.damaged(m(42, None), false, 7);
++        g.reset();
++        assert!(!g.damaged(m(90, None), false, 8));
++    }
++
++    #[test]
++    fn the_transport_tells_the_loss_of_frames_without_a_number() {
++        let mut g = Gap::default();
++        g.missing();
++        assert!(!g.damaged(None, true, 10), "before the first keyframe");
++        assert!(!g.damaged(None, false, 20));
++        g.missing();
++        assert!(g.damaged(None, false, 40));
++        assert!(g.damaged(None, false, 50));
++        assert!(!g.damaged(None, true, 60));
++        assert!(!g.damaged(None, false, 70));
++        // The keyframe itself is lost.
++        g.missing();
++        assert!(g.damaged(None, false, 90));
++        // Lost just before a keyframe: nothing to ask for.
++        g.missing();
++        assert!(!g.damaged(None, true, 110));
++    }
++
++    #[test]
++    fn a_loss_told_twice_is_repaired_once() {
++        let mut g = Gap::default();
++        g.damaged(m(1, None), true, 10);
++        g.damaged(m(2, None), false, 20);
++        g.missing();
++        assert!(!g.damaged(m(4, Some(20)), false, 40), "the repair comes right after the hole");
++        g.missing();
++        assert!(g.damaged(m(6, None), false, 60));
++        assert!(g.damaged(m(7, Some(60)), false, 70), "it names a frame from after the loss");
++        assert!(!g.damaged(m(8, Some(40)), false, 80));
++    }
++
++    #[test]
++    fn a_keyframe_is_asked_for_once_a_second_sooner_for_another_loss() {
++        let mut g = Gap::default();
++        g.damaged(None, true, 0);
++        g.missing();
++        assert!(g.damaged(None, false, 1) && g.asks(0));
++        assert!(!g.asks(999_999), "the same loss");
++        assert!(g.asks(1_000_000), "the request or its keyframe was lost");
++        assert!(!g.damaged(None, true, 2));
++        g.missing();
++        assert!(g.damaged(None, false, 3));
++        assert!(!g.asks(1_500_000), "too soon after the last two requests");
++        assert!(g.asks(1_600_000), "another loss, after a keyframe");
++        assert!(!g.asks(2_500_000));
++        // The Station's own repair makes the picture whole too.
++        let mut g = Gap::default();
++        g.damaged(m(1, None), true, 10);
++        assert!(g.damaged(m(3, None), false, 30) && g.asks(0));
++        assert!(!g.damaged(m(4, Some(10)), false, 40));
++        assert!(g.damaged(m(6, None), false, 60));
++        assert!(!g.asks(200_000));
++        assert!(g.asks(300_000));
++    }
++
++    #[test]
++    fn losses_that_follow_one_another_ask_less_and_less_often() {
++        let mut g = Gap::default();
++        g.damaged(None, true, 0);
++        let mut lost_at = |now: u64| {
++            g.missing();
++            assert!(g.damaged(None, false, 1));
++            let asks = g.asks(now);
++            assert!(!g.damaged(None, true, 2), "repaired each time");
++            asks
++        };
++        // One loss every 100 ms: after 300 ms, 600 ms, then every second.
++        let asked: Vec<u64> = (0..50).map(|i| i * 100_000).filter(|&t| lost_at(t)).collect();
++        assert_eq!(asked, [0, 300_000, 900_000, 1_900_000, 2_900_000, 3_900_000, 4_900_000]);
++        assert!(lost_at(8_000_000) && lost_at(8_300_000), "calm again");
++    }
++}
+diff --git a/kywebplayer/src/video/mod.rs b/kywebplayer/src/video/mod.rs
+--- a/kywebplayer/src/video/mod.rs
++++ b/kywebplayer/src/video/mod.rs
+@@ -22,6 +22,7 @@
+ 
+ mod cell_buf;
+ mod decoder;
++mod gap;
+ pub(super) mod player;
+ mod regulator;
+ mod renderer;
+diff --git a/kywebplayer/src/video/player.rs b/kywebplayer/src/video/player.rs
+--- a/kywebplayer/src/video/player.rs
++++ b/kywebplayer/src/video/player.rs
+@@ -76,6 +76,9 @@
+     /// The decoder waits for a keyframe (after an error, or a lost one): the
+     /// host should send one (`POST /force_idr`).
+     KeyframeNeeded,
++    /// KyberNow (0112): a frame is missing. The decoder goes on, on a damaged
++    /// picture, until a keyframe: one is wanted, less urgently.
++    KeyframeWanted,
+     /// The decoder could not start again: the stream cannot be played.
+     DecoderError,
+ }
+@@ -226,7 +229,12 @@
+                     )?);
+                 }
+             }
+-            Packet::Hole(_) => panic!("Unexpected hole packet in video stream"),
++            // KyberNow (0112): a frame is missing before the next one.
++            Packet::Hole(_) => {
++                if let Some(video_decoder) = &mut self.video_decoder {
++                    video_decoder.missing_frame();
++                }
++            }
+         }
+ 
+         Ok(())

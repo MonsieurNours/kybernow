@@ -415,8 +415,12 @@ struct TVField: View {
     var size: CGFloat = 31
     /// Son fond ; posé sur l'image, il la laisse passer un peu.
     var ground: Color?
+    var mono = false
     var secure = false
     var bad = false
+    /// Dans une fenêtre : sa marge, et sa largeur dessinée quand un bouton tient dedans, à droite.
+    var side: CGFloat = 30
+    var shell: CGFloat?
     var submit: () -> Void = {}
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
@@ -431,19 +435,27 @@ struct TVField: View {
                 .focused($mine)
                 .focused(focus, equals: id)
                 .onSubmit(submit)
+                .colorMultiply(.black)
                 .opacity(0.011)
             HStack(spacing: 0) {
                 if let icon { KNIcon(icon, side: KNIcon.side(for: size) * u, color: kn.muted).frame(width: 48 * u, alignment: .leading).padding(.leading, 24 * u) }
-                KNText(text.isEmpty ? prompt : secure ? String(repeating: "•", count: text.count) : text, .body(size), color: text.isEmpty ? kn.muted : kn.text, maxLines: 1)
-                    .padding(.leading, icon == nil ? 30 * u : 0)
+                KNText(text.isEmpty ? prompt : secure ? String(repeating: "•", count: text.count) : text, .custom(size, tracking: mono ? -0.03 : 0, mono: mono), color: text.isEmpty ? kn.muted : kn.text, maxLines: 1)
+                    .padding(.leading, icon == nil ? side * u : 0)
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
         .frame(width: width * u, height: height * u, alignment: .leading)
-        .background { r.fill(ground ?? kn.band).overlay { r.strokeBorder(bad ? kn.bad : kn.lineStrong, lineWidth: bad ? 2 : 1) } }
-        .overlay { if on { RoundedRectangle(cornerRadius: 22 * u, style: .circular).strokeBorder(KN.color(0xE3EDF0), lineWidth: 4 * u).padding(-8 * u) } }
-        .clipShape(Rectangle().inset(by: -10 * u))
+        .background(alignment: .leading) { r.fill(ground ?? kn.band).overlay { r.strokeBorder(bad ? kn.bad : kn.lineStrong, lineWidth: bad ? 2 : 1) }.frame(width: (shell ?? width) * u) }
+        .overlay(alignment: .leading) { if on { RoundedRectangle(cornerRadius: 22 * u, style: .circular).strokeBorder(KN.color(0xE3EDF0), lineWidth: 4 * u).padding(-8 * u).frame(width: (shell ?? width) * u) } }
+        .clipShape(TVFieldClip(width: (shell ?? width) * u, more: 10 * u))
         .onChange(of: mine) { _, on in page.moved(id, on) }
     }
+}
+
+/// Le champ, son anneau de foyer compris.
+private struct TVFieldClip: Shape {
+    let width: CGFloat
+    let more: CGFloat
+    func path(in r: CGRect) -> Path { Path(CGRect(x: r.minX - more, y: r.minY - more, width: width + 2 * more, height: r.height + 2 * more)) }
 }

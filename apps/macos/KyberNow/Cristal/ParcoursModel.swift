@@ -62,6 +62,10 @@ final class JourneyModel: ObservableObject {
 
     // Compte
     let relay = AccountRelayModel()
+    #if os(tvOS)
+    /// Le compte se connecte du téléphone, par un code.
+    @Published private(set) var tvCode: AccountCodeModel?
+    #endif
     /// Le relais où l'on se connecte.
     @Published private(set) var signingInTo = Accounts.defaultRelay
 
@@ -120,10 +124,7 @@ final class JourneyModel: ObservableObject {
     /// Un parcours en remplace un autre (lien ouvert d'ailleurs, retour à
     /// l'accueil) : rien de l'ancien ne reste, ni demande, ni nom, ni identifiant.
     private func clear() {
-        if page == .signingIn {
-            app?.accounts.onSignIn = nil
-            app?.accounts.cancelSignIn()
-        }
+        if page == .signingIn { stopSignIn() }
         share?.cancel(); share?.stop()
         invite?.cancel()
         (share, invite, lent, joinEnds, follower) = (nil, nil, nil, nil, nil)
@@ -226,6 +227,9 @@ final class JourneyModel: ObservableObject {
     private static var screen: ShareScreen {
         #if os(macOS)
         DisplayInfo.shareScreen(NSApp.keyWindow?.screen)
+        #elseif os(tvOS)
+        let tv = TVDisplay.native
+        return ShareScreen(pixelWidth: tv.width, pixelHeight: tv.height, refresh: tv.refresh)
         #else
         DeviceDisplay.shareScreen()
         #endif
@@ -256,13 +260,24 @@ final class JourneyModel: ObservableObject {
         return true
     }
 
+    /// L'empreinte de cet ordinateur, vue d'ici ; nil : rien ne répond. Une démonstration n'appelle personne.
+    private func probe(_ c: Candidate) async -> String? {
+        #if DEBUG
+        if !mayAsk(c) {
+            try? await Task.sleep(for: .milliseconds(700))
+            return c.address.hasSuffix(".9") ? nil : "sha256:7f3a09c2e41b5d60"
+        }
+        #endif
+        return await ConsoleClient(host: c.address, port: c.port, username: "", password: "", fingerprint: nil).probeFingerprint()
+    }
+
     /// « Je ne suis pas devant l'ordinateur » : son empreinte, puis l'identifiant.
     func notThere() {
         guard let c = candidate else { return list() }
         go(.check)
         let mine = turn
         task = Task {
-            let print = await ConsoleClient(host: c.address, port: c.port, username: "", password: "", fingerprint: nil).probeFingerprint()
+            let print = await probe(c)
             guard mine == turn else { return }
             verified(c, print)
         }
@@ -318,7 +333,7 @@ final class JourneyModel: ObservableObject {
         busy = true
         let mine = turn
         task = Task {
-            let print = await ConsoleClient(host: c.address, port: c.port, username: "", password: "", fingerprint: nil).probeFingerprint()
+            let print = await probe(c)
             guard mine == turn else { return }
             busy = false
             if print == nil { error = words("address.nothingAnswersAtThisAddress") } else { verified(c, print, there: true) }
@@ -334,10 +349,10 @@ final class JourneyModel: ObservableObject {
         busy = true
         let mine = turn
         let c = Candidate(name: host, address: host, port: UInt16(clamping: port), expected: nil)
+        let searches = mayAsk(c)
         task = Task {
-            async let consoles = IPv4Address(host) == nil ? [] : Task.detached(priority: .userInitiated) { PlayStation.search(direct: [host], wait: 1500) }.value
-            let client = ConsoleClient(host: c.address, port: c.port, username: "", password: "", fingerprint: nil)
-            let print = await client.probeFingerprint()
+            async let consoles = IPv4Address(host) == nil || !searches ? [] : Task.detached(priority: .userInitiated) { PlayStation.search(direct: [host], wait: 1500) }.value
+            let print = await probe(c)
             guard mine == turn else { return }
             if let print {
                 (candidate, name, seen) = (c, c.name, print)
@@ -360,6 +375,14 @@ final class JourneyModel: ObservableObject {
         busy = true
         let mine = turn, (user, secret) = (username, password), print = seen
         task = Task {
+            #if DEBUG
+            if !mayAsk(c) {
+                try? await Task.sleep(for: .seconds(3))
+                guard mine == turn else { return }
+                if secret == "faux" { (busy, error) = (false, words("credentials.passwordRefusedCheckTheCapital")) } else { await finish(c, username: user, password: secret, fingerprint: print, byCode: false) }
+                return
+            }
+            #endif
             do {
                 _ = try await ConsoleClient(host: c.address, port: c.port, username: user, password: secret, fingerprint: print).info()
             } catch ConsoleError.http(401, _) {
@@ -379,7 +402,7 @@ final class JourneyModel: ObservableObject {
 
     private func finish(_ c: Candidate, username: String, password: String, fingerprint: String?, byCode: Bool) async {
         let mine = turn
-        let info = try? await ConsoleClient(host: c.address, port: c.port, username: username, password: password, fingerprint: fingerprint).info()
+        let info = mayAsk(c) ? try? await ConsoleClient(host: c.address, port: c.port, username: username, password: password, fingerprint: fingerprint).info() : nil
         // Annulé pendant cette dernière question : rien n'est ajouté.
         guard let app, mine == turn else { return }
         let host: Host
@@ -402,6 +425,17 @@ final class JourneyModel: ObservableObject {
         // L'ordinateur a dit oui à cet appareil, qui attendait.
         if byCode { UISounds.shared.play(.key) }
     }
+
+    #if os(tvOS)
+    /// Ajouté sans rien demander : ses accès sont venus d'iCloud.
+    func addedElsewhere(_ id: UUID) {
+        guard let app, let host = app.store.host(id) else { return }
+        app.selectedID = id
+        app.paired(host)
+        (added, name) = (id, host.name)
+        go(.added)
+    }
+    #endif
 
     /// « Se connecter », juste après l'ajout.
     func connectAdded() {
@@ -501,26 +535,47 @@ final class JourneyModel: ObservableObject {
 
     /// « Connecter un compte » : la page du relais s'ouvre par-dessus. `relay` vide : le dernier, sinon celui de KyberNow.
     func signIn(_ relay: String? = nil) {
-        guard let app, !app.accounts.signInBusy else { return }
+        guard let app else { return }
+        #if !os(tvOS)
+        guard !app.accounts.signInBusy else { return }
+        #endif
         if page != .signingIn, page != .relay { beforeAccount = page }
         let to = relay ?? app.accounts.signInRelay
         signingInTo = to.isEmpty ? Accounts.defaultRelay : to
         go(.signingIn)
+        #if os(tvOS)
+        let m = AccountCodeModel(accounts: app.accounts, relay: to)
+        m.onDone = { [weak self, weak m] in if let self, page == .signingIn, tvCode === m { go(.connected) } }
+        tvCode = m
+        #else
         app.accounts.onSignIn = { [weak self] done in
             guard let self, page == .signingIn else { return }
             if done { go(.connected) } else { go(beforeAccount, back: true) }
         }
         app.accounts.signIn(relay: to)
+        #endif
+    }
+
+    private func stopSignIn() {
+        #if os(tvOS)
+        tvCode = nil
+        #else
+        app?.accounts.onSignIn = nil
+        app?.accounts.cancelSignIn()
+        #endif
     }
 
     func cancelSignIn() {
+        #if os(tvOS)
+        stopSignIn()
+        #else
         app?.accounts.cancelSignIn()
+        #endif
         if page == .signingIn { go(beforeAccount, back: true) }
     }
 
     func anotherRelay() {
-        app?.accounts.onSignIn = nil
-        app?.accounts.cancelSignIn()
+        stopSignIn()
         go(.relay)
     }
 

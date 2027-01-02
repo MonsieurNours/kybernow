@@ -1,16 +1,20 @@
-# Envoyer une session ou une fenêtre à un autre appareil
+# Continuer une session sur un autre appareil
 
 [English](envoyer.en.md) · Français
 
-> **Plan de la fonction 7, en cours d'écriture.** Rien n'est encore dans une version publiée. La découverte, la clé des appareils, la demande, les accords, le jeton et la coupure sont ceux de l'[écran en plus](ecran-en-plus.md#trouver-un-appareil-lui-demander).
+> **Contrat de la fonction 7, écrit avant le code, relu face au code et pour la sécurité.** Rien n'est encore dans une version publiée. La Station, le cœur et les apps suivent ce document ; ce qui change en codant change ici dans le même commit. La découverte, la clé des appareils, la demande, les accords et le jeton sont ceux de l'[écran en plus](ecran-en-plus.md#trouver-un-appareil-lui-demander).
 
-« Continuer sur… » passe votre session, ou une seule fenêtre, sur un autre appareil. « Reprendre ici » fait l'inverse. Rien ne se ferme et rien ne se met en pause sur l'ordinateur.
+« Continuer sur… » passe votre session sur un autre appareil. « Reprendre ici » fait l'inverse. Rien ne se ferme et rien ne se met en pause sur l'ordinateur.
 
-## Toute la session
+Deux lots, dans cet ordre : **a.** la session, dans les deux sens ; **b.** « Reprendre ici » avec l'image en direct. Envoyer une seule fenêtre n'en fait pas partie (choix de l'auteur, 01/01/2027). Un lot qui n'est pas là ne se montre nulle part : la Station ne l'annonce pas.
+
+**Mots** : *l'ancien* est l'appareil que la session quitte, *le nouveau* celui où elle va.
+
+## Ce que vit la personne
 
 ### Continuer sur…
 
-| Moment | L'appareil que l'on quitte | L'appareil où l'on va |
+| Moment | L'ancien | Le nouveau |
 |---|---|---|
 | 1 | « Continuer sur… », puis iPad | l'accueil |
 | 2, la première fois | « Demande envoyée à iPad » ; la session continue | « Continuer la session ici ? » |
@@ -20,32 +24,11 @@
 
 ### Reprendre ici
 
-1. On ouvre Link sur l'iPad pendant que la session tourne sur le Mac.
-2. La carte de l'ordinateur montre l'image en direct, avec « Reprendre ici ».
-3. Un toucher : l'image déjà là s'ouvre en plein écran, le Mac referme la sienne.
+1. On ouvre Link sur l'iPad pendant que la session tourne sur le Mac. La carte de l'ordinateur dit « En session sur Mac ».
+2. « Reprendre ici » : la première fois, le Mac demande « Continuer la session sur iPad ? ».
+3. Acceptée, c'est le même passage, dans l'autre sens. Avec le lot b, la carte montre déjà l'image en direct : un toucher l'ouvre en plein écran.
 
-**L'image en direct ne se montre qu'avec l'accord de l'appareil en session**, donné pour cet appareil-là et pour cet usage, à part de « Continuer ici ». Sans lui, la carte garde la dernière image et « Reprendre la main », comme aujourd'hui.
-
-- **Un accord ancien ne suffit pas à savoir** : chaque fois que quelqu'un regarde, un œil et son nom sont dans la barre de la session et dans l'icône de la Station, avec « Arrêter ».
-- Image seule : ni son, ni commandes. Elle s'arrête dès que la carte n'est plus à l'écran. Rien pendant un prêt.
-- **Elle ne coûte rien à la session** : même encodage, et l'image en direct saute des images plutôt que de retarder la session. Débit, images par seconde et latence de la session sont mesurés avec et sans, à l'étape 4 ; s'ils changent, la carte garde la dernière image.
-
-### Le passage
-
-La reprise de main d'aujourd'hui attend que l'ancien appareil soit parti (7 s au plus). Ici, les deux se recouvrent, **10 secondes au plus** :
-
-1. Le nouvel appareil échange son jeton. La Station lui ouvre l'image en place, sous un nom propre à ce passage (`kn-near-…`), en simple spectateur : ni son, ni commandes, ni autre écran.
-2. Il reçoit la même image que l'ancien, sans second encodage. L'ancien appareil montre « iPad prend la suite » et « Annuler ».
-3. Sa première image affichée, il le dit. Sans cette annonce en 10 s, la Station le coupe et l'ancien garde la session.
-4. **La Station passe la session d'un seul geste**, sous un seul verrou : la session en cours est bien celle que le jeton désigne, son appareil est bien celui qui l'a donnée, aucun prêt ni autre passage n'a commencé. Sinon rien ne change. Le partage et l'enregistrement changent d'hôte dans ce même geste.
-5. Le nouvel appareil devient l'hôte (voir plus bas), puis Kyber ferme la session de l'ancien. Le nom étant propre au passage, couper l'ancien ne coupe pas le nouveau, même sous le même compte.
-6. L'ancien l'apprend tout de suite par l'attente qu'il tient déjà. L'écran prend la taille du nouvel appareil avec les règles de « [L'écran suit la fenêtre](ecran-fenetre.md) » : en direct sur Mac, GNOME, Sway et Hyprland. Sous Windows et KDE, l'image s'ajuste et l'app propose « Adapter l'écran ».
-
-**De spectateur à hôte.** Kyber connaît un compte, pas un appareil, et une session ouverte en spectateur n'y devient jamais celle de l'hôte. La voie étudiée d'abord ne change pas Kyber : au passage, Admin donne un jeton d'hôte à un nom propre à ce passage, et l'app ouvre une **seconde connexion** pendant que la première garde l'image ; la première se ferme quand la seconde a la sienne. Un correctif de `kycontroller` ne vient que si cela ne marche pas. Ce que l'étude doit dire, en simulation et avant l'étape 4 : l'image ne s'arrête pas, le même encodage sert aux deux, l'ancien se coupe seul, le temps que cela prend sur place et par le relais, et ce que cela demande à chaque app.
-
-**La session appartient ensuite au passage** : Admin garde ensemble l'appareil, sa clé, son compte et ce nom chez Kyber. Retirer ou bloquer l'appareil coupe donc bien cette session.
-
-Une étape échoue : l'ancien appareil garde la session, comme si rien n'avait été demandé. Le nouvel appareil ne lit pas le format en cours : la reprise de main ordinaire, dernière image gardée des deux côtés.
+Si l'ancien ne sait pas répondre (un navigateur, une app 0.13.5) ou n'a pas accepté, « Reprendre la main » reste là, comme aujourd'hui.
 
 ### L'ancien appareil, image par image
 
@@ -56,76 +39,233 @@ Une étape échoue : l'ancien appareil garde la session, comme si rien n'avait �
 | 640 à 1 000 ms | le trait s'éteint ; le bloc garde la dernière image |
 | ensuite | « La session continue sur iPad » et « Reprendre ici » |
 
-## Une seule fenêtre
+Mouvement réduit : fondu de 220 ms. Une télé fait la même chose ; le focus va sur « Reprendre ici ».
 
-Le même geste, avec « Une fenêtre » et la liste des fenêtres ouvertes. L'ordinateur garde ses écrans et sa session.
+## Lot a : la session
 
-**La règle : cette fenêtre, ou rien.** L'image est prise à la fenêtre elle-même, jamais découpée dans l'écran. Une notification, un menu d'une autre app, une fenêtre par-dessus ou un changement d'espace n'y sont donc pas. Si le système ne peut plus le garantir, l'image s'arrête et l'app le dit.
+### Ce que la Station annonce
 
-| Station | Comment | Limites |
+`near.can` de `GET /api/stream/info` porte `session`, et `near.during` aussi. Absent : la commande ne se montre pas. C'est le cas d'une Station d'avant, du réglage coupé, et d'une Station où le passage n'a pas encore été prouvé.
+
+`near.can` ne change pas pendant une session. Ce qui empêche seulement **cette** session de passer se dit dans la réponse à la demande (`409`, avec le texte à montrer).
+
+Les nouvelles de `POST /api/stream/near` portent en plus, pour un appareil qui a le droit de voir l'ancien ([« Qui apparaît »](ecran-en-plus.md#qui-apparaît)) :
+
+```json
+"session": { "id": "<l'ancien>", "name": "Mac", "code": null, "kind": "laptop", "since": 1798830000, "gives": true, "live": false }
+```
+
+`gives` : l'accord de reprendre existe déjà. `live` : celui de regarder aussi (lot b). L'appareil en session ne se voit pas lui-même. **Un appareil ajouté qui n'a pas le droit de le voir** reçoit `"session": { "can_ask": true }`, sans nom ni identifiant : c'est par « Reprendre ici » que deux appareils ajoutés par code se font connaître. Sans ce champ, la carte garde ce qu'elle montre aujourd'hui.
+
+### La demande
+
+Celle de l'écran en plus : `what` vaut `session` (l'ancien envoie, le nouveau accepte) ou `bring` (le nouveau demande, l'ancien accepte). `bring` sans `to` vise l'appareil en session, quel qu'il soit. L'accord gardé est `receive` ou `give`, pour cette paire, dans ce sens.
+
+| État | Ce qui se passe | Au plus |
 |---|---|---|
-| Mac | ScreenCaptureKit, filtre d'une fenêtre seule | les menus de l'app sont d'autres fenêtres : à étudier, voir plus bas |
-| Windows | Windows Graphics Capture d'une fenêtre | pareil ; une fenêtre réduite n'a plus d'image |
-| Linux | plus tard | sous Wayland, le système demande à la personne devant l'écran de choisir la fenêtre |
+| `waiting` | la question est affichée | 60 s |
+| `accepted` | le jeton attend le nouveau | 30 s |
+| `open` | le nouveau regarde ; la session est toujours à l'ancien | **10 s depuis l'ouverture** |
+| `passed` | la session est au nouveau ; son spectateur reste jusqu'à l'image de sa connexion d'hôte | 3 s |
+| `ended`, `end: "done"` | le passage est fini | |
+| `ended`, autre `end` | rien n'a changé : la session est toujours à l'ancien | |
 
-- **La liste des fenêtres et leurs images** : seulement pour l'appareil en session et la personne devant l'ordinateur.
-- **Les commandes** vont droit à Kyber : c'est lui qui les tient, par un correctif de `kynput`, pas Admin ni l'app. À chaque événement, il vérifie que la fenêtre suivie (son numéro et son programme, jamais son titre) est bien à cet endroit et au premier plan. Sinon l'événement se perd, et ce qui était tenu est relâché.
-- **Le clavier** ne passe que si elle est au premier plan. Les raccourcis du système ne passent jamais.
-- **Menus, listes et boîtes de dialogue** sont d'autres fenêtres : voir plus bas. Quand ils ne se voient pas, l'app dit « Une question attend sur l'ordinateur ».
-- **Ce que l'on donne** : l'image est limitée à la fenêtre, pas ce que l'app sait faire. Un terminal, un navigateur ou un gestionnaire de fichiers donne accès à bien plus. La demande le dit avant l'envoi, et propose « Image seule ».
-- **Fenêtre fermée** : « « Budget » a été fermée. », puis l'accueil. **Réduite** : la dernière image reste, avec « Rouvrir ».
-- **Le son** reste sur l'ordinateur.
+- **Rien ne prolonge les 10 secondes**, pas même un signe de vie.
+- **Un passage ouvert puis abandonné compte comme une demande sans réponse** : l'attente avant de redemander s'allonge, pour cet appareil et pour son compte.
+- **Une session ne passe qu'à un appareil à la fois.** Le jeton ne vaut que pour la session en cours au moment de la demande.
+- **Le format se donne avant l'ouverture** : acceptée, la demande porte à côté de son jeton `"image": { "codec": "hevc", "yuv444": false, "hdr": false }`, avec l'en-tête de PyroWave s'il y a lieu. L'app n'ouvre rien qu'elle ne saurait lire : elle arrête la demande et propose « Reprendre la main » (`near.take_format`).
+- **La question dit ce qui s'arrêtera** (`stops` : `share`, `recording`), avant que la personne réponde.
+- **Arrêter dit pourquoi** : `stop` accepte `"why": "format"`. Sans lui, c'est une annulation, des deux côtés et dans les deux sens.
 
-### Montrer aussi ses menus
+### Regarder : `POST /api/stream/near/open`
 
-La règle reste la même : rien n'entre dans l'image sans avoir été vérifié. Lecture des systèmes, pas encore d'essai :
+Le nouveau échange son jeton. La réponse est celle de l'écran en plus, avec :
 
-| Station | Ce que le système propose | Ce que l'on retient |
+```json
+{ "near": "…", "secret": "…", "what": "session", "display": { "id": 101, "width": 2560, "height": 1440, "refresh": 120, "hdr": false },
+  "take_within": 10,
+  "kyber": { "port": 8080, "fingerprint": "…", "token": "…", "expires": 120, "holder": null } }
+```
+
+Le jeton de Kyber est celui d'un **spectateur tenu**, sous un nom propre à cette demande :
+
+- cet écran seul, sans pouvoir en choisir un autre ;
+- ni son, ni commandes, ni presse-papiers, ni micro ;
+- **l'image de l'hôte, ou rien** : jamais un second encodage pour lui, même en retard ou après des pertes. Trop lent, il saute des images. Seule exception : un appareil sans HDR face à une session en HDR reçoit une image à lui, le temps du passage ;
+- ses pertes et ses retards ne changent rien au débit, à la définition ni à la cadence de l'ancien.
+
+« L'image de l'hôte, ou rien » demande un petit correctif de Kyber : aujourd'hui, un spectateur en retard reçoit une image à part.
+
+### Prendre la suite : `POST /api/stream/near/take`
+
+Dès que sa première image est **affichée**, le nouveau l'appelle, signé comme les autres :
+
+```json
+{ "near": "…", "secret": "…", "session": { "device": {…}, "width": 2752, "height": 2064, "refresh": 120, "audio_channels": 2, "profile": "Jeu", "mode_policy": "follow", "follow": true, "hdr": false } }
+```
+
+`session` suit une **liste de champs permis**, ceux de l'exemple ; tout autre champ est ignoré. Le nouvel hôte est **celui que sa clé désigne** : son nom et son identifiant annoncés ne servent qu'à l'affichage.
+
+- **Seulement pour une app** : une page web, servie par la Station ou par le relais, n'y a pas accès.
+- **Redemandé**, il rend la même réponse avec un jeton neuf, tant que cette session dure. Sans réponse, le nouveau redemande avant de conclure à un échec.
+
+**La Station passe la session d'un seul geste.** Deux verrous, toujours dans cet ordre : les demandes, puis la session en cours. Ce qui demande un calcul (noms, droits, événements) est prêt avant de les prendre.
+
+1. **Avant**, sous ces verrous : la demande est ouverte, c'est bien ce nouveau-là ; la session en cours est celle de la demande, et personne ne lui a demandé de finir ; aucun prêt n'a commencé, aucune autre session ne se prépare ; les deux appareils ont toujours leurs droits, et le réglage est allumé. Une seule réponse non, et **rien ne change**.
+2. **Le geste** : la demande devient `passed`, et tout ce que liste le tableau plus bas change de mains.
+3. **Après**, les verrous rendus : droits, prêt et réglage sont **relus**. Un seul non, et la nouvelle session est coupée aussitôt, comme tout accès retiré. Un retrait arrivé pendant le geste n'est donc jamais perdu.
+
+La réponse est celle de `prepare`, avec en plus `"taken": true` et toujours `kyber_token`.
+
+**Un nouveau départ** : la session passée reçoit un nouveau secret (`near_session`). Celui de l'ancien ne prouve plus rien. À tout changement de session, passage ou reprise de main, **toute autre demande liée à celle d'avant finit** : autre passage, images en direct.
+
+Le nouveau ouvre alors sa connexion d'hôte avec ce jeton, pendant que la première garde l'image. La première se ferme quand la seconde a la sienne.
+
+### Prévenir l'ancien, puis le couper
+
+Dans cet ordre, toujours :
+
+1. L'attente que l'ancien tient déjà (`POST /api/stream/near`) se termine aussitôt, avec `"moved": { "near": "…", "to": { "id": "…", "name": "iPad" } }`. Son signe de vie répond `"end": true` et le même `moved`.
+2. L'app s'arrête d'elle-même : elle éteint le son, garde sa dernière image, ferme sa connexion et **ne se reconnecte pas**.
+3. La Station ferme ce qu'il reste de l'ancien dans Kyber quand le nouveau a l'image de **sa connexion d'hôte** (`picture` de son signe de vie, que le cœur remet à zéro à cette connexion), 3 s après au plus tard. **Le nom de l'ancien y est alors refusé au moins 120 s**, le temps que son dernier jeton échoie. Seul un nouveau `prepare` accepté, d'un appareil de ce compte, le rouvre.
+
+**Par le relais**, dans cet ordre aussi : aucun nouveau flux vers Kyber pour l'ancien, tout de suite ; puis `moved` ; puis ses flux et sa connexion directe se ferment. Son chemin vers Admin reste ouvert : c'est par lui qu'il apprend la suite, et qu'il peut « Reprendre ici ».
+
+**L'ancien ne reprend jamais la session de lui-même.** Un Mac qui sort de veille n'a peut-être pas lu `moved` : la Station le garde pour sa clé, même après un redémarrage, jusqu'à ce que la personne ouvre une session. Un `prepare` que l'app fait seule porte `"resume": true`, et reçoit `409` avec `moved`.
+
+L'ancien peut encore dire `POST /api/stream/end` : la session n'est plus à lui, donc rien n'est touché. La réponse est celle d'un appareil remplacé (`kept_for`).
+
+### Le nom chez Kyber
+
+Kyber connaît un nom, pas un appareil. La session passée porte un nom à elle, `kn-suite-…`, tiré au hasard à chaque passage : couper l'ancien ne coupe donc pas le nouveau, même sous le même compte.
+
+- Ce nom n'a pas de mot de passe. Tant que la session le porte, `prepare` et chaque signe de vie donnent un `kyber_token` neuf, comme à un compte KyberNow. **Le cœur s'en sert dès qu'il est là**, quel que soit le compte.
+- **Partout où un nom de Kyber décide d'un droit, celui-ci se ramène au compte et à l'appareil de la session en cours** : réglages devant l'ordinateur, retrait d'un seul appareil d'un compte.
+- Retirer ou bloquer l'appareil, ou couper son compte, ferme ce nom et celui du compte.
+- **Un nom fini ne resert jamais.**
+- **Admin redémarre** : la Station garde sur disque le nom et l'appareil de la session passée. L'app redemande sa session par `prepare`, comme aujourd'hui, et retrouve ce nom. Un nom `kn-suite-…` que personne ne tient est fermé.
+
+### Ce qui change de mains
+
+| | Dans le même geste | Ensuite |
 |---|---|---|
-| Mac | `includeChildWindows` : les fenêtres enfants, avec un filtre lié à un écran. La documentation ne dit pas si un menu en est une | un filtre qui n'inclut que des fenêtres nommées une à une : celle que l'on envoie, puis ses menus et ses boîtes de dialogue |
-| Windows | `IncludeSecondaryWindows` (Windows 11 24H2) : choisit d'après le style et la position, sans regarder le programme | **écarté** : une bulle d'un autre programme pourrait entrer. Une capture à part pour chaque menu ou boîte de dialogue, posée dans l'image |
+| Écran virtuel | il appartient au nouveau ; il n'est ni retiré ni refait | il prend sa taille comme « [L'écran suit la fenêtre](ecran-fenetre.md) » (`resize` : `live`, `on_request`, `none`) |
+| Son | la sortie virtuelle reste en place, avec ses voies | l'ancien se tait, le nouveau l'ouvre avec sa connexion d'hôte |
+| Partage, **même compte personnel** | l'hôte devient le nouveau ; les invités et leurs demandes restent | le nouveau reçoit `share` au signe de vie suivant |
+| Enregistrement, **même compte personnel** | il continue | le nouveau peut l'arrêter |
+| Les deux, **autre compte ou compte partagé** | le partage s'arrête, l'enregistrement se ferme et la vidéo est gardée | la question l'avait dit |
+| Écran en plus | il reste seulement si le nouveau est l'un des deux de son accord ; sinon il se retire | un appareil qui sert d'écran ne peut pas recevoir la session (`near.is_display`) |
+| Débit et réglages de l'image | ceux de l'ancien restent tant qu'il est là | ceux du nouveau dès que l'ancien est coupé |
+| App ou titre ouvert | il reste ouvert, et se fermera à la fin de la session du nouveau si c'était réglé ainsi | le nouveau n'ouvre rien de lui-même : ses `prepare` suivants disent `title_opened` |
+| Session inactive | le décompte repart de zéro | |
+| Relais | plus aucun nouveau flux pour l'ancien ; le nouveau y a droit | ceux de l'ancien se ferment après `moved` |
+| Micro, caméra, presse-papiers, manettes | ceux de l'ancien s'arrêtent | ceux du nouveau suivent ses réglages |
+| Journal d'Admin | « La session de Mac continue sur iPad » | |
 
-**Ce qui est permis** : une fenêtre du même programme, qui appartient à celle que l'on envoie, ou un menu ouvert pendant qu'elle est au premier plan. Elle est ajoutée après cette vérification, jamais avant : elle peut apparaître une à trois images plus tard. Un doute, et elle reste cachée. Ce qui dépasse de la fenêtre agrandit l'image vers le vide, jamais vers l'écran.
+**Plusieurs écrans** : le principal passe, les autres se retirent et leurs fenêtres le rejoignent. Une Station où ce retrait n'est pas encore prouvé refuse la demande pour une telle session, avec `near.several_screens`.
 
-**Avant de coder l'étape 5** : l'essayer sur des fenêtres d'essai, avec une notification et la fenêtre d'un autre programme posées dessus. Si l'une d'elles paraît, ne serait-ce qu'une image, les menus restent cachés.
+**HDR** : si le nouveau ne l'a pas, la Station le coupe juste après le passage ; l'image se relance une fois. **PyroWave** : gardé si le nouveau le lit, sinon `near.take_format`.
+
+**Connexion directe** : jamais pendant le passage, réseau local ou relais seulement. Une fois passée, c'est une session comme une autre.
+
+### Quand ça n'aboutit pas
+
+| Ce qui arrive | La Station | L'ancien | Le nouveau |
+|---|---|---|---|
+| « Annuler » avant le passage, par l'un ou l'autre | `end: "cancelled"` | garde la session, sans avis | revient à l'accueil |
+| Pas de `take` en 10 s, ou nouveau muet | `end: "failed"`, le spectateur est coupé | `near.take_failed` | `near.take_failed_here` |
+| L'ancien finit sa session avant | `end: "session"` | sa fin ordinaire | `near.session_gone`, puis l'accueil |
+| Un troisième appareil ou un prêt prend la main | il gagne ; `end: "session"` | la reprise de main d'aujourd'hui | `near.session_gone` |
+| Format que le nouveau ne lit pas (`why: "format"`) | `end: "format"` | garde la session, sans avis | `near.take_format`, « Reprendre la main » |
+| Après le passage, la connexion d'hôte ne s'ouvre pas | la session est au nouveau | « Reprendre ici » est affiché | la reconnexion ordinaire, avec ses dix essais |
+| Après le passage, le nouveau ne répond plus | la session finit comme celle de toute app disparue | **« Reprendre la main »** remplace « Reprendre ici » : il n'y a plus personne pour accepter | |
+
+## Lot b : l'image en direct
+
+**L'image en direct ne se montre qu'avec l'accord de l'appareil en session**, donné à cet appareil-là et pour cet usage (`live`), à part de « Reprendre ici ». Sans lui, la carte garde la dernière image.
+
+- **Pas d'œil, pas d'image.** Chaque fois que quelqu'un regarde, un œil et son nom sont dans la barre de la session et dans l'icône de la Station, avec « Arrêter » (`watched` des nouvelles). L'image ne part qu'une fois l'app en session prévenue : si elle ne sait pas montrer l'œil, la Station refuse.
+- **L'œil reste jusqu'à la fermeture confirmée** par Kyber, pas seulement demandée.
+- **« Arrêter » tient jusqu'à la fin de la session** : cet appareil ne peut plus regarder celle-là, même avec son accord.
+- C'est le même spectateur tenu qu'au lot a. L'app l'arrête dès que la carte n'est plus à l'écran, ou que l'app passe à l'arrière-plan. **Sans signe de vie, la Station coupe d'elle-même.** Deux appareils au plus regardent à la fois. Rien pendant un prêt.
+- **Un passage termine tous les directs** de la session, sauf celui du nouveau, qui devient le passage. Une reprise de main aussi.
+- **Elle ne coûte rien à la session** : même encodage, et elle saute des images plutôt que de retarder. Débit, images par seconde et latence sont mesurés avec et sans ; s'ils changent, la carte garde la dernière image.
+
+`near/open` répond comme au lot a, avec `what: "live"`, sans `take_within`. Le signe de vie (`near/beat`) la tient. **« Reprendre ici » pendant qu'on regarde** : la demande `bring` est permise même si cet appareil reçoit déjà l'image ; acceptée, `open` rend `"reuse": "<la demande live>"`, l'app garde l'image qu'elle a et passe droit à `take`.
 
 ## Droits
 
-- Seul un appareil ajouté à l'ordinateur peut demander et recevoir. Un appareil venu par une invitation, un invité et un emprunteur, non.
+- Seul un appareil ajouté à l'ordinateur, qui prouve sa clé, peut demander et recevoir. Un appareil venu par une invitation, un invité et un emprunteur, non.
 - Pendant un prêt, rien ne s'envoie et rien ne se regarde. Un prêt qui commence arrête tout.
-- Le jeton est celui de [l'écran en plus](ecran-en-plus.md#le-jeton), lié en plus à la session en cours : si elle change entre-temps, il ne vaut plus rien.
+- Aucun mot de passe ne passe d'un appareil à l'autre. Les jetons et `secret` ne vont dans aucun journal.
+- Une demande, un jeton, un nom chez Kyber et un accord ne valent que pour ce qu'ils nomment : cette session, ces deux appareils, cet usage.
+- **Réglage** : « Continuer sur un autre appareil », dans Admin et dans les réglages de l'ordinateur, allumé au départ (`sessions` de `PUT /api/near/settings`). Coupé, rien ne le propose, et un passage en cours s'arrête.
 
-## Avec le reste
+## Dans le cœur
 
-| Avec | Toute la session | Une fenêtre |
+Les apps n'ont **ni seconde session, ni second décodeur** à gérer. Le cœur tient les deux connexions et ne donne qu'un flux à l'app : il passe de l'une à l'autre sur une image clé.
+
+| Ce que fait l'app | API |
+|---|---|
+| ouvrir le passage | `SessionParams::passage(hote, opened)`, puis `Session::start` : une session d'hôte ordinaire |
+| dire que l'image est affichée | `frame_displayed`, comme aujourd'hui ; le cœur appelle `take` |
+| savoir où en est le passage | `Platform::on_passage(step)` : `Watching`, `Taken`, `Failed(texte)` |
+| dire ce qui s'arrêtera | `Asked::stops`, à montrer sous la question |
+| savoir si le format se lit | `Mine::image`, comparé par le cœur aux `capabilities` ; sinon `Failed`, sans rien ouvrir |
+| ne pas reprendre la session tout seul | rien : le cœur marque lui-même ses `prepare` automatiques |
+| l'ancien apprend le départ | `Platform::on_moved(moved)`, puis `Status::Ended { error: None }` |
+| la carte de l'accueil | `News::session` ; `near_ask(Some(id), What::Bring, …)` |
+| l'image en direct (lot b) | `SessionParams::live(hote, opened)` ; `Session::bring(opened)` |
+
+Le cœur n'ouvre ni son, ni micro, ni manette, ni presse-papiers avant `Taken`. `on_moved` arrive avant que l'image s'arrête : l'app garde la dernière. Une app qui n'implémente pas `on_moved` montre la fin ordinaire.
+
+**Une app n'annonce `session` dans `Hello::can` que si elle sait le recevoir**, et jamais pendant une session.
+
+## Textes
+
+Déjà dans les catalogues, à prendre tels quels : `near.ask_session*`, `ask_bring*`, `ask_live*`, `moves_title`, `moves_text`, `moved_text`, `watches*`, `live_line`, `bring` ; et `continueOn.*` de la session, sauf les phrases qui parlent d'une fenêtre. Le choix « Toute la session » ou « Une fenêtre » (`continueWhat.*`) ne se montre pas.
+
+| Clé | Français | Anglais |
 |---|---|---|
-| Enregistrement | il continue, dans un nouveau fichier si la taille change | non enregistrée |
-| Partage | les invités restent, l'hôte change d'appareil | non partagée |
-| Plusieurs écrans | l'écran principal passe ; les autres se retirent, leurs fenêtres le rejoignent | sans effet |
-| Écran en plus | il reste | sans effet |
-| Stylet et toucher | selon le nouvel appareil | oui |
-| HDR | selon l'écran du nouvel appareil, après le passage | non |
-| PyroWave | gardé si le nouvel appareil le lit ; sinon la reprise ordinaire | non |
-| Hors de chez soi | par le relais | par le relais |
-| App ou Station 0.13.5 | « Reprendre la main », comme aujourd'hui | ne se montre pas |
-
-## Écrans qui manquent aux maquettes
-
-1. La carte de l'accueil avec l'image en direct et « Reprendre ici ».
-2. La demande reçue pendant une session, sans couvrir l'image ; l'œil et le nom de qui regarde ; « iPad prend la suite ».
-3. « La session continue sur iPad » côté ancien appareil, avec la fermeture du bloc.
-4. Refusé, sans réponse, format illisible.
-5. La liste des vraies fenêtres, avec leur image.
-6. Fenêtre fermée, réduite, ou image arrêtée faute de garantie.
+| `near.stops_share` | Le partage en cours s'arrêtera. | The current sharing will stop. |
+| `near.stops_recording` | L'enregistrement en cours s'arrêtera ; la vidéo est gardée. | The current recording will stop; the video is kept. |
+| `near.is_display` | {device} est déjà un écran de cet ordinateur. Retirez-le d'abord. | {device} is already a display of this computer. Remove it first. |
+| `near.take_failed` | La session reste ici : {device} n'a pas affiché l'image. | The session stays here: {device} didn't show the picture. |
+| `near.take_failed_here` | L'image de {computer} n'est pas arrivée. La session continue sur {from}. | {computer}'s picture didn't arrive. The session continues on {from}. |
+| `near.take_format` | Cet appareil ne lit pas l'image en cours. « Reprendre la main » l'ouvrira autrement, avec une courte coupure. | This device can't read the current picture. “Take back control” will open it another way, with a short break. |
+| `near.session_gone` | La session s'est terminée avant de passer ici. | The session ended before it could move here. |
+| `near.several_screens` | Cette session a plusieurs écrans : elle ne peut pas encore continuer ailleurs. | This session has several displays: it can't continue elsewhere yet. |
+| `near.continue_help` | Votre session passe sur un autre appareil. Rien ne se ferme sur l'ordinateur. | Your session moves to another device. Nothing closes on the computer. |
+| `near.on` | En session sur {device} | In session on {device} |
 
 ## Ce que les essais vérifient
 
-- Un passage qui n'annonce jamais sa première image ; annulé par l'ancien ; un troisième appareil ou un prêt qui arrive au même moment ; deux appareils du même compte, l'ancien coupé et le nouveau gardé.
-- Un spectateur n'a ni son, ni commandes, ni autre écran avant le passage.
-- Le direct : sans accord, accord retiré pendant qu'il regarde, carte quittée, prêt qui commence.
-- Une fenêtre : clic pendant qu'elle bouge, glisser vers l'extérieur, raccourcis du système, fenêtre recréée, dialogue, écran verrouillé, notification et fenêtre par-dessus, changement d'espace.
+**Avant de changer la fin d'une session, chaque chemin d'aujourd'hui a son essai**, et il passe sans changement après :
 
-## À trancher par l'auteur
+| Chemin | Essai aujourd'hui |
+|---|---|
+| Fin ordinaire : écran, son, partage et relais rendus | **à écrire** |
+| Un appareil remplacé qui se déconnecte après coup ne touche à rien | **à écrire** |
+| Reprise de main, l'ancien répond ou non | oui |
+| L'app disparaît sans prévenir | en partie |
+| Fin demandée par Admin, session inactive | oui |
+| Accès retiré ou compte bloqué en session | oui |
+| Un prêt commence pendant une session | oui |
+| Partage ouvert, puis fin de l'hôte | **à écrire** |
+| Enregistrement en cours, puis fin de l'hôte | **à écrire** |
+| Fin d'une app 0.13.5 face à la nouvelle Station | **à écrire** |
 
-1. L'image en direct : seulement avec l'accord de l'appareil en session, et un signe visible chaque fois. Conseil : oui.
-2. Une fenêtre envoyée : avec les commandes, ou « Image seule » par défaut pour un terminal, un navigateur et un gestionnaire de fichiers. Conseil : image seule par défaut pour ceux-là, les commandes d'un geste.
+Puis, pour le passage :
+
+- chaque ligne des tableaux plus haut, dans les deux sens ;
+- deux appareils du même compte : l'ancien coupé, le nouveau gardé ; l'un des deux retiré ensuite ; un aller et retour dix fois de suite ;
+- un spectateur sans son, ni commandes, ni presse-papiers, ni autre écran, ni image à lui, dont les pertes ne changent rien pour l'ancien ;
+- un spectateur qui donne signe de vie sans jamais prendre : arrêté à 10 s ; dix ouvertures abandonnées ; deux demandes à la fois ;
+- un accès retiré, un prêt et un troisième appareil, chacun **pendant** `take` ;
+- `take` deux fois, sa réponse perdue, trop tard, par un autre appareil, ou depuis une page web ;
+- l'ancien qui revient avec son dernier jeton, ou qui sort de veille, sur place et par un relais d'essai ;
+- un passage entre deux comptes, avec un partage et un enregistrement en cours ;
+- la veille du partage qui passe au même moment ;
+- Kyber qui ne répond pas, et Admin qui redémarre juste après.
+
+Et en machine virtuelle : image, son et écran continus chez le nouveau, mesurés comme dans l'étude.

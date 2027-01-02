@@ -111,7 +111,15 @@ In “Picture”, “Colours” offers “Standard”, “Sharp text” or “HD
 
 On a Mac, a Windows PC or a Linux desktop, there is also “Match the window”: the computer's display follows the window when you resize it, and the session stays open. When the computer has to rebuild its display (Windows, KDE), the app offers it instead of doing it by itself.
 
-On the Mac, a picture smaller than your screen can be upscaled sharply instead of being stretched. Turn on “Upscale the picture to the screen size” in the computer's settings, “Picture”, then set the “Sharpness”. If the Mac can't keep up, upscaling turns itself off and the app says so.
+On a Linux desktop, “Custom” also offers 75% and 50% of your screen: 1920 × 1200 on a 3840 × 2400 screen, for example.
+
+On Mac, iPhone, iPad, Windows and Linux, a picture smaller than your screen can be upscaled sharply instead of being stretched. “Upscale the picture to the screen size” and “Sharpness” are in the computer's settings, “Picture”.
+
+- On Mac, it is off to begin with.
+- Elsewhere, it is on, except in the Game profile and on battery. Your own choice always comes first.
+- On Linux, not in HDR yet, nor on a Raspberry Pi.
+
+If the device can't keep up, upscaling turns itself off and the app says so.
 
 ## HDR
 

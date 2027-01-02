@@ -125,7 +125,7 @@ rosetta_ready() {
 run() {
     mounts
     rosetta_ready
-    sudo chroot --userspec="$U:$U" "$R" env -i HOME="/home/$U" USER="$U" TERM="${TERM:-dumb}" \
+    sudo chroot --userspec="$U:$U" "$R" env -i HOME="/home/$U" USER="$U" TERM="${TERM:-dumb}" KN_ROSETTA=1 \
         PATH="/home/$U/.local/bin:/home/$U/.cargo/bin:/usr/local/bin:/usr/bin:/bin" \
         bash -lc "set -e; cd ~; $1"
 }

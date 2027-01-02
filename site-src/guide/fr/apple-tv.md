@@ -32,8 +32,8 @@ Si vous utilisez déjà KyberNow Link sur un Mac avec le même compte iCloud, vo
 
 Sinon, choisissez « Ajouter un ordinateur » :
 
-- **Sur ce réseau** : votre ordinateur apparaît tout seul. Choisissez « Ajouter », puis acceptez dans Admin le code à six chiffres que l'Apple TV affiche. Ce code ne passe que sur le réseau local.
-- **Avec le compte de la Station** : « Je ne suis pas devant l'ordinateur ». Une notification s'affiche sur votre iPhone : tapez avec son clavier, ou remplissez d'un geste avec le Trousseau.
+- **Sur ce réseau** : votre ordinateur apparaît tout seul. Choisissez-le, puis acceptez dans Admin la demande qui porte le même code à six chiffres que l'Apple TV.
+- **Avec le compte de la Station** : « Je ne suis pas devant l'ordinateur ». Comparez d'abord les quatre groupes de l'empreinte avec ceux d'Admin, puis entrez l'identifiant et le mot de passe. Une notification s'affiche sur votre iPhone : tapez avec son clavier, ou remplissez d'un geste avec le Trousseau.
 - **Entrer une adresse** : l'adresse IP ou le nom de l'ordinateur et le port d'Admin, puis le compte. C'est le choix à faire par un VPN. Comparez l'empreinte affichée avec celle d'Admin.
 
 « Connecter un compte » et « Rejoindre avec un code » sont sur le même écran. « Avec un compte d'ami » sert à [emprunter un ordinateur](/guide/preter/), « Ajouter une console PlayStation » à [jouer à votre console](/guide/playstation/).
@@ -69,6 +69,7 @@ Le détail est dans [Clavier, souris et raccourcis](/guide/clavier-et-raccourcis
 - **Image** : la définition « Comme cet écran », jusqu'à la 4K à 60 Hz, la limite de l'Apple TV. Laissez « Caler la télé sur la session » allumé, pour que la télé suive la fréquence de l'image.
 - **HDR** : sur un téléviseur HDR, activez « Adapter la plage dynamique » dans les réglages vidéo de l'Apple TV.
 - **Son** : Auto suit la sortie de l'Apple TV, en stéréo, 5.1 ou 7.1 vers un ampli HDMI. Dans des AirPods, le son passe en audio spatial. L'app vous prévient quand une sortie ajoute du retard (AirPods, HomePod, AirPlay).
+- **Manettes** : la page « Manettes » montre qui joue et dans quel ordre, essaie chaque touche et [corrige un stick qui bouge tout seul](/guide/clavier-et-raccourcis/).
 - **Réseau** : un câble Ethernet sur l'Apple TV, ou un Wi-Fi 5 GHz ou 6 GHz près de la box. PyroWave demande une Apple TV 4K de 2022 et un câble.
 
 ## Si ça ne marche pas

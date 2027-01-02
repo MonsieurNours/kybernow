@@ -129,7 +129,6 @@
 		7CB98801894B060E3310BA8A /* ScreenPad.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11E7F53DBCDC4AAFE88274F2 /* ScreenPad.swift */; };
 		809108304FF739CA8D46DB7C /* d-rubis-nuit.webp in Resources */ = {isa = PBXBuildFile; fileRef = ABDCD97B58BBD1C275CC99D9 /* d-rubis-nuit.webp */; };
 		80CA374579957CD2277BB33B /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = FF1F9DBF8716FE8201DB5DAF /* AppIcon.icon */; };
-		812AD19263390D73ABB5265E /* Backdrops.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25D44B7B7CC32E4F400A995C /* Backdrops.swift */; };
 		815D6E853A77B078FB838062 /* settings.fr.json in Resources */ = {isa = PBXBuildFile; fileRef = 3744FB91AE7D89BA1B28C22E /* settings.fr.json */; };
 		8273A8042AF8EF87E7A4DB85 /* HomeBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 695AAEAD00C4CCC50B9DD189 /* HomeBoard.swift */; };
 		8343649BE18A8DC3C8D5B786 /* ShortcutsList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CD84A2BB1F27B86FA9C4721 /* ShortcutsList.swift */; };
@@ -329,7 +328,6 @@
 		216B5AACD7FD091DD1CF9E3A /* HDRCalibration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HDRCalibration.swift; sourceTree = "<group>"; };
 		2234F1536BBF9AEEACD669C7 /* ReglagesRegles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReglagesRegles.swift; sourceTree = "<group>"; };
 		2471057F63219B2AA7BBA215 /* settings.en.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = settings.en.json; sourceTree = "<group>"; };
-		25D44B7B7CC32E4F400A995C /* Backdrops.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Backdrops.swift; sourceTree = "<group>"; };
 		2603A2DCE1EC654FD41313DE /* ReglagesSchemas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReglagesSchemas.swift; sourceTree = "<group>"; };
 		27362F4C1F6EFBF0CE6F3803 /* Motion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Motion.swift; sourceTree = "<group>"; };
 		2752E1227591248841571BF2 /* ReglagesImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReglagesImage.swift; sourceTree = "<group>"; };
@@ -662,7 +660,6 @@
 			children = (
 				B55B4AF005AD2398536D3E26 /* AppPreferences.swift */,
 				3542D1ED90873C40B7CEA42A /* AudioRoute.swift */,
-				25D44B7B7CC32E4F400A995C /* Backdrops.swift */,
 				9F2CC5531BE91A2E596139D8 /* CloudSync.swift */,
 				B160EDF59D85B480BE914AEE /* HostImagery.swift */,
 				4BD6F473D07A558B79E174B1 /* SessionModel.swift */,
@@ -1219,7 +1216,6 @@
 				F2E1C103FC4F99AA4EEBE269 /* AutoProfile.swift in Sources */,
 				3209A83CC34D1CCFC14DF421 /* AutoTestSheet.swift in Sources */,
 				265D38AF487B717C03B8F9DC /* Available.swift in Sources */,
-				812AD19263390D73ABB5265E /* Backdrops.swift in Sources */,
 				23A1B3094C70748F1CAA65F1 /* Block.swift in Sources */,
 				CD19EAA26FD759AECE65598E /* BlockProgram.swift in Sources */,
 				3DAC512177E9FDE82DEFCB7E /* Borrowed.swift in Sources */,

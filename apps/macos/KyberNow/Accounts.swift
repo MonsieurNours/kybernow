@@ -1446,6 +1446,14 @@ final class AccountCodeModel: ObservableObject {
         self.relay = relay
     }
 
+    #if DEBUG
+    /// Vitrine et démonstration : le code affiché, ou refusé sur le téléphone.
+    func demo(denied: Bool = false) {
+        minutesLeft = 9
+        state = denied ? .denied("") : .showing(AccountTVCode(demo: "KQ7M-4XPA"))
+    }
+    #endif
+
     /// Le relais à montrer : « Relais : {relais} ».
     var relayLabel: String {
         if case let .showing(code) = state, !code.urlLabel.isEmpty {

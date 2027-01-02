@@ -1,0 +1,38 @@
+diff --git a/kyproto/src/protocol/driver/av/video_unreliable.rs b/kyproto/src/protocol/driver/av/video_unreliable.rs
+--- a/kyproto/src/protocol/driver/av/video_unreliable.rs
++++ b/kyproto/src/protocol/driver/av/video_unreliable.rs
+@@ -643,6 +643,15 @@
+                                 kypacket_seq - 1
+                             );
+                         }
++                        // KyberNow (0112): the web player is told where a frame is
++                        // missing, whatever the codec and the Station.
++                        #[cfg(target_family = "wasm")]
++                        tx_client
++                            .send(AVPacket::Hole(HolePacket {
++                                header: HolePacketHeader { missing_audio_samples: 0 },
++                            }))
++                            .await
++                            .map_err(ProtocolError::new)?;
+                     }
+                     next_kypacket_seq = kypacket_seq + 1;
+                     tx_client.send(packet).await.map_err(ProtocolError::new)?;
+diff --git a/kyproto/src/protocol/driver/av/video_unreliable_fec.rs b/kyproto/src/protocol/driver/av/video_unreliable_fec.rs
+--- a/kyproto/src/protocol/driver/av/video_unreliable_fec.rs
++++ b/kyproto/src/protocol/driver/av/video_unreliable_fec.rs
+@@ -688,6 +688,15 @@
+                                 kypacket_seq - 1
+                             );
+                         }
++                        // KyberNow (0112): the web player is told where a frame is
++                        // missing, whatever the codec and the Station.
++                        #[cfg(target_family = "wasm")]
++                        tx_client
++                            .send(AVPacket::Hole(HolePacket {
++                                header: HolePacketHeader { missing_audio_samples: 0 },
++                            }))
++                            .await
++                            .map_err(ProtocolError::new)?;
+                     }
+                     next_kypacket_seq = kypacket_seq + 1;
+                     transport.delivered(endpoint_id, kypacket_seq);

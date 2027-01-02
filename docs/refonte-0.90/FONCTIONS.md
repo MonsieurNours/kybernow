@@ -63,7 +63,7 @@ Le client web est déjà servi par Admin (`/link/`), entrée « Ouvrir dans le n
 | 4 | Connexion directe hors de chez soi | Chemin affiché : Directe ou Par le relais ; bascule en session sans coupure. Réglage, avec une phrase : votre adresse IP devient visible par l'autre appareil. Proposition : les invités passent toujours par le relais. Admin autorise ou non | Session (connexion), réglages Connexion, Admin (réseau) |
 | 5 | Vraie DualSense | Manette vue par les jeux : Auto, DualSense ou Xbox ; ce qui marche (gyroscope, pavé tactile, gâchettes, puis son et vibrations) ; retour possible | Réglages Commandes, panneau Manettes de la session, Admin (pilote) |
 | 6 | Un appareil comme écran en plus | Depuis la session ou l'accueil : « Ajouter un écran », choix de l'appareil, sa place à gauche ou à droite. L'appareil accepte la première fois. À la fin, les fenêtres reviennent sur les écrans restants | Session (Écrans), Link (demande reçue) |
-| 7 | Envoyer à un autre appareil | « Continuer sur… » : toute la session, ou une seule fenêtre ; l'appareil accepte la première fois | Session, Link (demande reçue) |
+| 7 | Envoyer à un autre appareil | « Continuer sur… » : toute la session, pas une fenêtre seule (choix de l'auteur) ; l'appareil accepte la première fois | Session, Link (demande reçue) |
 
 Les fonctions 4 à 7 dépendent d'une étude technique : elles se dessinent, sans être annoncées sur le site ni promises. Les choix marqués « proposition » sont à confirmer par l'auteur.
 

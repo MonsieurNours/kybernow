@@ -107,7 +107,7 @@ Depending on the computer and your device, the gyroscope, touchpad and light get
 
 ## A stick that moves by itself
 
-On Android TV, open “Controllers” and choose yours: a drifting stick shows. Choose “Fix this stick”, then let go of it for two seconds. The app measures, then ignores that small movement in your games, on your consoles and with the controller as a mouse. Beyond it, the stick keeps its full range. “Put it back as it was” cancels the correction, which is kept on this TV.
+In the app, open “Controllers” and choose yours: a drifting stick shows. Choose “Fix this stick”, then let go of it for two seconds. The app measures, then ignores that small movement in your games, on your consoles and with the controller as a mouse. Beyond it, the stick keeps its full range. “Put it back as it was” cancels the correction. It stays on this device, and the app says whether it applies to this controller or to every one of the same model. The browser doesn't have this setting.
 
 ## On Apple TV
 
