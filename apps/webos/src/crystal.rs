@@ -421,7 +421,7 @@ impl Crystal {
             self.toast = Some(*at);
             // Rendu : la page le dit déjà.
             if at.elapsed().as_secs() < 4 && !self.lend.given_back {
-                if away { crate::crystal_session::say(&mut self.ui, "", text) } else { self.ui.say("", text.clone()) }
+                if away { crate::crystal_session::say(&mut self.ui, "", text) } else { self.ui.say("info", text.clone()) }
             }
         }
         if let Some((id, answers)) = &app.reread { self.ui.reread(id, *answers) }

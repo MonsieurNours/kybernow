@@ -16,7 +16,10 @@ pub fn locked() -> Option<bool> {
 /// Lit l'état, puis le suit. `never` : KyberNow Link OS n'a pas de verrouillage.
 pub fn start(never: bool) {
     if never { return STATE.store(1, Ordering::Relaxed) }
-    let take = |on: bool| STATE.store(1 + u8::from(on), Ordering::Relaxed);
+    let take = |on: bool| {
+        let now = 1 + u8::from(on);
+        if STATE.swap(now, Ordering::Relaxed) != now { log::info!("bureau {}", if on { "verrouillé" } else { "ouvert" }) }
+    };
     let follow = move || -> zbus::Result<()> {
         let c = zbus::blocking::Connection::session()?;
         let mut last = Ok(());

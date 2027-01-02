@@ -104,9 +104,10 @@ impl App {
         vec![Action::SignIn { attempt: a.attempt, name, address, port, fingerprint, user, password: a.password.clone() }]
     }
 
-    pub fn signed_in(&mut self, attempt: u32, r: SignedIn) {
+    /// L'ordinateur a répondu. Ajouté, il se garde tout de suite.
+    pub fn signed_in(&mut self, attempt: u32, r: SignedIn) -> Vec<Action> {
         let a = &mut self.add.away;
-        if !a.busy || a.attempt != attempt || self.screen != Screen::Add || !matches!(self.add.step, AddStep::Access { .. }) { return }
+        if !a.busy || a.attempt != attempt || self.screen != Screen::Add || !matches!(self.add.step, AddStep::Access { .. }) { return Vec::new() }
         a.busy = false;
         match r {
             SignedIn::Wrong => a.wrong = true,
@@ -116,8 +117,10 @@ impl App {
                 self.pair_accepted(*host);
                 // Une session tourne : il est gardé, et la page n'attend plus rien.
                 if let AddStep::Access { .. } = self.add.step { self.add.step = AddStep::List }
+                return vec![Action::Save];
             }
         }
+        Vec::new()
     }
 
     /// Son nom sur le réseau, sinon son adresse.
@@ -171,7 +174,7 @@ mod tests {
         let Some(Action::SignIn { attempt: again, .. }) = obey(&mut app, "accesok", "", 0).pop() else { panic!() };
         app.signed_in(attempt, SignedIn::Yes(Box::new(host("192.0.2.40", "sha256:aa"))));
         assert!(app.store.hosts.is_empty(), "une réponse d'avant");
-        app.signed_in(again, SignedIn::Yes(Box::new(host("192.0.2.40", "sha256:aa"))));
+        assert_eq!(app.signed_in(again, SignedIn::Yes(Box::new(host("192.0.2.40", "sha256:aa")))), [Action::Save], "il se garde tout de suite");
         assert!(app.store.hosts.len() == 1 && matches!(app.add.step, AddStep::Added(_)) && app.add.away.password.is_empty());
     }
 

@@ -1524,7 +1524,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
         Event::LendStatus { id, live, refused } => app.borrowed_seen(&id, live, refused),
         Event::LoanOver(id) => app.loan_checked(&id),
         Event::AwayProbed { address, port, fingerprint } => app.away_probed(address, port, fingerprint),
-        Event::SignedIn { attempt, answer } => app.signed_in(attempt, answer),
+        Event::SignedIn { attempt, answer } => actions.extend(app.signed_in(attempt, answer)),
         Event::FriendProbed { address, port, fingerprint } => app.friend_probed(address, port, fingerprint),
         Event::LendSeen { host, asked, view } => app.lend_seen(&host, asked, view),
         Event::FriendAdded(result) => match result {

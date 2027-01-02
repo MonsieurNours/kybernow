@@ -1170,6 +1170,8 @@ fn une_vraie_demande_d_ecran() {
     let mut t = Try::new(Place::Desk);
     t.ui.asked(ask());
     t.wait(100.0);
+    let name = t.ui.world.machines[0].name.clone();
+    assert!(t.text().contains(&format!("vaut pour {name} seulement")), "{}", t.text());
     assert!(t.text().contains("à gauche des siens") && t.text().contains("Ne plus demander") && t.text().contains("42"), "{}", t.text());
     t.click("[data-a=demUne]");
     assert!(t.orders().is_empty());

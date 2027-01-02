@@ -458,7 +458,7 @@ impl Crystal {
         if let Some((text, at)) = &app.toast && self.toast != Some(*at) {
             self.toast = Some(*at);
             if at.elapsed().as_secs() < 4 {
-                if away { crate::crystal_session::say(&mut self.ui, "", text) } else { self.ui.say("", text.clone()) }
+                if away { crate::crystal_session::say(&mut self.ui, "", text) } else { self.ui.say("info", text.clone()) }
             }
         }
         if let Some((id, answers)) = &app.reread { self.ui.reread(id, *answers) }
