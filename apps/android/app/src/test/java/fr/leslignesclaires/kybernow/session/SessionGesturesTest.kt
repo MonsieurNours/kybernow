@@ -120,6 +120,17 @@ class SessionGesturesTest {
         rule.onNodeWithText("Voir pourquoi").assertExists()
     }
 
+    /** Le cœur annonce la nouvelle taille à sa façon : la confirmation reste. */
+    @Test fun la_confirmation_de_l_image_allegee_reste() {
+        val ui = session(); show(ui)
+        ui.state.show(Capsule.PictureLightened, 5000)
+        ui.state.onNotice(3, 1920, 1080, false, 0, 0, true, null)
+        ui.state.onNotice(1, 1920, 1080, false, 0, 0, true, null)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        rule.waitForIdle()
+        rule.onNodeWithText("Image en 1920 × 1080 à 60 Hz, pour cette session.").assertExists()
+    }
+
     private fun others(ui: SessionUi) { ui.others = listOf(Other("Studio", true, KnTokens.Tint.Glacier, "s"), Other("Grenier", false, KnTokens.Tint.Spectre, "g"), Other("Cave", false, KnTokens.Tint.Spectre, "c", wakes = false)) }
 
     @Test fun un_autre_ordinateur_s_ouvre_ou_se_reveille() {

@@ -265,6 +265,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         sessionMode = Triple(1920, 1080, 60)
         Native.sessionSetMode(handle, 1920, 1080, 60)
         state.show(Capsule.PictureLightened, 5000)
+        // À la télé, l'avis choisi s'en va : on revient à l'image, pas à une barre sans rien de choisi.
+        if (tv) resume()
     }
 
     override fun setVibrates(on: Boolean) = app.gamepads.setVibrates(on)
@@ -961,6 +963,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     /** L'image garde son format, centrée (bandes d'encre). */
     private fun fitSurface(vw: Int, vh: Int) {
         SessionSurface.fit(surfaceView, vw, vh)?.let { r -> stage.video(r.left, r.top, r.width(), r.height()) }
+        // L'image a bougé (rotation, fenêtre) : le pointeur la suit sans attendre un geste.
+        surfaceView.post { if (!left) placePointer(state.pointer.value) }
     }
 
     // MARK: - Surface

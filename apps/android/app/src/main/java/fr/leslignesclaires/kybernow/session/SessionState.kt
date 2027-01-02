@@ -369,6 +369,8 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
 
     fun show(c: Capsule, ms: Long = 4000) = main.post {
         val now = capsule.value
+        // « Alléger l'image » a déjà dit la nouvelle taille.
+        if (now == Capsule.PictureLightened && (c is Capsule.Adapting || c is Capsule.ModeChanged)) return@post
         when {
             !asks(now) -> {}
             c is Capsule.Reconnecting -> waiting = now!! to if (now is Capsule.LendRequest) lendLeft(now.id) else SHARE_ASK_MS
