@@ -277,9 +277,18 @@ final class SessionController: SessionModel {
 
     // MARK: - Déroulé
 
-    func start() {
+    /// La scène et « Annuler », avant même que la connexion parte.
+    private var settled = false
+    func settle() {
+        guard !settled else { return }
+        settled = true
         stageTitles = Available.titles && AppModel.current?.titles.shelves[host.id] != nil
         stage?.sessionBegins()
+        stepChanged()
+    }
+
+    func start() {
+        settle()
         let settings = host.settings
         let mode = TVDisplay.mode(for: settings)
         streamMode = mode
@@ -1261,6 +1270,25 @@ final class SessionController: SessionModel {
         (menuOpen, panel, sheet) = (false, nil, nil)
         phase = .failed(message)
         showProblem(message)
+        if revealedAt == nil { rereadLoan() }
+    }
+
+    /// Ouvert du Top Shelf, l'app n'avait pas encore lu le prêt : s'il y en a un, l'accueil dit « Prêté à… ».
+    private func rereadLoan() {
+        guard !isVisitor, store.lends[host.id]?.isLent != true, store.status[host.id]?.info?.lend?.available != false else { return }
+        #if DEBUG
+        if store.demo {
+            guard UserDefaults.standard.bool(forKey: "demoLateLoan") else { return }
+            return loaned(LendView(state: .lent, borrower: LendBorrower(name: "Léa", until: Date().addingTimeInterval(3 * 3600)), notice: nil))
+        }
+        #endif
+        guard let console = store.console(for: host) else { return }
+        Task { if let view = try? await console.lendState() { loaned(view) } }
+    }
+    private func loaned(_ view: LendView) {
+        guard view.isLent, case .failed = phase else { return }
+        store.setLend(view, for: host.id)
+        dismissFailure()
     }
 
     /// Ce que `end()` et `fail()` défont tous les deux (avant, l'échec gardait

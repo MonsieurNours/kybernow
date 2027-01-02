@@ -389,22 +389,19 @@ final class RemoteNavigationTests: XCTestCase {
         XCTAssertEqual(focused(app).label, tile, "l'ordinateur est toujours là, et garde le focus")
     }
 
-    /// « Se connecter », puis ailleurs pendant la relecture des réglages (`-demoSlowSync YES`, trois secondes) :
-    /// la session ne s'ouvre pas toute seule.
+    /// « Se connecter » à un ordinateur du compte (`-demoSlowSync YES` : ses réglages arrivent en trois secondes) : la
+    /// scène et « Annuler » sont là tout de suite ; annulée, la session ne s'ouvre pas toute seule.
     func testLeavingBeforeTheSessionStays() {
         let app = launch(["-demoSlowSync", "YES"])
         XCTAssertTrue(app.buttons["Se connecter"].waitForExistence(timeout: 8))
         sleep(1)
         remote.press(.select)
-        usleep(500_000)
-        XCTAssertTrue(reach("Votre ordinateur", by: .right, limit: 2, in: app), focused(app).label)
-        remote.press(.select)
-        sleep(1)
-        XCTAssertFalse(app.buttons["Se connecter"].exists, "les réglages sont ouverts")
+        XCTAssertTrue(app.buttons["Annuler"].waitForExistence(timeout: 2), "les étapes n'attendent pas les réglages")
+        remote.press(.menu)
+        XCTAssertTrue(app.buttons["Se connecter"].waitForExistence(timeout: 4), "Retour annule")
         sleep(5)
         XCTAssertFalse(app.buttons["Annuler"].exists, "aucune connexion ne part")
-        remote.press(.menu)
-        XCTAssertTrue(app.buttons["Se connecter"].waitForExistence(timeout: 4), "l'accueil est toujours là")
+        XCTAssertEqual(focused(app).label, "Se connecter")
     }
 
     /// Un emprunt commence pendant la session (`-demoEnd lent`) : l'accueil dit à qui l'ordinateur est

@@ -8,6 +8,16 @@
 import KyberKit
 import SwiftUI
 
+/// Le texte d'une page, en part de la hauteur qu'elle lui donne.
+struct TVOverflow: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+extension View {
+    func tvFits(_ room: CGFloat) -> some View { background { GeometryReader { g in Color.clear.preference(key: TVOverflow.self, value: g.size.height / room) } } }
+}
+
 /// Les cotes des maquettes de la télé : 1920 × 1080, les points de tvOS. Un
 /// texte agrandi dans les réglages grandit tout ensemble ; la page suit le focus.
 struct TVLayout: Equatable {
@@ -15,16 +25,28 @@ struct TVLayout: Equatable {
     var width: CGFloat { 1920 / unit }
     var height: CGFloat { 1080 / unit }
 
-    enum Page { case home(titles: Bool), journey, small, lend, console }
+    enum Page { case start, home(titles: Bool), journey, small, lend, console }
+
+    /// Où commence le texte d'un parcours. Agrandi, il lui faut plus de place : le bloc la lui laisse.
+    static func column(_ unit: CGFloat, small: Bool = false) -> CGFloat { 1810 - (small ? 1070 : 960) * unit }
+    static func lendColumn(_ unit: CGFloat) -> CGFloat { 1838 - 998 * unit }
 
     func block(_ page: Page) -> CrystalBlock.Place {
+        func beside(_ x: CGFloat, _ own: CGFloat, _ at: (x: CGFloat, y: CGFloat, side: CGFloat)) -> CrystalBlock.Place {
+            .init(x: at.x * x / own, y: at.y, side: at.side * (x - 100) / (own - 100))
+        }
+        switch page {
+        case .journey: return beside(Self.column(unit), 850, (440, 548, 600))
+        case .small: return beside(Self.column(unit, small: true), 740, (400, 548, 480))
+        case .lend: return beside(Self.lendColumn(unit), 840, (450, 450, 588))
+        // L'image fixe du système ne grandit pas avec le texte.
+        case .start: return .init(x: 960, y: 540, side: 472)
+        default: break
+        }
         let (x, y, side): (CGFloat, CGFloat, CGFloat) = switch page {
         case .home(true): (384, 326, 440)
         case .home(false): (440, 470, 580)
-        case .journey: (440, 548, 600)
-        case .small: (400, 548, 480)
-        case .lend: (450, 450, 588)
-        case .console: (480, 507, 614)
+        default: (480, 507, 614)
         }
         return .init(x: x * unit, y: y * unit, side: side * unit)
     }
@@ -62,6 +84,15 @@ final class StageDirector: ObservableObject {
     private var page: CrystalBlock.Place?
     private var pageOwner: UUID?
     private var left: (() -> Void)?
+    /// Le lancement : l'image fixe du système s'anime ; nil : c'est fait.
+    private var launch: CrystalBlock.Place?
+    private var launched = false
+    /// L'accueil arrive : 640 ms en tout, apparition comprise.
+    private var arriving = false
+    /// Partie d'une carte du Top Shelf, l'app pas encore ouverte : le bloc reste au centre, sans accueil.
+    @Published private(set) var fromShelf = false
+    /// L'image fixe du système, que le bloc remplace en s'allumant.
+    @Published private(set) var systemImage = false
 
     init() {
         driver = BlockDriver()
@@ -75,13 +106,17 @@ final class StageDirector: ObservableObject {
         scene = s
         // Entrouvert, le bloc ne se redresse plus tout seul : de face d'abord.
         if s.opening > 0 { driver.block.lean(x: 0, y: 0, now: true) }
-        driver.show(s, at: page ?? home, animated: !still)
+        if launch != nil { return }
+        driver.show(s, at: spot, animated: !still)
     }
+
+    /// Où se tient le bloc : à côté d'une page, au centre pour une carte du Top Shelf, sinon à l'accueil.
+    private var spot: CrystalBlock.Place { page ?? (fromShelf ? TVLayout().block(.start) : home) }
 
     /// L'accueil dit où il garde la place du bloc, et s'il le tourne vers son bouton.
     func homePlace(_ p: CrystalBlock.Place, facing: Bool, moving: Bool) {
         home = p
-        guard page == nil, !inside, left == nil else { return }
+        guard page == nil, !inside, left == nil, launch == nil, !fromShelf else { return }
         driver.block.lean(x: facing ? -13 / 9 : 0, y: facing ? -2 / 9 : 0, now: !moving || still)
         driver.show(scene, at: p, animated: false, glide: moving && !still, ms: 340)
     }
@@ -94,14 +129,64 @@ final class StageDirector: ObservableObject {
         pageOwner = p == nil ? nil : owner
         // À côté d'un texte, le bloc est de face : il ne se tourne que vers « Se connecter ».
         if p != nil { driver.block.lean(x: 0, y: 0, now: still) }
+        // Pendant le lancement, il y ira de lui-même.
+        if launch != nil { return }
+        if p != nil { fromShelf = false }
         driver.show(scene, at: p ?? home, animated: false, glide: !still)
+    }
+
+    // MARK: Le lancement
+
+    /// Du bloc éteint de l'image fixe à l'accueil, en 640 ms (docs/refonte-0.90/DEMARRAGE.md) :
+    /// il s'allume, le trait passe, il rejoint sa place, l'accueil paraît. `first` : aucun ordinateur
+    /// encore, il reste éteint. Mouvement réduit : l'accueil tout de suite.
+    func begin(first: Bool, calm: Bool) {
+        guard !launched else { return }
+        launched = true
+        guard !still, !inside else { return }
+        arriving = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.64) { [weak self] in self?.arriving = false }
+        if calm { return }
+        let place = TVLayout().block(.start)
+        (launch, homeShown) = (place, false)
+        settle()
+        var off = scene
+        (off.alive, off.beam, off.opening, off.picture) = (false, 0, 0, nil)
+        driver.block.lean(x: 0, y: 0, now: true)
+        driver.show(off, at: place, animated: false)
+        func after(_ ms: Double, _ run: @escaping () -> Void) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + ms / 1000) { [weak self] in if self?.launch != nil { run() } }
+        }
+        if !first {
+            after(1) { [self] in driver.block.setLife(scene.life, ms: 200) }
+            after(90) { [self] in driver.block.beam(1, ms: 240) }
+        }
+        after(first ? 120 : 200) { [self] in
+            launch = nil
+            driver.show(scene, at: page ?? home, animated: false, glide: true, ms: 360)
+            if !first { driver.block.beam(scene.beam, ms: 300) }
+            withAnimation(.linear(duration: 0.4).delay(0.04)) { homeShown = true }
+        }
+    }
+
+    /// La première image de l'app est celle du système ; le bloc y prend sa place en 200 ms.
+    private func settle() {
+        guard !still else { return }
+        systemImage = true
+        DispatchQueue.main.async { [weak self] in withAnimation(.linear(duration: 0.2)) { self?.systemImage = false } }
     }
 
     // MARK: Entrer, sortir
 
     func sessionBegins() {
         gate.begins()
-        (left, failed) = (nil, false)
+        // Demandée avant même l'accueil : une carte du Top Shelf, l'app fermée.
+        (left, failed, fromShelf) = (nil, false, arriving || !launched)
+        if fromShelf {
+            if !launched { launched = true; settle() }
+            (arriving, launch, homeShown) = (false, nil, true)
+            driver.show(scene, at: TVLayout().block(.start), animated: !still)
+        }
         driver.block.lean(x: 0, y: 0, now: still)
     }
 
@@ -119,7 +204,7 @@ final class StageDirector: ObservableObject {
         left = then
         homeShown = false
         let mine = gate.leaves()
-        page = nil
+        (page, fromShelf) = (nil, false)
         if let last { scene.picture = last; driver.show(scene, at: home, animated: false) }
         driver.block.setStage(video)
         // La surface du bloc revient dans la hiérarchie d'abord.
@@ -139,7 +224,7 @@ final class StageDirector: ObservableObject {
         gate.out()
         failed = false
         driver.block.close(to: home)
-        page = nil
+        (page, fromShelf) = (nil, false)
         driver.show(scene, at: home, animated: false, glide: !still)
         back()
     }
@@ -169,6 +254,20 @@ final class StageDirector: ObservableObject {
     }
 
     #if DEBUG
+    /// Vitrine : un instant du lancement, éteint au centre ou la connexion demandée du Top Shelf.
+    func pose(start shelf: Bool) {
+        (homeShown, fromShelf, systemImage) = (shelf, shelf, !shelf)
+        driver.block.lean(x: 0, y: 0, now: true)
+        var s = scene
+        if !shelf { (s.alive, s.beam, s.opening, s.picture) = (false, 0, 0, nil) }
+        driver.show(s, at: TVLayout().block(.start), animated: false)
+    }
+    /// Vitrine : l'écran d'avant ne laisse rien.
+    func poseHome() {
+        guard !homeShown || fromShelf else { return }
+        (homeShown, fromShelf, systemImage) = (true, false, false)
+        driver.show(scene, at: spot, animated: false)
+    }
     /// Vitrine : figé, le bloc ne glisse plus, il se pose.
     var still = false
     #else
@@ -187,6 +286,9 @@ struct TVStageView: View {
     @ObservedObject var playstation: PlayStationStore
     @StateObject private var found = FoundComputers()
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    /// Un texte agrandi qui ne tient pas dans sa page rend ce qu'il faut, et pas plus.
+    @State private var fit: CGFloat = 1
 
     init(app: AppModel) {
         self.app = app
@@ -199,18 +301,23 @@ struct TVStageView: View {
     }
 
     var body: some View {
-        let layout = TVLayout(unit: type.tvScale)
+        let scale = type.tvScale, layout = TVLayout(unit: max(1, scale * fit))
         let board = HomeBoard(app: app, found: found, dark: true)
         let scene = scene(board)
         ZStack(alignment: .topLeading) {
             if let s = app.session { SessionView(session: s).zIndex(0) }
+            else if let c = app.consoleSession { ConsoleSessionView(session: c).zIndex(0) }
             // En session, la couche de la vidéo est seule : rien au-dessus d'elle, même transparent.
             if !stage.inside, !showcased {
                 CrystalBlockSurface(stage.driver.block).allowsHitTesting(false).zIndex(1)
+                if stage.systemImage {
+                    ZStack { KN.color(0x05070A); Image("LaunchBlock") }.frame(width: 1920, height: 1080).allowsHitTesting(false).accessibilityHidden(true).transition(.opacity).zIndex(3)
+                }
                 Group {
                     if let s = app.session {
                         TVSessionPage(session: s, layout: layout, stage: stage).knTheme(s.host.crystal, overPicture: scene.picture != nil, alwaysDark: true)
-                    } else if onHome {
+                    } else if let c = app.consoleSession { TVConsoleStage(session: c, layout: layout, stage: stage).knTheme(.rubis, overPicture: scene.picture != nil, alwaysDark: true) }
+                    else if onHome {
                         #if DEBUG
                         if let v = app.vitrine {
                             TVStagePage(page: v.page, titles: v.titles, journey: v.journey, layout: layout, stage: stage)
@@ -226,9 +333,12 @@ struct TVStageView: View {
             }
         }
         .frame(width: 1920, height: 1080, alignment: .topLeading)
+        .onPreferenceChange(TVOverflow.self) { over in if over > 1.001, scale * fit > 1 { fit /= over } }
+        .onChange(of: pageKey) { _, _ in fit = 1 }
         .environment(\.knUnit, layout.unit)
         .coordinateSpace(.named(KNStage.space))
         .onChange(of: scene, initial: true) { _, s in stage.show(s) }
+        .onAppear { stage.begin(first: store.hosts.isEmpty && borrowed.computers.isEmpty && playstation.consoles.isEmpty, calm: reduce) }
         .task(id: discovery.found.map(\.id)) { await found.resolve(discovery.found) }
         #if DEBUG
         .overlay { if let v = app.vitrineSession { TVVitrineBoard(s: v.scene).id(v.id) } else if let v = app.vitrineSettings { v.scene.background(KN.color(0x05070A)).id(v.id) } else if let v = app.vitrineCover { v.view.id(v.id) } }
@@ -243,6 +353,14 @@ struct TVStageView: View {
         #else
         false
         #endif
+    }
+    private var pageKey: String {
+        var key = "\(app.screen)|\(app.homePage)|\(app.session?.stagePage.id ?? -1)|\(app.consoleSession?.stagePage.id ?? -1)|\(app.welcome.page)|\(app.consoles.pair.map { "\($0)" } ?? "")|\(app.consoles.accounts.map { "\($0)" } ?? "")"
+        key += app.journey.page.map { "|\($0)" } ?? ""
+        #if DEBUG
+        key += app.vitrineState ?? ""
+        #endif
+        return key
     }
     private var onHome: Bool { app.screen == .home || app.screen == .accounts || app.screen == .welcome }
 
@@ -272,12 +390,15 @@ struct TVStageView: View {
     private func scene(_ board: HomeBoard) -> BlockScene {
         if let s = app.session {
             return BlockScene(id: s.isVisitor ? s.sceneID : s.host.id, tint: s.host.crystal, alive: true, faded: s.problem != nil, dark: true,
-                              picture: s.isVisitor ? nil : imagery.cgImage(s.host.id), glow: s.problem?.life)
+                              picture: s.isVisitor || stage.fromShelf ? nil : imagery.cgImage(s.host.id), glow: s.problem?.life)
+        }
+        if let c = app.consoleSession {
+            return BlockScene(id: c.console.id, stele: true, tint: .rubis, alive: true, faded: c.stagePage.id == 2, dark: true, picture: stage.fromShelf ? nil : imagery.cgImage(c.console.id))
         }
         #if DEBUG
         if let v = app.vitrine, let h = board.host {
             let problem: SessionProblem? = if case let .problem(p) = v.page { p } else { nil }
-            return BlockScene(id: h.id, tint: h.crystal, faded: problem != nil, dark: true, picture: v.picture ?? imagery.cgImage(h.id), glow: problem?.life)
+            return BlockScene(id: h.id, tint: h.crystal, faded: problem != nil, dark: true, picture: stage.fromShelf ? nil : v.picture ?? imagery.cgImage(h.id), glow: problem?.life)
         }
         #endif
         if app.screen == .accounts { return BlockScene(id: nil, tint: .spectre, alive: false, dark: true) }

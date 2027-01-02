@@ -105,119 +105,27 @@ private struct TVSessionMenu: View {
     @ObservedObject var share: ShareHostModel
     @ObservedObject var lend: LendHostModel
     @ObservedObject var meter: SessionMeter
-    @State private var frames: [TVBarPart: CGRect] = [:]
-    @State private var spy = KNFocusSpy()
-    /// Le focus est dans le panneau.
-    @State private var inside = false
-    /// On entre dans le panneau : la barre se retire du focus le temps qu'il y arrive.
-    @State private var entering = false
-    /// La commande du panneau ouvert, ou de celui qu'on vient de fermer.
-    @State private var home: TVBarPart?
-    /// Le panneau montré : gardé pendant qu'il se referme.
-    @State private var shown: SessionBarPart?
-    @State private var back = false
-    /// Le panneau de cette commande vient d'être fermé par Retour : le focus qui y revient ne le rouvre pas.
-    @State private var closed: TVBarPart?
-    @State private var follow: Task<Void, Never>?
-    /// La commande du panneau où le focus doit entrer : le choix pris, sinon la première.
-    @State private var wanted: String?
-    /// La question du départ vient d'arriver : le second appui d'un double appui n'y répond pas.
-    @State private var gate = ListGate()
-    @FocusState private var focus: String?
-    @Environment(\.knUnit) private var u
-    @Environment(\.accessibilityReduceMotion) private var reduce
-    private var unit: CGFloat { u * 15 / 26 }
+    /// La commande par où l'on rentre dans le panneau, une page refermée.
+    @State private var back: TVMenuReturn?
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            VStack(spacing: 19.1 * unit) {
-                KNSurface(shown: session.menuOpen, from: CGRect(x: 64, y: 988, width: 1, height: 1), space: SessionBoardSpace.name, radius: 0) { bar }
-                TVBarHelp(deep: session.panel != nil, combo: session.prefs.menuCombo ? SessionController.combo : nil).opacity(session.menuOpen ? 1 : 0)
+        TVMenuFrame(now: { [session] in (session.menuOpen, session.panel) }, covered: session.sheet != nil, combo: session.prefs.menuCombo ? SessionController.combo : nil, returns: back,
+                    show: { if let p = $0 { session.openPanel(p) } else { session.panel = nil } }, left: { session.leavingFor = nil }, usable: usable, first: first) { m in
+            TimelineView(.animation(minimumInterval: 1, paused: !session.recordingActive && !session.isBorrower)) { time in
+                TVSessionBar(facts: session.barFacts(at: time.date), computerOpens: usable(.computer), giveBack: session.isBorrower ? t("leave.giveBackTheComputer") : nil,
+                             recordingStops: !session.isGuest, open: TVBarPart(panel: session.panel), reach: m.reach, focus: m.focus) { press($0, m) }
             }
-            .frame(width: 1920, height: 1080 - 26 - TVPanelPlace.floor(unit), alignment: .bottom)
-            // Les deux zones du focus ne se recouvrent pas : le panneau au-dessus, la barre dessous.
-            .focusSection()
-            // Tout en bas du panneau, même de biais, on revient sur sa commande.
-            .defaultFocus($focus, (inside ? home : nil)?.focusID ?? TVBarPart.resume.focusID, priority: .userInitiated)
-            .padding(.top, TVPanelPlace.floor(unit))
-            // La barre compte en points de la télé, les panneaux à la taille de texte de 15.
-            .environment(\.knUnit, unit)
-            panel
-        }
-        .onPreferenceChange(TVBarFrames.self) { new in if !new.isEmpty { frames = new } }
-        .disabled(!session.menuOpen || session.sheet != nil)
-        .defaultFocus($focus, TVBarPart.resume.focusID)
-        .task(id: session.menuOpen) {
-            guard session.menuOpen, session.panel == nil else { return }
-            for _ in 0 ..< 12 where focus != TVBarPart.resume.focusID {
-                focus = TVBarPart.resume.focusID
-                do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
-            }
-        }
-        .onAppear {
-            spy.changed = moved
-            // La barre s'ouvre avec un panneau déjà demandé : on y entre, comme s'il s'ouvrait ensuite.
-            guard let p = session.panel else { return }
-            (shown, home) = (p, TVBarPart(panel: p))
-            if p == .end { gate.show(["départ"]) }
-            enter()
-        }
-        .onDisappear { follow?.cancel() }
-        .onChange(of: focus) { _, id in followed(TVBarPart(focusID: id)) }
+        } content: { part, m in content(part, m) }
         // Une page refermée : le focus revient sur la commande qui l'a ouverte.
         .onChange(of: session.sheet) { old, now in
             guard now == nil, let old, session.menuOpen, session.panel != nil else { return }
-            enter(old == .shortcuts ? t("common.shortcuts") : old == .typing ? t("tvMouse.typeText") : old == .pads ? session.controlsFacts.padPage : t("common.allSettings"))
-        }
-        .onChange(of: session.panel) { old, p in
-            spy.forget()
-            gate.show(p == .end ? ["départ"] : [])
-            guard let p else { return }
-            if let old { back = p.tvRank < old.tvRank }
-            (shown, home, closed) = (p, TVBarPart(panel: p), nil)
-            // Ouvert par autre chose que le focus (un avis, la question du départ) : on y entre.
-            if TVBarPart(focusID: focus)?.panel != p { enter() }
+            back = TVMenuReturn(name: old == .shortcuts ? t("common.shortcuts") : old == .typing ? t("tvMouse.typeText") : old == .pads ? session.controlsFacts.padPage : t("common.allSettings"))
         }
         .background { SoundOutputPicker().frame(width: 62, height: 62).allowsHitTesting(false).accessibilityHidden(true) }
         .continuityDevicePicker(isPresented: $session.cameraPicking) { device in
             // L'appareil choisi, pas la première caméra que la découverte voit.
             if let device { session.toggleCamera(chosen: device.videoDevices.first?.uniqueID) }
         }
-    }
-
-    // MARK: Le focus
-
-    /// Le focus passe sur une commande de la barre : son panneau suit, un court instant plus tard pour ne
-    /// pas en construire six pendant qu'on traverse la barre.
-    private func followed(_ part: TVBarPart?) {
-        guard let part, !entering else { return }
-        if closed == part { return }
-        closed = nil
-        follow?.cancel()
-        let next = usable(part) ? part.panel : nil
-        guard next != session.panel else { return }
-        follow = Task {
-            do { try await Task.sleep(for: .milliseconds(90)) } catch { return }
-            guard session.menuOpen, focus == part.focusID else { return }
-            if let next { session.openPanel(next) } else { session.panel = nil }
-        }
-    }
-
-    /// Le focus entre dans le panneau, ou en sort.
-    private func moved(_ on: Bool) {
-        inside = on
-        if on {
-            (entering, wanted) = (false, nil)
-            return
-        }
-        // Ce qu'il tenait a disparu (un code créé, un invité retiré) : il reste dans le panneau.
-        if spy.lost, session.panel != nil, session.menuOpen { enter() }
-    }
-
-    private func enter(_ name: String? = nil) {
-        entering = true
-        wanted = name ?? session.panel.flatMap(first)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { (entering, wanted) = (false, nil) }
     }
 
     /// Un panneau qui ne fait que dire (l'image d'un emprunt sans HDR) se lit depuis la barre : rien à y choisir.
@@ -246,31 +154,9 @@ private struct TVSessionMenu: View {
         }
     }
 
-    /// Retour, dans le panneau : il se ferme, sa commande reprend le focus.
-    private func leavePanel() {
-        closed = home
-        session.panel = nil
-        session.leavingFor = nil
-        if let home { focus = home.focusID }
-    }
-
-    private func reach(_ p: TVBarPart) -> Bool {
-        if entering { return false }
-        return inside ? p == home : true
-    }
-
-    // MARK: La barre
-
-    private var bar: some View {
-        TimelineView(.animation(minimumInterval: 1, paused: !session.recordingActive && !session.isBorrower)) { time in
-            TVSessionBar(facts: session.barFacts(at: time.date), computerOpens: usable(.computer), giveBack: session.isBorrower ? t("leave.giveBackTheComputer") : nil,
-                         recordingStops: !session.isGuest, open: TVBarPart(panel: session.panel), reach: reach, focus: $focus, press: press)
-        }
-    }
-
     private func usable(_ p: TVBarPart) -> Bool { p == .computer ? !session.isVisitor : true }
 
-    private func press(_ p: TVBarPart) {
+    private func press(_ p: TVBarPart, _ m: TVMenuHand) {
         switch p {
         case .resume: session.closeMenu()
         case .recording: session.toggleRecording()
@@ -281,33 +167,12 @@ private struct TVSessionMenu: View {
         case .computer, .state, .picture, .sound, .controls, .share:
             guard usable(p), let part = p.panel else { return }
             if session.panel != part { session.openPanel(part) }
-            if enters(part) { enter() }
+            if enters(part) { m.enter() }
         }
     }
 
-    // MARK: Le panneau
-
-    @ViewBuilder private var panel: some View {
-        if let part = session.panel ?? shown, let place = TVBarPart(panel: part), let from = frames[place] {
-            TVPanelPlace(from: from, right: part == .picture) {
-                KNSurface(shown: session.panel != nil, from: from, space: SessionBoardSpace.name, radius: 0, gone: { if session.panel == nil { shown = nil } }) {
-                    KNPage(id: part, back: back) { content($0) }
-                        .environment(\.panelBare, true)
-                        .modifier(TVPanelGlass())
-                }
-            }
-            .animation(reduce ? nil : .timingCurve(0.2, 0.9, 0.1, 1, duration: KN.Motion.swapDuration / 1000), value: part)
-            .frame(width: 1920, height: TVPanelPlace.floor(unit))
-            .focusSection()
-            .environment(\.knFocusSpy, spy)
-            .environment(\.knWanted, wanted)
-            .onExitCommand(perform: leavePanel)
-            .disabled(session.panel == nil || session.sheet != nil)
-        }
-    }
-
-    @ViewBuilder private func content(_ part: SessionBarPart) -> some View {
-        let close = { leavePanel() }, high = TVPanelPlace.floor(unit) - 42
+    @ViewBuilder private func content(_ part: SessionBarPart, _ m: TVMenuHand) -> some View {
+        let close = m.leave, high = m.high
         switch part {
         case .computer: ComputerPanel(facts: session.computerFacts, maxHeight: high, close: close) { session.change($0) }
         case .state: FiguresPanel(facts: session.figureFacts, maxHeight: high, close: close) { session.change($0) }
@@ -320,7 +185,7 @@ private struct TVSessionMenu: View {
             TimelineView(.periodic(from: .now, by: session.recordingActive ? 1 : 20)) { _ in
                 SharingPanel(facts: session.sharingFacts, maxHeight: high, close: close) { session.change($0) }
             }
-        case .end: if let f = session.leaveFacts { LeavePanel(facts: f, close: close) { leave in gate.run { if leave || session.isBorrower { session.answerLeave(leave) } else { leavePanel() } } } }
+        case .end: if let f = session.leaveFacts { LeavePanel(facts: f, close: close) { leave in m.gate.run { if leave || session.isBorrower { session.answerLeave(leave) } else { m.leave() } } } }
         default: EmptyView()
         }
     }
@@ -329,6 +194,196 @@ private struct TVSessionMenu: View {
         var f = session.pictureFacts
         f.offers = session.pictureOffers
         return f
+    }
+}
+
+/// Par où le focus rentre dans le panneau : une valeur neuve à chaque retour.
+struct TVMenuReturn: Equatable {
+    var name: String?
+    let id = UUID()
+}
+
+/// Ce que la barre et le panneau peuvent demander au menu.
+struct TVMenuHand {
+    let focus: FocusState<String?>.Binding
+    /// Où le focus peut aller dans la barre.
+    let reach: (TVBarPart) -> Bool
+    /// Le focus entre dans le panneau.
+    let enter: () -> Void
+    /// Le panneau se ferme, sa commande reprend le focus.
+    let leave: () -> Void
+    /// La hauteur d'un panneau, au plus.
+    let high: CGFloat
+    /// La question du départ vient d'arriver : le second appui d'un double appui n'y répond pas.
+    let gate: ListGate
+}
+
+/// Le menu d'une session ou d'une partie : la barre, le panneau de la commande qui a le focus, et le
+/// passage de l'une à l'autre.
+struct TVMenuFrame<Bar: View, Content: View>: View {
+    /// Ouvert ou non, et son panneau : lus au moment où l'on en a besoin, le focus répond plus tard qu'on ne dessine.
+    let now: () -> (open: Bool, panel: SessionBarPart?)
+    private var open: Bool { now().open }
+    private var panel: SessionBarPart? { now().panel }
+    /// Une page est ouverte devant.
+    let covered: Bool
+    let combo: String?
+    let returns: TVMenuReturn?
+    /// Ouvre ce panneau ; nil : le ferme.
+    let show: (SessionBarPart?) -> Void
+    var left: () -> Void = {}
+    let usable: (TVBarPart) -> Bool
+    /// La commande d'un panneau où le focus entre.
+    let first: (SessionBarPart) -> String?
+    @ViewBuilder let bar: (TVMenuHand) -> Bar
+    @ViewBuilder let content: (SessionBarPart, TVMenuHand) -> Content
+    @State private var frames: [TVBarPart: CGRect] = [:]
+    @State private var spy = KNFocusSpy()
+    /// Le focus est dans le panneau.
+    @State private var inside = false
+    /// On entre dans le panneau : la barre se retire du focus le temps qu'il y arrive.
+    @State private var entering = false
+    /// La commande du panneau ouvert, ou de celui qu'on vient de fermer.
+    @State private var home: TVBarPart?
+    /// Le panneau montré : gardé pendant qu'il se referme.
+    @State private var shown: SessionBarPart?
+    @State private var back = false
+    /// Le panneau de cette commande vient d'être fermé par Retour : le focus qui y revient ne le rouvre pas.
+    @State private var closed: TVBarPart?
+    @State private var follow: Task<Void, Never>?
+    /// La commande du panneau où le focus doit entrer : le choix pris, sinon la première.
+    @State private var wanted: String?
+    @State private var returning = false
+    /// La question du départ vient d'arriver : le second appui d'un double appui n'y répond pas.
+    @State private var gate = ListGate()
+    @FocusState private var focus: String?
+    @Environment(\.knUnit) private var u
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    private var unit: CGFloat { u * 15 / 26 }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            VStack(spacing: 19.1 * unit) {
+                KNSurface(shown: open, from: CGRect(x: 64, y: 988, width: 1, height: 1), space: SessionBoardSpace.name, radius: 0) { bar(hand) }
+                TVBarHelp(deep: panel != nil, combo: combo).opacity(open ? 1 : 0)
+            }
+            .frame(width: 1920, height: 1080 - 26 - TVPanelPlace.floor(unit), alignment: .bottom)
+            // Les deux zones du focus ne se recouvrent pas : le panneau au-dessus, la barre dessous.
+            .focusSection()
+            // Tout en bas du panneau, même de biais, on revient sur sa commande.
+            .defaultFocus($focus, (inside ? home : nil)?.focusID ?? TVBarPart.resume.focusID, priority: .userInitiated)
+            .padding(.top, TVPanelPlace.floor(unit))
+            // La barre compte en points de la télé, les panneaux à la taille de texte de 15.
+            .environment(\.knUnit, unit)
+            board
+        }
+        .onPreferenceChange(TVBarFrames.self) { new in if !new.isEmpty { frames = new } }
+        .disabled(!open || covered)
+        .defaultFocus($focus, TVBarPart.resume.focusID)
+        .task(id: open) {
+            guard open, panel == nil else { return }
+            for _ in 0 ..< 12 where focus != TVBarPart.resume.focusID {
+                focus = TVBarPart.resume.focusID
+                do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+            }
+        }
+        .onAppear {
+            spy.changed = moved
+            // La barre s'ouvre avec un panneau déjà demandé : on y entre, comme s'il s'ouvrait ensuite.
+            guard let p = panel else { return }
+            (shown, home) = (p, TVBarPart(panel: p))
+            if p == .end { gate.show(["départ"]) }
+            enter()
+        }
+        .onDisappear { follow?.cancel() }
+        .onChange(of: focus) { _, id in followed(TVBarPart(focusID: id)) }
+        .onChange(of: returns) { _, r in if let r { enter(r.name) } }
+        .onChange(of: panel) { old, p in
+            spy.forget()
+            gate.show(p == .end ? ["départ"] : [])
+            guard let p else { return }
+            if let old { back = p.tvRank < old.tvRank }
+            (shown, home, closed) = (p, TVBarPart(panel: p), nil)
+            // Ouvert par autre chose que le focus (un avis, la question du départ) : on y entre.
+            if TVBarPart(focusID: focus)?.panel != p { enter() }
+        }
+    }
+
+    // MARK: Le focus
+
+    /// Le focus passe sur une commande de la barre : son panneau suit, un court instant plus tard pour ne
+    /// pas en construire six pendant qu'on traverse la barre.
+    private func followed(_ part: TVBarPart?) {
+        guard let part, !entering else { return }
+        if closed == part { return }
+        closed = nil
+        follow?.cancel()
+        let next = usable(part) ? part.panel : nil
+        guard next != panel else { return }
+        follow = Task {
+            do { try await Task.sleep(for: .milliseconds(90)) } catch { return }
+            guard open, focus == part.focusID else { return }
+            if let next { show(next) } else { show(nil) }
+        }
+    }
+
+    /// Le focus entre dans le panneau, ou en sort.
+    private func moved(_ on: Bool) {
+        inside = on
+        if on {
+            entering = false
+            // Une page refermée : le système pose d'abord le focus où il veut, puis il va sur la commande d'où l'on vient.
+            if !returning { wanted = nil }
+            return
+        }
+        // Ce qu'il tenait a disparu (un code créé, un invité retiré) : il reste dans le panneau.
+        if spy.lost, panel != nil, open { enter() }
+    }
+
+    private func enter(_ name: String? = nil) {
+        (entering, returning) = (true, name != nil)
+        wanted = name ?? panel.flatMap(first)
+        let mine = wanted
+        DispatchQueue.main.asyncAfter(deadline: .now() + (name == nil ? 0.9 : 1.2)) {
+            guard wanted == mine else { return }
+            (entering, returning, wanted) = (false, false, nil)
+        }
+    }
+
+    /// Retour, dans le panneau : il se ferme, sa commande reprend le focus.
+    private func leavePanel() {
+        closed = home
+        show(nil)
+        left()
+        if let home { focus = home.focusID }
+    }
+
+    private func reach(_ p: TVBarPart) -> Bool {
+        if entering { return false }
+        return inside ? p == home : true
+    }
+
+    private var hand: TVMenuHand { TVMenuHand(focus: $focus, reach: reach, enter: { enter() }, leave: leavePanel, high: TVPanelPlace.floor(unit) - 42, gate: gate) }
+
+    // MARK: Le panneau
+
+    @ViewBuilder private var board: some View {
+        if let part = panel ?? shown, let place = TVBarPart(panel: part), let from = frames[place] {
+            TVPanelPlace(from: from, right: part == .picture) {
+                KNSurface(shown: panel != nil, from: from, space: SessionBoardSpace.name, radius: 0, gone: { if panel == nil { shown = nil } }) {
+                    KNPage(id: part, back: back) { content($0, hand) }
+                        .environment(\.panelBare, true)
+                        .modifier(TVPanelGlass())
+                }
+            }
+            .animation(reduce ? nil : .timingCurve(0.2, 0.9, 0.1, 1, duration: KN.Motion.swapDuration / 1000), value: part)
+            .frame(width: 1920, height: TVPanelPlace.floor(unit))
+            .focusSection()
+            .environment(\.knFocusSpy, spy)
+            .environment(\.knWanted, wanted)
+            .onExitCommand(perform: leavePanel)
+            .disabled(panel == nil || covered)
+        }
     }
 }
 
