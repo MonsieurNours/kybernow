@@ -36,20 +36,6 @@ Il ne manque que Windows. À sa fusion, dans la puce des notes, l'annonce, le gu
 |---|---|---|
 | Notes | **Un autre de vos appareils devient un écran de plus.** | **Another of your devices becomes one more display.** |
 
-## 4. L'agrandissement sur Android
+## 4. Android, à écrire quand les lots sont fusionnés
 
-| Où | Français | English |
-|---|---|---|
-| Notes, puce « Android et Android TV » | Une image plus petite que votre écran est agrandie avec netteté, sauf en profil Jeu et sur batterie : c'est dans Réglages › Image. | A picture smaller than your screen is upscaled sharply, except in the Game profile and on battery: it is in Settings › Picture. |
-| Guide, `profils-et-qualite.md`, « La définition » | ajouter Android à « Sur Mac, iPhone, iPad, Windows et Linux » | add Android to “On Mac, iPhone, iPad, Windows and Linux” |
-
-À vérifier : téléphone et tablette seulement, ou télé aussi ; la valeur au départ.
-
-## 5. Tous les réglages en session, sur Android
-
-Fusionné (PR 250). À poser avec l'agrandissement sur Android et l'écran de plus sous Windows.
-
-| Où | Français | English |
-|---|---|---|
-| Notes, puce « Android et Android TV », avant « Nous n'avons pas encore essayé ces nouveautés de session », qui vaut aussi pour elle | « Tous les réglages », dans le panneau Image, ouvre ceux de l'ordinateur sans quitter la session. « Texte net » se choisit avec tous les profils. Un profil choisi en session est maintenant gardé. | “All settings”, in the Picture panel, opens the computer's settings without leaving the session. “Sharp text” can be chosen with every profile. A profile chosen during a session is now kept. |
-| Guide, `android.md`, « Pendant la session » | « Tous les réglages », dans « Image », ouvre les réglages de l'ordinateur par-dessus la session. « Reprendre » vous y ramène et applique vos changements ; ceux qui doivent attendre disent « À partir de la prochaine connexion ». | “All settings”, in “Picture”, opens the computer's settings over the session. “Resume” takes you back and applies your changes; the ones that have to wait say “From the next connection”. |
+L'image d'une console PlayStation agrandie, l'avis en données mobiles, « Titres trouvés ».

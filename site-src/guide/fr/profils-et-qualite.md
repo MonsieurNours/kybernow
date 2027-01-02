@@ -5,7 +5,7 @@ title: Profils, format vidéo, débit et HDR · KyberNow
 description: Choisissez le bon profil, le format vidéo, PyroWave, le débit et le HDR pour que l'image suive votre réseau et votre écran.
 rubrique: Pendant la session
 univers: commun
-relu: 2026-12-29
+relu: 2027-01-02
 duree: 7 min
 connexes: [clavier-et-raccourcis, plusieurs-ecrans-et-ordinateurs, hors-de-chez-vous]
 ---
@@ -111,11 +111,12 @@ Sur un Mac, un PC Windows ou un bureau Linux, « Comme la fenêtre » s'y ajoute
 
 Sous Linux au bureau, « Sur mesure » propose aussi 75 % et 50 % de votre écran : 1920 × 1200 sur un écran de 3840 × 2400, par exemple.
 
-Sur Mac, iPhone, iPad, Windows et Linux, une image plus petite que votre écran peut être agrandie avec netteté au lieu d'être étirée. « Agrandir l'image à la taille de l'écran » et « Netteté » sont dans les réglages de l'ordinateur, « Image ».
+Sur Mac, iPhone, iPad, Android, Windows et Linux, une image plus petite que votre écran peut être agrandie avec netteté au lieu d'être étirée. « Agrandir l'image à la taille de l'écran » et « Netteté » sont dans les réglages de l'ordinateur, « Image ».
 
 - Sur Mac, c'est éteint au départ.
 - Ailleurs, c'est allumé, sauf en profil Jeu et sur batterie. Votre choix passe toujours avant.
 - Sous Linux, pas encore en HDR, ni sur un Raspberry Pi.
+- Sur Android, pas encore en HDR. Un téléviseur agrandit déjà l'image lui-même : le réglage ne s'y montre pas. Sur un boîtier, il se montre si l'image est nettement plus petite que l'écran. Nous ne l'avons pas encore essayé sur un vrai appareil : dites-nous ce que vous voyez.
 
 Si l'appareil ne suit pas, l'agrandissement se coupe seul et l'app le dit.
 

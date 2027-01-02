@@ -7,7 +7,7 @@ description: Pick the right profile, video format, PyroWave, bitrate and HDR so 
 rubrique: Pendant la session
 rubrique_en: During a session
 univers: commun
-relu: 2026-12-29
+relu: 2027-01-02
 duree: 7 min
 connexes: [clavier-et-raccourcis, plusieurs-ecrans-et-ordinateurs, hors-de-chez-vous]
 ---
@@ -113,11 +113,12 @@ On a Mac, a Windows PC or a Linux desktop, there is also “Match the window”:
 
 On a Linux desktop, “Custom” also offers 75% and 50% of your screen: 1920 × 1200 on a 3840 × 2400 screen, for example.
 
-On Mac, iPhone, iPad, Windows and Linux, a picture smaller than your screen can be upscaled sharply instead of being stretched. “Upscale the picture to the screen size” and “Sharpness” are in the computer's settings, “Picture”.
+On Mac, iPhone, iPad, Android, Windows and Linux, a picture smaller than your screen can be upscaled sharply instead of being stretched. “Upscale the picture to the screen size” and “Sharpness” are in the computer's settings, “Picture”.
 
 - On Mac, it is off to begin with.
 - Elsewhere, it is on, except in the Game profile and on battery. Your own choice always comes first.
 - On Linux, not in HDR yet, nor on a Raspberry Pi.
+- On Android, not in HDR yet. A TV already upscales the picture itself: the setting doesn't show there. On a TV box, it shows if the picture is clearly smaller than the screen. We have not tried it on a real device yet: tell us what you see.
 
 If the device can't keep up, upscaling turns itself off and the app says so.
 
