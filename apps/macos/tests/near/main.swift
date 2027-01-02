@@ -270,6 +270,21 @@ func count(_ call: String) -> Int { station.heard.filter { $0 == call }.count }
     for _ in 0 ..< 2 { await b.says(["asked": [mine("s1", "ended", end: "refused", what: "bring")]]) }
     check(ends.count == 1, "un refus très rapide se dit, une fois : \(ends)")
 
+    // Un autre appareil envoie la sienne : acceptée, elle s'ouvre, et ne se fait pas passer pour un écran qui se prépare.
+    b = Bench()
+    station.replies("answer", mine("r1", "accepted", ticket: "t1", what: "session"))
+    station.replies("open", ["near": "n1", "what": "session", "display": ["width": 1920, "height": 1080, "refresh": 60]])
+    var moves: [Bool] = []
+    b.near.onOpen = { moves.append($0.moves) }
+    var sent = asks("r1")
+    sent["ask"] = (sent["ask"] as! [String: Any]).merging(["what": "session"]) { _, n in n }
+    await b.says(sent)
+    check(b.near.request?.what == .session && moves.isEmpty, "une session envoyée ici pose d'abord la question")
+    b.near.answer(.once, for: "r1")
+    check(b.near.opening == nil && b.near.request == nil, "acceptée, elle ne montre pas un écran qui se prépare")
+    await b.rest()
+    check(moves == [true] && count("answer r1") == 1 && count("open t1") == 1 && !station.heard.contains { $0.hasPrefix("stop") }, "elle s'ouvre une fois, comme une session : \(station.heard)")
+
     // Déjà acceptée là-bas : le jeton vient avec la réponse.
     b = Bench()
     station.replies("ask", mine("s1", "accepted", ticket: "t1", what: "bring"))

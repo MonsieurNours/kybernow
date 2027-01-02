@@ -360,10 +360,12 @@ final class AppModel: ObservableObject {
         // `-demoAsked YES` : le premier ordinateur demande celui-ci, quatre secondes plus tard ; `-demoAskedTwice 8` : une
         // autre demande la remplace alors. `-demoPatience 3` : au lieu de 60 s. `-demoAccepted 20 [-demoForget YES]` : des
         // appareils acceptés, d'un ordinateur qui est retiré au bout de trois secondes.
+        // `-demoPassage …` : la session passe d'un appareil à l'autre (EcranEnPlusTV.swift).
         near.demo = UserDefaults.standard.bool(forKey: "demoNearby")
         if near.demo, let h = store.ordered.first {
             let devices = [h.id.uuidString: [NearDevice(id: "1", name: "Tablette de la cuisine", kind: "tablet"), NearDevice(id: "2", name: "iPhone de Camille", kind: "phone", busy: true)]]
             near.center.show(devices: devices)
+            if let scene = UserDefaults.standard.string(forKey: "demoPassage") { near.plays(scene, on: h, devices: devices, app: self) }
             let args = UserDefaults.standard, patience = args.double(forKey: "demoPatience")
             if patience > 0 { NearCenter.patience = .seconds(patience) }
             near.center.pose(accepted: args.integer(forKey: "demoAccepted"), computer: h.name, fingerprint: h.consoleFingerprint ?? "demo")
@@ -657,17 +659,26 @@ final class AppModel: ObservableObject {
         controller.start()
     }
 
-    /// Ce que l'appareil reçoit : un écran de plus. « Continuer sur… » passera par ici aussi.
+    /// Ce que l'appareil reçoit : un écran de plus, ou la session d'un autre appareil, qui commence par son image
+    /// puis est une session ordinaire (docs/envoyer.md).
     func open(_ opened: NearOpened) {
-        guard let id = UUID(uuidString: opened.computerID), let host = store.host(id), !inSession else { return near.center.end(opened.computerID, opened.id) }
+        guard let id = UUID(uuidString: opened.computerID), let host = store.host(id), !inSession || session?.hasLeft == true else { return near.center.end(opened.computerID, opened.id) }
+        // « La session continue sur… » se lisait encore ici : elle laisse la place.
+        session?.dismissFailure()
         near.offering = false
+        autoTest.cancel()
         closeWindows()
         selected = id
-        let controller = SessionController(near: opened, host: host, store: store) { [weak self] s in
+        let moves = opened.moves
+        let controller = moves ? SessionController(host: host, store: store) { [weak self] _ in
+            self?.session = nil
+            self?.screen = .home
+        } : SessionController(near: opened, host: host, store: store) { [weak self] s in
             self?.session = nil
             self?.screen = .home
             if s.revealedAt != nil { self?.show(Ecran.link("titles.useAsDisplay.fin", ["n": s.host.name]), icon: .ecranplus) }
         }
+        if moves { controller.passage = opened }
         session = controller
         screen = .session(id)
         #if DEBUG

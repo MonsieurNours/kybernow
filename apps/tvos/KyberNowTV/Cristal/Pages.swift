@@ -325,7 +325,8 @@ struct TVProblem: View {
     @Environment(\.knUnit) private var u
 
     var body: some View {
-        TVColumn(layout: layout, stage: stage, first: problem.actions.first?.id ?? "home", focus: $focus) {
+        // « Reprendre ici » devient « Reprendre la main » au même endroit : un appui déjà parti ne change pas de sens.
+        TVColumn(layout: layout, stage: stage, first: problem.actions.first?.id ?? "home", target: problem.actions.first?.title ?? "", focus: $focus) {
             TVWho(name: problem.name, dot: problem.dot)
             TVHeadline(problem.title)
             if let lead = problem.lead { TVLead(lead) }

@@ -87,6 +87,8 @@ struct TVHome: View {
                         if let f = lent { TVLendColumn(facts: f, focus: $focus, home: true) }
                         else { TVHero(hero: hero, board: board, welcome: welcome, app: app, wide: !withTitles, console: onConsole, focus: $focus) }
                     }
+                        // « Reprendre ici » ajoute une ligne et un bouton : au plus grand texte, la page rend ce qu'il faut.
+                        .tvFits(!withTitles && hero.elsewhere ? 1080 - top(hero) * u - 96 : 4000)
                         .padding(.leading, lent != nil ? TVLayout.lendColumn(u) : (onConsole ? 760 : withTitles ? 706 : 830) * u)
                         .frame(width: 1920 - 84 * u, alignment: .leading)
                         // Sur toute la largeur : haut, depuis les titres ou les ordinateurs, y mène avant le bandeau du haut.
@@ -113,7 +115,8 @@ struct TVHome: View {
             .modifier(TVHomeQuestions(app: app, store: app.store, accounts: accounts, welcome: welcome))
             .onChange(of: hero.actions.map(\.id)) { old, new in
                 // « Réveiller » devient « Ne plus attendre » : le bouton parti rend son focus au suivant.
-                guard let gone = old.first, let next = new.first, gone != next, !new.contains(gone), !covered, state.back == nil,
+                // « Se connecter » devient « Reprendre la main » derrière « Reprendre ici » : sans rien fermer d'abord.
+                guard let gone = old.first, let next = new.first, gone != next, !new.contains(gone) || next == "bring", !covered, state.back == nil,
                       focus == gone || state.lost.map({ $0.id == gone && Date().timeIntervalSince($0.at) < 0.4 }) == true else { return }
                 tv.settles()
                 state.back = next
@@ -146,6 +149,8 @@ struct TVHome: View {
                 state.shift = 0
                 focus = main(hero)
             }
+            // La page a rétréci pour tenir : le bloc aussi, sinon il passerait sous le texte.
+            .onChange(of: layout) { _, _ in settle(self.place, facing: state.last ?? main(hero) == main(hero) && hero.actions.first?.kind == .primary, moving: false) }
             .onChange(of: withTitles) { _, _ in
                 // Les titres sont partis avec le focus : il revient au bouton principal, et la page aussi.
                 if !withTitles, state.level == 1 || state.kept != nil { state.kept = nil; if state.level == 1 { focus = main(hero) } }
@@ -247,7 +252,8 @@ struct TVHome: View {
             do { try await Task.sleep(for: .milliseconds(60)) } catch { return }
         }
         state.back = nil
-        if let hero, let id = focus { focused(id, true, hero: hero, place: place) }
+        // Par la page telle qu'elle est maintenant : elle a pu changer de taille pendant l'attente.
+        if let id = focus { tv.changed(id, true) }
     }
 
     private func settle(_ p: CrystalBlock.Place, facing: Bool, moving: Bool) {
@@ -398,6 +404,11 @@ private struct TVHeader: View {
 
 // MARK: - L'ordinateur choisi
 
+private extension HomeHero {
+    /// Un autre appareil y est en session : « Reprendre ici », ou la demande partie.
+    var elsewhere: Bool { actions.contains { $0.id == "bring" || $0.id == "stopbring" } }
+}
+
 private struct TVHero: View {
     let hero: HomeHero
     let board: HomeBoard
@@ -442,7 +453,7 @@ private struct TVHero: View {
 
     /// « Regarder » à côté de « Se connecter », quand le compte a les deux droits.
     private var actions: [HomeAction] {
-        guard let h = board.host, !board.off, hero.actions.first?.id == "connect", app.store.canWatch(h), !app.store.watchOnly(h) else { return hero.actions }
+        guard let h = board.host, !board.off, hero.actions.contains(where: { $0.id == "connect" }), app.store.canWatch(h), !app.store.watchOnly(h) else { return hero.actions }
         return hero.actions + [HomeAction(id: "watch", title: Share.watchWord(.action), icon: .oeil) { app.watch(h) }]
     }
 
@@ -450,7 +461,8 @@ private struct TVHero: View {
         switch hero.detail {
         case .none: EmptyView()
         // L'écran demandé est dans « Votre ordinateur » ; ici, seulement ce qui n'est nulle part ailleurs.
-        case let .line(text): if board.host == nil { KNText(text, .body(console ? 30 : 28), color: kn.muted, maxLines: 1).padding(.top, (console ? 14 : 20) * u) }
+        // Sauf qui est en session dessus : « Reprendre ici » en dépend.
+        case let .line(text): if board.host == nil || hero.elsewhere { KNText(text, .body(console ? 30 : 28), color: kn.muted, maxLines: 1).padding(.top, (console ? 14 : 20) * u) }
         // Son bouton, plus à droite que ceux d'en dessous, s'atteint aussi par le haut.
         case let .problem(text): problem(text).padding(.top, 20 * u).frame(maxWidth: .infinity, alignment: .leading).focusSection().modifier(TVGoesUp())
         case let .asked(who, wait):
