@@ -39,6 +39,10 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.HOME" />
         </intent>
+        <!-- Les entrées HDMI d'un téléviseur : il agrandit déjà l'image lui-même (docs/agrandissement.md). -->
+        <intent>
+            <action android:name="android.media.tv.TvInputService" />
+        </intent>
     </queries>
 
     <application

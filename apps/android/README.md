@@ -71,7 +71,7 @@ Un réglage que la session ne peut pas changer (son, définition, images par sec
 
 **Tous les réglages** (panneau Image ; « Votre ordinateur » dans celui de l'ordinateur) : la page des réglages de l'ordinateur, par-dessus la session, qui continue. Rien d'autre n'est composé pendant ce temps. Fermée, la session prend d'un coup ce qui a changé (`SessionActivity.closeSettings`) ; ce qui attend la prochaine connexion le dit. Une coupure ou « Vous êtes toujours là ? » la referme. Le test du profil Auto attend la fin de la session. Un invité et un ami ne l'ont pas. **Profil** : choisi en session, il est gardé pour l'ordinateur et efface les retouches, comme à l'accueil ; chez un ami, il vaut pour la session.
 
-Dessinés dans la vitrine, pas encore dans l'app (`Available.kt`) : agrandissement et netteté, « Continuer sur… », « Réessayer » pendant une coupure, raccourcis B et O.
+Dessinés dans la vitrine, pas encore dans l'app (`Available.kt`) : « Continuer sur… », « Réessayer » pendant une coupure, raccourcis B et O.
 
 Où sont passés les anciens réglages (`ui/settings/`, une seule description pour le téléphone, la tablette, la télé et la recherche : `Setting.kt`) :
 

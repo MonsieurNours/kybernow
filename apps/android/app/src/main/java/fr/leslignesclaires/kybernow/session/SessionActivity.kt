@@ -96,6 +96,7 @@ import fr.leslignesclaires.kybernow.model.ScreenMode
 import fr.leslignesclaires.kybernow.model.SessionMode
 import fr.leslignesclaires.kybernow.model.screenDisplay
 import fr.leslignesclaires.kybernow.model.UiSound
+import fr.leslignesclaires.kybernow.model.Upscaling
 import fr.leslignesclaires.kybernow.ui.KnTheme
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
@@ -569,6 +570,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     private fun checkDisplay() {
         if (!::state.isInitialized || handle == 0L) return
         val d = screenDisplay ?: return
+        // La sortie d'un boîtier a pu changer de définition : l'image y couvre d'autres pixels.
+        state.videoSize.value?.let { (w, h) -> fitSurface(w, h) }
         if (d.displayId == displayId) return
         displayId = d.displayId
         android.util.Log.i("KyberNow", "écran : fenêtre passée sur l'écran ${d.displayId}")
@@ -692,7 +695,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             return
         }
         handle = Native.sessionStart(params.toString(), null, state, refresh)
-        if (handle != 0L) watchLink()
+        if (handle != 0L) { watchLink(); watchPower() }
         // Un clavier physique : rien à ouvrir, tant qu'il est là.
         if (handle != 0L && ui.autoKeyboard) lifecycleScope.launch {
             snapshotFlow { ui.keyboardPlugged }.collect { Native.sessionSetAutoKeyboard(handle, !it) }
@@ -974,9 +977,46 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     /** L'image garde son format, centrée (bandes d'encre). */
     private fun fitSurface(vw: Int, vh: Int) {
-        SessionSurface.fit(surfaceView, vw, vh)?.let { r -> stage.video(r.left, r.top, r.width(), r.height()) }
+        SessionSurface.fit(surfaceView, vw, vh)?.let { r ->
+            stage.video(r.left, r.top, r.width(), r.height())
+            val (w, h) = Upscaling.pixels(r.width(), r.height(), screenDisplay)
+            if (handle != 0L) Native.sessionSetPicture(handle, w, h)
+        }
         // L'image a bougé (rotation, fenêtre) : le pointeur la suit sans attendre un geste.
         surfaceView.post { if (!left) placePointer(state.pointer.value) }
+    }
+
+    // MARK: - Agrandir l'image (docs/agrandissement.md)
+
+    /** Un invité, un ami, ou un téléviseur, qui agrandit lui-même : éteint, et rien ne s'en montre. */
+    private val upscales by lazy { hostSession && !Upscaling.television(this, screenDisplay) }
+    private var powerWatch: android.content.BroadcastReceiver? = null
+    private var onBattery = false
+
+    /** Le réglage de l'ordinateur, au départ et à chaque changement ; [again] : la personne vient de l'allumer. */
+    private fun applyUpscale(again: Boolean = false) {
+        if (handle == 0L || !upscales) return
+        val set = host.settings
+        Native.sessionSetUpscale(handle, Upscaling.choice(set.upscale), ui.profile.id, set.sharpness, onBattery, again)
+        state.upscale.value = state.readUpscale?.invoke()
+    }
+
+    /** Branché ou débranché en pleine session. */
+    private fun watchPower() {
+        if (!upscales) return
+        state.readUpscale = { handle.takeIf { it != 0L }?.let { Upscaling.View.parse(Native.sessionUpscale(it)) } }
+        val r = object : android.content.BroadcastReceiver() {
+            // L'avis lui-même le dit : relue à cet instant, la batterie peut encore se croire branchée.
+            override fun onReceive(context: android.content.Context, intent: Intent) {
+                onBattery = Upscaling.unplugged(intent)
+                applyUpscale()
+            }
+        }
+        registerReceiver(r, android.content.IntentFilter(Intent.ACTION_POWER_CONNECTED).apply { addAction(Intent.ACTION_POWER_DISCONNECTED) })
+        powerWatch = r
+        onBattery = Upscaling.onBattery(this)
+        applyUpscale()
+        Upscaling.live = Upscaling.Live(host.id, state.upscale) { applyUpscale(again = true) }
     }
 
     // MARK: - Surface
@@ -1095,6 +1135,11 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         displayWatch?.let { getSystemService(android.hardware.display.DisplayManager::class.java)?.unregisterDisplayListener(it) }
         displayWatch = null
         if (::ui.isInitialized && ui.micShown) micCapture.stop()
+        powerWatch?.let {
+            runCatching { unregisterReceiver(it) }
+            if (Upscaling.live?.view === state.upscale) Upscaling.live = null
+        }
+        powerWatch = null
         linkWatch?.let { runCatching { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
         linkWatch = null
         // La manette à l'écran n'existe qu'en session : sa place se libère.
@@ -1478,6 +1523,12 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     /** « Passer en HEVC » du bandeau PyroWave : l'image repart en HEVC, pour cette session seulement. */
     private var hevcInstead = false
 
+    /** Coupé tout seul puis rallumé, le choix gardé n'a pas changé : c'est le geste qui lui redonne sa chance. */
+    override fun setUpscale(on: Boolean) {
+        change { it.copy(upscale = on) }
+        if (on) applyUpscale(again = true)
+    }
+
     override fun change(f: (fr.leslignesclaires.kybernow.model.HostSettings) -> fr.leslignesclaires.kybernow.model.HostSettings) {
         if (!hostSession) return
         val was = host.settings
@@ -1499,6 +1550,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         // La manette se reconnecte un instant.
         if (now.padView != was.padView) Native.setPadView(handle, now.padView)
         // Le son, lui, se prépare avec la session : il change à la prochaine connexion.
+        // Sans choix de la personne, l'agrandissement suit le profil.
+        if (now.upscale != was.upscale || now.sharpness != was.sharpness || now.profile != was.profile) applyUpscale()
         if (now.profile != was.profile || now.codec != was.codec || now.mbps != was.mbps || now.sharp != was.sharp || now.adaptive != was.adaptive || now.transport != was.transport) Native.sessionSetSettings(handle, settingsJson(ui.profile).toString())
         updateColours()
     }
