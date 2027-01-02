@@ -643,6 +643,9 @@ pub struct PsSettings {
     pub hdr: bool,
     pub fullscreen: bool,
     pub upscale: bool,
+    /// La personne a touché à `upscale` ; sinon, la valeur d'office (`kybernow_rules::upscale`, profil `console`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub upscale_chosen: bool,
     pub sharpness: u8,
     /// Intensités de la DualSense, de 0 à 100 %.
     pub rumble: u8,
@@ -651,11 +654,15 @@ pub struct PsSettings {
 
 impl Default for PsSettings {
     fn default() -> Self {
-        Self { resolution: "auto".into(), fps: 60, bitrate_kbps: None, codec: "auto".into(), hdr: false, fullscreen: true, upscale: true, sharpness: 40, rumble: 100, triggers: 100 }
+        Self { resolution: "auto".into(), fps: 60, bitrate_kbps: None, codec: "auto".into(), hdr: false, fullscreen: true, upscale: true, upscale_chosen: false, sharpness: 40, rumble: 100, triggers: 100 }
     }
 }
 
 impl PsSettings {
+    /// L'agrandissement choisi par la personne ; `None` : celui d'office.
+    pub fn upscale_choice(&self) -> Option<bool> {
+        self.upscale_chosen.then_some(self.upscale)
+    }
     /// « Personnalisé » : définition, images par seconde, débit ou format s'écartent d'Auto (`PlaySettings::is_custom`).
     pub fn custom(&self) -> bool {
         self.resolution != "auto" || self.fps != 60 || self.bitrate_kbps.is_some() || self.codec != "auto"

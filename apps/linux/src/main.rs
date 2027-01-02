@@ -5,6 +5,7 @@
 
 mod accounts;
 mod app;
+mod away;
 mod autotest;
 mod country;
 mod crystal;

@@ -157,6 +157,8 @@ pub enum Event {
     LoanOver(String),
     /// « Avec un compte d'ami » : l'empreinte que présente la Station (`None` : pas de réponse).
     FriendProbed { address: String, port: u16, fingerprint: Option<String> },
+    AwayProbed { address: String, port: u16, fingerprint: Option<String> },
+    SignedIn { attempt: u32, answer: crate::away::SignedIn },
     /// La vue du prêt, relue hors session.
     LendSeen { host: String, asked: u32, view: crate::app::LendHostView },
     /// « Avec un compte d'ami » : l'ordinateur vérifié (à garder, son état, le mot de passe donné), ou le refus.
@@ -1521,6 +1523,8 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
         },
         Event::LendStatus { id, live, refused } => app.borrowed_seen(&id, live, refused),
         Event::LoanOver(id) => app.loan_checked(&id),
+        Event::AwayProbed { address, port, fingerprint } => app.away_probed(address, port, fingerprint),
+        Event::SignedIn { attempt, answer } => actions.extend(app.signed_in(attempt, answer)),
         Event::FriendProbed { address, port, fingerprint } => app.friend_probed(address, port, fingerprint),
         Event::LendSeen { host, asked, view } => app.lend_seen(&host, asked, view),
         Event::FriendAdded(result) => match result {
@@ -1902,6 +1906,8 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
             jobs::borrow(app.borrow_source(), target, route, request, tx.clone());
         }
         Action::BorrowCancel => jobs::borrow_cancel(),
+        Action::AwayProbe { address, port } => jobs::away_probe(address, port, tx.clone()),
+        Action::SignIn { attempt, name, address, port, fingerprint, user, password } => jobs::sign_in(attempt, jobs::Target { name, address, port, fingerprint: Some(fingerprint) }, user, password, tx.clone()),
         Action::FriendProbe { address, port } => jobs::friend_probe(address, port, tx.clone()),
         Action::Near(a) => near::ask(a),
         Action::NearLook(on) => near::look(on),

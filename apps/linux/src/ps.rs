@@ -16,12 +16,17 @@
 //! - **Partie** : une session de l'app (`SessionUi::console`) : la même connexion, la même barre, les mêmes
 //!   statistiques et la même fin que pour un ordinateur, avec ce qui a du sens pour une console.
 
+use kybernow_rules::upscale::{self, Held};
+use kybernow_ui::textes::{tx, txv};
 use std::collections::HashMap;
 use std::time::Instant;
 
 use crate::app::{Action, AddStep, App, Confirm, Layout, Phase, Row, RowKind, Screen, Section, SessionId, Setting, Target};
 use crate::i18n::{english, tr};
 use crate::model::{PsConsole, PsSettings};
+
+/// Le profil d'agrandissement d'une console (`kybernow_rules::upscale`).
+pub const UPSCALE: &str = "console";
 
 /// `Store::selected` d'une console : `ps:<host_id>`.
 pub const SELECTED: &str = "ps:";
@@ -1262,6 +1267,13 @@ impl App {
                 if desktop {
                     rows.push(toggle(Setting::PsFullscreen, tr("Ouvrir la partie en plein écran", "Open the game in full screen"), String::new(), st.fullscreen));
                 }
+                if self.machine.upscales {
+                    let (on, held) = self.ps_upscales(c);
+                    let screen = format!("{} × {}", self.machine.display.0, self.machine.display.1);
+                    let help = match held { Some(Held::Slow) => tx("session.upscaling.turnedItselfOffThisDevice").to_string(), Some(Held::Battery) => tx("session.upscaling.offOnBatteryYouCanTurn").into(), None => txv("games.settings.from19201080ToThis", &[("x", &screen)]) };
+                    rows.push(toggle(Setting::PsUpscale, tx("games.settings.upscaleThePictureToThe"), help, on));
+                    rows.push(choice(Setting::PsSharpness, tx("games.settings.sharpness"), String::new(), (0..=20).map(|i| format!("{} %", i * 5)).collect(), usize::from(st.sharpness.min(100) / 5), on));
+                }
                 rows
             }
             Section::PsControls => {
@@ -1314,6 +1326,25 @@ impl App {
         c.layout = Some(l.to_value());
     }
 
+    /// L'agrandissement est-il allumé pour cette console, et sinon pourquoi, quand la personne ne l'a pas choisi.
+    pub fn ps_upscales(&self, c: &PsConsole) -> (bool, Option<Held>) {
+        let (choice, battery, slow) = (c.settings.upscale_choice(), self.machine.on_battery(), self.cuts.has(UPSCALE));
+        // Coupé pendant cette partie, même allumé par la personne.
+        if self.sessions.iter().any(|s| s.upscale_cut && s.console.as_ref().is_some_and(|p| p.host_id == c.host_id)) { return (false, Some(Held::Slow)) }
+        (upscale::on(choice, Some(UPSCALE), battery, slow), upscale::held(choice, Some(UPSCALE), battery, slow))
+    }
+
+    /// La personne l'allume ou l'éteint. Rallumé : une coupure s'efface, pour la partie en cours aussi.
+    pub fn ps_upscale(&mut self, on: bool) {
+        let Some(id) = self.selected_console().map(|c| c.host_id.clone()) else { return };
+        if on {
+            self.cuts.forgive(UPSCALE);
+            self.keep_cuts();
+        }
+        for s in self.sessions.iter_mut().filter(|s| s.console.as_ref().is_some_and(|p| p.host_id == id)) { (s.upscale_again, s.upscale_cut) = (on, false) }
+        self.ps_edit(|s| (s.upscale, s.upscale_chosen) = (on, true));
+    }
+
     pub fn ps_edit(&mut self, f: impl FnOnce(&mut PsSettings)) {
         let Some(id) = self.selected_console().map(|c| c.host_id.clone()) else { return };
         if let Some(c) = self.store.console_mut(&id) {
@@ -1341,6 +1372,8 @@ impl App {
                 self.ps_edit(|st| st.codec = ["auto", "h264", "h265"][pick(3)].into());
             }
             Setting::PsFullscreen => self.ps_edit(|st| st.fullscreen = !st.fullscreen),
+            Setting::PsUpscale => { let on = self.selected_console().is_some_and(|c| !self.ps_upscales(c).0); self.ps_upscale(on) }
+            Setting::PsSharpness => self.ps_edit(|st| st.sharpness = (pick(21) * 5) as u8),
             Setting::PsRumble => self.ps_edit(|st| st.rumble = (pick(11) * 10) as u8),
             Setting::PsTriggers => self.ps_edit(|st| st.triggers = (pick(11) * 10) as u8),
             Setting::PsBind(a) => {

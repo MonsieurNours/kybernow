@@ -6,6 +6,7 @@
 mod accounts;
 mod av_clock;
 mod app;
+mod away;
 mod autotest;
 mod crystal;
 mod crystal_lend;

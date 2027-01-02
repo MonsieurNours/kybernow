@@ -2021,6 +2021,10 @@ pub enum AddStep {
     FriendVerify { address: String, port: u16, fingerprint: String },
     /// Invitations : l'empreinte d'Admin à comparer avant que le mot de passe parte.
     InviteVerify { fingerprint: String },
+    /// « Je ne suis pas devant l'ordinateur » : la même comparaison, avant que le mot de passe d'Admin se demande.
+    AwayVerify { address: String, port: u16, fingerprint: String },
+    /// Comparée : l'identifiant et le mot de passe choisis à l'installation.
+    Access { address: String, port: u16, fingerprint: String },
     /// L'adresse MAC de l'ordinateur choisi, pour le réveil par le réseau
     /// (Réglages de l'ordinateur › Réseau) : même champ et même pavé, en
     /// hexadécimal.
@@ -2047,6 +2051,7 @@ pub struct AddState {
     pub expired: bool,
     /// L'empreinte n'est pas la même que dans Admin.
     pub differs: bool,
+    pub away: crate::away::Away,
     /// Le lien collé.
     pub link: String,
     /// L'empreinte du lien d'Admin qui a rempli l'adresse : l'ordinateur vu d'ici doit la présenter, et se compare quand même.
@@ -2145,6 +2150,9 @@ pub enum Setting {
     PsBitrate,
     PsCodec,
     PsFullscreen,
+    /// « Agrandir l'image à la taille de l'écran », et sa netteté.
+    PsUpscale,
+    PsSharpness,
     PsBind(u8),
     PsMouseStick,
     PsSensitivity,
@@ -2806,6 +2814,10 @@ pub enum Action {
     FriendAdd { address: String, port: u16, fingerprint: String, relay: Option<String>, sid: Option<String>, login: String, password: String, remember: bool, editing: Option<String> },
     /// L'empreinte de cette Station, à comparer avant que le compte d'ami parte.
     FriendProbe { address: String, port: u16 },
+    /// L'empreinte de l'ordinateur à ajouter sans être devant ; rien ne lui est envoyé.
+    AwayProbe { address: String, port: u16 },
+    /// Son identifiant et son mot de passe Admin, à l'ordinateur qui a cette empreinte.
+    SignIn { attempt: u32, name: String, address: String, port: u16, fingerprint: String, user: String, password: String },
     /// Un emprunt coupé : le prêt tient-il encore ?
     LoanCheck { session: SessionId, borrowed: String },
     /// Relire le prêt d'un ordinateur à soi, avant d'y ouvrir un titre.
@@ -3371,7 +3383,7 @@ impl App {
                 name: String::new(),
                 declined: false,
                 expired: false,
-                differs: false,
+                differs: false, away: Default::default(),
                 link: String::new(),
                 address: String::new(),
                 mac: String::new(),
@@ -3723,7 +3735,8 @@ impl App {
                 }
                 AddStep::List | AddStep::Link | AddStep::Added(_) => Target::Back,
                 AddStep::Address | AddStep::Mac => Target::KeyOk,
-                AddStep::Verify { .. } | AddStep::FriendVerify { .. } | AddStep::InviteVerify { .. } => Target::VerifyOk,
+                AddStep::Verify { .. } | AddStep::FriendVerify { .. } | AddStep::InviteVerify { .. } | AddStep::AwayVerify { .. } => Target::VerifyOk,
+                AddStep::Access { .. } => Target::Back,
                 AddStep::Friend => match (self.layout.console(), self.friend.field) {
                     (false, FriendField::Login) => Target::FriendLogin,
                     (false, FriendField::Password) => Target::FriendPassword,
@@ -4502,6 +4515,7 @@ impl App {
                 }
                 _ => {
                     if let AddStep::FriendVerify { .. } = self.add.step { self.friend = FriendForm::default() }
+                    self.add.away = self.add.away.forgotten();
                     self.add.step = AddStep::List;
                     (self.add.message, self.add.busy, self.add.differs, self.friend.busy) = (None, false, false, false);
                     self.go(Screen::Add);
@@ -5154,6 +5168,10 @@ impl App {
                     self.add.step = AddStep::Friend;
                     self.go(Screen::Add);
                     return self.friend_send(fingerprint);
+                }
+                if let AddStep::AwayVerify { .. } = self.add.step {
+                    self.away_compared();
+                    return Vec::new();
                 }
                 if let AddStep::InviteVerify { fingerprint } = self.add.step.clone() {
                     self.invitation.compared = Some(fingerprint);
@@ -6273,6 +6291,7 @@ impl App {
             declined: false,
             expired: false,
             differs: false,
+            away: self.add.away.forgotten(),
             link: String::new(),
             address: self.add.address.clone(),
             mac: String::new(),
@@ -6830,7 +6849,7 @@ impl App {
     /// Admin a accepté le code. Encore sur la page qui l'attend : l'ordinateur est ajouté, et la page le dit. Partis ailleurs
     /// entre-temps : il est gardé, un mot le dit, et rien ne change d'écran.
     pub fn pair_accepted(&mut self, host: crate::model::Host) {
-        if !self.asks_another(&host) && (self.setup.active || self.sessions.is_empty() && self.screen == Screen::Add && matches!(self.add.step, AddStep::Code | AddStep::Verify { .. })) {
+        if !self.asks_another(&host) && (self.setup.active || self.sessions.is_empty() && self.screen == Screen::Add && matches!(self.add.step, AddStep::Code | AddStep::Verify { .. } | AddStep::Access { .. })) {
             self.paired(host);
             return;
         }
