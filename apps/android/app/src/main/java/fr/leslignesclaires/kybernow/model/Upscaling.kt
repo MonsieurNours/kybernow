@@ -21,11 +21,11 @@ import org.json.JSONObject
  * sait : la batterie, les vrais pixels de l'écran, et les téléviseurs, qui agrandissent déjà eux-mêmes.
  */
 object Upscaling {
-    /** Ce que montrent le panneau Image et les réglages : allumé ou non, pourquoi, coupé tout seul ; [worth] : il y a de quoi agrandir. */
-    data class View(val on: Boolean, val help: String, val cut: Boolean, val worth: Boolean) {
+    /** Ce que montrent le panneau Image et les réglages : allumé ou non, pourquoi, coupé tout seul ; [worth] : il y a de quoi agrandir ; [hdr] : impossible, grisé. */
+    data class View(val on: Boolean, val help: String, val cut: Boolean, val worth: Boolean, val hdr: Boolean = false) {
         companion object {
             fun parse(json: String?): View? = json?.let { runCatching { JSONObject(it) }.getOrNull() }?.let { o ->
-                View(o.optBoolean("on"), o.optString("help"), o.optBoolean("cut"), o.optBoolean("worth"))
+                View(o.optBoolean("on"), o.optString("help"), o.optBoolean("cut"), o.optBoolean("worth"), o.optBoolean("hdr"))
             }
         }
     }
@@ -40,8 +40,8 @@ object Upscaling {
     fun choice(c: Boolean?) = when (c) { null -> -1; true -> 1; false -> 0 }
 
     /** Hors session, pour cet ordinateur ou cette console. */
-    fun setting(chosen: Boolean?, profile: String, battery: Boolean): View? =
-        View.parse(Core.upscaleSetting(choice(chosen), profile, battery))
+    fun setting(chosen: Boolean?, profile: String, battery: Boolean, hdr: Boolean): View? =
+        View.parse(Core.upscaleSetting(choice(chosen), profile, battery, hdr))
 
     /** Le « profil » d'une console pour la règle. */
     const val CONSOLE = "console"

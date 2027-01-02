@@ -4,7 +4,11 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.os.BatteryManager
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
@@ -63,6 +67,7 @@ class UpscalingTest {
         val mode = ScreenMode(1, width, height, 60)
         val hevc = DecoderInfo("hevc", 4096, 2160, true)
         rule.setContent {
+            if (form == FormFactor.TV) androidx.compose.ui.platform.LocalInputModeManager.current.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)
             AppFrame(form, Appearance.DARK) {
                 HostSettingsContent(
                     HostSettingsState(Host("a", "Atelier", "192.168.1.20", 41234, "sha256:ab", "m", settings = set), HostStatus(true), Screen(mode, listOf(mode), false, false), Decoders(hevc, null, null, false), "https://192.168.1.20:41234/", hdr = hdr),
@@ -183,21 +188,48 @@ class UpscalingTest {
         assertEquals(40, ps.sharpness)
     }
 
-    @Test
-    fun une_console_en_hdr_n_en_parle_pas() {
-        console(hdr = true)
-        rule.onNode(hasContentDescription(agrandir)).assertDoesNotExist()
+    private val enHdr = "En HDR, l’image reste étirée."
+
+    private fun grisee() {
+        rule.onNode(hasContentDescription(agrandir)).performScrollTo().assertIsNotEnabled()
+        rule.onNode(hasText(enHdr)).assertExists()
+        rule.onNode(hasContentDescription("Netteté")).assertDoesNotExist()
     }
 
-    /** L'image y reste étirée : rien ne doit annoncer le contraire. */
     @Test
-    fun en_hdr_les_reglages_n_en_parlent_pas() {
-        set = HostSettings(profile = Profile.DESKTOP, resolution = 720, hdr = true)
+    fun une_console_en_hdr_dit_pourquoi() {
+        console(hdr = true)
+        grisee()
+    }
+
+    /** Le HDR est allumé d'office : la ligne se montre, grisée, avec sa raison. */
+    @Test
+    fun en_hdr_les_reglages_disent_pourquoi() {
+        set = HostSettings(profile = Profile.DESKTOP, resolution = 720, hdr = true, upscale = true)
         settings(FormFactor.PHONE, 2400, 1080, HdrState(shown = true, available = true))
-        rule.onNode(hasContentDescription(agrandir)).assertDoesNotExist()
+        grisee()
         set = set.copy(hdr = false)
         rule.waitForIdle()
-        rule.onNode(hasContentDescription(agrandir)).assertExists()
+        rule.onNode(hasContentDescription(agrandir)).assertIsEnabled()
+        rule.onNode(hasText(enHdr)).assertDoesNotExist()
+    }
+
+    /** Une image déjà à la taille de l'écran n'est pas étirée. */
+    @Test
+    fun en_hdr_une_image_a_la_bonne_taille() {
+        set = HostSettings(profile = Profile.DESKTOP, resolution = 1080, hdr = true)
+        settings(FormFactor.PHONE, 1920, 1080, HdrState(shown = true, available = true))
+        rule.onNode(hasText("Déjà la taille.")).assertExists()
+        rule.onNode(hasText(enHdr)).assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = "fr-w960dp-h540dp-land-television-hdpi")
+    fun en_hdr_un_boitier_dit_pourquoi() {
+        set = HostSettings(profile = Profile.DESKTOP, resolution = 1080, hdr = true)
+        settings(FormFactor.TV, 3840, 2160, HdrState(shown = true, available = true))
+        rule.onNode(hasContentDescription(agrandir, substring = true)).requestFocus().assertIsFocused().assertIsNotEnabled()
+        rule.waitForIdle()
+        rule.onNode(hasText(enHdr, substring = true)).assertExists()
     }
 
     @Test
@@ -214,6 +246,11 @@ class UpscalingTest {
         rule.onNode(hasText("De 1280 × 720", substring = true)).assertExists()
         rule.onNode(hasContentDescription(agrandir)).performClick()
         assertEquals(listOf(false), asked)
+        // En HDR : grisé, avec sa raison, sans « Netteté ».
+        state.upscale.value = Upscaling.View(on = false, help = enHdr, cut = false, worth = true, hdr = true)
+        rule.onNode(hasText(enHdr)).assertExists()
+        rule.onNode(hasContentDescription(agrandir)).assertIsNotEnabled()
+        rule.onNode(hasContentDescription("Netteté")).assertDoesNotExist()
         // Coupé tout seul : l'interrupteur le montre, et le rallumer se demande, même si « allumé » était déjà choisi.
         state.upscale.value = Upscaling.View(on = false, help = "Coupé tout seul.", cut = true, worth = true)
         rule.onNode(hasText("Coupé tout seul.")).assertExists()

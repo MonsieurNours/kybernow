@@ -398,8 +398,8 @@ object Native {
     // Agrandir l'image (docs/agrandissement.md). `choice` : −1, rien de choisi ; 0, éteint ; 1, allumé.
     /** Où retenir les profils où cet appareil n'a pas suivi. Au lancement, avant toute session. */
     @JvmStatic external fun upscaleMemory(path: String)
-    /** Hors session : `{on, help, cut}`, [help] disant pourquoi il est éteint sans que la personne l'ait choisi ; nul : cette puce ne sait pas agrandir. */
-    @JvmStatic external fun upscaleSetting(choice: Int, profile: String, battery: Boolean): String?
+    /** Hors session : `{on, help, cut}`, [help] disant pourquoi il est éteint sans que la personne l'ait choisi ; [hdr] : la session sera en HDR, où l'image reste étirée ; nul : cette puce ne sait pas agrandir. */
+    @JvmStatic external fun upscaleSetting(choice: Int, profile: String, battery: Boolean, hdr: Boolean): String?
     /** La personne l'allume : la coupure retenue pour ce profil s'efface. */
     @JvmStatic external fun upscaleForgive(profile: String)
     /** Pourquoi il n'y a rien à agrandir de [w] × [h] à [toW] × [toH] pixels. */

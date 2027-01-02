@@ -303,11 +303,15 @@ impl Enlarged {
     }
 
     /// `hdr` : l'image l'est. Rien à agrandir alors, tant qu'aucun appareil ne
-    /// l'a montré : elle va droit à l'écran, et le réglage ne se montre pas.
+    /// l'a montré : elle va droit à l'écran, et le réglage le dit, grisé.
     pub fn size(&self, hdr: bool) -> (u32, u32) {
         if hdr && !tries_hdr() {
             return (0, 0);
         }
+        self.covered()
+    }
+
+    fn covered(&self) -> (u32, u32) {
         let s = self.size.load(Ordering::Relaxed);
         ((s >> 32) as u32, s as u32)
     }
@@ -315,13 +319,29 @@ impl Enlarged {
     /// Ce que l'app en montre (`enlarge::View`), et s'il y a de quoi agrandir
     /// l'image de `from` pixels (`worth`) ; `None` : ne pas proposer le réglage.
     pub fn view(&self, hdr: bool, from: (u32, u32)) -> Option<serde_json::Value> {
-        if hdr && !tries_hdr() {
-            return None;
+        let view = self.rule.view(kybernow_core::i18n::current(), false)?;
+        let mut v = if hdr && !tries_hdr() { refused_hdr() } else { serde_json::to_value(view).ok()? };
+        let to = self.covered();
+        let worth = kybernow_core::rules::upscale::worth(from, to);
+        // Une image déjà à la taille de l'écran n'est pas étirée, HDR ou non.
+        if v.get("hdr").is_some() && !worth && to.0 > 0 {
+            v["help"] = nothing(from, to).into();
         }
-        let mut v = serde_json::to_value(self.rule.view(kybernow_core::i18n::current(), false)?).ok()?;
-        v["worth"] = kybernow_core::rules::upscale::worth(from, self.size(hdr)).into();
+        v["worth"] = worth.into();
         Some(v)
     }
+}
+
+/// Pourquoi il n'y a rien à agrandir de `from` à `to` pixels.
+pub fn nothing(from: (u32, u32), to: (u32, u32)) -> String {
+    use kybernow_core::upscale::State;
+    let state = if from.0 < to.0 && from.1 < to.1 { State::Near } else { State::Fits };
+    state.text(kybernow_core::i18n::current(), false).unwrap_or_default()
+}
+
+/// Le réglage en HDR : éteint, grisé (`hdr`), avec sa raison.
+pub fn refused_hdr() -> serde_json::Value {
+    serde_json::json!({ "on": false, "cut": false, "hdr": true, "help": kybernow_core::upscale::State::hdr(kybernow_core::i18n::current()) })
 }
 
 /// Coupé tout seul : l'avis de la session (`onUpscaleCut`).

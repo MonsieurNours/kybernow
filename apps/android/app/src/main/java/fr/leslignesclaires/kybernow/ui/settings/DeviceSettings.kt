@@ -198,7 +198,7 @@ private fun picture(t: Texts, state: HostSettingsState, actions: HostSettingsAct
 /**
  * « Agrandir l'image » et « Netteté » d'un ordinateur ou d'une console (docs/agrandissement.md) ; [choice] nul : rien de
  * choisi. [from] : l'image que la session demandera ; [to] : cet écran. Vide : un téléviseur, une puce qui ne sait pas,
- * le HDR, ou un boîtier qui n'a rien à agrandir.
+ * ou un boîtier qui n'a rien à agrandir. [hdr] : la session sera en HDR, la ligne est grisée et dit pourquoi.
  */
 @Composable
 internal fun upscaling(
@@ -211,12 +211,12 @@ internal fun upscaling(
     // Un choix « allumé » coupé en pleine session : seule la session le sait.
     val live = remember { Upscaling.live?.takeIf { it.host == host } }
     val cut = live?.view?.collectAsState()?.value?.takeIf { it.cut && choice == true }
-    val kept = remember(choice, profile) { if (television) null else Upscaling.setting(choice, profile, Upscaling.onBattery(context)) }
-    val u = cut ?: kept
+    val kept = remember(choice, profile, hdr) { if (television) null else Upscaling.setting(choice, profile, Upscaling.onBattery(context), hdr) }
+    val u = kept?.takeIf { it.hdr } ?: cut ?: kept
     val small = Upscaling.worth(from, to)
-    if (u == null || hdr || (!small && LocalTv.current)) return emptyList()
+    if (u == null || (!small && LocalTv.current)) return emptyList()
     fun said(s: Pair<Int, Int>) = "${s.first} × ${s.second}"
-    return listOf(
+    return listOfNotNull(
         Setting(
             "${prefix}agrandir", label, help,
             Control.Switch(u.on) { on ->
@@ -224,10 +224,11 @@ internal fun upscaling(
                 set(on)
                 if (on) live?.again?.invoke()
             },
-            said = u.help.ifEmpty { if (!small) Core.upscaleNothing(from, to) else t.settings(if (u.on) "upscaling.etat" else "upscaling.coupe", "a" to said(from), "b" to said(to)) },
-            warn = u.cut,
+            said = u.help.takeIf { small || !u.hdr }.orEmpty().ifEmpty { if (!small) Core.upscaleNothing(from, to) else t.settings(if (u.on) "upscaling.etat" else "upscaling.coupe", "a" to said(from), "b" to said(to)) },
+            warn = u.cut, enabled = !u.hdr,
         ),
-        Setting("${prefix}nettete", sharpLabel, sharpHelp, Control.Level(sharpness, 0, 100, 5, "%", go = sharpen), enabled = u.on),
+        // Sans objet en HDR.
+        if (u.hdr) null else Setting("${prefix}nettete", sharpLabel, sharpHelp, Control.Level(sharpness, 0, 100, 5, "%", go = sharpen), enabled = u.on),
     )
 }
 
