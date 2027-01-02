@@ -39,19 +39,19 @@ Worth knowing:
 <!-- si ecranEnPlus -->
 ## Another device as one more display
 
-An iPad, an iPhone, a Mac, a Linux PC, a Steam Deck, a Raspberry Pi or an LG TV can serve as a display. Put the device next to the computer and drag a window onto it. The computer's own displays stay on.
+An iPad, an iPhone, a Mac, an Android phone or tablet, a Linux PC, a Steam Deck, a Raspberry Pi or a TV (Apple TV, Android TV, LG) can serve as a display. Put the device next to the computer and drag a window onto it. The computer's own displays stay on.
 
-1. On the device, choose “Use this device as a display” (“Display”, on a TV or a Steam Deck), then the computer, and “On the left” or “On the right”. In front of the computer, you can also choose “Add a display” in the Station's icon.
+1. On the device, choose “Use this device as a display” (“Display” on an Android phone, a TV or a Steam Deck), then the computer, and “On the left” or “On the right”. In front of the computer, you can also choose “Add a display” in the Station's icon.
 2. The device accepts the first time.
 3. The device's touch, stylus, mouse and keyboard act on that display.
 
-To stop, move the mouse, or swipe down from the top edge, and choose “Stop”. On an LG TV, the Magic Remote's pointer acts on that display; the arrows, Back or the controller show “Stop”, then <kbd>OK</kbd> stops.
+To stop, move the mouse, or swipe down from the top edge, and choose “Stop”. On a TV, an arrow on the remote or Back shows “Stop”, then <kbd>OK</kbd> stops. The display has no sound. On an LG TV, the Magic Remote's pointer acts on it too; on an Apple TV, a Bluetooth mouse and keyboard do.
 
-On Linux and on an LG TV, keep the app on screen: if you close it, minimize it or lock the device, the display is removed.
+On Android, on Linux and on a TV, keep the app on screen: if you leave it or lock the device, the display is removed.
 
 When you stop, your windows return to the computer's own displays. On Windows and Linux, the display can't be added during a session.
 
-> Good to know: on Linux, we have only tried it on a GNOME desktop. Not yet on KDE, nor on a Steam Deck, a Raspberry Pi or a real LG TV: tell us what you see.
+> Good to know: on Linux, we have only tried it on a GNOME desktop, not yet on KDE. Not yet either on a real Android device, a real TV, a Steam Deck or a Raspberry Pi: tell us what you see.
 <!-- fin -->
 
 ## Several computers at once

@@ -7,7 +7,7 @@ description: Install KyberNow Station on Ubuntu, Debian, Fedora, Bazzite or Stea
 rubrique: Installer la Station
 rubrique_en: Install the Station
 univers: commun
-relu: 2026-12-29
+relu: 2027-01-02
 duree: 5 min
 connexes: [ce-qu-il-vous-faut, connecter-un-appareil, link-linux-steam-deck, mettre-a-jour]
 ---
@@ -99,6 +99,16 @@ steamos-session-select plasma-persistent
 ```
 
 > Good to know: your devices' camera reaches the computer as “KyberNow Camera”, which browsers and OBS can see. For Zoom, Discord and other apps to see it too, install v4l2loopback (`sudo apt install v4l2loopback-dkms` on Ubuntu and Debian, `sudo dnf install akmod-v4l2loopback` on Fedora, with the RPM Fusion repository), then restart. See [Stylus, microphone, camera and recording](/guide/stylet-micro-webcam/).
+
+## A DualSense's fine haptics
+
+For games to send their fine haptics and speaker sound to your DualSense, the Station must present the whole controller to Linux. It is off at first, because it needs administrator rights. To turn it on:
+
+```sh
+sudo /usr/lib/kybernow-station/bin/kybernow-station-gamepad on
+```
+
+The computer's sound stops for a moment. The same command with `off` undoes everything. Without it, the controller works as before, with simple rumble. We have not tried it with a real controller in a game yet: tell us what you see.
 
 ## What a Linux Station does
 
