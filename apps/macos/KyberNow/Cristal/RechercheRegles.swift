@@ -1,6 +1,7 @@
 // Les règles de la recherche (⌘K), sans écran ni réseau (essai : apps/macos/tests/recherche) :
 // ce qui répond, dans quel ordre, et les derniers choix. Les mêmes que sous Windows
-// (Palette.svelte) et sous Linux (recherche.rs).
+// (Palette.svelte) et sous Linux, à une différence près, voulue : les titres d'un ordinateur
+// prêté, ou montrés à un invité, se voient sans s'ouvrir ; Windows ne les propose pas.
 
 import Foundation
 
@@ -9,7 +10,7 @@ struct Found: Identifiable, Equatable {
     enum Group: String { case recents, ordis, titres, reglages, actions }
     enum Action: String, CaseIterable { case installer, rejoindre, ecran, reglagesapp, compte }
     enum Act: Equatable {
-        case computer(UUID), console(UUID)
+        case computer(UUID), friend(UUID), console(UUID)
         case title(UUID, String)
         case setting(app: Bool, section: String, row: String)
         case action(Action)
@@ -30,6 +31,7 @@ struct Found: Identifiable, Equatable {
     var id: String {
         switch act {
         case let .computer(c): "pc:\(c.uuidString)"
+        case let .friend(c): "am:\(c.uuidString)"
         case let .console(c): "ps:\(c.uuidString)"
         case let .title(c, t): "ti:\(c.uuidString):\(t)"
         case let .setting(app, s, r): "rg:\(app ? "app" : "pc"):\(s):\(r)"
@@ -97,4 +99,30 @@ struct FoundIndex {
 enum FoundRecents {
     static let key = "recentSearches"
     static func adding(_ id: String, to l: [String]) -> [String] { Array(([id] + l.filter { $0 != id }).prefix(6)) }
+}
+
+/// Les réglages que cet ordinateur n'a pas : la recherche les tait, comme sa page (`ComputerDesk.shows`).
+struct SettingsFacts {
+    var isMac = false, isWindows = true, upscales = true
+    /// Sa Station connaît la connexion directe ; elle donne ses jeux et ses apps à cet appareil.
+    var direct = true, titles = true
+    /// Un autre ordinateur est connu ici ; l'un d'eux dort, et se réveille depuis celui-ci.
+    var waker = true, sleeper = true
+    /// Ce que sa page n'a pas trouvé, la dernière fois qu'elle a tout lu.
+    var absent: Set<String> = []
+
+    func shows(_ row: String) -> Bool {
+        if absent.contains(row) { return false }
+        switch row {
+        case "clavauto": return false
+        case "cmd": return !isMac
+        case "gamma", "steam": return isWindows
+        case "agrandir", "nettete": return upscales
+        case "directe": return direct
+        case "titres", "catalogue", "titresinv", "titrespret": return titles
+        case "reveilpar": return waker
+        case "essaireveil": return sleeper && !absent.contains("reveille")
+        default: return true
+        }
+    }
 }

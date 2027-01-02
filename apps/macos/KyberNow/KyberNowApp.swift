@@ -60,6 +60,8 @@ final class AppModel: ObservableObject {
     @Published var homePage: HomePage = .home
     /// Jeux et apps des ordinateurs (Titles.swift).
     let titles = TitleStore()
+    /// Les réglages qu'un ordinateur n'a pas, lus par sa page : la recherche les tait.
+    var absentSettings: [UUID: Set<String>] = [:]
     var titleWatch: AnyCancellable?, plannedWatch: AnyCancellable?
     /// Clair, sombre ou comme le système (Réglages de l'app › Général).
     /// Le thème de l'app (Réglages, Apparence). Sombre d'office tant que les
@@ -362,6 +364,9 @@ final class AppModel: ObservableObject {
     /// (comptée parmi les quatre) : elle emprunte d'abord (« Préparation de
     /// l'ordinateur », « En attente de {hôte}… »), puis se connecte.
     func openBorrowSession(_ source: BorrowSource, title: GameTitle? = nil) {
+        #if DEBUG
+        if let trialOpens { return trialOpens("emprunt \(source.hostHint)") }
+        #endif
         DispatchQueue.main.async { [self] in
             guard !sessions.isFull else { return }
             let first = sessions.isEmpty

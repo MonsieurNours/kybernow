@@ -49,7 +49,7 @@ final class SearchDesk: ObservableObject {
         at = kept.flatMap { k in l.firstIndex { $0.id == k } } ?? 0
         jumped = true
         mouse = NSEvent.mouseLocation
-        turn += 1
+        if typed || chosen?.id != kept { turn += 1 }
         gate.show(l.map(\.id))
         if typed, !query.trimmingCharacters(in: .whitespaces).isEmpty { say([count, chosen.map(Self.words)].compactMap { $0 }.joined(separator: ". ")) }
     }
@@ -81,9 +81,18 @@ final class SearchDesk: ObservableObject {
     func enter() {
         let wait = gate.wait
         guard wait > 0 else { return open(at) }
-        guard !query.isEmpty else { return }
-        let mine = turn
-        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in if let self, turn == mine { open(at) } }
+        guard !query.isEmpty, let mine = chosen?.id else { return }
+        turn += 1
+        later(wait, mine, turn)
+    }
+
+    /// Un ordinateur passe en ligne, des titres arrivent : tant que la ligne choisie est la même,
+    /// l'Entrée tient, et attend la demi-seconde de la nouvelle liste.
+    private func later(_ wait: TimeInterval, _ mine: String, _ asked: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+            guard let self, turn == asked, chosen?.id == mine else { return }
+            if gate.wait > 0 { later(gate.wait, mine, asked) } else { open(at) }
+        }
     }
 
     func open(_ i: Int) {
@@ -301,6 +310,12 @@ extension AppModel {
             return Found(group: .ordis, act: .computer(h.id), name: h.name, detail: "\(LinkText.status(s?.online, away: s?.away == true)) · \(homeListName(homeList(h)))",
                          verb: !answers(h) ? S("aller") : s?.online == false ? wake : store.watchOnly(h) ? Share.watchWord(.action) : S("connecter"), words: s?.info?.os ?? h.os ?? "")
         }
+        // L'ordinateur d'un ami, comme sa tuile. « Ordinateur de Matthieu » se trouve aussi par le nom de la machine.
+        out += borrowed.computers.map { c in
+            let s = borrowed.states[c.id] ?? .checking
+            let verb = lentSession(c) != nil ? Ecran.link("home.showSession") : !canBorrow(c) ? S("aller") : s.comesBack ? LendText.comeBack : s.availability == .busy ? LendText.ask(c.hostName) : LendText.borrow
+            return Found(group: .ordis, act: .friend(c.id), name: c.title, detail: s.label ?? LinkText.status(nil), verb: verb, words: c.computer)
+        }
         out += playstation.consoles.map { c in Found(group: .ordis, act: .console(c.id), name: c.name, detail: playstation.status(c).text, verb: S("jouer"), words: "playstation console") }
         for h in hosts {
             guard let l = titles.list(h.id) else { continue }
@@ -318,7 +333,8 @@ extension AppModel {
                          words: "\(Ecran.known("settings", "searchWords.\(row)") ?? "") \(title)")
         }
         if let h = current {
-            out += (RgSection.device + RgSection.computer).flatMap { s in s.lines.filter { Self.hasSetting($0, h) }.compactMap { setting(false, s.rawValue, rg("section.\(s.rawValue).title"), h.name, $0) } }
+            let has = settingsFacts(h)
+            out += (RgSection.device + RgSection.computer).flatMap { s in s.lines.filter(has.shows).compactMap { setting(false, s.rawValue, rg("section.\(s.rawValue).title"), h.name, $0) } }
         }
         var desk = AppDesk()
         desk.updates = !AppSpace.isTrial
@@ -330,17 +346,17 @@ extension AppModel {
         return out
     }
 
-    /// Les réglages que cet ordinateur n'a pas, pour ce qu'on en sait sans ouvrir sa page (`ComputerDesk.shows`).
-    private static func hasSetting(_ row: String, _ h: Host) -> Bool {
-        switch row {
-        case "clavauto": false
-        case "cmd": !h.isMac
-        case "gamma", "steam": !h.isMac && (h.os ?? "Windows").contains("Windows")
-        case "agrandir", "nettete": Available.sharpUpscale
-        case "directe": Available.directPath
-        default: true
-        }
+    /// Ce que l'accueil sait de cet ordinateur, et ce que sa page a lu la dernière fois.
+    private func settingsFacts(_ h: Host) -> SettingsFacts {
+        let s = store.status[h.id], on = s?.online != false, others = store.hosts.filter { $0.id != h.id }
+        return SettingsFacts(isMac: h.isMac, isWindows: (s?.info?.os ?? h.os ?? "Windows").contains("Windows"), upscales: Available.sharpUpscale,
+                             direct: Available.directPath && s?.info?.direct != nil, titles: on && s?.info?.rights.isReadable == true,
+                             waker: !others.isEmpty, sleeper: on && others.contains { store.status[$0.id]?.online == false && store.canWake($0) },
+                             absent: on ? absentSettings[h.id] ?? [] : [])
     }
+
+    private func lentSession(_ c: BorrowedComputer) -> SessionController? { sessions.all.first { $0.borrowSource?.computer == c.id } }
+    private func canBorrow(_ c: BorrowedComputer) -> Bool { !sessions.isFull && (borrowed.states[c.id] ?? .checking).answersBorrow(c, changed: borrowed.changed.contains(c.id)) }
 
     /// Un choix s'y connecte ou le réveille. Prêté, ou avec un problème à régler : on le montre,
     /// et ses propres boutons disent quoi faire.
@@ -351,6 +367,7 @@ extension AppModel {
     func searchPicture(_ x: Found) -> FoundPicture {
         switch x.act {
         case let .computer(id): .block(store.host(id)?.crystal ?? .spectre, alive: store.status[id]?.online != false)
+        case let .friend(id): .block(.spectre, alive: borrowed.states[id] != .offline)
         case .console: .icon(.pad)
         case let .title(id, t): titles.list(id)?.titles.first { $0.id == t }.map { .cover($0) } ?? .icon(.apps)
         case .setting: .icon(.reglages)
@@ -367,6 +384,10 @@ extension AppModel {
             show(id)
             guard answers(h) else { return }
             if store.status[id]?.online != false { connect(h) } else if store.canWake(h) { store.wake(h) } else { Task { await store.retry(h) } }
+        case let .friend(id):
+            guard let c = borrowed.computer(id) else { return }
+            show(id)
+            if lentSession(c) != nil || canBorrow(c) { borrow(c) }
         case let .console(id):
             guard let c = playstation.console(id) else { return }
             show(id)

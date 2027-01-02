@@ -44,5 +44,14 @@ check("un titre qui ne s'ouvre pas se voit", names("reves") == ["Studio des rêv
 check("coupé au bon endroit, accents gardés", FoundIndex.cut("Épée d'Été", "ete").map { [$0.0, $0.1, $0.2] } == ["Épée d'", "Été", ""])
 check("trouvé par un autre mot : rien à marquer", FoundIndex.cut("Format vidéo", "codec") == nil && FoundIndex.cut("Tour", "") == nil && FoundIndex.cut("PC", "pc du salon") == nil)
 
+// 4. Les réglages que cet ordinateur n'a pas.
+let rows = ["codec", "directe", "titres", "catalogue", "titresinv", "titrespret", "reveille", "reveilpar", "essaireveil", "demarrer", "cmd", "gamma", "steam", "agrandir", "nettete", "clavauto"]
+func hidden(_ f: SettingsFacts) -> [String] { rows.filter { !f.shows($0) } }
+check("un PC Windows à jour : tout, sauf le clavier des écrans tactiles", hidden(SettingsFacts()) == ["clavauto"])
+check("une Station d'avant : ni connexion directe, ni jeux et apps", hidden(SettingsFacts(direct: false, titles: false)) == ["directe", "titres", "catalogue", "titresinv", "titrespret", "clavauto"])
+check("personne pour réveiller, ni à réveiller", hidden(SettingsFacts(waker: false, sleeper: false)) == ["reveilpar", "essaireveil", "clavauto"])
+check("ce que sa page n'a pas trouvé", hidden(SettingsFacts(absent: ["demarrer", "reveille"])) == ["reveille", "essaireveil", "demarrer", "clavauto"])
+check("un Mac", hidden(SettingsFacts(isMac: true, isWindows: false)) == ["cmd", "gamma", "steam", "clavauto"])
+
 print(failed == 0 ? "tout est bon" : "\(failed) échec(s)")
 exit(failed == 0 ? 0 : 1)
