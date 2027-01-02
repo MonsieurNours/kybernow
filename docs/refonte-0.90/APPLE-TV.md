@@ -139,12 +139,22 @@ Pendant une partie, les réglages ne montrent pas ce qui la quitterait : associe
 |---|---|
 | Proposer cette télé | « Écran », en haut de l'accueil ; montré seulement si un ordinateur en ligne sait le faire |
 | Demande reçue | une fenêtre, sur l'accueil ou dans les réglages ; le focus sur « Accepter une fois », Retour refuse. Elle attend si l'on écrit ou si une autre fenêtre est ouverte |
-| Préparation | les trois étapes, le bloc au bord par où l'image entre ; « Annuler » |
+| Préparation | « Préparation de l'écran » et « Annuler », puis les trois étapes, le bloc au bord par où l'image entre ; « Annuler » |
 | Pendant | l'image seule. OK, Retour, lecture ou une touche de manette montre « Écran de droite de… » et « Arrêter » ; OK arrête, pas pendant la première demi-seconde ; Retour cache, comme quatre secondes sans geste |
 | Une session commence, l'ordinateur y met fin | un mot, le bloc se referme au bord, et l'accueil le dit |
 | Liaison perdue | la fenêtre de la session coupée, avec « Arrêter » |
 | En session | « Ajouter un écran » dans le panneau de l'ordinateur ; la demande d'un autre appareil, dans un avis |
 | Appareils acceptés | réglages de l'app, Cette télé |
+
+**Les règles communes aux apps**, chacune avec son essai (`DisplayTests`, « Les règles communes ») :
+
+1. Ce qui arrive sous un appui déjà parti ne le prend pas : « Arrêter », et la demande d'un autre appareil en session. Entrée, tapée au clavier, va à l'ordinateur sans rien arrêter.
+2. App en arrière-plan : la télé ne se propose plus, l'écran en cours s'arrête, celui qui se préparait ne s'ouvre pas.
+3. « Toujours accepter » se confirme une fois arrivé à l'ordinateur, avec son nom et celui de l'appareil qui demandait.
+4. L'attente se voit et s'annule ; 60 s au plus. Une réponse tardive n'ouvre rien.
+5. Rien ne part à l'ordinateur avant la première image, ni quand l'écran se retire.
+6. La réponse porte le numéro de la demande : elle ne vaut pas pour celle qui l'aurait remplacée.
+7. Retirer un ordinateur efface ses accords. Ceux d'un ordinateur éteint se voient et se retirent, même au-delà de seize.
 
 Ni son, ni manette, ni HDR sur cet écran. Une souris et un clavier branchés à l'Apple TV y servent. Les gestes sont ceux d'Android TV et des téléviseurs LG.
 

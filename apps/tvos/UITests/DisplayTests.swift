@@ -140,8 +140,10 @@ final class DisplayTests: XCTestCase {
         let stop = app.buttons["Arrêter"]
         XCTAssertTrue(stop.waitForExistence(timeout: 12))
         XCTAssertTrue(stop.waitForNonExistence(timeout: 7))
-        // L'image est seule : ces appuis ne font rien ; le dernier tombe juste après l'arrivée du bandeau.
-        while !stop.exists { remote.press(.select) }
+        // Sans attendre : l'appui suit l'arrivée du bandeau de moins d'une demi-seconde.
+        let limit = Date().addingTimeInterval(12)
+        while !stop.exists, Date() < limit {}
+        remote.press(.select)
         sleep(1)
         XCTAssertFalse(text(app, "Cet appareil n’est plus un écran", 1), "l'appui déjà parti a tout arrêté")
         XCTAssertFalse(text(app, "Se connecter", 1))
