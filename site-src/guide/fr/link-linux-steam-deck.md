@@ -5,7 +5,7 @@ title: KyberNow Link sur Linux et Steam Deck · KyberNow
 description: Installez KyberNow Link en Flatpak sur un PC Linux, un Steam Deck ou une Steam Machine, et jouez à votre ordinateur à la manette.
 rubrique: Connecter un appareil
 univers: commun
-relu: 2026-12-29
+relu: 2027-01-02
 duree: 10 min
 connexes: [connecter-un-appareil, clavier-et-raccourcis, profils-et-qualite, installer-station-linux]
 ---
@@ -67,6 +67,8 @@ Sur une Steam Machine, un PC sous SteamOS ou Bazzite branché à la télé, ou l
 
 Par un VPN, choisissez « Ajouter un ordinateur », puis « Entrer une adresse » : l'adresse IP ou le nom de l'ordinateur, et le port d'Admin. Comparez ensuite les quatre groupes de l'empreinte avec ceux qu'affiche Admin, puis « Ce sont les mêmes ». Sur le Deck, tapez avec le pavé à l'écran ou le clavier de Steam.
 
+Si vous n'êtes pas devant l'ordinateur, choisissez « Je ne suis pas devant l'ordinateur » sur la page du code. Comparez les quatre groupes de l'empreinte avec ceux d'Admin, puis entrez l'identifiant et le mot de passe choisis à l'installation de la Station.
+
 <!-- capture : deck.accueil | L'accueil sur le Steam Deck, avec la légende des boutons. -->
 
 ## Vos jeux et vos apps
@@ -88,6 +90,7 @@ Sur un PC, au clavier : Ctrl+Alt+Maj+D se déconnecte, Ctrl+Alt+Maj+F passe en
 - **Sur le Deck** : ceux par défaut, c'est-à-dire le profil Jeu, la définition « Comme cet écran » (1280 × 800 sur le Deck, à sa fréquence) et « Affichage des images » sur Auto. Débranché, le Deck limite les images par seconde et le débit pour tenir plus longtemps (« Alléger »).
 - **Sur un écran à fréquence variable** (FreeSync, VRR) : laissez « Affichage des images » sur Auto. Chaque image s'affiche dès qu'elle est décodée, et l'écran suit la cadence du flux. L'écran du Steam Deck, lui, ne la gère pas.
 - **Pour un texte bien net au bureau** : dans les réglages de l'ordinateur, Image › Couleurs, choisissez « Texte net ». Il ne marche qu'en HEVC et demande plus de débit ; le processeur décode si la carte graphique ne sait pas le faire.
+- **Sur un bureau agrandi** (150 %, 200 %) : l'app suit l'échelle du bureau, et l'image de l'ordinateur garde tous les pixels de votre écran. Si le texte de l'ordinateur paraît trop petit, choisissez « Sur mesure » dans « Définition », puis 75 % ou 50 % de votre écran.
 - **Le réseau** : un Wi-Fi 5 GHz ou 6 GHz près de la box, ou un câble Ethernet sur la station d'accueil.
 
 ## Mettre à jour l'app

@@ -105,7 +105,7 @@ Selon l'ordinateur et votre appareil, le gyroscope, le pavé tactile et la lumi�
 
 ## Un stick qui bouge tout seul
 
-Sur Android TV, ouvrez « Manettes » et choisissez la vôtre : un stick qui dérive se voit. Prenez « Corriger ce stick », puis lâchez-le deux secondes. L'app mesure, puis ignore ce petit mouvement dans vos jeux, sur vos consoles et avec la manette en souris. Au-delà, le stick garde toute sa course. « Remettre comme avant » annule la correction, gardée sur cette télé.
+Dans l'app, ouvrez « Manettes » et choisissez la vôtre : un stick qui dérive se voit. Prenez « Corriger ce stick », puis lâchez-le deux secondes. L'app mesure, puis ignore ce petit mouvement dans vos jeux, sur vos consoles et avec la manette en souris. Au-delà, le stick garde toute sa course. « Remettre comme avant » annule la correction. Elle reste sur cet appareil, et l'app dit si elle vaut pour cette manette ou pour toutes celles du même modèle. Le navigateur n'a pas ce réglage.
 
 ## Sur l'Apple TV
 

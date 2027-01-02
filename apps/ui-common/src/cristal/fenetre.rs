@@ -81,9 +81,8 @@ pub struct Window {
     patience: u32,
     /// Ce que la mise en page de cette image a déjà coûté, en millisecondes.
     spent: f64,
-    /// Un retard de plus par image (essais).
-    #[cfg(test)]
-    lag: f64,
+    /// Ce que coûte une image, dit par l'essai ; `None` : mesuré.
+    cost: Option<f64>,
     /// Le mouvement ne se coupe jamais (mesures, essais).
     pub keep_moving: bool,
     /// Pose la classe `vu` sur l'élément qui a le foyer.
@@ -133,17 +132,15 @@ impl Window {
             slow: 0,
             patience: SLOW_RUN,
             spent: 0.0,
-            #[cfg(test)]
-            lag: 0.0,
+            cost: cfg!(test).then_some(0.0),
             keep_moving: false,
             mark_focus: false,
         }
     }
 
-    /// Une machine qui ne suit pas : chaque image coûte ce temps de plus.
-    #[cfg(test)]
+    /// Pour les essais : chaque image coûte ce temps, quelle que soit la charge de la machine qui les joue.
     pub fn lagging(&mut self, ms: f64) {
-        self.lag = ms;
+        self.cost = Some(ms);
     }
 
     pub fn screen(&self) -> Screen {
@@ -170,7 +167,7 @@ impl Window {
     pub fn reset(&mut self) {
         let mut old = std::mem::replace(self, Window::new("", self.screen));
         std::mem::swap(&mut self.styler, &mut old.styler);
-        (self.exact, self.patience, self.mark_focus, self.keep_moving) = (old.exact, old.patience, old.mark_focus, old.keep_moving);
+        (self.exact, self.patience, self.mark_focus, self.keep_moving, self.cost) = (old.exact, old.patience, old.mark_focus, old.keep_moving, old.cost);
     }
 
     /// Une autre image est attendue, sans qu'il se passe rien.
@@ -324,8 +321,7 @@ impl Window {
         self.moving = self.anim.moving || rolling || self.sliding || carried || !self.rough.is_empty();
         self.drawn = true;
         let spent = std::mem::take(&mut self.spent) + begun.elapsed().as_secs_f64() * 1e3;
-        #[cfg(test)]
-        let spent = spent + self.lag;
+        let spent = self.cost.unwrap_or(spent);
         if settled && self.anim.moving && !self.calm() {
             self.slow = if spent > SLOW_MS { self.slow + 1 } else { 0 };
         } else if !self.anim.moving && !self.moving {
@@ -693,13 +689,13 @@ mod tests {
         let mut w = Window::new("html,body{margin:0;padding:0;display:block}.b{width:20px;height:20px;background:#f00;transition:transform .3s linear}", Screen { w: 200.0, h: 200.0, k: 1.0, reduced: false });
         let mut now = 0.0;
         slid(&mut w, 0.0, &mut now);
-        w.lag = 200.0;
+        w.lagging(200.0);
         assert_eq!(slid(&mut w, 100.0, &mut now), SLOW_RUN as usize, "quatre images lentes, puis l'arrivée");
         assert_eq!(slid(&mut w, 0.0, &mut now), SLOW_AGAIN as usize, "un second essai, plus court");
         // La machine respire : le mouvement revient, en entier.
-        w.lag = 0.0;
+        w.lagging(0.0);
         assert!(slid(&mut w, 100.0, &mut now) >= 17);
-        w.lag = 200.0;
+        w.lagging(200.0);
         assert_eq!(slid(&mut w, 0.0, &mut now), SLOW_RUN as usize);
     }
 

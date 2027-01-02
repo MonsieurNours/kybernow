@@ -77,7 +77,6 @@ A device that came by an invitation, a guest of a share and a friend borrowing t
 | `screen`: this device becomes a display | the device that becomes a display; and the device in session, when the request is not its own |
 | `session`: the session moves to this device | the device in session, and the one receiving it |
 | `live`: see the session's picture from the home screen | the device in session, separately from `session` |
-| `window`: a window opens on this device | the device receiving it |
 
 - “Always accept” records it, “Accept once” does not. Both devices see it and can remove it in their settings, and so can Admin.
 - **On the device**, the app keeps for itself who it said yes to: this computer (its fingerprint) **and** this requester. It only serves not to ask again, and only if the Station keeps the consent too; the Station takes no account of it.
@@ -107,7 +106,7 @@ It removes the relay's authorisation, closes the session in Kyber and removes th
 |---|---|---|
 | `POST /api/device/challenge` | the open app | a challenge to sign, shared with the direct connection |
 | `POST /api/stream/near` | the open app | introduces itself (`device`, `screen`, `can`, `session`); the answer comes as soon as it differs from `tag`, 20 s at most. `list`: with the devices that are ready. `leaving`: the app goes away |
-| `POST /api/stream/near/asks` | the one asking | `to`, `what`, `place` (`left`, `right`), `window`; without `to`, the device offers itself |
+| `POST /api/stream/near/asks` | the one asking | `to`, `what`, `place` (`left`, `right`); without `to`, the device offers itself |
 | `POST /api/stream/near/asks/{id}/accept`, `/refuse` | whoever must answer | its answer; `keep`: always, `never`: stop asking |
 | `POST /api/stream/near/asks/{id}/stop` | the one asking, or the one receiving | cancel, remove, stop |
 | `POST /api/stream/near/open`, `/beat` | the receiving device | trade the token for the picture, sign of life |
@@ -128,7 +127,7 @@ The answer of `near`:
 | `extra` | the extra display in place: `display` (its number at Kyber), `place` |
 | `devices` | with `list`: `id`, `name`, `code`, `kind`, `can`, `busy` |
 
-- `what`: `screen` (become a display), `session` (receive the session), `bring` (hand the session to the one asking), `live` (watch it from the home screen), `window` (one window).
+- `what`: `screen` (become a display), `session` (receive the session), `bring` (hand the session to the one asking), `live` (watch it from the home screen). `window` is reserved and never announced.
 - `end`: `refused`, `expired`, `cancelled`, `gone`, `left`, `failed`, `stopped`, `session` (a session started).
 - Sign of life (`/beat`): `token`, `expires`, `end`; `wait`: suspended, ask again.
 - Refusals: `{"error", "code"}`, with `not_there`, `unable`, `busy`, `too_soon`, `never`, `cannot_answer`, `unknown`, `no_session`, `lent`, `locked` (the computer is locked), `at_a_distance`; and the key's own, `challenge` and `bad_proof` ([droits.en.md](droits.en.md)).
@@ -219,7 +218,6 @@ When a display arrives or leaves, the system sometimes shifts windows that were 
 2. Discovery and request: proven key, consents, cut-off, Station and core, tests.
 3. Extra display: the `kynput` patch, Mac to iPad, then Windows and Linux.
 4. [Send](envoyer.en.md) the whole session, both ways.
-5. Send a single window.
 
 ## What the tests check
 

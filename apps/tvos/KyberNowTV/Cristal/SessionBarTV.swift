@@ -58,7 +58,7 @@ struct TVSessionBar: View {
             HStack(spacing: 0) {
                 part(.computer, fit, enabled: computerOpens) { ink in
                     HStack(spacing: 16 * u) {
-                        KNMark(product: .link, side: 57.2 * u)
+                        if facts.stele { CrystalBlockImage(shape: .stele, tint: .rubis, side: 62 * u).frame(width: 37.2 * u, height: 62 * u) } else { KNMark(product: .link, side: 57.2 * u) }
                         VStack(alignment: .leading, spacing: 0) {
                             KNText(facts.name, .custom(26, weight: 600, leading: 1.1), color: ink.main, wrap: .balance, maxLines: 2)
                             KNText(facts.place, .custom(22.62, leading: 1.22), color: ink.quiet, maxLines: 1)

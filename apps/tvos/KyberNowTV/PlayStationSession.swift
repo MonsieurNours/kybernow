@@ -37,8 +37,33 @@ final class PlayStationSession: ObservableObject {
     /// Contenu protégé à l'écran de la console.
     @Published private(set) var cantDisplay = false
     @Published private(set) var menuOpen = false
-    /// Les réglages de la console, ouverts depuis le menu.
-    @Published var settingsOpen = false
+    /// Le menu se retire encore : ce qui le dessine reste le temps qu'il parte.
+    @Published private(set) var boardLingers = false
+    /// Le panneau ouvert au-dessus de la barre.
+    @Published var panel: SessionBarPart?
+    /// Une page devant la partie : les manettes, les réglages de la console, les raccourcis.
+    enum Sheet: Equatable { case pads, settings, shortcuts }
+    @Published var sheet: Sheet?
+    /// « Garder à l'écran » : les mesures en bas à droite.
+    @Published var pinned = false
+    /// Les débits de la demi-minute.
+    private(set) var rates: [Double?] = Array(repeating: nil, count: 31)
+    /// La dernière mesure que personne ne regardait.
+    private var unread: PlayStationPlay.Stats?
+    /// Les étapes de la connexion, la lumière dans la stèle.
+    private(set) lazy var steps = CrystalSteps(.console, block: stage?.driver.block, reduced: UIAccessibility.isReduceMotionEnabled)
+    private var stage: StageDirector? { AppModel.current?.stage }
+    /// Le compte de la partie.
+    var account: String? { AppModel.current.flatMap { a in a.playstation.chosenAccount(console).map(a.playstation.name) } }
+    var padConnected: Bool {
+        #if DEBUG
+        if demoPad { return true }
+        #endif
+        return GCController.controllers().contains { $0.extendedGamepad != nil }
+    }
+    #if DEBUG
+    private var demoPad = false
+    #endif
     /// Mesures d'une seconde, et pertes depuis le début de la partie.
     @Published private(set) var stats: PlayStationPlay.Stats?
     @Published private(set) var lostTotal = 0
@@ -48,11 +73,8 @@ final class PlayStationSession: ObservableObject {
     /// Par où passe la partie : puce « Par le relais », chemin des statistiques.
     @Published private(set) var path = RouteInfo.direct
     @Published private(set) var startedAt: Date?
-    /// L'image est montrée (0,9 s après le début du flux, comme pour un
-    /// ordinateur) : le passage s'ouvre ; nil pendant la connexion.
-    @Published private(set) var revealedAt: Date?
-    /// Le passage est dans la hiérarchie (il la quitte une fois ouvert).
-    @Published private(set) var passageShown = true
+    /// L'image est montrée, 0,9 s après le début du flux, comme pour un ordinateur : la stèle s'ouvre.
+    @Published private(set) var revealed = false
     /// L'avis des raccourcis (docs/link-ui.md, « Avis à chaque session ») :
     /// « Retour : menu et raccourcis », en bas, à l'arrivée de la première
     /// image ; il remplace l'ancien rappel « Retour ou Options + Create + L1 + R1 : menu ».
@@ -105,15 +127,20 @@ final class PlayStationSession: ObservableObject {
 
     /// La partie à l'écran, puis la connexion.
     func open() {
+        stage?.sessionBegins()
         AppModel.current?.presentConsole(self)
+        steps.at(.connecting)
         let pads = GamepadBridge.shared
         pads.attachConsole()
         pads.onMenuRequest = { [weak self] in self?.toggleMenu() }
+        // Les mêmes réglages qu'en session d'ordinateur.
+        pads.menuFromRemote = Preferences.shared.menuBack
         matchDisplay(true)
 
         let play = PlayStationPlay(view: streamView)
         play.onState = { [weak self] in self?.stateChanged($0) }
-        play.onMenu = { [weak self] in self?.toggleMenu() }
+        // La combinaison est suivie par le cœur ; coupée dans les réglages, elle n'ouvre rien.
+        play.onMenu = { [weak self] in if Preferences.shared.menuCombo { self?.toggleMenu() } }
         // Menu ouvert, la manette pilote KyberNow par le focus de tvOS : les
         // touches de navigation du cœur ne servent pas ici.
         play.onNavigate = { _ in }
@@ -155,20 +182,45 @@ final class PlayStationSession: ObservableObject {
     }
 
     func openMenu() {
-        guard phase == .streaming, revealedAt != nil, !menuOpen else { return }
+        guard phase == .streaming, revealed, !menuOpen else { return }
         hideShortcutsReminder()
+        panel = nil
+        if let s = unread { (stats, unread) = (s, nil) }
         play?.setCaptured(true)
         GamepadBridge.shared.setCaptured(true)
-        withAnimation(Theme.easeOut) { menuOpen = true }
+        menuOpen = true
     }
 
     func closeMenu() {
         guard menuOpen else { return }
-        settingsOpen = false
+        sheet = nil
         play?.setCaptured(false)
         GamepadBridge.shared.setCaptured(false)
-        withAnimation(Theme.easeOut) { menuOpen = false }
+        (menuOpen, panel) = (false, nil)
+        linger()
     }
+
+    private var boardClose: DispatchWorkItem?
+    private func linger() {
+        boardClose?.cancel()
+        boardLingers = true
+        let close = DispatchWorkItem { [weak self] in self?.boardLingers = false }
+        boardClose = close
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7, execute: close)
+    }
+
+    /// Retour, quand l'app a la main : il ferme le menu, ou annule la connexion. Arrêtée en cours de partie, une
+    /// question est posée : on y répond.
+    func exitCommand() {
+        if menuOpen { return closeMenu() }
+        if case .ended = phase, revealed { return }
+        if phase == .streaming, revealed { openMenu() } else { close() }
+    }
+
+    /// Coupé tout seul dans cette partie : l'interrupteur se montre éteint.
+    var upscaleStopped: Bool { if case .tooSlow = play?.upscaleReport?.state { true } else { false } }
+    /// La personne le rallume, sans que le réglage ait changé.
+    func upscaleAgain(_ u: UpscaleSettings?) { play?.setUpscale(u, again: true) }
 
     func toggleMute() {
         muted.toggle()
@@ -190,37 +242,80 @@ final class PlayStationSession: ObservableObject {
     private func stateChanged(_ s: PlayStationPlay.State) {
         switch s {
         case .connecting:
+            if !revealed { steps.at(.connecting) }
             phase = .connecting
         case let .streaming(w, h, hdr):
             KyberLog.app.notice("PlayStation : image \(w)x\(h) \(hdr ? "HDR" : "SDR", privacy: .public)")
-            phase = .streaming
             startStats()
-            // Comme un ordinateur : l'image n'apparaît que 0,9 s après le
-            // début du flux, puis le passage s'ouvre et quitte la hiérarchie.
-            guard revealedAt == nil else { return }
+            // Une partie reprise après une coupure : l'image revient seule.
+            guard !revealed else { phase = .streaming; return }
+            steps.at(.firstImages)
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.revealDelay) { [weak self] in
-                guard let self, self.revealedAt == nil, self.phase == .streaming else { return }
-                withAnimation(.timingCurve(0.2, 0.9, 0.1, 1, duration: 1.5)) { self.revealedAt = Date() }
+                guard let self, !self.revealed, !self.finished, self.phase == .connecting else { return }
+                self.revealed = true
+                self.phase = .streaming
                 self.startedAt = Date()
+                self.steps.picture()
+                self.stage?.enter(video: self.videoArea) { [weak self] in self?.play?.snapshot() }
                 self.showShortcutsReminder()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.7) { [weak self] in self?.passageShown = false }
             }
         case let .cantDisplay(on):
             cantDisplay = on
         case let .ended(e):
             guard !finished else { return }
             end = e
-            cantDisplay = false
             closeMenu()
             statsTask?.cancel()
             statsTask = nil
             let text = resting ? nil : PSText.end(e)
+            steps.stop()
+            // Voulue : `close` referme l'image dans la stèle. Subie : la raison, face à elle, ou sur la dernière image.
+            if text == nil { return close() }
             phase = .ended(text)
             stopPlay()
-            // La carte de fin : Home et les touches reviennent à l'app (le
-            // pont restait en mode console jusqu'à « Fermer »).
+            // Après `stopPlay` : d'un contenu protégé, rien n'est gardé.
+            cantDisplay = false
+            // Home et les touches reviennent à l'app : le pont restait en mode console jusqu'à « Fermer ».
             GamepadBridge.shared.detachConsole()
-            if text == nil { close() }
+            if !revealed { stage?.trouble() }
+        }
+    }
+
+    /// La dernière image d'une partie : elle sera derrière la stèle, à l'accueil.
+    private func keepPicture() {
+        // Un contenu protégé n'est que du noir : la dernière image d'avant reste.
+        guard !cantDisplay, let app = AppModel.current, app.playstation.keepsPicture(console.id), let last = play?.snapshot() else { return }
+        app.store.imagery.saveLast(last, for: .console(console.id))
+    }
+
+    /// Où l'image se montre, en points : entière, centrée.
+    private var videoArea: CGRect {
+        let area = streamView.window?.bounds ?? streamView.bounds, w0 = CGFloat(stats?.width ?? 1920), h0 = CGFloat(stats?.height ?? 1080)
+        guard area.width > 0, w0 > 0, h0 > 0 else { return area }
+        let k = min(area.width / w0, area.height / h0)
+        return CGRect(x: (area.width - w0 * k) / 2, y: (area.height - h0 * k) / 2, width: w0 * k, height: h0 * k)
+    }
+
+    /// La console ne reconnaît plus cet appareil : réessayer n'y changerait rien, on l'associe.
+    var unpaired: Bool { end == .notPaired }
+    func retry() { unpaired ? pairAgain() : again() }
+    private func pairAgain() {
+        let old = console
+        close()
+        DispatchQueue.main.async {
+            guard let store = AppModel.current?.playstation else { return }
+            let c = store.console(old.id) ?? old
+            store.pairing = PairTarget(console: c, live: store.live(c))
+        }
+    }
+
+    /// La même console, par le chemin du moment : le relais hors de chez soi, un réveil si elle dort.
+    func again() {
+        let id = console.id
+        close()
+        DispatchQueue.main.async {
+            guard let app = AppModel.current, let c = app.playstation.console(id) else { return }
+            app.playstation.resume(c, app: app)
         }
     }
 
@@ -268,9 +363,11 @@ final class PlayStationSession: ObservableObject {
             if let route = second.route, route != self.path { self.path = route }
             if second.upscale != self.upscale { self.upscale = second.upscale }
             guard let s = second.stats else { return }
-            self.lostTotal += s.lost
-            self.repairedTotal += s.recovered
-            self.stats = s
+            if s.lost > 0 { self.lostTotal += s.lost }
+            if s.recovered > 0 { self.repairedTotal += s.recovered }
+            self.rates = Array(self.rates.dropFirst()) + [s.mbps]
+            // Chaque seconde, seulement si quelqu'un les lit : rien ne se redessine sur l'image.
+            if self.menuOpen || self.pinned || self.stats == nil { self.stats = s } else { self.unread = s }
         }
     }
 
@@ -296,6 +393,7 @@ final class PlayStationSession: ObservableObject {
 
     /// Arrêt de la partie hors du fil principal (`kn_ps_stop` attend sa fin).
     private func stopPlay() {
+        keepPicture()
         guard let play else { return }
         self.play = nil
         PlayStationPart.stop(play, keeping: remote)
@@ -303,27 +401,41 @@ final class PlayStationSession: ObservableObject {
     }
 
     #if DEBUG
-    /// Démonstration (`-screen consoleConnecting|consoleFirstFrames|consoleFailed`) :
-    /// l'écran de connexion d'un ordinateur sur la scène de la console, sans console.
-    func demoConnecting(_ step: String) {
+    /// Démonstration, sans console : `-screen consoleConnecting|consoleFirstFrames|consoleFailed|consoleStopped|consoleMenu|consolePlay`.
+    func demo(_ step: String) {
+        stage?.sessionBegins()
+        steps.at(.connecting)
         switch step {
-        case "consoleFirstFrames": phase = .streaming
-        case "consoleFailed": phase = .ended(PSText.end(.unreachable))
-        default: phase = .connecting
+        case "consoleFirstFrames": steps.at(.firstImages)
+        case "consoleFailed":
+            steps.stop()
+            phase = .ended(PSText.end(.unreachable))
+            stage?.trouble()
+        case "consoleStopped", "consoleUnpaired", "consoleMenu", "consolePlay":
+            streamView.startTestPattern()
+            revealed = true
+            phase = .streaming
+            startedAt = Date().addingTimeInterval(-23 * 60)
+            stats = PlayStationPlay.Stats(width: 1920, height: 1080, hevc: true, hdr: hdr, targetKbps: 15_000, fps: 59.6, mbps: 12.4, lost: 0, recovered: 0)
+            (lostTotal, repairedTotal) = (3, 2)
+            rates = (0 ..< 31).map { 11 + Double($0 % 4) * 0.4 }
+            upscale = UpscaleReport(state: .active(width: 3840, height: 2160), gpuMs: 0.9)
+            stage?.enter(video: CGRect(x: 0, y: 0, width: 1920, height: 1080)) { nil }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                guard let self else { return }
+                if step == "consoleMenu" { self.openMenu() } else if step == "consolePlay" { self.showShortcutsReminder() } else {
+                    self.end = step == "consoleUnpaired" ? .notPaired : .inUse
+                    self.phase = .ended(PSText.end(self.end ?? .inUse))
+                }
+            }
+        default: break
         }
     }
 
-    /// Démonstration (`-screen consoleMenu`) : le menu ouvert, sans console.
-    func demoMenu() {
+    /// Vitrine : des mesures, sans partie.
+    func demoFacts(_ s: PlayStationPlay.Stats, rates r: [Double?], lost: Int, repaired: Int) {
+        (stats, rates, lostTotal, repairedTotal, revealed, demoPad) = (s, r, lost, repaired, true, true)
         phase = .streaming
-        revealedAt = Date()
-        passageShown = false
-        startedAt = Date().addingTimeInterval(-23 * 60)
-        stats = PlayStationPlay.Stats(width: 1920, height: 1080, hevc: true, hdr: hdr, targetKbps: 15_000, fps: 59.6, mbps: 12.4, lost: 0, recovered: 0)
-        lostTotal = 3
-        repairedTotal = 2
-        upscale = UpscaleReport(state: .active(width: 3840, height: 2160), gpuMs: 0.9)
-        menuOpen = true
     }
     #endif
 
@@ -333,12 +445,20 @@ final class PlayStationSession: ObservableObject {
         finished = true
         SleepGuard.hold(self, false)
         statsTask?.cancel()
+        steps.stop()
+        let entered = revealed && phase == .streaming, last = entered && !cantDisplay ? play?.snapshot() : nil, area = videoArea
+        (menuOpen, panel, sheet, boardLingers) = (false, nil, nil, false)
+        if entered { phase = .ended(nil) }
         stopPlay()
         GamepadBridge.shared.onMenuRequest = nil
         GamepadBridge.shared.detachConsole()
         matchDisplay(false)
         streamView.detach()
-        onEnd(self, end)
-        AppModel.current?.consoleEnded(self)
+        // L'image se referme dans la stèle, à sa place de l'accueil.
+        let done = { [self] in onEnd(self, end); AppModel.current?.consoleEnded(self) }
+        if entered { stage?.leave(video: area, last: last, then: done) ?? done() } else {
+            stage?.cancel()
+            done()
+        }
     }
 }

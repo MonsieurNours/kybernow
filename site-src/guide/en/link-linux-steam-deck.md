@@ -7,7 +7,7 @@ description: Install KyberNow Link as a Flatpak on a Linux PC, a Steam Deck or a
 rubrique: Connecter un appareil
 rubrique_en: Connect a device
 univers: commun
-relu: 2026-12-29
+relu: 2027-01-02
 duree: 10 min
 connexes: [connecter-un-appareil, clavier-et-raccourcis, profils-et-qualite, installer-station-linux]
 ---
@@ -69,6 +69,8 @@ On a Steam Machine, a PC running SteamOS or Bazzite plugged into the TV, or the 
 
 Over a VPN, choose “Add a computer”, then “Enter an address”: the computer's IP address or name, and Admin's port. Then compare the four groups of the fingerprint with those Admin shows, and choose “They match”. On the Deck, type with the on-screen keypad or Steam's keyboard.
 
+If you are not in front of the computer, choose “I’m not at the computer” on the code page. Compare the four groups of the fingerprint with those in Admin, then enter the username and password chosen when the Station was installed.
+
 <!-- capture: deck.accueil | The home screen on the Steam Deck, with the button legend. -->
 
 ## Your games and apps
@@ -90,6 +92,7 @@ On a PC, with the keyboard: Ctrl+Alt+Shift+D disconnects, Ctrl+Alt+Shift+F goes 
 - **On the Deck**: the defaults, that is the Game profile, the “Match this screen” resolution (1280 × 800 on the Deck, at its refresh rate) and “Frame display” on Auto. Unplugged, the Deck limits the frame rate and the bitrate to last longer (“Lighten”).
 - **On a variable refresh rate display** (FreeSync, VRR): leave “Frame display” on Auto. Each frame shows as soon as it is decoded, and the display follows the stream's pace. The Steam Deck's own screen does not support it.
 - **For really sharp text on the desktop**: in the computer's settings, under Picture › Colours, choose “Sharp text”. It only works in HEVC and needs more bitrate; the processor decodes if the graphics card cannot.
+- **On a scaled desktop** (150%, 200%): the app follows the desktop's scale, and the computer's picture keeps every pixel of your screen. If the computer's text looks too small, choose “Custom” in “Resolution”, then 75% or 50% of your screen.
 - **The network**: 5 GHz or 6 GHz Wi-Fi close to the router, or an Ethernet cable on the dock.
 
 ## Update the app

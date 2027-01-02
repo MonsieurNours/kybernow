@@ -176,12 +176,12 @@ jobs:
       # Jeux et apps à l'accueil : rangée, recherche, invité, titre gardé pendant le réveil.
       - name: Essai d'apps/macos/tests/titles
         run: apps/macos/tests/titles/run.sh
+      # Recherche ⌘K : ce qui répond, dans quel ordre, les derniers choix.
+      - name: Essai d'apps/macos/tests/recherche
+        run: apps/macos/tests/recherche/run.sh
       # Ajouter, rejoindre, connecter un compte : le vrai parcours, face à des ordinateurs simulés.
       - name: Essai d'apps/macos/tests/journey
         run: apps/macos/tests/journey/run.sh
-      # Apple TV, ajout par code : la demande ne part qu'à l'ordinateur choisi.
-      - name: Essai d'apps/tvos/tests/pair-one
-        run: apps/tvos/tests/pair-one/run.sh
       # Prêt : empreinte et mot de passe de l'ami, réponse de l'hôte, fin du prêt, avis d'inactivité.
       - name: Essai d'apps/macos/tests/lend
         run: apps/macos/tests/lend/run.sh

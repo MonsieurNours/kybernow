@@ -1,34 +1,37 @@
 # Si une fonction glisse après la 0.90
 
-Chaque fonction a ses lignes à elle : on les retire sans rien réécrire autour.
+Chaque fonction a ses lignes à elle : on les retire sans rien réécrire autour. À jour le 02/01/2027.
 
 ## Écran en plus, connexion directe
 
+Les deux sont fusionnées : iPhone, iPad, Mac, Linux, Steam Deck, Raspberry Pi et LG pour l'écran en plus, toutes les apps pour la connexion directe.
+
 | Où | Écran en plus | Connexion directe |
 |---|---|---|
-| `CHANGELOG.md` | la puce « Un iPad, un iPhone ou un autre Mac… » | la puce « Hors de chez vous, une connexion directe… » |
-| `CHANGELOG.en.md` | la puce “An iPad, an iPhone or another Mac…” | la puce “Away from home, a direct connection…” |
+| `CHANGELOG.md` | la puce « Un iPad, un iPhone, un autre Mac… » | la puce « Hors de chez vous, une connexion directe… » |
+| `CHANGELOG.en.md` | la puce “An iPad, an iPhone, another Mac…” | la puce “Away from home, a direct connection…” |
 | `annonce-discord.md` | « Un écran de plus », “One more display” | « Une connexion directe… », “A direct connection…” |
 | Site, guide, `llms.txt` | `ecranEnPlus: false` dans `PRET` (`site-src/adresses.mjs`), puis `node site-src/generer.mjs` | `connexionDirecte: false`, au même endroit |
 
-- **Écran en plus** : PR 141.
-- **Connexion directe** : PR 151, 103, et une troisième, pas encore ouverte, qui montre le réglage dans les apps. Tant qu'elle n'y est pas, aucune app ne le montre, alors que le guide l'explique : `connexionDirecte: false` si elle n'arrive pas.
-
 Les fiches des boutiques n'en parlent pas.
 
-## Écrit d'après des PR encore ouvertes le 01/01/2027
+## Attendu, pas encore écrit dans les notes
 
-Si l'une n'entre pas, retirer ce qu'elle apporte, en français et en anglais.
+« Continuer sur… », « Reprendre ici », l'écran en plus sur les autres appareils, l'agrandissement sur Android, la suite de la DualSense. Leurs lignes sont prêtes dans [site-src/a-venir/textes.md](../../site-src/a-venir/textes.md), et n'entrent dans les notes qu'une fois chaque lot fusionné : si l'un glisse, rien n'est à retirer.
 
-| PR | Ce qui en dépend |
+## Fusionné, pas encore essayé pour de vrai
+
+Les notes le disent à chaque fois. Si un essai échoue, retirer la ligne.
+
+| Fonction | Où |
 |---|---|
-| 178, app LG | Notes : « Une nouvelle interface » et « Tous les réglages » (dire que LG garde l'ancien dessin), « Dans toutes les apps » dans la puce des jeux, la puce « Téléviseurs LG ». Guide : `televiseur-lg.md`, « Avec toutes les apps » dans `faq.md`, « in every KyberNow Link app » dans `llms.txt`. Boutiques : LG Content Store et Homebrew Channel. « Manette vue par les jeux », pour Linux et LG : `clavier-et-raccourcis.md` |
-| 175, Apple TV | « Une nouvelle barre de session », dans la puce « Apple TV » ; « Manette vue par les jeux » et l'avis « Vous êtes toujours là ? » sur Apple TV (`clavier-et-raccourcis.md`, `faq.md`) |
-| 146, Windows | **À ne pas laisser glisser** : sans elle, l'avis d'inactivité resterait muet sous Windows. Windows dans « L'écran de l'ordinateur suit votre fenêtre », « un PC Windows » dans `profils-et-qualite.md`, « Les avis de session… » dans la puce « Windows » |
-| 147 et 180, sons | « De petits sons » : ajouter Windows, ou Linux et LG, aux exceptions ; la ligne des sons de `link-windows.md` |
-| 148, Windows | Windows dans la puce DualSense, dans la phrase de l'annonce et dans `clavier-et-raccourcis.md`, « La manette vue par les jeux » |
-| 154 et 168 | « Un appui de trop… » : n'écrire que Android, iPhone et iPad |
-| 171, navigateur | « Définition » et le merci à Papy-Serra (« ces deux changements ») dans la puce « Navigateur », la ligne de l'annonce, « La définition dans le navigateur » dans `navigateur.md`, la phrase de `llms.txt` |
-| 176, Station Linux | KDE, souris masquée et cartes Intel, dans la puce « Station Linux ». Le merci à apierrr reste dans tous les cas |
-
-Fusionnée, à confirmer : 169, l'image entière dans Edge sous Windows.
+| L'image entière dans Edge sous Windows | puce « Navigateur » |
+| Écran en plus sous KDE, sur Steam Deck, Raspberry Pi et télé LG | sa puce et `plusieurs-ecrans-et-ordinateurs.md` : retirer l'appareil de la liste ; annonce ; `llms.txt` |
+| « Je ne suis pas devant l'ordinateur » sur Steam Deck et télé LG | puce « Ajouter un ordinateur par code », `link-linux-steam-deck.md`, `televiseur-lg.md`, tableau de `connecter-un-appareil.md` |
+| Agrandissement d'une console sous Linux | puce « Consoles PlayStation », `playstation.md` |
+| DualSense dans un jeu | puce « Votre DualSense », annonce |
+| Agrandissement sur iPhone, iPad, Windows, Linux | les trois puces, `profils-et-qualite.md` |
+| Nouveaux écrans de l'Apple TV | puce « Apple TV », `apple-tv.md` |
+| Station sans carte graphique | sa puce |
+| KDE au-delà de 60 images par seconde, cartes Intel | puce « Station Linux » |
+| Connexion directe sur de vraies box | sa puce |

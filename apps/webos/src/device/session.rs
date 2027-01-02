@@ -672,7 +672,7 @@ pub fn settings(host: &Host, profile: Profile, codec: &str, mode: (u32, u32, u32
 /// téléviseur : l'écran et l'image sont ceux de l'hôte, jamais de réglage de l'ordinateur ; `host` n'est alors
 /// qu'une enveloppe (nom, adresse, réglages par défaut), absente du magasin.
 #[allow(clippy::too_many_arguments)]
-pub fn start(title: Option<kybernow_ui::titles::TitleRow>, host: &Host, profile: Profile, codec: &str, mode: (u32, u32, u32), refresh: u32, cap_mbps: u32, device: DeviceInfo, guest: Option<(&share::Found, Capabilities)>, loan: Option<&kybernow_core::lend::Loan>, hdr: HdrAsk, tx: Sender<Event>) -> Handle {
+pub fn start(title: Option<kybernow_ui::titles::TitleRow>, host: &Host, profile: Profile, codec: &str, mode: (u32, u32, u32), refresh: u32, cap_mbps: u32, device: DeviceInfo, guest: Option<(&share::Found, Capabilities)>, loan: Option<&kybernow_core::lend::Loan>, display: Option<kybernow_core::near::Opened>, hdr: HdrAsk, tx: Sender<Event>) -> Handle {
     let (w, h, fps) = mode;
     let clock = Arc::new(MonotonicClock::new());
     let pointer = Arc::new(PointerLayer::new(clock.clone(), true));
@@ -681,6 +681,8 @@ pub fn start(title: Option<kybernow_ui::titles::TitleRow>, host: &Host, profile:
     let dolby = host.settings.audio == "dolby";
     let surround = (dolby || host.settings.audio == "surround") && ndl::available();
     let audio_channels = match host.settings.audio.as_str() {
+        // Le son d'un écran en plus reste où il est.
+        _ if display.is_some() => 0,
         "computer" => 0,
         _ if surround => 6,
         _ => 2,
@@ -793,6 +795,8 @@ pub fn start(title: Option<kybernow_ui::titles::TitleRow>, host: &Host, profile:
         },
     };
     let params = SessionParams { title: title.map(|t| t.id), ..hdr_params(params, hdr) };
+    // Ce téléviseur devient un écran de l'ordinateur : le même chemin vers sa Station, et l'écran qu'elle vient de faire.
+    let params = match display { Some(o) => SessionParams::near(params, o), None => params };
     let session = Session::start(params, Arc::new(WebOsPlatform(shared.clone())));
     let _ = shared.session.set(Arc::downgrade(&session));
     Handle { shared, session }

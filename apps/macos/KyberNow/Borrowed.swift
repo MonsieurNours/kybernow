@@ -180,6 +180,10 @@ final class BorrowedStore: ObservableObject {
     /// L'empreinte de cette Station est-elle sûre ? Sinon, celle vue d'ici, à comparer.
     /// Hors de portée, par le relais : celle qu'il exigera.
     func proof(of invite: LendInvite) async -> BorrowProof {
+        #if DEBUG
+        // `-demoPrint YES` : l'empreinte d'un ordinateur d'essai, à comparer.
+        if mute, UserDefaults.standard.bool(forKey: "demoPrint") { return .compare("sha256:7f3a09c2e41b5d60") }
+        #endif
         if mute { return .sure }
         let said = invite.fingerprint ?? invite.claimed
         if let known = existing(for: invite)?.invite.fingerprint { return said == nil || Fingerprint.same(known, said) ? .sure : .changed }

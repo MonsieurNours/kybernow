@@ -25,6 +25,11 @@ import SwiftUI
     var shown: String?
 }
 
+extension EnvironmentValues {
+    /// La page est sous une fenêtre.
+    @Entry var tvCovered = false
+}
+
 private struct TVFocusKey: EnvironmentKey { static let defaultValue = TVFocus() }
 extension EnvironmentValues {
     var tvFocus: TVFocus {
@@ -130,16 +135,24 @@ struct TVKeepsFocus<ID: Hashable>: ViewModifier {
     /// D'où l'on vient, au retour d'une fenêtre : essayé d'abord.
     var last: () -> ID? = { nil }
     @State private var arrived = false
+    /// Le champ où l'on écrit : le clavier fermé, on y revient, pas au premier.
+    @State private var field: ID?
+    @State private var held: ID?
+    /// Le clavier est ouvert : il a le focus, rien n'est perdu.
+    @State private var typing = false
 
-    private struct Turn: Equatable { var first: ID?; var lost: Bool }
+    /// Une fenêtre est ouverte devant : réclamer le focus ici le ferait sauter là-bas.
+    @Environment(\.tvCovered) private var covered
+
+    private struct Turn: Equatable { var first: ID?; var lost: Bool; var quiet: Bool }
 
     func body(content: Content) -> some View {
-        content.task(id: Turn(first: first, lost: focus.wrappedValue == nil)) {
-            guard let first else { return }
+        content.task(id: Turn(first: first, lost: focus.wrappedValue == nil, quiet: typing || covered)) {
+            guard let first, !typing, !covered else { return }
             let from = focus.wrappedValue
             guard takes && !(once && arrived) || from == nil else { return }
-            defer { if focus.wrappedValue != nil { arrived = true } }
-            let back = from == nil ? last() : nil
+            defer { if focus.wrappedValue != nil { (arrived, field) = (true, nil) } }
+            let back = from == nil ? last() ?? field : nil
             for i in 0 ..< 12 {
                 let wanted = i < 4 ? back ?? first : first
                 let now = focus.wrappedValue
@@ -149,6 +162,9 @@ struct TVKeepsFocus<ID: Hashable>: ViewModifier {
                 do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
             }
         }
+        .onChange(of: focus.wrappedValue) { _, now in if let now { held = now } }
+        .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { _ in (typing, field) = (true, held) }
+        .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidEndEditingNotification)) { _ in typing = false }
     }
 }
 

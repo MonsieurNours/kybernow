@@ -53,15 +53,20 @@ enum TVVitrine {
     }
 
     private static func show(_ s: Shot, _ app: AppModel) async -> Bool {
-        let open = app.allTitles != nil || app.store.stationConfirm != nil
+        let open = app.allTitles != nil || app.friendSheet != nil || app.store.stationConfirm != nil
         app.store.stationConfirm = nil
         app.allTitles = nil
         (app.vitrine, app.vitrineInstant, app.vitrineBanner, app.vitrineState, app.vitrineFocus) = (nil, nil, nil, nil, nil)
-        (TVVitrineState.source, TVVitrineState.query, TVVitrineState.list) = ("", "", 0)
+        (TVVitrineState.source, TVVitrineState.query, TVVitrineState.list, TVVitrineState.focus) = ("", "", 0, nil)
         app.vitrineWindowFocus = nil
         (app.vitrineSession, app.vitrineSettings, app.vitrineCover) = (nil, nil, nil)
         app.vitrineHeader = ["join", "ecran"]
         app.homePage = .home
+        if app.welcome.showing { app.welcome.finish() }
+        (app.screen, app.accountsManaging) = (.home, nil)
+        app.closeFriendSheet()
+        app.borrowed.computers.forEach(app.borrowed.remove)
+        app.journey.close()
         app.hideNotice()
         if open { try? await Task.sleep(for: .milliseconds(700)) }
         app.stage.driver.block.pose(beam: 0, opening: 0)
@@ -80,6 +85,7 @@ enum TVVitrine {
     /// Met le modèle dans l'état de l'écran, et rend le temps de le poser ; nil : pas encore dans la vitrine.
     private static func pose(_ id: String, _ app: AppModel, _ d: VitrineData) -> Int? {
         func pick(_ key: String) { app.selected = d.id(key) }
+        app.stage.poseHome()
         if let scene = TVVitrineSession.scene(id, d) {
             app.vitrineSession = (id, scene)
             return 700
@@ -109,6 +115,57 @@ enum TVVitrine {
         let name = d.name("main"), home = SessionProblem.backHome(true) {}
         if id.hasPrefix("bienvenue.") {
             app.vitrineHeader = ["compte"]
+        }
+        if ["ajouter.tele.a5.cherche", "ajouter.tele.a5.rien", "compte.tele.r1.muet", "compte.tele.r1.verif"].contains(id) { TVVitrineState.focus = "" }
+        // Les parcours communs : mêmes états, mêmes valeurs que sur Mac.
+        if id.hasPrefix("ajouter.tele.") || id.hasPrefix("compte.tele."), journeys.contains(where: { id.hasPrefix($0) }),
+           VitrineParcours.pose(id.replacingOccurrences(of: ".tele.", with: ".ordi."), app, d) { return 900 }
+        if id.hasPrefix("pret.ami.tele.") {
+            let mac = id.replacingOccurrences(of: ".tele.", with: ".ordi."), what = String(id.dropFirst("pret.ami.tele.".count))
+            app.vitrineTile = nil
+            guard !VitrinePret.absent(mac), what != "preavis" else { return nil }
+            if let p = VitrinePret.page(what, d.game("cap")) {
+                // Le bloc garde l'ordinateur et l'image de Camille.
+                _ = VitrinePret.home("pret.ami.ordi.libre", app, d)
+                let wait = session(p)
+                app.vitrine?.picture = d.picture("main")
+                return wait
+            }
+            return VitrinePret.home(mac, app, d) ? 1200 : nil
+        }
+        if ["bienvenue.tele.b1", "bienvenue.tele.b2", "bienvenue.tele.b3"].contains(id) {
+            app.accounts.setDemo(name: "", email: "")
+            app.welcome.show(page: id.hasSuffix("b1") ? .intro : id.hasSuffix("b3") ? .computer : .account)
+            return 1200
+        }
+        if id == "console.tele" || id == "console.telerecevoir" {
+            let ids = app.playstation.demoPose(names: [(french ? "PS5 du salon" : "Living room PS5", "PS5"), (french ? "PS4 de la chambre" : "Bedroom PS4", "PS4")], accounts: ["Camille_K", "Leo-du-salon"],
+                                               game: french ? "Nuit boréale" : "Northern Night", paired: [true, true], standby: false, gone: false, away: nil)
+            if let p = d.image("jeu2.webp") { app.store.imagery.demoSet(p, for: Host.console(ids[0]), source: .lastSession, thumbnail: d.image("v-jeu2.webp")) }
+            app.vitrineTile = nil
+            app.selected = ids[0]
+            if id.hasSuffix("recevoir") {
+                app.consoles.handoff.demoPose(code: "482913")
+                app.consoles.until = Date().addingTimeInterval(299.9)
+                app.consoles.accounts = .receive
+            }
+            return 1200
+        }
+        if id.hasPrefix("session.tele.console.") || id == "console.telepartie" {
+            let ids = app.playstation.demoPose(names: [(french ? "PS5 du salon" : "Living room PS5", "PS5")], accounts: ["Camille_K"], game: "", paired: [true], standby: false, gone: false, away: nil)
+            guard let c = app.playstation.console(ids[0]), let scene = TVVitrineSession.console(String(id.split(separator: ".").last ?? ""), c, app.playstation, d.image("jeu2.webp")) else { return nil }
+            app.vitrineSession = (id, scene)
+            return 900
+        }
+        if id == "compte.tele.g1" {
+            app.accounts.setDemo(name: "Camille", email: french ? "camille@exemple.org" : "camille@example.org")
+            app.showAccounts(from: .home, managing: app.accounts.accounts.first?.key)
+            return 900
+        }
+        if id.hasPrefix("compte.tele.k"), id != "compte.tele.k3" {
+            app.journey.signIn("")
+            app.journey.tvCode?.demo(denied: id == "compte.tele.k2")
+            return 900
         }
         switch id {
         case "tv.accueil", "tv.accueil.connexion", "bienvenue.tele.h": break
@@ -180,6 +237,13 @@ enum TVVitrine {
             app.vitrineBanner = HomeBanner(icon: .account, title: Ecran.link(card ? "start.accountHint.findYourComputersEverywhere" : "start.accountHint.findItAwayFromHome"),
                                            text: card ? Ecran.link("start.accountHint.onAllYourDevicesEven") : nil,
                                            primary: .init(id: "account", title: app.accounts.signInTitle) {}, secondary: .init(id: "notnow", title: Ecran.link("start.common.later")) {})
+        case "demarrage.appletv.normal.fixe", "demarrage.appletv.normal.0", "demarrage.appletv.premier.fixe", "demarrage.appletv.premier.0", "demarrage.appletv.titre.fixe", "demarrage.appletv.titre.0": app.stage.pose(start: false)
+        case "demarrage.appletv.normal.640": break
+        case "demarrage.appletv.titre.1200":
+            let wait = session(.steps(steps(LanguageChoice.effective == "fr" ? "Cap Mistral" : "Cape Mistral", .firstImages)), beam: 1)
+            app.stage.pose(start: true)
+            app.vitrine?.journey = false
+            return wait
         case "ajouter.tele.x1": return session(.problem(.silent(name, again: {}, home: home)))
         case "ajouter.tele.x2": return session(.problem(.asleep(name, wake: {}, home: home)))
         case "ajouter.tele.x3": return session(.problem(.noPicture(name, again: {}, home: home)))
@@ -205,6 +269,8 @@ enum TVVitrine {
         }
         return 600
     }
+
+    private static let journeys = ["ajouter.tele.a", "ajouter.tele.j", "compte.tele.k3", "compte.tele.r", "compte.tele.d"]
 
     private static func banner(_ icon: HomeBanner.Icon, _ title: String, _ v: [String: String], _ text: String?, _ w: [String: String] = [:], go: String? = nil) -> HomeBanner {
         HomeBanner(icon: icon, title: Ecran.link("start.update.\(title)", v), text: text.map { Ecran.link("start.update.\($0)", w) },
@@ -232,6 +298,8 @@ enum TVVitrineState {
     nonisolated(unsafe) static var source = ""
     nonisolated(unsafe) static var query = ""
     nonisolated(unsafe) static var list: CGFloat = 0
+    /// Le bouton montré avec le focus ; vide : aucun, la maquette l'a ailleurs.
+    nonisolated(unsafe) static var focus: String?
 }
 
 extension AppModel {

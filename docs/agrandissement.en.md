@@ -146,6 +146,6 @@ After `Wait`, draw the last picture again once the delay is over: a still deskto
 
 - LG TVs and the web client have no upscaler: they stretch the picture, and the setting doesn't show there.
 - Android: for a computer only, and in SDR. A game on a console is stretched there, and the setting doesn't show.
-- Linux: for a computer only, and in SDR. An HDR picture has its own surface, which nothing upscales yet; a game on a console is stretched. On a Raspberry Pi, never: its graphics chip isn't strong enough.
+- Linux: for a computer and for a console, in SDR. An HDR picture has its own surface, which nothing upscales yet. On a Raspberry Pi, never: its graphics chip isn't strong enough.
 - Windows: for a computer only. A game on a console is stretched there, and the setting doesn't show.
 - Apple TV: for a console only. For a computer, the setting stays hidden: the TV already upscales the picture itself, and it would have to be measured first.

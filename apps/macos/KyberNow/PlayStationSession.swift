@@ -315,7 +315,8 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
 
     /// L'image a duré : elle sera derrière la stèle, à l'accueil.
     private func keepPicture() {
-        guard revealed, AppModel.shared.playstation.keepsPicture(console.id), let last = play?.snapshot() else { return }
+        // Un contenu protégé n'est que du noir : la dernière image d'avant reste.
+        guard revealed, !cantDisplay, AppModel.shared.playstation.keepsPicture(console.id), let last = play?.snapshot() else { return }
         AppModel.shared.store.imagery.saveLast(last, for: .console(console.id))
     }
 
@@ -771,12 +772,12 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         case let .ended(e):
             guard !finished else { return }
             end = e
-            cantDisplay = false
             input.endConsoleKeyboard()
             consoleKeyboard = false
             setBar(false)
             pinned = false
             keepPicture()
+            cantDisplay = false
             closeShortcuts()
             hideShortcutsReminder()
             statsTask?.cancel()
