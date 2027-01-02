@@ -98,6 +98,11 @@ impl State {
         })
     }
 
+    /// L'image est en HDR, et cette app ne l'agrandit pas : la raison, sur la ligne grisée.
+    pub fn hdr(lang: Lang) -> String {
+        i18n::tr(lang, "upscale.hdr", &[])
+    }
+
     /// L'avis montré une fois sur l'image quand l'agrandissement se coupe.
     pub fn cut_notice(lang: Lang) -> String {
         i18n::tr(lang, "upscale.cut", &[])
@@ -543,5 +548,6 @@ mod tests {
             let (fr, en) = (s.text(Lang::Fr, true).unwrap(), s.text(Lang::En, true).unwrap());
             assert!(!fr.starts_with("upscale.") && !en.starts_with("upscale.") && fr != en, "{fr} {en}");
         }
+        assert_eq!((State::hdr(Lang::Fr).as_str(), State::hdr(Lang::En).as_str()), ("En HDR, l’image reste étirée.", "In HDR, the picture stays stretched."));
     }
 }

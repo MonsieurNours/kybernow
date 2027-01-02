@@ -50,8 +50,9 @@ open class FakeCore : Core.Source {
             .put("port", o.getInt("port")).put("fingerprint", txt.opt("fp") ?: JSONObject.NULL).toString()
     }
     /** La règle du cœur (`kybernow_rules::upscale`), réduite : éteint en Jeu et sur batterie tant que rien n'est choisi. */
-    override fun upscaleSetting(choice: Int, profile: String, battery: Boolean): String? {
+    override fun upscaleSetting(choice: Int, profile: String, battery: Boolean, hdr: Boolean): String? {
         if (!upscales) return null
+        if (hdr) return JSONObject().put("on", false).put("cut", false).put("hdr", true).put("help", "En HDR, l’image reste étirée.").toString()
         val held = choice < 0 && profile != "jeu" && battery
         return JSONObject().put("on", choice == 1 || choice < 0 && profile != "jeu" && !battery).put("cut", false).put("help", if (held) "Éteint sur batterie. Vous pouvez l’allumer." else "").toString()
     }
