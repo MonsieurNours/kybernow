@@ -430,10 +430,13 @@ fun TvBoard(ui: SessionUi, covered: Boolean = false) = CompositionLocalProvider(
     // aucune touche ne répondrait.
     var under by remember { mutableStateOf(false) }
     var kept by remember { mutableStateOf<Pair<Panel?, Boolean>>(null to false) }
+    val touch = androidx.compose.ui.platform.LocalInputModeManager.current
     LaunchedEffect(ui.menuOpen, ui.recenter, covered) {
         if (covered) { if (!under) kept = ui.panel to ui.inside; under = true; return@LaunchedEffect }
         // Là où l'on était : en perdant la question, le focus a pu passer par une autre commande, qui a ouvert son panneau.
         if (under) { under = false; withFrameNanos { }; if (ui.menuOpen) { ui.panel = kept.first; ui.inside = kept.second } }
+        // Un toucher ou un clic (télécommande à pointeur) met Android en mode toucher : rien n'y prend le focus, et les flèches n'entraient pas.
+        if (ui.menuOpen) touch.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)
         if (ui.menuOpen && ui.inside) runCatching { inside.requestFocus() } else if (ui.menuOpen) runCatching { (ui.panel?.let { groups.getValue(it) } ?: resume).requestFocus() } }
     // La commande visée s'en est allée (une demande partie, annulée, un écran retiré) et le focus avec elle, vers la barre ou vers
     // l'image, où plus aucune touche ne répondrait : il revient dans le panneau.

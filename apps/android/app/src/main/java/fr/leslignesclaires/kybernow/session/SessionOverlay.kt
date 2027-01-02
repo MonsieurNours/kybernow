@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.session
 
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.focusGroup
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -210,6 +211,11 @@ class SessionUi(
     var next: String? = null
     /** « Vibrations » ; nul : une console, qui a les siennes. */
     var vibrates by mutableStateOf<Boolean?>(null)
+    /** Les réglages de l'ordinateur, ouverts par-dessus la session ; [settingsPage] : leur page, nulle sans ordinateur à soi. */
+    var settingsOpen by mutableStateOf(false)
+    var settingsPage: (@Composable () -> Unit)? = null
+    /** « Texte net » demandé, et pourquoi il ne se choisit pas ; nul : chez un ami, on n'y touche pas. */
+    var colours by mutableStateOf<fr.leslignesclaires.kybernow.model.SessionMode.Colours?>(null)
     /** « Couper le son ici », pour cette session. */
     var silent by mutableStateOf(false)
     /** L'image s'est déjà allégée : une fois par session. */
@@ -365,7 +371,7 @@ class SessionUi(
     fun keyboardMouseAllowed(role: ShareRole = state.shareRole.value) = !guest || role.keyboardMouse
 
     /** Un menu, une feuille, la barre, le clavier… par-dessus l'image (la manette à part). */
-    val covering get() = leaving || !passageDone || menuOpen || barOpen || keyboardOpen || typing || leaveAsk || giveBackConfirm || shortcutsOpen
+    val covering get() = leaving || !passageDone || menuOpen || barOpen || keyboardOpen || typing || leaveAsk || giveBackConfirm || shortcutsOpen || settingsOpen
 
     /** Quelque chose est à l'écran par-dessus l'image (l'avis des raccourcis compris, qui ne prend rien). */
     val anything get() = passageDone && !leaving && (covering || padShown || pinned || reminder != null || nearAsks || pyroBanner || otherNetwork || mic.sent)
@@ -381,7 +387,7 @@ class SessionUi(
 
     /** La session s'arrête : plus un menu ni une feuille. */
     fun closeAll() {
-        menuOpen = false; barOpen = false; keyboardOpen = false; typing = false; leaveAsk = false; giveBackConfirm = false; pinned = false; shortcuts = null; reminder = null
+        settingsOpen = false; menuOpen = false; barOpen = false; keyboardOpen = false; typing = false; leaveAsk = false; giveBackConfirm = false; pinned = false; shortcuts = null; reminder = null
     }
 }
 
@@ -400,6 +406,10 @@ interface SessionActions {
     fun setProfile(p: Profile)
     /** « HDR » coché ou non en session : gardé pour cet ordinateur, l'image est relancée. */
     fun setHdr(on: Boolean) {}
+    /** « Texte net » ou non : gardé pour cet ordinateur, l'image est relancée. Le HDR s'éteint avec lui. */
+    fun setSharp(on: Boolean) {}
+    /** « Tous les réglages » : ceux de l'ordinateur, par-dessus la session. */
+    fun openSettings() {}
     /** Un réglage de l'ordinateur change en session : gardé, et donné au cœur. */
     fun change(f: (fr.leslignesclaires.kybernow.model.HostSettings) -> fr.leslignesclaires.kybernow.model.HostSettings) {}
     /** « Micro » allumé ou coupé (barre, raccourci V) ; refusé par l'ordinateur : la raison en avis. */
@@ -519,7 +529,9 @@ fun SessionOverlay(ui: SessionUi, handle: () -> androidx.compose.ui.geometry.Rec
     networkWatch(ui)
     // Rien à montrer : rien de composé non plus. L'image a l'écran pour elle, aucune mesure ne fait travailler l'interface.
     if (!ui.overlaid) return
-    AppFrame(if (ui.tv) fr.leslignesclaires.kybernow.core.FormFactor.TV else fr.leslignesclaires.kybernow.core.FormFactor.PHONE, Appearance.DARK, alwaysDark = true) { fr.leslignesclaires.kybernow.ui.cristal.Tinted(fr.leslignesclaires.kybernow.ui.cristal.LocalCristal.current.copy(tint = ui.tint)) {
+    // Les réglages prennent tout l'écran : rien n'est composé dessous. Les avis passent devant : une demande a peu de temps pour être lue.
+    if (ui.settingsOpen) return Box(Modifier.fillMaxSize()) { Box(if (ui.tv) Modifier.toNotice(ui) else Modifier) { ui.settingsPage?.invoke() }; SessionFrame(ui) { androidx.compose.runtime.CompositionLocalProvider(fr.leslignesclaires.kybernow.session.bar.LocalOnPage provides true) { Notices(ui, Modifier.align(Alignment.TopCenter)) } } }
+    SessionFrame(ui) {
         Box(Modifier.fillMaxSize()) {
             // Sous la liste des raccourcis ouverte, rien ne s'atteint (lecteur d'écran compris) : elle garde la main.
             Box(Modifier.fillMaxSize().then(if (ui.shortcutsOpen) Modifier.clearAndSetSemantics { } else Modifier)) {
@@ -546,7 +558,24 @@ fun SessionOverlay(ui: SessionUi, handle: () -> androidx.compose.ui.geometry.Rec
             // La liste des raccourcis, par-dessus tout (le tiroir, le menu) : elle garde le clavier et la manette.
             ui.shortcuts?.takeIf { ended == null }?.let { ShortcutsSheet(it, { ui.shortcuts = null }) }
         }
-    } }
+    }
+}
+
+/** À la télé, réglages ouverts : arrivée en haut de la page, la flèche du haut passe à l'avis qui attend une réponse. */
+@Composable
+private fun Modifier.toNotice(ui: SessionUi): Modifier {
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    return onKeyEvent { e ->
+        if (!ui.noticeAsks || e.key != Key.DirectionUp || e.type != KeyEventType.KeyDown) return@onKeyEvent false
+        if (!focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Up)) runCatching { ui.notice.requestFocus() }
+        true
+    }
+}
+
+/** Le cadre de ce qui se pose sur l'image : toujours sombre, à la teinte de l'ordinateur. */
+@Composable
+private fun SessionFrame(ui: SessionUi, content: @Composable () -> Unit) = AppFrame(if (ui.tv) fr.leslignesclaires.kybernow.core.FormFactor.TV else fr.leslignesclaires.kybernow.core.FormFactor.PHONE, Appearance.DARK, alwaysDark = true) {
+    fr.leslignesclaires.kybernow.ui.cristal.Tinted(fr.leslignesclaires.kybernow.ui.cristal.LocalCristal.current.copy(tint = ui.tint), content)
 }
 
 @Composable
@@ -557,6 +586,7 @@ internal fun capsuleText(c: Capsule): String = when (c) {
     Capsule.ByRelay -> texts().session("relayNotice.awayFromHomeThePicture")
     is Capsule.Weak -> texts().session("weakNetwork.theNetworkIsSlowingDown")
     Capsule.WhereMenu -> texts().session("arrival.pullTheMenuInFrom")
+    Capsule.NextTime -> texts().settings("prochaine")
     is Capsule.ModeChanged -> stringResource(if (c.back) R.string.capsule_mode_back else R.string.capsule_mode_changed, c.width, c.height)
     is Capsule.Fallback -> if (c.level >= 2) stringResource(R.string.capsule_fallback_420) else stringResource(R.string.capsule_fallback_bitrate, c.mbps)
     is Capsule.Adapting -> stringResource(R.string.capsule_adapting, c.width, c.height)

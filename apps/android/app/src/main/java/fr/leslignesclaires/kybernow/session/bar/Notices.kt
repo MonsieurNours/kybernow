@@ -86,6 +86,7 @@ internal class Offer(val title: String, val primary: Boolean = false, val first:
 @Composable
 internal fun NoticeCard(text: String, modifier: Modifier = Modifier, icon: String? = null, detail: String = "", warn: Boolean = false, spoken: String? = null, offers: List<Offer> = emptyList()) {
     val e = LocalEm.current
+    val onPage = LocalOnPage.current
     val tv = LocalTv.current
     val p = LocalCristal.current
     BoxWithConstraints(modifier) {
@@ -98,7 +99,7 @@ internal fun NoticeCard(text: String, modifier: Modifier = Modifier, icon: Strin
         }
         val acts = @Composable { offers.forEach { Act(it.title, it.go, primary = it.primary, enabled = it.enabled, small = !tv) } }
         Row(
-            Modifier.widthIn(max = if (tv) 960.dp else 46f.em).ground(Glass.pane, CutShape(if (tv) 12.dp else 8.dp, 12.dp)).heightIn(min = if (tv) 84.dp else 48.dp)
+            Modifier.widthIn(max = if (tv) 960.dp else 46f.em).ground(if (onPage) Glass.pane.copy(alpha = 1f) else Glass.pane, CutShape(if (tv) 12.dp else 8.dp, 12.dp), if (onPage) Glass.line else Color.Unspecified).heightIn(min = if (tv) 84.dp else 48.dp)
                 .padding(start = 1.05f.em, end = 1.4f.em, top = 0.5f.em, bottom = 0.5f.em).semantics { liveRegion = LiveRegionMode.Polite },
             Arrangement.spacedBy(0.6f.em), Alignment.CenterVertically,
         ) {
@@ -341,3 +342,6 @@ fun Questions(ui: SessionUi) = CompositionLocalProvider(LocalEm provides if (ui.
         }
     }
 }
+
+/** L'avis se pose sur une page de texte, pas sur l'image : il ne laisse rien voir au travers. */
+internal val LocalOnPage = androidx.compose.runtime.staticCompositionLocalOf { false }

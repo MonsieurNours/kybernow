@@ -10,17 +10,18 @@ Rien n'est envoyé. Les textes sont dans la fiche de chaque boutique, en frança
 | LG Content Store | [lg-content-store.md](../lg-content-store.md) | Description : jeux et apps à l'accueil. Mêmes captures que Homebrew Channel. La fiche est en examen chez LG : à changer avec la version suivante |
 | Flathub | aucune | Pas prévu pour la 0.90 : une idée de la [feuille de route](../../ROADMAP.md). Le Flatpak reste joint à chaque version sur GitHub |
 
-## Téléviseurs LG : une ligne à ajouter après un essai
+## Un écran de plus : une ligne à ajouter après un essai
 
-La télé comme écran de plus n'a jamais été essayée sur un vrai téléviseur : les deux fiches n'en parlent pas. Après un essai réussi, ajouter :
+Il n'a jamais été essayé sur un vrai appareil Android, une vraie Apple TV ni un vrai téléviseur LG : aucune fiche n'en parle. Après un essai réussi, ajouter :
 
-| Fiche | Texte |
-|---|---|
-| Homebrew Channel | `* **One more display.** Use the TV as an extra display for your computer, and drag a window onto it.` |
-| LG Content Store, français | Votre téléviseur peut aussi servir d'écran de plus à votre ordinateur : faites-y glisser une fenêtre. |
-| LG Content Store, anglais | Your TV can also be one more display for your computer: drag a window onto it. |
+| Fiche | Français | English |
+|---|---|---|
+| App Store, nouveautés | • Votre appareil devient un écran de plus de votre ordinateur. | • Your device becomes one more display for your computer. |
+| Google Play, nouveautés | • Un écran de plus pour votre ordinateur. | • One more display for your computer. |
+| LG Content Store | Votre téléviseur peut aussi servir d'écran de plus à votre ordinateur : faites-y glisser une fenêtre. | Your TV can also be one more display for your computer: drag a window onto it. |
+| Homebrew Channel | | `* **One more display.** Use the TV as an extra display for your computer, and drag a window onto it.` |
 
-La recherche sur Mac, l'ajout sans être devant l'ordinateur et l'agrandissement des consoles sous Linux ne changent aucune fiche.
+Google Play coupe les nouveautés à 500 caractères : recompter. Les autres lots (recherche sur Mac, ajout sans être devant l'ordinateur, consoles agrandies sous Linux, session sur Android, DualSense) ne changent aucune fiche.
 
 ## Captures à refaire
 

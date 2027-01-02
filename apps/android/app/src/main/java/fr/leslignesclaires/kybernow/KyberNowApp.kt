@@ -68,6 +68,9 @@ open class KyberNowApp : Application() {
     /** Les ordinateurs tels que l'accueil les connaît, pour passer de l'un à l'autre en session ; nul sans accueil (essais). */
     @Volatile var peers: Peers? = null
 
+    /** Le modèle de l'accueil : les réglages de l'ordinateur ouverts en session s'en servent, et ce qu'ils ont lancé continue après elle. */
+    @Volatile var home: fr.leslignesclaires.kybernow.ui.AppModel? = null
+
     /** Les appareils proches : demandes, accords, « Utiliser cet appareil comme écran » (docs/ecran-en-plus.md). */
     lateinit var near: fr.leslignesclaires.kybernow.model.NearDesk
         private set

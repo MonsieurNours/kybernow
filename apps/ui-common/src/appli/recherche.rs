@@ -18,6 +18,13 @@ pub struct Found {
     words: String,
 }
 
+impl Found {
+    /// Ce qu'un appui ferait : la ligne, son verbe, ou rien. « Emprunter » devenu « Demander à… » n'est plus la même.
+    fn does(&self) -> (&str, &str, bool) {
+        (&self.id, &self.hit.verb, self.hit.shut)
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Pal {
     pub q: String,
@@ -131,17 +138,27 @@ impl Ui {
         }
         groups.retain(|g| !g.1.is_empty());
         let hits: Vec<Found> = groups.iter().flat_map(|g| g.1.iter().cloned()).collect();
-        if !hits.iter().map(|h| &h.id).eq(self.pal.hits.iter().map(|h| &h.id)) { self.pal.gate = self.now + GUARD }
+        if !hits.iter().map(Found::does).eq(self.pal.hits.iter().map(Found::does)) { self.pal.gate = self.now + GUARD }
         (self.pal.hits, self.pal.groups, self.pal.on) = (hits, groups, 0);
         self.pal.waits = None;
     }
 
-    /// Ce que l'app sait a changé, recherche ouverte : la même ligne reste choisie, et l'Entrée qui l'attend aussi.
+    /// Ce que l'app sait a changé, recherche ouverte : la même ligne reste choisie, et l'Entrée qui l'attend aussi, si elle
+    /// ferait toujours la même chose.
     pub(super) fn look_again(&mut self) {
-        let (at, waits) = (self.pal.hits.get(self.pal.on).map(|h| h.id.clone()), self.pal.waits.take());
+        let (at, waits) = (self.pal.hits.get(self.pal.on).cloned(), self.pal.waits.take());
         self.look_up();
-        if let Some(i) = self.pal.hits.iter().position(|h| Some(&h.id) == at.as_ref()) { (self.pal.on, self.pal.waits) = (i, waits) }
-        if self.pal.waits.is_some() { self.later(GUARD, Later::Chosen) }
+        let Some(at) = at else { return };
+        let Some(i) = self.pal.hits.iter().position(|h| h.id == at.id) else { return };
+        self.pal.on = i;
+        self.pal.waits = waits.filter(|_| self.pal.hits[i].does() == at.does());
+        // Le temps qui reste : rien de plus quand la liste n'a pas changé.
+        if self.pal.waits.is_some() { self.later((self.pal.gate - self.now).max(0.0), Later::Chosen) }
+    }
+
+    /// La recherche est ouverte : l'app donne alors les réglages qu'elle sait ouvrir.
+    pub fn searches(&self) -> bool {
+        self.is_open(Kind::Search)
     }
 
     /// Entrée. Dans la demi-seconde, elle attend, puis ouvre la ligne choisie, si c'est toujours elle.

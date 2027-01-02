@@ -383,9 +383,7 @@
     <string name="keys_delete">Del</string>
     <string name="this_phone">This phone</string>
     <string name="this_tablet">This tablet</string>
-    <string name="settings_sharp_by_profile">Comes with the Desktop and Max profiles.</string>
-    <string name="settings_standard_by_profile" formatted="true">The %1$s profile always sends sharp text.</string>
-    <string name="settings_sharp_or_hdr" formatted="true">With %1$s, it\'s either sharp text or HDR.</string>
+    <string name="settings_no_sharp_here">This device can\'t decode sharp text in hardware.</string>
     <plurals name="share_guests">
         <item quantity="one">%d guest</item>
         <item quantity="other">%d guests</item>

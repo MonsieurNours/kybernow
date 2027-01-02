@@ -185,6 +185,33 @@ final class HiddenWindow: NSWindow {
         expect(opened.isEmpty && isOpen, "la recherche a changé : l'Entrée d'avant n'ouvre rien")
         snapshot("rien")
 
+        // Un état change ailleurs pendant la demi-seconde : l'Entrée tient tant que la ligne est la même.
+        let asleep = app.store.status[other.id]
+        await fresh()
+        type("zephyr"); enter()
+        await pause(150)
+        app.store.setDemoStatus(HostStatus(online: asleep?.online == false, info: asleep?.info), for: other.id)
+        await pause(900)
+        expect(opened == ["\(tower.name) : Zéphyr d'Été"] && !isOpen, "un autre ordinateur change d'état : l'Entrée tient, \(opened)")
+        app.store.setDemoStatus(asleep, for: other.id)
+        opened = []
+        await fresh()
+        type("zephyr"); enter()
+        await pause(300)
+        app.titles.set(.titles([game("1", "Zéphyr d'Été"), game("2", "Quinconce"), game("4", "Zéphyr d'Hiver")]), for: tower.id)
+        await pause(350)
+        expect(opened.isEmpty && isOpen, "la liste change : la demi-seconde repart")
+        await pause(700)
+        expect(opened == ["\(tower.name) : Zéphyr d'Été"], "… puis la même ligne s'ouvre : \(opened)")
+        opened = []
+        await fresh()
+        type("zephyr"); enter()
+        await pause(150)
+        app.titles.set(.titles([game("2", "Quinconce"), game("4", "Zéphyr d'Hiver")]), for: tower.id)
+        await pause(1200)
+        expect(opened.isEmpty && isOpen, "la ligne choisie n'est plus là : l'Entrée n'ouvre pas celle qui la remplace")
+        app.titles.set(.titles([game("1", "Zéphyr d'Été"), game("2", "Quinconce")]), for: tower.id)
+
         // Le clic : le bouton de l'accueil, puis une ligne.
         escape()
         await pause(600)
@@ -237,6 +264,68 @@ final class HiddenWindow: NSWindow {
         await until { app.selectedID == other.id }
         expect(opened.isEmpty && app.selectedID == other.id, "un ordinateur prêté est montré, pas repris")
         app.selectedID = tower.id
+
+        // L'ordinateur d'un ami : trouvé par son nom, ouvert seulement s'il le peut.
+        app.borrowed.loadDemo("free")
+        guard let friend = app.borrowed.computers.first else { return expect(false, "l'ordinateur d'un ami, de démonstration") }
+        await fresh()
+        type("matthieu")
+        await pause(700)
+        snapshot("ami")
+        enter()
+        await until { !opened.isEmpty }
+        expect(opened == ["emprunt Matthieu"] && app.selectedID == friend.id, "l'ordinateur d'un ami s'emprunte : \(opened)")
+        opened = []
+        app.selectedID = tower.id
+
+        // Il se met à s'en servir au dernier moment : « Emprunter » devient « Demander à… ».
+        func verb() -> String? { app.searchable(tower).first { $0.act == .friend(friend.id) }?.verb }
+        await fresh()
+        type("matthieu"); enter()
+        await pause(150)
+        app.borrowed.setDemoState("busy", for: friend.id)
+        expect(verb() == LendText.ask("Matthieu"), "occupé, il se demande : \(verb() ?? "")")
+        await pause(1200)
+        expect(opened.isEmpty && isOpen && app.selectedID == tower.id, "l'Entrée tenue ne demande rien à l'ami")
+        app.borrowed.setDemoState("free", for: friend.id)
+        await pause(700)
+        await away {
+            app.borrowed.setDemoState("busy", for: friend.id)
+            await pause(50)
+            await click(row(0).x, row(0).y)
+            await pause(200)
+            expect(opened.isEmpty && isOpen, "un clic juste après ce changement : rien")
+            await pause(600)
+            await click(row(0).x, row(0).y)
+            await until { !opened.isEmpty }
+            expect(opened == ["emprunt Matthieu"], "… la demi-seconde passée, il demande : \(opened)")
+        }
+        opened = []
+        app.selectedID = tower.id
+        app.borrowed.setDemoState("offline", for: friend.id)
+        await fresh()
+        type("pc-salon")
+        await pause(700)
+        enter()
+        await until { app.selectedID == friend.id }
+        await pause(300)
+        expect(opened.isEmpty && app.selectedID == friend.id && app.borrowPassword == nil, "hors ligne, il est montré, pas emprunté")
+        app.borrowed.remove(friend)
+        app.selectedID = tower.id
+
+        // Les réglages que cet ordinateur n'a pas.
+        func rows(_ h: Host) -> Set<String> { Set(app.searchable(h).compactMap { if case let .setting(false, _, row) = $0.act { row } else { nil } }) }
+        let before = app.store.status[tower.id]
+        let old = rows(tower)
+        expect(old.isDisjoint(with: ["directe", "titres", "catalogue", "titresinv", "titrespret"]) && old.isSuperset(of: ["codec", "demarrer"]), "une Station d'avant : ni connexion directe, ni jeux et apps")
+        app.store.setDemoStatus(HostStatus(online: true, info: HostInfo(os: "Windows 11", adminVersion: "1", rights: .demo)), for: tower.id)
+        expect(rows(tower).isSuperset(of: ["titres", "catalogue", "titresinv", "titrespret"]), "une Station à jour : ses jeux et ses apps se règlent")
+        app.absentSettings[tower.id] = ("1", ["demarrer", "reveille"])
+        expect(rows(tower).isDisjoint(with: ["demarrer", "reveille", "essaireveil"]), "ce que sa page n'a pas trouvé ne se propose plus")
+        app.store.setDemoStatus(HostStatus(online: true, info: HostInfo(os: "Windows 11", adminVersion: "2", rights: .demo)), for: tower.id)
+        expect(rows(tower).isSuperset(of: ["demarrer", "reveille"]), "… jusqu'à ce que sa Station change de version")
+        app.absentSettings[tower.id] = nil
+        app.store.setDemoStatus(before, for: tower.id)
 
         // Les actions.
         await fresh()

@@ -922,7 +922,7 @@ fn la_moitie_d_un_ecran_16_10() {
 /// La recherche ne propose que ce que la page de l'ordinateur choisi, et celle de l'app, montrent.
 #[test]
 fn la_recherche_suit_l_ordinateur_choisi() {
-    let found = |t: &Test| crate::crystal::world(&t.app).settings.into_iter().map(|s| s.2).collect::<Vec<_>>();
+    let found = |t: &Test| crate::crystal::search(&t.app).into_iter().map(|s| s.2).collect::<Vec<_>>();
     let mut t = page(Layout::Desktop);
     let l = found(&t);
     for k in ["codec", "gamma", "inactives", "enreg", "demarrer", "langue"] { assert!(l.contains(&k), "{k} : {l:?}") }
@@ -940,9 +940,35 @@ fn la_recherche_suit_l_ordinateur_choisi() {
         let l = found(&t);
         assert!(l.contains(&"gamma") == gamma && l.contains(&"demarrer"), "{os} : {l:?}");
     }
+    // Elle refuse, ou la lecture a échoué : ce que l'on ne peut pas lire ne se propose pas ; sa version et son redémarrage, si.
+    let rights = |kind: &str| Some(crate::computer::Rights { kind: kind.into(), text: String::new(), restart: true, update: true, direct: None });
+    for refused in [true, false] {
+        t.app.live.get_mut("a").unwrap().rights = rights(if refused { "station_too_old" } else { "open" });
+        t.app.desks.clear();
+        if !refused { t.app.desks.entry("a".into()).or_default().take(Reply::Unread("Injoignable".into())); }
+        let l = found(&t);
+        assert!(!["demarrer", "virtuel", "enreg", "canal"].iter().any(|k| l.contains(k)) && l.contains(&"version") && l.contains(&"codec"), "{refused} : {l:?}");
+    }
+    t.app.live.get_mut("a").unwrap().rights = rights("open");
     // Aucun ordinateur : ceux de l'app.
     t.app.store.hosts.clear();
     t.app.store.selected = None;
     let l = found(&t);
     assert!(l.contains(&"langue") && !l.contains(&"codec"), "{l:?}");
+}
+
+/// Les deux pages ne se construisent que pour la recherche, et elle y mène.
+#[test]
+fn la_recherche_ouvre_un_reglage() {
+    let mut t = page(Layout::Desktop);
+    t.run(900.0);
+    assert!(t.c.ui.world.settings.is_empty(), "rien tant qu'elle est fermée");
+    t.c.ui.event(Event::Key { key: Key::Char('k'), ctrl: true, shift: false, repeat: false }, &mut t.win, t.now);
+    t.run(50.0);
+    t.c.ui.event(Event::Text("sessions inactives".into()), &mut t.win, t.now);
+    t.run(700.0);
+    assert!(t.text().contains("Sessions inactives"), "{}", t.text());
+    t.c.ui.event(Event::Key { key: Key::Enter, ctrl: false, shift: false, repeat: false }, &mut t.win, t.now);
+    t.run(900.0);
+    assert!(t.c.ui.mode == Mode::Settings && t.c.ui.settings_section() == Some("veille"), "{:?}", t.c.ui.settings_section());
 }

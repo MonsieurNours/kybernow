@@ -647,6 +647,55 @@ fn la_recherche_attend_une_demi_seconde() {
     assert!(!went(&mut t) && t.there(".pal"));
 }
 
+/// « Emprunter » devient « Demander à… » sous la main : la demande ne part pas chez l'ami, ni par Entrée, ni d'un clic.
+#[test]
+fn la_recherche_repart_quand_le_verbe_change() {
+    use crate::vues::accueil::Command;
+    let world_with = |label: &str| {
+        let mut w = world();
+        w.machines.push(Machine { id: "ami".into(), name: "Ordinateur de Camille".into(), state: State::Known("Libre".into()), commands: vec![Command { act: "emprunter", label: label.into(), main: true, ..Command::default() }], ..Machine::default() });
+        w
+    };
+    let open = || {
+        let mut t = Try::new(Place::Desk);
+        t.ui.set_world(world_with("Emprunter"));
+        t.send(Event::Key { key: Key::Char('k'), ctrl: true, shift: false, repeat: false });
+        t.send(Event::Text("camille".into()));
+        t
+    };
+    let went = |t: &mut Try| t.orders().iter().any(|o| matches!(o, Order::Command { .. }));
+    let mut t = open();
+    t.key(Key::Enter);
+    t.wait(200.0);
+    t.ui.set_world(world_with("Demander à Camille"));
+    t.wait(1500.0);
+    assert!(!went(&mut t) && t.there(".pal"), "l'Entrée valait pour « Emprunter »");
+    t.key(Key::Enter);
+    assert!(went(&mut t), "lue, elle vaut pour « Demander »");
+    // Au clic.
+    let mut t = open();
+    t.wait(600.0);
+    t.ui.set_world(world_with("Demander à Camille"));
+    t.wait(100.0);
+    t.click(".pal [role=option]");
+    assert!(!went(&mut t) && t.there(".pal"));
+    t.wait(500.0);
+    t.click(".pal [role=option]");
+    assert!(went(&mut t));
+    // Des états qui changent sans toucher à la liste ne repoussent pas l'attente.
+    let mut t = open();
+    t.key(Key::Enter);
+    for i in 0..5 {
+        t.wait(90.0);
+        let mut w = world_with("Emprunter");
+        w.machines[0].display = format!("Image {i}");
+        t.ui.set_world(w);
+    }
+    assert!(!went(&mut t));
+    t.wait(100.0);
+    assert!(went(&mut t), "une demi-seconde en tout");
+}
+
 /// Plusieurs comptes sur l'appareil : le menu les montre tous, et chaque commande dit lequel.
 #[test]
 fn le_menu_montre_tous_les_comptes() {

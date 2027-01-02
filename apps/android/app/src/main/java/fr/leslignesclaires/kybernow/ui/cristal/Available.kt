@@ -20,10 +20,6 @@ object Available {
     val idleEnd get() = everything
     /** Agrandissement net (fonction 10). */
     val sharpUpscale get() = everything
-    /** Texte net (4:4:4) au choix, à part du profil. */
-    val sharpText get() = everything
-    /** En session : tous les réglages de l'ordinateur. */
-    val settingsInSession get() = everything
     /** Vraie DualSense (fonction 5). */
     val realDualSense get() = everything
 }

@@ -160,7 +160,7 @@ fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, 
                     profiles(item.profile).forEach { (i, name) -> TvButton(name, { a.profile(i) }, mark(TvFocus.Profile, i), TvLook.Choice, active = i == item.profile) }
                 }
                 // Une phrase longue tient sur sa ligne : le bandeau va jusqu'au bord de la page, plus loin que le reste de la colonne.
-                if (banner != null) Box(Modifier.padding(top = 14.dp).wrapContentWidth(Alignment.Start, unbounded = true).widthIn(max = 1140.dp)) { banner() }
+                if (banner != null) Box(Modifier.padding(top = 14.dp).wrapContentWidth(Alignment.Start, unbounded = true).widthIn(max = if (roomy) 980.dp else 1140.dp)) { banner() }
             }
             TvShelf(item, a.shelf, onTitle, { onTitle = it }, Modifier.offset(y = if (banner != null) 614.dp else 586.dp), if (focus == TvFocus.Titles) focusAt to target else null, solo)
             if (items.size > 1) Column(Modifier.offset(110.dp, 984.dp).semantics { contentDescription = t.link("tv.home.others") }) {

@@ -146,6 +146,8 @@ class NearCenter(
     private var looking = false
     /** Chaque demande a sa réponse une fois, même si l'ordinateur la redit. */
     private val answered = HashSet<String>()
+    /** Finies avant que l'on sache leur numéro : l'attente en cours y cherche la sienne quand il arrive. */
+    private val over = HashMap<String, NearAsk>()
     private val receiving = HashMap<String, Set<String>>()
     private val warned = HashSet<String>()
     /** Ce que chaque Station garde, une fois lu ([loadAgreements]). */
@@ -230,9 +232,8 @@ class NearCenter(
             if (a.stage == NearAsk.Stage.ACCEPTED && a.ticket != null && a.id !in answered) {
                 answered += a.id
                 if (opening != null && (opening.ask == null || opening.ask == a.id)) scope.launch { open(a, computer, opening) } else end(id, a.id)
-            } else if (a.stage == NearAsk.Stage.ENDED && opening != null && opening.ask == a.id) {
-                done(opening)
-                a.end?.let { ending(it, a.name.ifEmpty { computer.name }) }?.let { _events.tryEmit(Event.Problem(it)) }
+            } else if (a.stage == NearAsk.Stage.ENDED && opening != null) {
+                if (opening.ask == a.id) finished(opening, a, computer) else if (opening.ask == null) over[a.id] = a
             }
         }
     }
@@ -245,10 +246,17 @@ class NearCenter(
     /** Une seule ouverture à la fois ; la réponse d'une ouverture abandonnée n'ouvre plus rien. */
     private fun begin(c: NearComputer): Opening {
         cancel()
+        over.clear()
         val o = Opening(c.id, c.name)
         _opening.value = o
         scope.launch { delay(patience); if (_opening.value === o) { cancel(); ending("expired", c.name)?.let { _events.tryEmit(Event.Problem(it)) } } }
         return o
+    }
+
+    /** La demande de cette attente est finie, sans rien ouvrir. */
+    private fun finished(o: Opening, a: NearAsk, computer: NearComputer) {
+        done(o)
+        a.end?.let { ending(it, a.name.ifEmpty { computer.name }) }?.let { _events.tryEmit(Event.Problem(it)) }
     }
 
     private fun done(o: Opening) { if (_opening.value === o) _opening.value = null }
@@ -306,6 +314,7 @@ class NearCenter(
             val mine = (said.getOrNull() as? JSONObject)?.let(NearAsk::of)
             opening.ask = mine?.id
             if (_opening.value !== opening) { mine?.let { end(c.id, it.id) }; return@launch }
+            mine?.let { over[it.id] }?.let { return@launch finished(opening, it, c) }
             if (mine?.ticket != null) { if (answered.add(mine.id)) open(mine, c, opening) }
             else if (mine == null || mine.stage == NearAsk.Stage.ENDED) { done(opening); said.exceptionOrNull()?.let(::said) }
         }

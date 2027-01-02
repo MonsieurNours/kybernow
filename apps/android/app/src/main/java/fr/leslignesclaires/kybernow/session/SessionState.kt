@@ -134,6 +134,8 @@ sealed class Capsule {
     data class CameraNotice(val text: String) : Capsule()
     /** « Alléger l'image » est fait. */
     data object PictureLightened : Capsule()
+    /** Un réglage vient de changer, qui vaut « À partir de la prochaine connexion ». */
+    data object NextTime : Capsule()
     /** Hôte : un invité demande à rejoindre par le relais (« Léa demande à rejoindre »), à accepter ou à refuser dans le panneau. */
     data class ShareRequest(val name: String) : Capsule()
     /** Emprunt : le préavis de 2 min (« Fin du prêt dans 2 min : sauvegardez votre partie. ») ; [text] : celui du cœur. */
@@ -372,6 +374,9 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         // « Alléger l'image » a déjà dit la nouvelle taille.
         if (now == Capsule.PictureLightened && (c is Capsule.Adapting || c is Capsule.ModeChanged)) return@post
         when {
+            // La liaison est coupée : sa question, « Se déconnecter » et la manette restent. L'avis passe une fois l'image revenue ;
+            // sauf l'ordinateur qui refait son écran : il répond de nouveau.
+            now is Capsule.Reconnecting && c !is Capsule.Reconnecting && c !is Capsule.Back && c !is Capsule.Adapting -> { if (asks(c) || !asks(waiting?.first)) waiting = c to ms; return@post }
             !asks(now) -> {}
             c is Capsule.Reconnecting -> waiting = now!! to if (now is Capsule.LendRequest) lendLeft(now.id) else SHARE_ASK_MS
             else -> { if (!asks(waiting?.first)) waiting = c to ms; return@post }
