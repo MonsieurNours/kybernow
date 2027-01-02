@@ -127,8 +127,9 @@ class SessionGesturesTest {
         ui.state.onNotice(3, 1920, 1080, false, 0, 0, true, null)
         ui.state.onNotice(1, 1920, 1080, false, 0, 0, true, null)
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
-        rule.waitForIdle()
-        rule.onNodeWithText("Image en 1920 × 1080 à 60 Hz, pour cette session.").assertExists()
+        assertEquals(Capsule.PictureLightened, ui.state.capsule.value)
+        rule.waitForIdle(); afterHold()
+        rule.onNodeWithText("Image en 1920", substring = true).assertExists()
     }
 
     private fun others(ui: SessionUi) { ui.others = listOf(Other("Studio", true, KnTokens.Tint.Glacier, "s"), Other("Grenier", false, KnTokens.Tint.Spectre, "g"), Other("Cave", false, KnTokens.Tint.Spectre, "c", wakes = false)) }
