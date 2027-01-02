@@ -437,6 +437,118 @@ const essais = {
     assert.match(await texte(), /Atelier vous montre ses jeux et ses apps\./)
     assert.match(await texte(), /Tout voir/)
   },
+  'Recherche : l’ordinateur d’un ami, les titres fermés, les réglages absents, une Entrée tapée aussitôt': async () => {
+    await p.js(`window.faits = []
+      const titre = (id, name) => ({ id, name, game: true, source: 'steam', source_text: 'Steam', image: null, favourite: false, when: '', drawn: { initials: 'T', tint: 0, from: '#4A3FA8', to: '#231C5E' } })
+      const vue = (can_launch, ...titles) => ({ shelf: 'ready', heading: '', can_launch, resume: null, note: null, sources: [], titles })
+      rep.mic_settings = { devices: [], device: null, voice: false }
+      rep.share_watch_words = { action: 'Regarder', title: '' }
+      rep.titles_view = ({ id }) => ({ libre: vue(true, titre('1', 'Valrouge')), prete: vue(true, titre('2', 'Brumes')), invite: vue(false, titre('3', 'Cendrelune')) })[id] ?? null
+      window.ordi = (id, name, plus = {}) => ({ id, name, os: 'Windows 11', online: true, info: null, wake: [], settings: {}, lend: null, ...plus })
+      window.liste = [ordi('libre', 'Atelier'), ordi('prete', 'Salon', { lend: { name: 'Sam', state: 'lent' } }), ordi('invite', 'Grenier'), ordi('vu', 'Bureau', { account: { rights: ['view'] } }), ordi('mac', 'Studio', { os: 'macOS 26' }), ordi('dort', 'Cave', { online: false })]
+      window.recherche = essai.pose('Palette', { open: false, computers: liste, friends: [{ id: 'a', owner: 'Camille', computer: 'TOUR-BLEUE', login: 'x', state: 'free', slot: null }, { id: 'b', owner: 'Nadia', computer: 'PC-NADIA', login: 'x', state: 'lent', slot: null }], sessions: [], selected: liste[0], consoles: [], listOf: () => 'Chez vous', consoleState: () => '', from: () => null, onclose() {}, onpick: (c) => faits.push([c.do, c.id ?? c.at, c.act ?? c.borrow ?? ''].join(' ')) })
+      recherche.open = true; 0`)
+    assert.ok(await attends(`document.querySelector('.palette [role=option]')`))
+    const tape = async (q, attente = 620) => (await p.js(`{ const i = document.querySelector('.palette input'); i.value = ${JSON.stringify(q)}; i.dispatchEvent(new Event('input', { bubbles: true })); window.faits.length = 0 }`), await pause(attente))
+    const lignes = () => p.js(`[...document.querySelectorAll('.palette [role=option]')].map((o) => [...o.querySelectorAll('b, small, .v')].map((x) => x.textContent.replace('↵', '')).join(' | ')).join('\\n')`)
+    const entree = async () => (await p.js(`document.querySelector('.palette input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); faits.join()`))
+
+    // L'ordinateur d'un ami : par son propriétaire ou par la machine, avec les droits de sa tuile.
+    for (const q of ['camille', 'tour-bl']) {
+      await tape(q)
+      assert.match(await lignes(), /^Ordinateur de Camille \| [^|]+ \| Emprunter/, q)
+      assert.equal(await entree(), 'friend a true')
+    }
+    await tape('nadia')
+    assert.match(await lignes(), /^Ordinateur de Nadia \| [^|]+ \| Ouvrir/)
+    assert.equal(await entree(), 'friend b false', 'prêté à quelqu’un d’autre : il se montre')
+
+    // Un titre fermé se voit avec sa raison, sans s'ouvrir, et la raison se lit à voix haute.
+    await tape('brumes')
+    assert.equal(await lignes(), 'Brumes | Salon · Reprenez l’ordinateur pour ouvrir un titre.')
+    assert.equal(await entree(), '')
+    assert.equal(await p.js(`document.querySelector('.palette [role=option]').click(); faits.join()`), '')
+    assert.equal(await p.js(`document.querySelector('.palette [role=option]').ariaDisabled`), 'true')
+    assert.match(await p.js(`document.querySelector('.palette [role=status]').textContent`), /Reprenez l’ordinateur/)
+    // Passer à une autre ligne tait la raison de la précédente.
+    await tape('e')
+    await p.js(`recherche.computers = liste.filter((c) => c.id === 'prete' || c.id === 'invite'); 0`)
+    await tape('re')
+    const dit = () => p.js(`document.querySelector('.palette [role=status]').textContent`)
+    const fermes = await p.js(`[...document.querySelectorAll('.palette [role=option]')].map((o) => o.ariaDisabled === 'true')`)
+    const i = fermes.indexOf(true)
+    assert.ok(i >= 0 && fermes.length > 1)
+    for (let n = 0; n < i; n++) await p.js(`document.querySelector('.palette input').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })); 0`)
+    await entree()
+    await pause(50)
+    assert.match(await dit(), /titre|apps/)
+    await p.js(`document.querySelector('.palette input').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })); 0`)
+    await pause(50)
+    assert.match(await dit(), /résultat|réponse/)
+    await p.js(`recherche.computers = liste; 0`)
+    await tape('cendre')
+    assert.equal(await lignes(), 'Cendrelune | Grenier vous montre ses jeux et ses apps.')
+    assert.equal(await entree(), '')
+    await tape('valrouge')
+    assert.match(await lignes(), /^Valrouge \| Atelier · Steam \| /)
+    assert.equal(await entree(), 'title libre ')
+
+    // Un ordinateur : ce que fait le bouton de sa page.
+    for (const [q, fait] of [['atelier', 'connect'], ['salon', 'see'], ['bureau', 'watch'], ['cave', 'wake']]) {
+      await tape(q)
+      assert.match(await entree(), new RegExp(`^computer \\S+ ${fait}$`), q)
+    }
+    await p.js(`recherche.sessions = ['libre']; 0`)
+    await tape('atelier')
+    assert.equal(await entree(), 'computer libre show')
+
+    // Les réglages que l'ordinateur choisi n'a pas : la même règle que sa page.
+    const libelle = (r) => p.js(`essai.reglage(${JSON.stringify(r)})`)
+    const trouve = async (r) => (await tape(await libelle(r)), (await lignes()).split('\n').some((l) => l.startsWith(`${NOMS[r]} | `) && /\| (Atelier|Studio|Cave) · /.test(l)))
+    const NOMS = {}
+    for (const r of ['inactif', 'canal', 'relance', 'gamma', 'cmd', 'micro', 'demarrer', 'eveille', 'enreg', 'codec']) NOMS[r] = await libelle(r)
+    assert.deepEqual([await trouve('codec'), await trouve('gamma'), await trouve('cmd'), await trouve('micro'), await trouve('demarrer'), await trouve('enreg')], [true, true, false, false, true, true])
+    await p.js(`recherche.selected = liste[4]; 0`)
+    assert.deepEqual([await trouve('gamma'), await trouve('cmd')], [false, true], 'un Mac')
+    // Sa Station a répondu : ce qu'elle ne connaît pas ne se propose plus.
+    assert.deepEqual([await trouve('inactif'), await trouve('canal'), await trouve('relance')], [true, true, true], 'pas encore lu')
+    // Éteint, il ne dit rien de ses droits : ce que l'on savait reste.
+    await p.js(`rep.computer_rights = { kind: '', text: '', restart: false, update: false, startup_off: '' }; void new essai.StationSettings('dort').read(); recherche.selected = liste[5]; recherche.open = false; 0`)
+    await pause(400)
+    await p.js(`recherche.open = true; 0`)
+    assert.ok(await attends(`document.querySelector('.palette [role=option]')`))
+    assert.ok(await trouve('relance'), 'éteint')
+    await p.js(`rep.computer_rights = { kind: 'not_trusted', text: '', restart: false, update: false, startup_off: '' }; const s = new essai.StationSettings('dort'); s.keep({ awake: { session: true } }); void s.read(); recherche.selected = liste[5]; recherche.open = false; 0`)
+    await pause(400)
+    await p.js(`recherche.open = true; 0`)
+    assert.ok(await attends(`document.querySelector('.palette [role=option]')`))
+    assert.deepEqual([await trouve('eveille'), await trouve('demarrer'), await trouve('enreg'), await trouve('codec')], [true, false, false, true])
+    assert.deepEqual([await trouve('inactif'), await trouve('canal'), await trouve('relance')], [false, false, false])
+
+    // Entrée dans la demi-seconde : elle attend, puis ouvre ; d'autres lettres l'annulent.
+    await tape('nadia', 30)
+    assert.equal(await entree(), '')
+    await pause(700)
+    assert.equal(await p.js('faits.join()'), 'friend b false')
+    await tape('camille', 30)
+    await entree()
+    await tape('camill', 700)
+    assert.equal(await p.js('faits.join()'), '')
+    // L'action de la ligne change pendant l'attente : l'Entrée est annulée, et la demi-seconde repart, à la souris aussi.
+    const etat = (s) => p.js(`recherche.friends = recherche.friends.map((f) => (f.id === 'a' ? { ...f, state: '${s}' } : f)); 0`)
+    await tape('nadia')
+    await tape('camille', 30)
+    await entree()
+    await etat('busy')
+    await pause(700)
+    assert.equal(await p.js('faits.join()'), '', 'l’ordinateur est occupé entre-temps : rien ne se demande')
+    assert.match(await lignes(), /\| Demander à Camille$/)
+    await etat('free')
+    assert.equal(await p.js(`(async () => { await new Promise((ok) => setTimeout(ok, 50)); document.querySelector('.palette [role=option]').click(); return faits.join() })()`), '')
+    await pause(600)
+    assert.equal(await entree(), 'friend a true', 'puis elle répond de nouveau')
+    await p.js('essai.retire(); 0')
+  },
   'Prêt rendu : les titres reviennent tout de suite, sous le message': async () => {
     await p.js(`window.ouverts = []
       rep.titles_view = { shelf: 'ready', heading: 'Jeux', can_launch: true, resume: null, note: null, sources: [], titles: [1, 2].map((n) => ({ id: 't' + n, name: 'Titre ' + n, game: true, source: 'steam', source_text: 'Steam', image: null, favourite: false, when: '', drawn: { initials: 'T' + n, tint: 0, from: '#4A3FA8', to: '#231C5E' } })) }

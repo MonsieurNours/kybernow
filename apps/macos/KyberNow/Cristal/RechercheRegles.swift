@@ -1,7 +1,6 @@
 // Les règles de la recherche (⌘K), sans écran ni réseau (essai : apps/macos/tests/recherche) :
 // ce qui répond, dans quel ordre, et les derniers choix. Les mêmes que sous Windows
-// (Palette.svelte) et sous Linux, à une différence près, voulue : les titres d'un ordinateur
-// prêté, ou montrés à un invité, se voient sans s'ouvrir ; Windows ne les propose pas.
+// (Palette.svelte). Les titres d'un ordinateur prêté, ou montrés à un invité, se voient sans s'ouvrir.
 
 import Foundation
 

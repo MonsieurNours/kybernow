@@ -160,7 +160,16 @@ public final class StreamView: NSView {
     /// Veille, écrans éteints, changement d'utilisateur (centre de NSWorkspace).
     private var workspaceObservers: [NSObjectProtocol] = []
 
-    private var input: InputPipeline?
+    /// La chaîne de la session.
+    private var attached: InputPipeline?
+    /// Celle qui reçoit les gestes ; aucune tant que les commandes sont retenues.
+    private var input: InputPipeline? { holdsInputs ? nil : attached }
+    /// Un écran de plus, avant sa première image ou quand il se retire : rien ne part
+    /// à l'ordinateur, et ce qui était tenu est relâché.
+    public var holdsInputs = false {
+        willSet { if newValue, !holdsInputs { liftPen(); releaseEverything() } }
+        didSet { if oldValue, !holdsInputs { inputConnected() } }
+    }
     private var layout: OpaquePointer?
     private var hostSize = CGSize(width: 1920, height: 1080)
     // Touches, modificateurs (codes kVK) et boutons de souris tenus sur
@@ -194,7 +203,7 @@ public final class StreamView: NSView {
     }
 
     func attach(input: InputPipeline, hostSize: CGSize) {
-        self.input = input
+        attached = input
         self.hostSize = hostSize
         if let layout { kynput_video_layout_unref(layout) }
         var window = kynput_RectSize(width: bounds.width, height: bounds.height)
@@ -206,6 +215,7 @@ public final class StreamView: NSView {
         if relative.active { input.setRelative(true) }
         // AppKit ne transmet pas aux vues le relâchement d'une touche tapée
         // avec ⌘ : on le récupère avant qu'il ne se perde.
+        // Sur la file de la souris : la chaîne elle-même, rien de la vue, que le fil principal change.
         relative.onMove = { [weak input] dx, dy in input?.mouseMove(dx: dx, dy: dy) }
         if let keyUpMonitor { NSEvent.removeMonitor(keyUpMonitor) }
         keyUpMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyUp) { [weak self] event in
@@ -245,8 +255,8 @@ public final class StreamView: NSView {
         pointer.reset()
         if let keyUpMonitor { NSEvent.removeMonitor(keyUpMonitor) }
         keyUpMonitor = nil
-        input?.flushKeys()
-        input = nil
+        attached?.flushKeys()
+        attached = nil
     }
 
     // MARK: - Mise en page
@@ -516,6 +526,18 @@ public final class StreamView: NSView {
     private var penSent = false
     private var penContact = false
     private var penBarrel = false
+    /// Sa dernière position envoyée, pour le lever là où il était.
+    private var penAt: (x: Int16, y: Int16)?
+
+    /// Un stylet posé se lève ; le reste de son trait n'écrira plus.
+    private func liftPen() {
+        if penSent, let penAt {
+            var up = InputPipeline.Pen()
+            up.inRange = false
+            _ = input?.pen(on: screenIndex, x: penAt.x, y: penAt.y, up)
+        }
+        (penSent, penContact, penBarrel) = (false, false, false)
+    }
 
     /// Un stylet de tablette graphique approche (la ligne « Stylet » de la
     /// barre a alors sa place, si l'ordinateur le reçoit).
@@ -552,6 +574,7 @@ public final class StreamView: NSView {
         var host = kynput_Position(x: 0, y: 0)
         guard kynput_video_layout_local_to_host(layout, &local, false, &host) else { return false }
         let x = Int16(clamping: Int(host.x.rounded())), y = Int16(clamping: Int(host.y.rounded()))
+        penAt = (x, y)
         // Sur la bande du haut (la barre), le stylet est à l'app : l'ordinateur le voit partir.
         let inRange = near && !inReservedBand(event)
         switch event.type {

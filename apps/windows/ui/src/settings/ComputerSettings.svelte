@@ -23,7 +23,7 @@
   import Lend from './Lend.svelte'
   import { Room } from './model.svelte'
   import { page } from './page.svelte'
-  import { ABSENT, MINE, THEIRS, type Place } from './rubrics'
+  import { hasRubric, MINE, missing, THEIRS, type Place } from './rubrics'
   import Recordings from './Recordings.svelte'
   import Shell, { type Group } from './Shell.svelte'
   import Sleep from './Sleep.svelte'
@@ -98,23 +98,7 @@
   // ── Rubriques ─────────────────────────────────────────────────────────────
   const all = $derived(station.all)
   /** Les lignes que cet ordinateur et ce PC n'ont pas : ni montrées, ni trouvées. */
-  const without = $derived.by(() => {
-    const no = new Set<string>()
-    const drop = (on: unknown, ...ids: string[]) => on || ids.forEach((id) => no.add(id))
-    for (const [id, f] of Object.entries(ABSENT)) drop(available[f], id)
-    drop(room.hasMic, 'micro')
-    drop(room.mac || page.mock, 'cmd')
-    drop(room.windows, 'gamma')
-    if (!all) return no
-    drop(all.waking, 'reveilpar', 'reveille', 'essaireveil')
-    drop(all.awake, 'eveille')
-    drop(all.startup, 'demarrer')
-    drop(all.titles, 'titres', 'catalogue', 'titresinv', 'titrespret')
-    drop(all.lend, 'titrespret')
-    drop(all.lend && 'duration' in all.lend, 'duree')
-    return no
-  })
-  const there = $derived((id: string) => !all || { ecrans: !!all.screen, invites: !!all.share, pret: !!all.lend?.available, videos: !!all.recordings }[id] !== false)
+  const without = $derived(missing(computer, others, all, station.rights, room.hasMic, !!page.mock))
   const list = $derived((l: Place[]) => l.map((r) => ({ ...r, rows: r.rows.filter((x) => !without.has(x)), title: T(`section.${r.id}.title`) })))
   /** Pourquoi une rubrique de l'ordinateur est fermée. La veille reste ouverte quand il dort, la mise à jour a ses propres droits. */
   const why = $derived((id: string): 'hors' | 'manque' | 'pret' | '' => {
@@ -128,7 +112,7 @@
   const useful = $derived(lock === 'pret' && (at === 'pret' || at === 'videos'))
   const groups: Group[] = $derived([
     { title: page.here.moi, computer: false, rubrics: list(MINE) },
-    { title: computer.name, computer: true, rubrics: list(THEIRS).filter((r) => there(r.id)).map((r) => ({ ...r, locked: !!why(r.id) })) },
+    { title: computer.name, computer: true, rubrics: list(THEIRS).filter((r) => hasRubric(r.id, all)).map((r) => ({ ...r, locked: !!why(r.id) })) },
   ])
   const system = $derived(computer.info?.os || computer.os)
   const admin = () => void invoke('open_admin', { id: computer.id }).catch((e) => (station.error = String(e)))

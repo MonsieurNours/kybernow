@@ -11,7 +11,7 @@ Un iPad, un téléphone, une télé ou un autre ordinateur devient un écran de 
 | Moment | Sur l'ordinateur, ou dans la session | Sur l'appareil |
 |---|---|---|
 | 1. Demander | « Ajouter un écran » : les appareils où KyberNow Link est ouvert, puis « À gauche » ou « À droite » | l'accueil |
-| 2. Accepter, la première fois | « Demande envoyée à iPad », « Annuler » au même endroit | « PC du salon veut utiliser cet écran » : « Toujours accepter », « Accepter une fois », « Refuser » |
+| 2. Accepter, la première fois | « Demande envoyée à iPad », « Annuler » au même endroit | « PC du salon veut utiliser cet écran » : « Accepter une fois », « Toujours accepter », « Refuser » |
 | 3. Le bloc s'ouvre | l'écran apparaît du côté choisi | posé à droite, le bloc part du bord gauche de l'appareil : l'image entre par ce bord |
 | 4. S'en servir | le pointeur passe d'un écran à l'autre ; une fenêtre se glisse | l'image seule ; le toucher et le stylet agissent sur cet écran |
 | 5. Arrêter | « Retirer » | « Écran de droite de PC du salon » et « Arrêter » se montrent au début, puis d'un geste : bouger la souris ; au doigt, glisser depuis le bord haut (chaque toucher va à l'ordinateur) |

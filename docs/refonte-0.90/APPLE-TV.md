@@ -146,7 +146,7 @@ Pendant une partie, les réglages ne montrent pas ce qui la quitterait : associe
 | En session | « Ajouter un écran » dans le panneau de l'ordinateur ; la demande d'un autre appareil, dans un avis |
 | Appareils acceptés | réglages de l'app, Cette télé |
 
-**Les règles**, chacune avec son essai (`DisplayTests` ; l'attente et les accords, `apps/macos/tests/near`). Le Mac, l'iPhone et l'iPad partagent `NearCore.swift`, pas encore tout ce qui se voit ici :
+**Les règles**, chacune avec son essai (`DisplayTests` ; l'attente et les accords, `apps/macos/tests/near`). Le Mac, l'iPhone et l'iPad suivent les mêmes (`docs/link-ui.md`, « Un appareil comme écran de plus » ; `apps/macos/tests/near-regles`) :
 
 1. Ce qui arrive sous un appui déjà parti ne le prend pas : « Arrêter », et la demande d'un autre appareil en session. Entrée, tapée au clavier, va à l'ordinateur sans rien arrêter.
 2. App en arrière-plan : la télé ne se propose plus, l'écran en cours s'arrête, celui qui se préparait ne s'ouvre pas.

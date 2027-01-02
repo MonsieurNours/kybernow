@@ -11,7 +11,7 @@ An iPad, a phone, a TV or another computer becomes one more display of your comp
 | Moment | On the computer, or in the session | On the device |
 |---|---|---|
 | 1. Ask | “Add a display”: the devices where KyberNow Link is open, then “Left” or “Right” | the home screen |
-| 2. Accept, the first time | “Request sent to iPad”, “Cancel” in the same place | “Living room PC wants to use this screen”: “Always accept”, “Accept once”, “Decline” |
+| 2. Accept, the first time | “Request sent to iPad”, “Cancel” in the same place | “Living room PC wants to use this screen”: “Accept once”, “Always accept”, “Decline” |
 | 3. The block opens | the display appears on the chosen side | placed on the right, the block starts from the device's left edge: the picture comes in through that edge |
 | 4. Use it | the pointer moves from one display to the other; a window can be dragged | the picture alone; touch and pen act on this display |
 | 5. Stop | “Remove” | “Right display of Living room PC” and “Stop” show at first, then with a gesture: moving the mouse; by touch, a swipe from the top edge (every touch goes to the computer) |
