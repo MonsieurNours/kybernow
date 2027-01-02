@@ -911,6 +911,10 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                     combine(state.capsule, state.idle) { c, i -> c is Capsule.Reconnecting || i?.visible == true }.collect { if (it) closeSettings() }
                 }
                 launch {
+                    // Un avis lu par-dessus les réglages ouvre son panneau (« Voir pourquoi ») : il prend leur place.
+                    snapshotFlow { ui.settingsOpen && (ui.menuOpen || ui.barOpen) }.collect { if (it) closeSettings() }
+                }
+                launch {
                     // La liste des raccourcis se ferme, quelle que soit la façon : la manette qu'elle avait prise revient
                     // à l'ordinateur (ouverte par-dessus la barre ou le menu, elle leur revient).
                     snapshotFlow { ui.shortcutsOpen }.collect { open ->
@@ -1549,7 +1553,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (!quitting && !ui.anythingModal()) {
             if (reconnecting() || tv && state.idle.value?.visible == true) panelCaptured = true
             else { panelCaptured = false; padDowns.clear(); pads.release(); focusPicture() }
-        }
+        } else panelCaptured = true
         val saved = app.hosts.get(host.id)?.settings ?: return
         val was = host.settings
         if (saved == was || handle == 0L) return

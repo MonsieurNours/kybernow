@@ -530,7 +530,7 @@ fun SessionOverlay(ui: SessionUi, handle: () -> androidx.compose.ui.geometry.Rec
     // Rien à montrer : rien de composé non plus. L'image a l'écran pour elle, aucune mesure ne fait travailler l'interface.
     if (!ui.overlaid) return
     // Les réglages prennent tout l'écran : rien n'est composé dessous. Les avis passent devant : une demande a peu de temps pour être lue.
-    if (ui.settingsOpen) return Box(Modifier.fillMaxSize()) { Box(if (ui.tv) Modifier.toNotice(ui) else Modifier) { ui.settingsPage?.invoke() }; SessionFrame(ui) { Notices(ui, Modifier.align(Alignment.TopCenter)) } }
+    if (ui.settingsOpen) return Box(Modifier.fillMaxSize()) { Box(if (ui.tv) Modifier.toNotice(ui) else Modifier) { ui.settingsPage?.invoke() }; SessionFrame(ui) { androidx.compose.runtime.CompositionLocalProvider(fr.leslignesclaires.kybernow.session.bar.LocalOnPage provides true) { Notices(ui, Modifier.align(Alignment.TopCenter)) } } }
     SessionFrame(ui) {
         Box(Modifier.fillMaxSize()) {
             // Sous la liste des raccourcis ouverte, rien ne s'atteint (lecteur d'écran compris) : elle garde la main.
