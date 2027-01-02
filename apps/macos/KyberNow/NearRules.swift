@@ -31,7 +31,7 @@ final class NearMemory<Request> {
     private(set) var page: NearPage?
     private(set) var request: Request?
 
-    init(gate: ListGate = ListGate()) { self.gate = gate }
+    init(gate: ListGate? = nil) { self.gate = gate ?? ListGate() }
 
     func sees(_ page: NearPage?, _ request: Request?) {
         if let page { self.page = page }
