@@ -15,19 +15,32 @@ extension NearDesk {
             let n = DeviceDisplay.native()
             return .init(width: n.width, height: n.height, refresh: n.refresh)
         }
-        free = { [weak app] in app?.inSession == false }
+        free = { [weak app] in app?.inSession == false || app?.session?.hasLeft == true }
         center.objectWillChange.sink { [weak app] _ in
             if let s = app?.session, !s.isVisitor { s.objectWillChange.send() }
+            // L'accueil dit qui est en session, et où en est « Reprendre ici ».
+            app?.objectWillChange.send()
         }.store(in: &watchers)
-        center.onOpen = { [weak app] in app?.openAsDisplay($0) }
+        center.onOpen = { [weak app] in $0.moves ? app?.openPassage($0) : app?.openAsDisplay($0) }
+        ended = { [weak app] id, text in
+            if let s = app?.session, !s.isVisitor, s.phase == .streaming, s.host.id.uuidString == id { s.show(notice: text, for: 6) } else { app?.show(text, warning: true) }
+        }
+        center.sessionChanges.receive(on: DispatchQueue.main).sink { [weak app] _ in app?.session?.movedChanged() }.store(in: &watchers)
         center.onLeaving = { [weak app] id in if app?.session?.near?.computerID == id { app?.session?.withdraw() } }
         center.onEnd = { [weak app] id in if app?.session?.near?.computerID == id { app?.session?.end() } }
         center.$problem.compactMap { $0 }.sink { [weak app] in app?.show($0, warning: true) }.store(in: &watchers)
         // Une demande arrive : ce qui couvre l'accueil s'en va, sauf ce que l'on tape.
         center.$request.compactMap { $0 }.removeDuplicates().sink { [weak app] _ in app?.menu = nil }.store(in: &watchers)
-        let center = NotificationCenter.default
-        center.publisher(for: UIApplication.didEnterBackgroundNotification).sink { [weak self] _ in self?.leave(true) }.store(in: &watchers)
-        center.publisher(for: UIApplication.willEnterForegroundNotification).sink { [weak self] _ in self?.leave(false) }.store(in: &watchers)
+        center.onKept = { [weak app] r in
+            // En session, l'accueil est caché : elle le dit sur son image.
+            if let s = app?.session, !s.isVisitor, s.phase == .streaming { s.nearHint(r.kept) } else { app?.show(r.kept) }
+        }
+        // En arrière-plan ou verrouillé, l'appareil ne se propose plus, et un écran en cours s'arrête.
+        NearSight(NearSight.touch(), away: { [weak self] in self?.leave($0) }, end: { [weak app] in if let s = app?.session, s.near != nil { s.end() } }).store(in: &watchers)
+        #if DEBUG
+        // Une démonstration ne se présente à personne : ce qu'elle montre est posé.
+        if app.store.demo { return center.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watchers) }
+        #endif
         begin([app.$session.map { _ in () }.eraseToAnyPublisher(), app.$consoleSession.map { _ in () }.eraseToAnyPublisher()])
     }
 }
@@ -36,41 +49,48 @@ extension NearDesk {
 struct NearSheets: View {
     @ObservedObject var near: NearDesk
     @ObservedObject var app: AppModel
+    @ObservedObject var auto: AutoTestModel
     let layout: TouchLayout
-    /// La demande garde ses mots pendant qu'elle se referme.
-    @State private var last: NearRequest?
+    @State private var memory = NearMemory<NearRequest>()
 
     var body: some View {
-        // Pendant une session, la demande s'y montre en avis.
-        let now = app.inSession ? nil : near.center.request
-        ZStack {
-            Sheet(shown: now != nil, layout: layout, gap: 0, card: true, close: { near.answer(.no) }) {
-                if let r = now ?? last { KNNearRequest(request: r, stacked: layout.isPhone) { near.answer($0) } }
-            }
-            Sheet(shown: near.offering, layout: layout, gap: 0, card: true, close: { near.offering = false }) {
-                KNUseAsDisplay(computers: near.computers.map { .init(id: $0.id.uuidString, name: $0.name, tint: $0.crystal) },
-                               chosen: app.selected?.uuidString, stacked: layout.isPhone) { id, place in
-                    near.offering = false
-                    near.center.offer(id, place: place)
-                } cancel: { near.offering = false }
-            }
+        let page = NearPage.now(session: app.inSession && app.session?.hasLeft != true, busy: app.asks || auto.panel != nil, opening: near.center.opening, offering: near.offering, request: near.center.request?.id)
+        let _ = memory.sees(page, near.center.request)
+        Sheet(shown: page != nil, layout: layout, gap: 0, card: true, close: { near.close(page, memory.gate) }) {
+            KNNearPages(near: near, page: page, memory: memory, chosen: app.selected?.uuidString, stacked: layout.isPhone)
         }
-        .allowsHitTesting(now != nil || near.offering)
-        .onChange(of: now, initial: true) { _, r in if let r { last = r } }
+        .allowsHitTesting(page != nil)
     }
 }
 
 extension AppModel {
     /// L'écran est fait : l'image vient du côté où l'appareil est posé.
     func openAsDisplay(_ opened: NearOpened) {
-        guard let id = UUID(uuidString: opened.computerID), let host = store.host(id), !inSession else { return near.center.end(opened.computerID, opened.id) }
+        guard let id = UUID(uuidString: opened.computerID), let host = store.host(id), !inSession || session?.hasLeft == true else { return near.center.end(opened.computerID, opened.id) }
+        // « La session continue sur… » se lisait encore ici : elle laisse la place.
+        session?.dismissFailure()
         near.offering = false
         (settingsPage, panel, menu) = (nil, nil, nil)
         selected = id
-        begin(SessionController(near: opened, host: host, store: store) { [weak self] s in
+        let controller = SessionController(near: opened, host: host, store: store) { [weak self] s in
             self?.endSession()
             if s.revealedAt != nil { self?.show(Ecran.link("titles.useAsDisplay.fin", ["n": s.host.name])) }
-        })
+        }
+        begin(controller)
+    }
+}
+
+extension AppModel {
+    /// La session d'un autre appareil vient ici : une session ordinaire, qui commence par son image.
+    func openPassage(_ opened: NearOpened) {
+        guard let id = UUID(uuidString: opened.computerID), let host = store.host(id), !inSession || session?.hasLeft == true else { return near.center.end(opened.computerID, opened.id) }
+        // « La session continue sur… » se lisait encore ici : elle laisse la place.
+        session?.dismissFailure()
+        (settingsPage, panel, menu) = (nil, nil, nil)
+        selected = id
+        let controller = SessionController(host: host, store: store) { [weak self] _ in self?.endSession() }
+        controller.passage = opened
+        begin(controller)
     }
 }
 

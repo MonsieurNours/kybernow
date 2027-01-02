@@ -33,6 +33,10 @@ type Refusal = { kind: string; text: string }
 
 /** Ce que chaque ordinateur a dit en dernier : hors ligne, ses pages se relisent, grisées. Le temps de l'app seulement. */
 const seen = new Map<string, Settings>()
+export const lastSeen = (id: string) => seen.get(id) ?? null
+/** Et ce qu'il ouvrait à cet appareil. */
+const opened = new Map<string, Rights>()
+export const lastRights = (id: string) => opened.get(id) ?? null
 
 export class StationSettings {
   rights: Rights | null = $state.raw(null)
@@ -99,6 +103,8 @@ export class StationSettings {
     const rights = await invoke<Rights>('computer_rights', { id: this.id }).catch(() => null)
     if (n !== this.reading) return
     this.rights = rights
+    // Éteint, l'ordinateur n'a rien répondu (`kind` vide) : ce que l'on savait de lui reste.
+    if (rights?.kind) opened.set(this.id, rights)
     if (!this.readable) return
     await this.queue
     const all = await this.call<Settings>('GET', '')

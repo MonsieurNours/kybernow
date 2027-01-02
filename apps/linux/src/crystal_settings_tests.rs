@@ -918,3 +918,83 @@ fn la_moitie_d_un_ecran_16_10() {
         }
     }
 }
+
+/// La recherche ne propose que ce que la page de l'ordinateur choisi, et celle de l'app, montrent.
+#[test]
+fn la_recherche_suit_l_ordinateur_choisi() {
+    let found = |t: &Test| crate::crystal::search(&t.app).into_iter().map(|s| s.2).collect::<Vec<_>>();
+    let mut t = page(Layout::Desktop);
+    let l = found(&t);
+    for k in ["codec", "gamma", "inactives", "enreg", "demarrer", "langue"] { assert!(l.contains(&k), "{k} : {l:?}") }
+    assert!(!l.contains(&"camera") && !l.contains(&"quelmicro"), "ni caméra, ni micro ici : {l:?}");
+    // Sa Station ne connaît ni l'un ni l'autre.
+    let mut all = everything();
+    for k in ["recordings", "startup"] { all.as_object_mut().unwrap().remove(k); }
+    t.app.desks.get_mut("a").unwrap().take(Reply::Read { turn: 0, all, parts: parts() });
+    let l = found(&t);
+    assert!(!l.contains(&"enreg") && !l.contains(&"demarrer") && l.contains(&"codec"), "{l:?}");
+    // Pas encore lue : ce qu'elle seule sait se propose, sauf le gamma face à un Mac.
+    t.app.desks.clear();
+    for (os, gamma) in [("Windows 11 Pro", true), ("macOS 26", false), ("Ubuntu 24.04", false)] {
+        t.app.store.hosts[0].os = Some(os.into());
+        let l = found(&t);
+        assert!(l.contains(&"gamma") == gamma && l.contains(&"demarrer"), "{os} : {l:?}");
+    }
+    // Elle refuse, ou la lecture a échoué : ce que l'on ne peut pas lire ne se propose pas ; sa version et son redémarrage, si.
+    let rights = |kind: &str| Some(crate::computer::Rights { kind: kind.into(), text: String::new(), restart: true, update: true, direct: None });
+    for refused in [true, false] {
+        t.app.live.get_mut("a").unwrap().rights = rights(if refused { "station_too_old" } else { "open" });
+        t.app.desks.clear();
+        if !refused { t.app.desks.entry("a".into()).or_default().take(Reply::Unread("Injoignable".into())); }
+        let l = found(&t);
+        assert!(!["demarrer", "virtuel", "enreg", "canal"].iter().any(|k| l.contains(k)) && l.contains(&"version") && l.contains(&"codec"), "{refused} : {l:?}");
+    }
+    t.app.live.get_mut("a").unwrap().rights = rights("open");
+    // Aucun ordinateur : ceux de l'app.
+    t.app.store.hosts.clear();
+    t.app.store.selected = None;
+    let l = found(&t);
+    assert!(l.contains(&"langue") && !l.contains(&"codec"), "{l:?}");
+}
+
+/// Les deux pages ne se construisent que pour la recherche, et elle y mène.
+#[test]
+fn la_recherche_ouvre_un_reglage() {
+    let mut t = page(Layout::Desktop);
+    t.run(900.0);
+    assert!(t.c.ui.world.settings.is_empty(), "rien tant qu'elle est fermée");
+    t.c.ui.event(Event::Key { key: Key::Char('k'), ctrl: true, shift: false, repeat: false }, &mut t.win, t.now);
+    t.run(50.0);
+    t.c.ui.event(Event::Text("sessions inactives".into()), &mut t.win, t.now);
+    t.run(700.0);
+    assert!(t.text().contains("Sessions inactives"), "{}", t.text());
+    t.c.ui.event(Event::Key { key: Key::Enter, ctrl: false, shift: false, repeat: false }, &mut t.win, t.now);
+    t.run(900.0);
+    assert!(t.c.ui.mode == Mode::Settings && t.c.ui.settings_section() == Some("veille"), "{:?}", t.c.ui.settings_section());
+}
+
+/// En HDR, l'image reste étirée : la ligne le dit, grisée, sans netteté. Le choix se garde pour le jour où le HDR s'éteint.
+#[test]
+fn en_hdr_l_agrandissement_est_grise() {
+    let mut t = on(Layout::Desktop, "image");
+    t.app.machine.upscales = true;
+    t.app.store.hosts[0].settings.upscale = Some(true);
+    let rows = |t: &Test| {
+        let c = crate::crystal_settings::computer(&t.app, &t.app.store.hosts[0]);
+        let of = |k: &str| c.sections.iter().flat_map(|s| &s.rows).find(|r| r.key == k).cloned();
+        (of("agrandir").unwrap(), of("nettete").is_some())
+    };
+    let (up, sharp) = rows(&t);
+    assert!(!up.off && up.at() == 1 && sharp);
+    t.app.screen_hdr = Some(Default::default());
+    t.app.store.hosts[0].settings.hdr = true;
+    let (up, sharp) = rows(&t);
+    assert!(up.off && up.at() == 0 && up.help.as_deref() == Some("En HDR, l’image reste étirée.") && !sharp, "{up:?}");
+    t.run(100.0);
+    assert!(t.text().contains("En HDR, l’image reste étirée.") && !t.has("[data-v=nettete]") && !t.has(".rg-agr"), "ni netteté, ni exemple : {}", t.text());
+    assert!(set(&mut t.app, "a", "agrandir", &Value::Number(0)).is_empty());
+    assert_eq!(st(&t).upscale, Some(true));
+    // H.264 : la session ne sera pas en HDR.
+    t.app.store.hosts[0].settings.codec = "h264".into();
+    assert!(!rows(&t).0.off && rows(&t).1);
+}

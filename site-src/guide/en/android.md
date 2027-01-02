@@ -75,6 +75,7 @@ Under the chosen computer: the one you have just left, your favourites, then the
 - On a TV, the controller and the remote drive the app. The session bar opens at the bottom of the picture, with Back or L1 + R1 + Start + Select. Pair controllers over Bluetooth in the TV's settings.
 - “Mute here”, in “Sound”, silences the device; the computer carries on. “Rumble”, in “Controls”, turns it off for this computer.
 - “Your other computers”, in the computer's panel, opens another one or wakes it. The current session closes first.
+- “All settings”, in “Picture”, opens the computer's settings over the session. “Resume” takes you back and applies your changes; the ones that have to wait say “From the next connection”.
 - If the network slows down, the app offers “Lighten the picture”: it goes to 1080p at 60 frames per second, for this session.
 
 <!-- capture: session.tele.ouvert | The session bar, at the bottom of the TV. -->

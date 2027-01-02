@@ -27,7 +27,7 @@ enum Available {
     /// Cet appareil comme écran en plus (fonction 6).
     static var extraDisplay: Bool { true }
     /// Continuer sur un autre appareil (fonction 7).
-    static var handoff: Bool { everything }
+    static let handoff = true
     /// Connexion directe hors de chez soi (fonction 4).
     static var directPath: Bool { true }
     /// Fin des sessions inactives (fonction 12).

@@ -171,6 +171,46 @@ pub struct Asked {
     /// Secondes avant qu'elle expire.
     #[serde(default)]
     pub expires_in: u64,
+    /// Ce qui s'arrêtera si la session passe ([`Asked::stops_text`]).
+    #[serde(default, deserialize_with = "known_list", skip_serializing_if = "Vec::is_empty")]
+    pub stops: Vec<Stops>,
+}
+
+/// Ce qui ne suit pas la session chez quelqu'un d'autre (docs/envoyer.md).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Stops {
+    Share,
+    Recording,
+}
+
+/// Le format de l'image en cours : de quoi savoir, avant d'ouvrir, si cet
+/// appareil la lit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Image {
+    #[serde(default)]
+    pub codec: String,
+    #[serde(default)]
+    pub yuv444: bool,
+    #[serde(default)]
+    pub hdr: bool,
+}
+
+impl Image {
+    /// Le format à demander pour partager l'encodage de l'hôte ; `None` : cet
+    /// appareil ne le lit pas. Sans HDR, l'image d'une session en HDR arrive
+    /// ramenée en SDR, le temps du passage.
+    pub fn read_by(&self, caps: crate::profile::Capabilities) -> Option<(crate::profile::Codec, bool)> {
+        use crate::profile::Codec;
+        let codec = Codec::parse(&self.codec)?;
+        let reads = match codec {
+            Codec::H264 => true,
+            Codec::Hevc => caps.hevc && (!self.yuv444 || caps.hevc444),
+            Codec::Av1 => caps.av1 && !self.yuv444,
+            Codec::PyroWave => caps.pyrowave,
+        };
+        reads.then_some((codec, self.yuv444))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -179,6 +219,8 @@ pub enum Stage {
     Waiting,
     Accepted,
     Open,
+    /// La session est chez le nouveau ; les derniers fils se coupent.
+    Passed,
     #[serde(other)]
     Ended,
 }
@@ -195,6 +237,10 @@ pub enum End {
     Stopped,
     /// Une session a commencé et a pris les écrans.
     Session,
+    /// Le nouveau ne lit pas l'image en cours : il propose autre chose.
+    Format,
+    /// La session est passée.
+    Done,
     #[serde(other)]
     Failed,
 }
@@ -210,9 +256,11 @@ impl End {
             End::Stopped => "near.stopped",
             End::Session => "near.session",
             End::Failed => "near.failed",
-            End::Cancelled => return None,
+            End::Cancelled | End::Format | End::Done => return None,
         };
-        Some(tr(lang, key, &[("device", device)]))
+        // « Reprendre ici » refusé : la Station ne dit pas qui.
+        let someone = tr(lang, "near.someone", &[]);
+        Some(tr(lang, key, &[("device", if device.is_empty() { &someone } else { device })]))
     }
 }
 
@@ -221,6 +269,8 @@ impl End {
 pub struct Mine {
     pub id: String,
     pub what: What,
+    /// Vide, comme son nom : « Reprendre ici », tant que l'autre n'a pas dit oui.
+    #[serde(default)]
     pub to: String,
     #[serde(default)]
     pub to_name: String,
@@ -233,9 +283,44 @@ pub struct Mine {
     /// fois, dans les 30 s. Jamais dans un journal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ticket: Option<String>,
+    /// À côté du jeton d'un passage : le format de l'image en cours.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<Image>,
+}
+
+impl Mine {
+    /// L'image de la session se lit-elle ici ? Sinon, rien ne s'ouvre : l'app
+    /// le dit à la Station ([`Console::near_unreadable`]) et à la personne
+    /// (`near.take_format`). Inconnue, elle se regarde.
+    pub fn readable(&self, caps: crate::profile::Capabilities) -> bool {
+        self.image.as_ref().is_none_or(|i| i.read_by(caps).is_some())
+    }
+
+    /// Ce que lit celui qui a demandé, une fois finie ; rien s'il n'y a rien à dire.
+    pub fn end_text(&self, lang: Lang, computer: &str) -> Option<String> {
+        let device = &self.to_name;
+        let words = [("device", device.as_str()), ("computer", computer), ("from", device.as_str())];
+        match (self.what, self.end?) {
+            (What::Session, End::Failed) => Some(tr(lang, "near.take_failed", &words)),
+            (What::Bring, End::Failed) => Some(tr(lang, "near.take_failed_here", &words)),
+            (What::Bring, End::Session) => Some(tr(lang, "near.session_gone", &[])),
+            // Sa propre session a fini : sa fin ordinaire l'a dit.
+            (What::Session, End::Session) => None,
+            (_, end) => end.text(lang, device),
+        }
+    }
 }
 
 impl Asked {
+    /// Ce qui s'arrêtera, à montrer sous la question ; une phrase par chose.
+    pub fn stops_text(&self, lang: Lang) -> Vec<String> {
+        let key = |s: &Stops| match s {
+            Stops::Share => "near.stops_share",
+            Stops::Recording => "near.stops_recording",
+        };
+        self.stops.iter().map(|s| tr(lang, key(s), &[])).collect()
+    }
+
     /// Ce que lit la personne : la question, ce qui va se passer, qui demande.
     pub fn words(&self, lang: Lang, computer: &str) -> [String; 3] {
         let from = self.from.as_ref().map(Who::label).unwrap_or_default();
@@ -333,6 +418,46 @@ pub struct Extra {
     pub place: Place,
 }
 
+/// La session en cours sur l'ordinateur, vue d'un autre appareil : « En
+/// session sur Mac », « Reprendre ici » ([`What::Bring`]).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct InSession {
+    /// Absent : cet appareil n'a pas le droit de savoir lequel, seulement de
+    /// demander ([`InSession::can_ask`]).
+    #[serde(default)]
+    pub id: Option<String>,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub code: Option<String>,
+    #[serde(default)]
+    pub kind: String,
+    /// L'accord de la reprendre existe déjà.
+    #[serde(default)]
+    pub gives: bool,
+    /// Celui d'en voir l'image aussi.
+    #[serde(default)]
+    pub live: bool,
+    #[serde(default)]
+    pub can_ask: bool,
+}
+
+/// La session de cet appareil est passée à un autre.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Moved {
+    /// La demande par laquelle elle est partie.
+    pub near: String,
+    pub to: Who,
+}
+
+pub(crate) fn lenient_moved<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Moved>, D::Error> {
+    Ok(serde_json::from_value(Value::deserialize(d)?).ok())
+}
+
+fn lenient_session<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<InSession>, D::Error> {
+    Ok(serde_json::from_value(Value::deserialize(d)?).ok())
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct News {
     #[serde(default)]
@@ -355,6 +480,15 @@ pub struct News {
     /// Seulement quand la liste est regardée ([`Watch::look`]).
     #[serde(default)]
     pub devices: Option<Vec<Device>>,
+    /// Un autre appareil est en session sur cet ordinateur ; absent : personne,
+    /// ou rien à lui demander.
+    #[serde(default, deserialize_with = "lenient_session")]
+    pub session: Option<InSession>,
+    /// La session de cet appareil est partie ailleurs, jusqu'à ce qu'il en
+    /// ouvre une autre. En session, le cœur s'en sert seul
+    /// ([`crate::session::Platform::on_moved`]).
+    #[serde(default, deserialize_with = "lenient_moved")]
+    pub moved: Option<Moved>,
 }
 
 /// Le jeton échangé : de quoi ouvrir la session de cet appareil
@@ -374,6 +508,22 @@ pub struct Opened {
     pub display: ShareDisplay,
     #[serde(default = "five")]
     pub beat: u64,
+    /// Un passage : secondes pour afficher l'image et prendre la suite.
+    #[serde(default)]
+    pub take_within: Option<u64>,
+    /// Un passage : le format de l'image en cours.
+    #[serde(default)]
+    pub image: Option<Image>,
+    /// Un passage : l'appareil que la session quitte.
+    #[serde(default)]
+    pub from: String,
+}
+
+impl Opened {
+    /// La session vient à cet appareil ([`crate::session::SessionParams::passage`]).
+    pub fn moves(&self) -> bool {
+        matches!(self.what, What::Session | What::Bring)
+    }
 }
 
 fn five() -> u64 {
@@ -534,6 +684,25 @@ pub(crate) fn session_opened(fingerprint: &str, secret: &str) {
     }
 }
 
+/// Une session en cours, prévenue quand une attente apprend que la sienne est
+/// partie ailleurs : elle le demande aussitôt à la Station, qui tranche.
+pub(crate) type Ear = dyn Fn() + Send + Sync;
+static EARS: Mutex<Vec<(String, Weak<Ear>)>> = Mutex::new(Vec::new());
+
+pub(crate) fn listen(fingerprint: &str, ear: &Arc<Ear>) {
+    let mut all = EARS.lock().unwrap();
+    all.retain(|(_, e)| e.strong_count() > 0);
+    all.push((fingerprint.into(), Arc::downgrade(ear)));
+}
+
+fn tell(fingerprint: Option<String>) {
+    let Some(f) = fingerprint else { return };
+    let ears: Vec<Arc<Ear>> = EARS.lock().unwrap().iter().filter(|(k, _)| *k == f).filter_map(|(_, e)| e.upgrade()).collect();
+    for ear in ears {
+        ear();
+    }
+}
+
 fn session_on(fingerprint: Option<String>) -> Option<String> {
     let fingerprint = fingerprint?;
     SESSIONS.lock().unwrap().iter().find(|(f, _)| *f == fingerprint).map(|(_, s)| s.clone())
@@ -606,6 +775,20 @@ impl Console {
     pub fn near_stop(&self, ask: &str) -> Result<(), NearError> {
         let path = format!("api/stream/near/asks/{}/stop", crate::console::path_segment(ask));
         self.near_call("POST", &path, Some(&json!({})), CALL_WITHIN).map(|_| ())
+    }
+
+    /// Arrêter un passage que cet appareil ne saurait pas lire : l'autre
+    /// appareil n'en lit rien, celui-ci propose « Reprendre la main ».
+    pub fn near_unreadable(&self, ask: &str) -> Result<(), NearError> {
+        let path = format!("api/stream/near/asks/{}/stop", crate::console::path_segment(ask));
+        self.near_call("POST", &path, Some(&json!({ "why": "format" })), CALL_WITHIN).map(|_| ())
+    }
+
+    /// Prendre la suite : la session est à cet appareil. Une réponse perdue se
+    /// redemande : la Station rend la même.
+    pub(crate) fn near_take(&self, opened: &Opened, session: &crate::console::PrepareRequest, within: Duration) -> Result<crate::console::Prepared, NearError> {
+        let body = json!({ "near": opened.near, "secret": opened.secret, "session": session });
+        crate::console::taken(self.near_call("POST", "api/stream/near/take", Some(&body), within)?).map_err(NearError::Other)
     }
 
     /// Les accords que la Station garde, où est cet appareil.
@@ -682,7 +865,7 @@ impl Shared {
 
     fn follow(self: &Arc<Self>, computer: Computer, turn: u64) {
         let (mut tag, mut failures) = (String::new(), 0usize);
-        let mut said = None;
+        let (mut said, mut left) = (None, None);
         while self.current(turn) {
             let hello = self.hello.lock().unwrap().clone();
             let answer = computer.console.near(&hello, &tag, self.list.load(Ordering::SeqCst));
@@ -706,6 +889,12 @@ impl Shared {
                     (None, pause)
                 }
             };
+            if let Some(moved) = news.as_ref().and_then(|n| n.moved.as_ref())
+                && left.as_ref() != Some(moved)
+            {
+                left = Some(moved.clone());
+                tell(computer.console.fingerprint_seen());
+            }
             if said.as_ref() != Some(&news) {
                 self.listener.on_near(&computer.id, news.clone());
                 said = Some(news);
@@ -853,7 +1042,16 @@ fn answer_call(console: Option<&Console>, v: &Value) -> Result<Value, NearError>
         }
         "words" => json!(ask()?.words(i18n::current(), field("computer")?)),
         "word" => json!(tr(i18n::current(), &format!("near.{}", field("key")?), &[])),
-        "end" => json!(read::<End>(v, "end").and_then(|e| e.text(i18n::current(), word("device").unwrap_or_default()))),
+        "end" => match read::<Mine>(v, "mine") {
+            Some(m) => json!(m.end_text(i18n::current(), word("computer").unwrap_or_default())),
+            None => json!(read::<End>(v, "end").and_then(|e| e.text(i18n::current(), word("device").unwrap_or_default()))),
+        },
+        "reads" => json!(read::<Mine>(v, "mine").zip(read(v, "capabilities")).is_none_or(|(m, caps)| m.readable(caps))),
+        "stops" => json!(ask()?.stops_text(i18n::current())),
+        "unreadable" => {
+            console()?.near_unreadable(field("ask")?)?;
+            Value::Null
+        }
         other => return Err(bad(other)),
     })
 }
@@ -875,7 +1073,7 @@ pub(crate) mod tests {
 
     fn asked(from: Option<&str>) -> Asked {
         let from = from.map(|id| Who { id: id.into(), name: format!("Nom de {id}"), code: None, person: None });
-        Asked { id: "d1".into(), what: What::Screen, place: Place::Right, from, adds: false, known: true, expires_in: 60 }
+        Asked { id: "d1".into(), what: What::Screen, place: Place::Right, from, adds: false, known: true, expires_in: 60, stops: vec![] }
     }
 
     #[test]
@@ -1031,6 +1229,55 @@ pub(crate) mod tests {
             a.what = what;
             assert!(a.words(Lang::Fr, "Atelier").iter().all(|w| !w.is_empty() && !w.contains('{') && !w.starts_with("near.")));
         }
+    }
+
+    #[test]
+    fn ce_que_dit_la_fin_d_un_passage() {
+        let mine = |what: What, end: &str| -> Mine { serde_json::from_value(json!({ "id": "a", "what": what, "to": "x", "to_name": "iPad", "state": "ended", "end": end })).unwrap() };
+        let says = |what, end| mine(what, end).end_text(Lang::Fr, "Atelier");
+        assert!(says(What::Session, "failed").unwrap().contains("iPad") && says(What::Bring, "failed").unwrap().contains("Atelier"));
+        assert!(says(What::Bring, "session").is_some());
+        for (what, end) in [(What::Session, "session"), (What::Session, "done"), (What::Bring, "format"), (What::Bring, "cancelled")] {
+            assert_eq!(says(what, end), None, "{what:?} {end}");
+        }
+        assert!(says(What::Session, "refused").unwrap().contains("iPad"));
+        // La Station ne dit pas qui a refusé : une phrase entière quand même.
+        let unnamed: Mine = serde_json::from_value(json!({ "id": "a", "what": "bring", "to": "", "to_name": "", "state": "ended", "end": "refused" })).unwrap();
+        assert_eq!(unnamed.end_text(Lang::Fr, "Atelier").unwrap(), "La demande a été refusée sur l’appareil en session.");
+        // Une app d'avant lit « passed » comme une demande finie, pas comme une erreur.
+        assert_eq!(serde_json::from_value::<Stage>(json!("passed")).unwrap(), Stage::Passed);
+    }
+
+    #[test]
+    fn la_question_dit_ce_qui_s_arretera() {
+        let asked: Asked = serde_json::from_value(json!({ "id": "a", "what": "bring", "stops": ["share", "autre", "recording"] })).unwrap();
+        for lang in [Lang::Fr, Lang::En] {
+            let text = asked.stops_text(lang);
+            assert!(text.len() == 2 && text.iter().all(|t| !t.starts_with("near.")), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn un_format_se_lit_ou_pas() {
+        use crate::profile::{Capabilities, Codec};
+        let image = |codec: &str, yuv444| Image { codec: codec.into(), yuv444, hdr: false };
+        let caps = Capabilities { hevc: true, ..Default::default() };
+        assert_eq!(image("hevc", false).read_by(caps), Some((Codec::Hevc, false)));
+        // Ce qu'une app demande avant d'ouvrir.
+        let reads = |codec: &str| answer_call(None, &json!({ "call": "reads", "mine": { "id": "a", "what": "bring", "state": "accepted", "ticket": "t", "image": { "codec": codec } }, "capabilities": { "hevc": true } })).unwrap();
+        assert_eq!((reads("hevc"), reads("av1"), reads("vvc")), (json!(true), json!(false), json!(false)));
+        assert_eq!(image("h264", false).read_by(Capabilities::default()), Some((Codec::H264, false)));
+        for (codec, yuv444) in [("hevc", true), ("av1", false), ("pyrowave", false), ("inconnu", false)] {
+            assert_eq!(image(codec, yuv444).read_by(caps), None, "{codec}");
+        }
+    }
+
+    #[test]
+    fn qui_est_en_session_et_ce_qui_est_parti() {
+        let news: News = serde_json::from_value(json!({ "session": { "can_ask": true }, "moved": { "near": "a", "to": { "id": "x", "name": "iPad" } } })).unwrap();
+        assert!(news.session.as_ref().is_some_and(|s| s.can_ask && s.id.is_none()) && news.moved.unwrap().to.name == "iPad");
+        let news: News = serde_json::from_value(json!({ "session": null, "moved": "autre chose" })).unwrap();
+        assert!(news.session.is_none() && news.moved.is_none());
     }
 
     #[test]

@@ -11,6 +11,7 @@
   let {
     place,
     at = '',
+    glide = 480,
     shape = 'block',
     tint,
     dark,
@@ -25,6 +26,8 @@
     place: Place
     /** Le nom de cette place : quand il change, le bloc y glisse ; sinon (fenêtre redimensionnée) il y est tout de suite. */
     at?: string
+    /** Le temps d'y glisser. */
+    glide?: number
     shape?: Shape
     tint: Tint
     dark: boolean
@@ -64,7 +67,7 @@
   $effect(() => {
     const to = { ...place }
     if (!view) return
-    if (at !== was) view.block.moveTo(to, 480)
+    if (at !== was) view.block.moveTo(to, untrack(() => glide))
     else view.block.setPlace(to)
     was = at
   })

@@ -1,6 +1,7 @@
 package fr.leslignesclaires.kybernow.ui.settings
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import fr.leslignesclaires.kybernow.R
@@ -13,6 +14,7 @@ import fr.leslignesclaires.kybernow.model.PyroWaveBlock
 import fr.leslignesclaires.kybernow.model.PyroWaveLink
 import fr.leslignesclaires.kybernow.model.Screen
 import fr.leslignesclaires.kybernow.model.SessionMode
+import fr.leslignesclaires.kybernow.model.Upscaling
 import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
 import fr.leslignesclaires.kybernow.ui.autoChosenBy
 import fr.leslignesclaires.kybernow.ui.cristal.Available
@@ -106,7 +108,10 @@ private fun picture(t: Texts, state: HostSettingsState, actions: HostSettingsAct
             now.mbps.coerceAtLeast(5), 5, most, 5, "Mbit/s", log = true, who = if (set.mbps > 0) t.settings("debit.main") else t.settings("debit.choisi", "p" to profile),
             back = if (set.mbps > 0) t.settings("debit.reprendre", "x" to "${planned(state, set.copy(mbps = 0)).mbps}") to { actions.update { it.copy(mbps = 0) } } else null,
         ) { m -> actions.update { it.copy(mbps = m) } },
-        said = if (set.mbps > 300 && now.codec != "pyrowave" && pw.link != PyroWaveLink.CABLE) t.settings("debit.exces") else "", warn = true,
+        said = listOfNotNull(
+            if (set.mbps > 300 && now.codec != "pyrowave" && pw.link != PyroWaveLink.CABLE) t.settings("debit.exces") else null,
+            if (state.cellular) fr.leslignesclaires.kybernow.model.MobileData.cost(androidx.compose.ui.platform.LocalContext.current, now.mbps) else null,
+        ).joinToString(" "), warn = true,
     )
     val test = Setting(
         "testreseau", if (tv) t.settings("test.titre") else "", chosenBy ?: t.settings(if (tested == null) "debit.jamais" else "profils.phrases.3"),
@@ -139,6 +144,12 @@ private fun picture(t: Texts, state: HostSettingsState, actions: HostSettingsAct
     )
 
     // Quel que soit le profil
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val enlarge = upscaling(
+        "", t.settings("setting.agrandir.label"), t.settings("setting.agrandir.help", "lemoi" to me), t.settings("setting.nettete.label"), t.settings("setting.nettete.help"),
+        state.host.id, set.upscale, set.profile.id, set.sharpness, now.width to now.height, state.screen.current.width to state.screen.current.height, hdrOn,
+        { on -> actions.update { it.copy(upscale = on) } }, { n -> actions.update { it.copy(sharpness = n) } },
+    )
     val adaptive = Setting("adaptatif", t.settings("setting.adaptatif.label"), t.settings("setting.adaptatif.help"), Control.Switch(set.adaptive) { on -> actions.update { it.copy(adaptive = on) } }, said = if (now.codec == "pyrowave" || pyro) t.settings("debit.pause") else "")
     val sizes = listOf(0, 2160, 1440, 1080, 720)
     val size = Setting(
@@ -154,10 +165,7 @@ private fun picture(t: Texts, state: HostSettingsState, actions: HostSettingsAct
     val always = buildList {
         add(adaptive)
         add(size)
-        if (Available.sharpUpscale) {
-            add(Setting("agrandir", t.settings("setting.agrandir.label"), t.settings("setting.agrandir.help", "lemoi" to me), Control.Switch(true) {}))
-            add(Setting("nettete", t.settings("setting.nettete.label"), t.settings("setting.nettete.help"), Control.Level(40, 0, 100, 5, "%") {}))
-        }
+        addAll(enlarge)
         add(hz)
         add(Setting(
             "virtuelici", stringResource(R.string.settings_virtual_display), stringResource(if (state.host.virtualDisplay) R.string.settings_virtual_display_help else R.string.settings_virtual_display_none),
@@ -184,6 +192,43 @@ private fun picture(t: Texts, state: HostSettingsState, actions: HostSettingsAct
         "image", Icons.image, t.settings("section.image.title"), t.settings("section.image.help"), Side.DEVICE,
         listOf(SettingGroup(t.settings("groupes.0"), chosen), SettingGroup(t.settings("groupes.1"), always)),
         lead = { PictureLead(state, actions, now) },
+    )
+}
+
+/**
+ * « Agrandir l'image » et « Netteté » d'un ordinateur ou d'une console (docs/agrandissement.md) ; [choice] nul : rien de
+ * choisi. [from] : l'image que la session demandera ; [to] : cet écran. Vide : un téléviseur, une puce qui ne sait pas,
+ * ou un boîtier qui n'a rien à agrandir. [hdr] : la session sera en HDR, la ligne est grisée et dit pourquoi.
+ */
+@Composable
+internal fun upscaling(
+    prefix: String, label: String, help: String, sharpLabel: String, sharpHelp: String, host: String, choice: Boolean?, profile: String, sharpness: Int,
+    from: Pair<Int, Int>, to: Pair<Int, Int>, hdr: Boolean, set: (Boolean) -> Unit, sharpen: (Int) -> Unit,
+): List<Setting> {
+    val t = texts()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val television = remember { Upscaling.television(context, context.getSystemService(android.hardware.display.DisplayManager::class.java)?.getDisplay(android.view.Display.DEFAULT_DISPLAY)) }
+    // Un choix « allumé » coupé en pleine session : seule la session le sait.
+    val live = remember { Upscaling.live?.takeIf { it.host == host } }
+    val cut = live?.view?.collectAsState()?.value?.takeIf { it.cut && choice == true }
+    val kept = remember(choice, profile, hdr) { if (television) null else Upscaling.setting(choice, profile, Upscaling.onBattery(context), hdr) }
+    val u = kept?.takeIf { it.hdr } ?: cut ?: kept
+    val small = Upscaling.worth(from, to)
+    if (u == null || (!small && LocalTv.current)) return emptyList()
+    fun said(s: Pair<Int, Int>) = "${s.first} × ${s.second}"
+    return listOfNotNull(
+        Setting(
+            "${prefix}agrandir", label, help,
+            Control.Switch(u.on) { on ->
+                if (on) runCatching { Native.upscaleForgive(profile) }
+                set(on)
+                if (on) live?.again?.invoke()
+            },
+            said = u.help.takeIf { small || !u.hdr }.orEmpty().ifEmpty { if (!small) Core.upscaleNothing(from, to) else t.settings(if (u.on) "upscaling.etat" else "upscaling.coupe", "a" to said(from), "b" to said(to)) },
+            warn = u.cut, enabled = !u.hdr,
+        ),
+        // Sans objet en HDR.
+        if (u.hdr) null else Setting("${prefix}nettete", sharpLabel, sharpHelp, Control.Level(sharpness, 0, 100, 5, "%", go = sharpen), enabled = u.on),
     )
 }
 

@@ -36,11 +36,6 @@ Il ne manque que Windows. À sa fusion, dans la puce des notes, l'annonce, le gu
 |---|---|---|
 | Notes | **Un autre de vos appareils devient un écran de plus.** | **Another of your devices becomes one more display.** |
 
-## 4. L'agrandissement sur Android
+## 4. Android, à écrire quand les lots sont fusionnés
 
-| Où | Français | English |
-|---|---|---|
-| Notes, puce « Android et Android TV » | Une image plus petite que votre écran est agrandie avec netteté, sauf en profil Jeu et sur batterie : c'est dans Réglages › Image. | A picture smaller than your screen is upscaled sharply, except in the Game profile and on battery: it is in Settings › Picture. |
-| Guide, `profils-et-qualite.md`, « La définition » | ajouter Android à « Sur Mac, iPhone, iPad, Windows et Linux » | add Android to “On Mac, iPhone, iPad, Windows and Linux” |
-
-À vérifier : téléphone et tablette seulement, ou télé aussi ; la valeur au départ.
+L'image d'une console PlayStation agrandie, l'avis en données mobiles, « Titres trouvés ».

@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.session
 
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.focusGroup
@@ -177,6 +178,7 @@ class SessionUi(
     var audioChanged by mutableStateOf(false)
     /** Les autres réglages changés en session et gardés pour la prochaine connexion. */
     val later = androidx.compose.runtime.mutableStateListOf<String>()
+    fun keepLater(id: String) { if (id !in later) later += id }
     /** Une souris est branchée : son choix se montre. */
     var mousePlugged by mutableStateOf(false)
     /** « Garder à l'écran » : trois chiffres, en bas à droite. */
@@ -410,12 +412,16 @@ interface SessionActions {
     fun setSharp(on: Boolean) {}
     /** « Tous les réglages » : ceux de l'ordinateur, par-dessus la session. */
     fun openSettings() {}
+    /** L'agrandissement, allumé ou éteint ; l'allumer redonne sa chance à un appareil qui n'avait pas suivi. */
+    fun setUpscale(on: Boolean) {}
     /** Un réglage de l'ordinateur change en session : gardé, et donné au cœur. */
     fun change(f: (fr.leslignesclaires.kybernow.model.HostSettings) -> fr.leslignesclaires.kybernow.model.HostSettings) {}
     /** « Micro » allumé ou coupé (barre, raccourci V) ; refusé par l'ordinateur : la raison en avis. */
     fun setMicrophone(on: Boolean) {}
     /** « Couper le son ici » : l'appareil se tait, l'ordinateur continue. */
     fun setSilent(on: Boolean) {}
+    /** « Réessayer », pendant une coupure : une nouvelle session, tout de suite. */
+    fun tryAgain() {}
     /** « Alléger l'image » : 1920 × 1080 à 60 Hz, pour cette session seulement. */
     fun lighten() {}
     /** Réveiller un autre ordinateur, sans quitter celui-ci. */
@@ -530,7 +536,7 @@ fun SessionOverlay(ui: SessionUi, handle: () -> androidx.compose.ui.geometry.Rec
     // Rien à montrer : rien de composé non plus. L'image a l'écran pour elle, aucune mesure ne fait travailler l'interface.
     if (!ui.overlaid) return
     // Les réglages prennent tout l'écran : rien n'est composé dessous. Les avis passent devant : une demande a peu de temps pour être lue.
-    if (ui.settingsOpen) return Box(Modifier.fillMaxSize()) { Box(if (ui.tv) Modifier.toNotice(ui) else Modifier) { ui.settingsPage?.invoke() }; SessionFrame(ui) { androidx.compose.runtime.CompositionLocalProvider(fr.leslignesclaires.kybernow.session.bar.LocalOnPage provides true) { Notices(ui, Modifier.align(Alignment.TopCenter)) } } }
+    if (ui.settingsOpen) return SettingsOver(ui)
     SessionFrame(ui) {
         Box(Modifier.fillMaxSize()) {
             // Sous la liste des raccourcis ouverte, rien ne s'atteint (lecteur d'écran compris) : elle garde la main.
@@ -557,6 +563,22 @@ fun SessionOverlay(ui: SessionUi, handle: () -> androidx.compose.ui.geometry.Rec
             }
             // La liste des raccourcis, par-dessus tout (le tiroir, le menu) : elle garde le clavier et la manette.
             ui.shortcuts?.takeIf { ended == null }?.let { ShortcutsSheet(it, { ui.shortcuts = null }) }
+        }
+    }
+}
+
+/** La page des réglages, et les avis devant. Au toucher, une demande pousse la page : « Reprendre » et le titre restent libres. */
+@Composable
+private fun SettingsOver(ui: SessionUi) {
+    val over = remember { fr.leslignesclaires.kybernow.session.bar.OnPage() }
+    SessionFrame(ui) {
+        val still = fr.leslignesclaires.kybernow.ui.cristal.LocalReduced.current
+        val px by androidx.compose.animation.core.animateIntAsState(if (ui.tv) 0 else over.taken, if (still) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(220), label = "place")
+        val top = with(androidx.compose.ui.platform.LocalDensity.current) { px.toDp() }
+        val ground = fr.leslignesclaires.kybernow.ui.cristal.LocalCristal.current.background
+        Box(Modifier.fillMaxSize().background(ground)) {
+            Box((if (ui.tv) Modifier.toNotice(ui) else Modifier.padding(top = top).consumeWindowInsets(androidx.compose.foundation.layout.PaddingValues(top = top)))) { ui.settingsPage?.invoke() }
+            androidx.compose.runtime.CompositionLocalProvider(fr.leslignesclaires.kybernow.session.bar.LocalOnPage provides over) { Notices(ui, Modifier.align(Alignment.TopCenter)) }
         }
     }
 }
@@ -611,6 +633,7 @@ internal fun capsuleText(c: Capsule): String = when (c) {
     is Capsule.MicNotice -> c.text
     is Capsule.PathNotice -> c.text
     is Capsule.PyroWaveFallback -> c.text
+    is Capsule.UpscaleCut -> c.text
     is Capsule.DecoderFallback -> c.text
     is Capsule.PenNotice -> c.text
     is Capsule.TitleNotice -> c.text

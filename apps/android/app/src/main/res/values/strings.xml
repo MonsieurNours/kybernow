@@ -383,6 +383,13 @@
     <string name="keys_delete">Del</string>
     <string name="this_phone">This phone</string>
     <string name="this_tablet">This tablet</string>
+    <string name="mobile_ask">Connect on mobile data?</string>
+    <string name="mobile_cost">A session can use several gigabytes of your data plan per hour.</string>
+    <string name="mobile_always">Always allow</string>
+    <string name="mobile_setting">Sessions on mobile data</string>
+    <string name="mobile_setting_help">On mobile data, KyberNow Link asks before connecting.</string>
+    <string name="mobile_rate" formatted="true">On mobile data: about %1$s GB per hour at this bitrate.</string>
+    <string name="mobile_rate_high" formatted="true">High bitrate on mobile data: about %1$s GB per hour, and dropped frames if the network weakens.</string>
     <string name="settings_no_sharp_here">This device can\'t decode sharp text in hardware.</string>
     <plurals name="share_guests">
         <item quantity="one">%d guest</item>

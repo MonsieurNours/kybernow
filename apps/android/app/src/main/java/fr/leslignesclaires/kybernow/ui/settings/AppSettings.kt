@@ -83,6 +83,7 @@ internal fun appSections(state: AppSettingsState, actions: AppSettingsActions, s
         // Une télé reste sombre.
         if (tv) null else Setting("apparence", t.settings("setting.apparence.label"), t.settings("setting.apparence.help"), Control.Choice(looks.map { Option(it.second) }, looks.indexOfFirst { it.first == state.appearance }.coerceAtLeast(0)) { actions.setAppearance(looks[it].first) }),
         Setting("sons", t.settings("setting.sons.label"), t.settings("setting.sons.help"), Control.Switch(state.sounds, actions.setSounds)),
+        state.mobile?.let { on -> Setting("mobile", stringResource(R.string.mobile_setting), if (on) "" else stringResource(R.string.mobile_setting_help), Control.Switch(on, actions.setMobile), said = if (on) stringResource(R.string.mobile_cost) else "", warn = on) },
         Setting("accueil", t.settings("setting.accueil.label"), t.settings("setting.accueil.help"), Control.Button(t.settings("button.accueil.label"), go = actions.replayWelcome)),
     ), card = { TvHello() })
 

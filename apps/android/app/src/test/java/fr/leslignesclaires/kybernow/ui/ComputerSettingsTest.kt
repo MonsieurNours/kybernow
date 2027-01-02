@@ -13,6 +13,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -90,7 +91,7 @@ private class FakeComputer(val all: JSONObject) : ComputerLink {
     val asked = ArrayList<String>()
     var hold: CompletableDeferred<Unit>? = null
     var refuse: ComputerReply.Refused? = null
-    val devices = JSONArray("""[{"id":"tel","name":"Téléphone de Sam","launch":null},{"id":"tele","name":"Télé du salon","launch":null}]""")
+    var devices = JSONArray("""[{"id":"tel","name":"Téléphone de Sam","launch":null},{"id":"tele","name":"Télé du salon","launch":null}]""")
     var download: (DownloadProgress) -> ComputerReply = { ComputerReply.Ok("stopped") }
 
     override suspend fun computer(method: String, path: String, body: JSONObject?): ComputerReply {
@@ -108,6 +109,20 @@ private class FakeComputer(val all: JSONObject) : ComputerLink {
 
     override suspend fun downloadRecording(name: String, to: java.io.File, progress: DownloadProgress) = withContext(Dispatchers.IO) { download(progress) }
     override suspend fun wakeFromHere(targets: List<WakeTarget>, name: String): JSONObject? = null
+    override suspend fun foundTitles(title: String?, shown: Boolean?): fr.leslignesclaires.kybernow.core.Reply<fr.leslignesclaires.kybernow.core.TitlesSettings> {
+        if (mute) { if (title != null) asked += "TITRE $title $shown"; return fr.leslignesclaires.kybernow.core.Reply.Failed(0, "") }
+        if (title != null) { asked += "TITRE $title $shown"; refuseTitle?.let { return fr.leslignesclaires.kybernow.core.Reply.Failed(-403, it) }; titles = titles.map { if (it.id == title) it.copy(shown = shown!!) else it } }
+        return fr.leslignesclaires.kybernow.core.Reply.Ok(fr.leslignesclaires.kybernow.core.TitlesSettings(true, "none", titles.count { it.shown }, titles, listOf("Un disque externe manque.")))
+    }
+    override suspend fun starTitle(computer: String, title: String, on: Boolean): fr.leslignesclaires.kybernow.core.Reply<fr.leslignesclaires.kybernow.core.TitlesSettings> {
+        asked += "FAVORI $computer $title $on"; titles = titles.map { if (it.id == title) it.copy(favourite = on) else it }
+        return foundTitles()
+    }
+    var refuseTitle: String? = null
+    /** L'ordinateur ne répond plus du tout. */
+    var mute = false
+    var titles = (1..6).map { title("s$it", "Jeu $it", "steam", "Steam") } + title("a1", "Notes", "app", "")
+    private fun title(id: String, name: String, source: String, text: String) = fr.leslignesclaires.kybernow.core.HomeTitle(id, name, source != "app", source, text, null, null, name.take(1), 0xFF4A3FA8.toInt(), 0xFF231C5E.toInt(), false, true, "")
     override fun close() {}
 }
 
@@ -149,6 +164,80 @@ class ComputerSettingsTest {
     private fun key(k: Key) { rule.onNode(isFocused()).performKeyInput { pressKey(k) }; rule.waitForIdle() }
     /** À la télé : descend jusqu'à la ligne [name]. */
     private fun aim(name: String) { repeat(20) { if (rule.onAllNodes(isFocused() and hasContentDescription(name, substring = true)).fetchSemanticsNodes().isNotEmpty()) return; key(Key.DirectionDown) }; rule.onNode(hasContentDescription(name, substring = true)).assertIsFocused() }
+
+    /** L'app du début de session : la fermer à la fin, ne rien ouvrir en profil Bureau ; l'autre choix ne change pas. */
+    @Test
+    fun l_app_du_debut_se_ferme_ou_non_a_la_fin() {
+        far.devices = JSONArray("""[{"id":"tel","name":"Téléphone de Sam","launch":null},{"id":"tele","name":"Télé du salon","launch":{"kind":"steam","target":"","name":"Steam Big Picture","close_at_end":true,"can_close":true,"skip_desktop":true}}]""")
+        show(FormFactor.PHONE, start = "apps")
+        rule.onNodeWithText("Ne rien ouvrir en profil Bureau").assertExists()
+        rule.onNodeWithText("Fermer l’app à la fin").performScrollTo().performClick()
+        rule.waitForIdle()
+        val sent = far.asked.single { it.startsWith("PUT") }
+        assertTrue(sent, sent.startsWith("PUT apps/devices/tele ") && "\"close_at_end\":false" in sent && "\"skip_desktop\":true" in sent && "\"kind\":\"steam\"" in sent)
+    }
+
+    /** « Laisser les invités parler » ne vaut que pour un partage en cours. */
+    @Test
+    fun les_invites_parlent_pendant_un_partage_seulement() {
+        far.all.put("share", JSONObject("""{"enabled":true,"open":false,"guests_speak":false}"""))
+        show(FormFactor.PHONE, start = "invites")
+        rule.onNodeWithText("Laisser les invités parler").performScrollTo().performClick()
+        assertTrue("${far.asked}", far.asked.none { it.startsWith("PUT") })
+        far.all.getJSONObject("share").put("open", true)
+        computer.load(); rule.waitForIdle()
+        rule.onNodeWithText("Laisser les invités parler").performClick()
+        rule.waitForIdle()
+        assertTrue("${far.asked}", far.asked.any { it.startsWith("PUT share") && "\"guests_speak\":true" in it })
+    }
+
+    /** L'ordinateur ne répond pas : le titre redevient ce qu'il était. */
+    @Test
+    fun un_titre_sans_reponse_revient() {
+        show(FormFactor.PHONE, start = "apps")
+        far.mute = true
+        rule.runOnUiThread { computer.showTitle("s1", false) }
+        rule.waitForIdle()
+        assertTrue("${far.asked}", "TITRE s1 false" in far.asked)
+        assertEquals(true, computer.titles!!.titles.first { it.id == "s1" }.shown)
+        assertEquals(7, computer.titles!!.titles.size)
+    }
+
+    /** Cinq cents titres, tous demandés : seuls ceux qui se voient sont composés. */
+    @Test
+    fun cinq_cents_titres_ne_se_composent_pas_tous() {
+        val one = far.titles.first()
+        far.titles = (1..500).map { one.copy(id = "s$it", name = "Jeu $it") }
+        show(FormFactor.PHONE, start = "apps")
+        rule.onNodeWithText("Voir les 500 titres").performScrollTo().performClick(); rule.waitForIdle()
+        val shown = rule.onAllNodes(hasText("Jeu ", substring = true)).fetchSemanticsNodes().size
+        assertTrue("$shown composés", shown in 6..40)
+        rule.onNodeWithText("500 sur l’accueil, 500 trouvés").assertExists()
+        rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToIndex(499); rule.waitForIdle()
+        rule.onNodeWithText("Jeu 500").assertExists()
+    }
+
+    /** « Titres trouvés » : filtrer, tout voir, cacher de l'accueil, mettre en favori ; un refus remet la ligne et se dit. */
+    @Test
+    fun les_titres_trouves_se_filtrent_se_cachent_et_se_gardent() {
+        show(FormFactor.PHONE, start = "apps")
+        rule.onNodeWithText("Un disque externe manque.").assertExists()
+        rule.onNodeWithText("Jeu 6").assertDoesNotExist()
+        rule.onNodeWithText("Voir les 7 titres").performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Jeu 6").assertExists()
+        rule.onNode(hasContentDescription("Apps, 1")).performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Jeu 1").assertDoesNotExist()
+        rule.onNode((hasContentDescription("Montrer sur l’accueil", substring = true) and hasContentDescription("Notes", substring = true))).performScrollTo().performClick(); rule.waitForIdle()
+        assertTrue("${far.asked}", "TITRE a1 false" in far.asked)
+        rule.onNodeWithText("App · Caché de l’accueil").assertExists()
+        rule.onNodeWithText("6 sur l’accueil, 7 trouvés").assertExists()
+        rule.onNode((hasContentDescription("Favori", substring = true) and hasContentDescription("Notes", substring = true))).performClick(); rule.waitForIdle()
+        assertTrue("${far.asked}", "FAVORI a a1 true" in far.asked)
+        far.refuseTitle = "Ce droit a été retiré."
+        rule.onNode((hasContentDescription("Montrer sur l’accueil", substring = true) and hasContentDescription("Notes", substring = true))).performClick(); rule.waitForIdle()
+        assertEquals("Ce droit a été retiré.", computer.error)
+        assertEquals(false, computer.titles!!.titles.last().shown)
+    }
 
     // 1
 

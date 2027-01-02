@@ -393,6 +393,7 @@ pub fn main() -> i32 {
         host_name,
         params,
         HostOptions {
+            as_display: false,
             vsync: args.vsync,
             hardware: args.hardware,
             fullscreen: !args.window,

@@ -351,6 +351,11 @@ pub fn set_home_window(hwnd: isize) {
     HOME_WINDOW.store(hwnd, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// L'accueil se voit : ni caché, ni réduit.
+pub fn home_seen() -> bool {
+    seen(HWND(HOME_WINDOW.load(std::sync::atomic::Ordering::Relaxed) as *mut _))
+}
+
 /// L'accueil est la fenêtre active, et il se voit : pas une session, ni une autre app.
 pub fn home_in_front() -> bool {
     let home = HWND(HOME_WINDOW.load(std::sync::atomic::Ordering::Relaxed) as *mut _);

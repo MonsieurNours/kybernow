@@ -1,21 +1,37 @@
 // L'attente d'un écran de plus (KyberKit/NearCore.swift), par les vrais chemins : l'appel `ask`, puis les nouvelles.
+import Combine
 import Foundation
 
 let station = Station.shared
 var failed = 0
 func check(_ ok: Bool, _ what: String) { print(ok ? "ok      \(what)" : "ÉCHEC   \(what)"); if !ok { failed += 1 } }
 
+/// L'horloge de l'attente : les 60 secondes passent quand l'essai le dit, jamais d'elles-mêmes.
+@MainActor enum Hand {
+    private static var waiting: [CheckedContinuation<Void, Never>] = []
+    static func take() { NearCenter.sleeps = { _ in await withCheckedContinuation { waiting.append($0) } } }
+    static func passes() { let all = waiting; waiting = []; all.forEach { $0.resume() } }
+}
+
+/// Des réglages en mémoire : rien ne s'écrit sur ce Mac.
+final class Kept: UserDefaults {
+    private var all: [String: Any] = [:]
+    override func string(forKey key: String) -> String? { all[key] as? String }
+    override func set(_ value: Any?, forKey key: String) { all[key] = value }
+}
+
 @MainActor final class Bench {
     let near: NearCenter
     var opened: [String] = []
     let pc = NearComputer(id: "a", name: "Atelier", fingerprint: "AA", console: ConsoleClient())
+    /// Un second ordinateur.
+    let salon = NearComputer(id: "b", name: "Salon", fingerprint: "BB", console: ConsoleClient())
 
     init() {
+        Hand.passes()
         station.reset()
         station.replies("open", ["near": "n1", "place": "left", "display": ["width": 1920, "height": 1080, "refresh": 60]])
-        let d = UserDefaults(suiteName: "essai.near")!
-        d.removePersistentDomain(forName: "essai.near")
-        near = NearCenter(defaults: d)
+        near = NearCenter(defaults: Kept())
         near.onOpen = { [weak self] in self?.opened.append($0.id) }
         start()
     }
@@ -25,7 +41,17 @@ func check(_ ok: Bool, _ what: String) { print(ok ? "ok      \(what)" : "ÉCHEC 
         return ok()
     }
     /// Le temps que tout ce qui est parti soit arrivé.
-    func rest() async { try? await Task.sleep(for: .milliseconds(80)) }
+    /// Chaque appel passe par la file de son ordinateur, puis par le fil principal : on y passe derrière lui.
+    /// Une réponse retenue bloque sa file : là seulement, un instant d'attente.
+    func rest() async {
+        if station.holds { try? await Task.sleep(for: .milliseconds(80)); return }
+        for _ in 0 ..< 8 {
+            for c in [pc.console, salon.console] { _ = try? await c.call { _ in 0 } }
+            await withCheckedContinuation { c in DispatchQueue.main.async { c.resume() } }
+        }
+    }
+    /// Le délai est passé.
+    func sixty() async { Hand.passes(); await rest() }
     func says(_ news: [String: Any]?) async { station.says("a", news); await rest() }
     /// La télé se propose pendant la session d'un iPad : il doit répondre.
     func waits() async {
@@ -125,14 +151,68 @@ func count(_ call: String) -> Int { station.heard.filter { $0 == call }.count }
     await b.says(["asked": [mine("q1", "accepted", ticket: "t1")]])
     check(b.opened == ["n1"], "l'ordinateur revient : l'écran s'ouvre")
 
-    NearCenter.patience = .milliseconds(150)
     b = Bench()
     await b.waits()
-    try? await Task.sleep(for: .milliseconds(250))
+    await b.says(nil)
+    check(b.near.opening == "a", "l'ordinateur se tait un instant : l'attente continue jusqu'à son délai")
+    b = Bench()
+    await b.waits()
+    await b.sixty()
     check(b.near.opening == "a" && b.near.problem == nil, "l'ordinateur parle encore : l'attente continue")
     await b.says(nil)
     check(b.near.opening == nil && b.near.problem == "expired Atelier" && count("stop q1") == 1, "il se tait : l'attente s'arrête, et le dit")
-    NearCenter.patience = .seconds(60)
+
+    b = Bench()
+    await b.waits()
+    await b.says(nil)
+    await b.says(["asked": []])
+    check(b.near.opening == "a" && b.near.problem == nil, "l'ordinateur redémarre : l'attente continue jusqu'à son délai")
+    await b.sixty()
+    check(b.near.opening == nil && b.near.problem == "expired Atelier", "redémarré, il a oublié la demande : l'attente s'arrête, et le dit")
+    b = Bench()
+    await b.waits()
+    await b.sixty()
+    await b.says(["asked": []])
+    check(b.near.opening == nil && b.near.problem == "expired Atelier", "pareil s'il l'oublie après le délai")
+
+    // Deux ordinateurs ; « Salon » a un accord gardé.
+    func two() async {
+        b = Bench()
+        b.start([b.pc, b.salon])
+        station.replies("answer", mine("r0", "ended", end: "stopped"))
+        station.says("b", asks("r0")); await b.rest()
+        b.near.answer(.always, for: "r0"); await b.rest()
+        b.near.problem = nil
+        await b.waits()
+        station.replies("answer", mine("r1", "accepted", ticket: "t9"))
+        station.says("b", asks("r1")); await b.rest()
+    }
+    await two()
+    check(b.near.opening == "a" && count("stop q1") == 0 && count("answer r1") == 0, "un accord gardé d'un autre ordinateur ne coupe pas l'écran attendu")
+    await b.says(["asked": [mine("q1", "accepted", ticket: "t1")]])
+    check(b.opened == ["n1"] && count("open t1") == 1 && count("answer r1") == 0, "l'écran attendu s'ouvre, l'autre n'aura pas l'appareil")
+    station.says("b", asks("r1")); await b.rest()
+    check(count("answer r1") == 0 && b.near.opening == nil && b.opened == ["n1"], "il redit sa demande : rien ne part")
+    station.says("b", asks("r2")); await b.rest()
+    check(count("answer r2") == 0 && b.near.opening == nil, "une nouvelle demande pendant l'écran non plus")
+    await two()
+    await b.says(["asked": [mine("q1", "accepted", ticket: "t1")]])
+    await b.says(["receiving": []])
+    station.says("b", asks("r1")); await b.rest()
+    check(count("answer r1") == 0 && b.near.opening == nil, "l'écran fini, la vieille demande n'ouvre rien")
+    await two()
+    b.near.abandon()
+    await b.rest()
+    check(count("stop q1") == 1 && count("answer r1") == 1 && count("open t9") == 1, "annulé, c'est au tour de l'autre ordinateur")
+    await two()
+    b.near.abandon(all: true)
+    await b.rest()
+    check(b.near.opening == nil && count("answer r1") == 0, "l'appareil s'endort : personne ne passe")
+    await two()
+    station.says("b", [:]); await b.rest()
+    b.near.abandon()
+    await b.rest()
+    check(b.near.opening == nil && count("answer r1") == 0, "l'autre ordinateur a renoncé entre-temps : rien ne s'ouvre")
 
     b = Bench()
     station.hold("answer", true)
@@ -164,6 +244,90 @@ func count(_ call: String) -> Int { station.heard.filter { $0 == call }.count }
     b = Bench()
     await b.says(["asked": [mine("s1", "accepted", ticket: "t1", what: "bring")]])
     check(b.opened == ["n1"] && count("stop s1") == 0, "« Reprendre ici » accepté là-bas s'ouvre seul")
+    check(b.near.opening == nil, "et ne se fait pas passer pour un écran qui se prépare")
+
+    // La même, du bouton jusqu'à l'image : elle n'est pas un écran que l'on prépare, et rien ne l'arrête.
+    b = Bench()
+    var asked = mine("s1", "waiting", what: "bring")
+    (asked["to"], asked["to_name"]) = ("", "")
+    station.replies("ask", asked)
+    station.replies("open", ["near": "n1", "what": "bring", "display": ["width": 1920, "height": 1080, "refresh": 60]])
+    b.near.bring("a")
+    await b.rest()
+    check(b.near.opening == nil && count("ask") == 1, "« Reprendre ici » ne montre pas un écran qui se prépare")
+    await b.says(["asked": [asked]])
+    for _ in 0 ..< 2 { await b.says(["asked": [mine("s1", "accepted", ticket: "t1", what: "bring")]]) }
+    await b.sixty()
+    check(b.opened == ["n1"] && count("open t1") == 1 && !station.heard.contains { $0.hasPrefix("stop") }, "elle s'ouvre, et rien ne l'arrête : \(station.heard)")
+
+    // Refusée avant la première nouvelle : cela se dit quand même, une fois.
+    b = Bench()
+    var ends: [String] = []
+    b.near.onEnding = { _, text in ends.append(text) }
+    station.replies("ask", asked)
+    b.near.bring("a")
+    await b.rest()
+    for _ in 0 ..< 2 { await b.says(["asked": [mine("s1", "ended", end: "refused", what: "bring")]]) }
+    check(ends.count == 1, "un refus très rapide se dit, une fois : \(ends)")
+
+    // Déjà acceptée là-bas : le jeton vient avec la réponse.
+    b = Bench()
+    station.replies("ask", mine("s1", "accepted", ticket: "t1", what: "bring"))
+    b.near.bring("a")
+    await b.rest()
+    check(b.opened == ["n1"] && !station.heard.contains { $0.hasPrefix("stop") }, "accord gardé : elle s'ouvre tout de suite")
+
+    // L'app passe en arrière-plan pendant l'ouverture : rien ne s'ouvre, et l'ordinateur le sait.
+    b = Bench()
+    station.hold("open", true)
+    station.replies("ask", mine("s1", "accepted", ticket: "t1", what: "bring"))
+    b.near.bring("a")
+    await b.rest()
+    b.near.leave()
+    station.hold("open", false)
+    await b.rest()
+    check(b.opened.isEmpty && count("stop n1") == 1, "partie pendant l'ouverture : rien ne s'ouvre")
+
+    // Partie plus tôt, avant même la réponse de l'ordinateur : pareil, et la demande est rendue.
+    b = Bench()
+    station.hold("ask", true)
+    station.replies("ask", mine("s1", "accepted", ticket: "t1", what: "bring"))
+    b.near.bring("a")
+    await b.rest()
+    b.near.leave()
+    station.hold("ask", false)
+    await b.rest()
+    check(b.opened.isEmpty && count("open t1") == 0 && count("stop s1") == 1, "partie avant la réponse : rien ne s'ouvre non plus")
+
+    // La page du départ relit l'état à chaque changement. Plus aucun ordinateur : elle le fait une fois, pas sans fin.
+    b = Bench()
+    await b.says(["session": ["id": "k", "name": "iPad"]])
+    check(b.near.sessions["a"] != nil, "un autre appareil est en session")
+    var reads = 0
+    let page = b.near.sessionChanges.receive(on: DispatchQueue.main).sink { [near = b.near] _ in
+        reads += 1
+        if reads < 20 { DispatchQueue.main.async { MainActor.assumeIsolated { near.stop() } } }
+    }
+    b.near.stop()
+    for _ in 0 ..< 5 { await b.rest() }
+    page.cancel()
+    check(reads == 1, "la page du départ ne tourne pas en rond : \(reads)")
+
+    // Une session qui arrive pendant qu'un écran se prépare : elle prend la place, et l'écran est rendu.
+    b = Bench()
+    await b.waits()
+    await b.says(["asked": [mine("q1", "waiting"), mine("s1", "accepted", ticket: "t2", what: "bring")]])
+    check(b.opened == ["n1"] && b.near.opening == nil && count("stop q1") == 1, "la session passe devant l'écran attendu")
+
+    // Son image ne se lit pas ici : rien ne s'ouvre, l'ordinateur le sait, et la personne aussi.
+    b = Bench()
+    var said: [String] = []
+    b.near.onEnding = { _, text in said.append(text) }
+    var far = mine("s1", "accepted", ticket: "t1", what: "bring")
+    far["image"] = ["codec": "av1", "yuv444": false, "hdr": false]
+    for _ in 0 ..< 2 { await b.says(["asked": [far]]) }
+    await b.says(["asked": [mine("s1", "ended", end: "format", what: "bring")]])
+    check(b.opened.isEmpty && count("open t1") == 0 && count("unreadable s1") == 1 && said.count == 1, "un format illisible ne s'ouvre pas, et se dit une fois : \(said)")
 
     b = Bench()
     station.replies("answer", mine("r1", "ended", end: "stopped"))
@@ -185,6 +349,7 @@ func count(_ call: String) -> Int { station.heard.filter { $0 == call }.count }
     check(b.near.accepted.isEmpty, "l'ordinateur retiré de l'app emporte ses accords")
 }
 
+Hand.take()
 await all()
 print(failed == 0 ? "Tout est bon." : "\(failed) échec(s)")
 exit(failed == 0 ? 0 : 1)

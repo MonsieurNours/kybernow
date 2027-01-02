@@ -72,6 +72,11 @@ fn traces() -> &'static Value {
     T.get_or_init(|| serde_json::from_str(include_str!("../../../../brand/v3/source/traces.json")).unwrap())
 }
 
+/// Pourquoi « Agrandir l'image » est grisé quand elle est en HDR ; « Netteté » n'a alors plus d'objet.
+pub fn stretched() -> String {
+    crate::i18n::core_text("upscale.hdr", &[])
+}
+
 /// Un pictogramme de la charte.
 pub fn picto(name: &str) -> Html {
     picto_c(name, "")

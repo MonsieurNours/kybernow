@@ -14,11 +14,14 @@ await p.d('Runtime.enable')
 p.sur('Runtime.exceptionThrown', (e) => cassees.push(e.exceptionDetails.exception?.description ?? e.exceptionDetails.text))
 const pause = (ms) => new Promise((r) => setTimeout(r, ms))
 await p.d('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false })
+const PC = `{ id: 'a', name: 'Atelier', host: '10.0.0.2', port: 9443, user: 'u', fingerprint: 'sha256:aa', fingerprint_short: 'AA', address: '10.0.0.2', relay_label: '', os: 'Ubuntu', gpu: null, settings: { profile: 'jeu', custom: null }, last: null, wake: [], online: true, info: null, preview: null, preview_source: null }`
 // Le pont avec l'app : `rep[commande]` répond ; `appels` garde ce qui est parti.
 await p.d('Page.addScriptToEvaluateOnNewDocument', {
-  source: `window.rep = { common_values: { manual_mbps: { min: 5, step: 5, max: 500, max_pyrowave: 2500, lg_tv_max: 100 }, max_sessions: 4, max_guests: 3, default_relay: 'share.kybernow.app', address_example: '192.168.1.24', admin_port: 31544 } }; window.appels = []; window.dit = [];
+  source: `window.rep = { common_values: { manual_mbps: { min: 5, step: 5, max: 500, max_pyrowave: 2500, lg_tv_max: 100 }, max_sessions: 4, max_guests: 3, default_relay: 'share.kybernow.app', address_example: '192.168.1.24', admin_port: 31544 }, share_defaults: { name: '', quality: 'auto' }, lend_friends: [], accounts: [], account_list: [], ps_state: { accounts: [], consoles: [], found: [], searched: true } }; window.appels = []; window.dit = [];
+    if (location.pathname === '/') Object.assign(rep, { snapshot: { computers: [${PC}], discovered: [], this_pc: null, version: '0', sessions: [] }, near_state: { ask: null, computers: ['a'], waits: null }, app_info: { update: null, battery: 'alleger', interface_sounds: false, lang: 'fr' }, welcome_state: { show: false, card: null, relay: 'x' } });
+    window.ecoutes = {}; window.nouvelle = (n, payload) => { for (const f of ecoutes[n] ?? []) f({ payload }) };
     window.plus_tard = () => { let ok; const p = new Promise((r) => (ok = r)); p.ok = ok; return p };
-    window.__TAURI__ = { core: { invoke: async (c, a) => { appels.push(c); const r = rep[c]; return (typeof r === 'function' ? await r(a) : r) ?? null } }, event: { listen: async () => () => {} }, window: { getCurrentWindow: () => ({ minimize() {}, toggleMaximize() {}, close() {} }) } };`,
+    window.__TAURI__ = { core: { invoke: async (c, a) => { appels.push(c); const r = rep[c]; return (typeof r === 'function' ? await r(a) : r) ?? null } }, event: { listen: async (n, f) => { (window.ecoutes[n] ??= []).push(f); return () => {} } }, window: { getCurrentWindow: () => ({ minimize() {}, toggleMaximize() {}, close() {} }) } };`,
 })
 const neuve = async () => {
   await p.va(serveur.url + 'essais.html?lang=fr')
@@ -53,6 +56,17 @@ const css = (sel, prop) => p.js(`getComputedStyle(document.querySelector(${JSON.
 
 const CONSOLE = `{ host_id: '1', name: 'PS5', target: 'ps5', address: '', model: 'PS5' }`
 const PS = `{ accounts: [], consoles: [], found: [], searched: true }`
+// L'essai tient l'horloge des demi-secondes : une machine lente n'y change rien.
+const fige = () => p.js(`(() => { const t = performance.now(); window.avance = 0; performance.now = () => t + avance })()`)
+const passe = (ms) => p.js(`avance += ${ms}`)
+// La vraie page de l'accueil, avec un ordinateur en ligne qui sait se servir de ce PC.
+const accueil = async () => {
+  await p.va(serveur.url + '?lang=fr')
+  await p.js(`window.demande = (id, name = 'Salon', waits = null) => nouvelle('near', { ask: { id, computer: 'b', name, screen: true, place: 'right', title: name + ' veut utiliser cet écran', text: 'x', origin: 'y', until: Date.now() + 60000, adds: false, never: 'Ne plus demander' }, computers: ['a'], waits, rank: waits ? 1 : 0 }); 0`)
+  assert.ok(await attends(`document.querySelector('.ui h1, .ui h2')`), 'l’accueil')
+  await pause(1500)
+  await p.js(`rep.take_action = { kind: 'add' }`)
+}
 const essais = {
   'Sony : rouvrir la page garde la connexion en cours': async () => {
     await p.js(`window.premiere = plus_tard(); let n = 0; rep.ps_login = () => (n++ ? null : premiere); essai.pose('Pair', { target: ${CONSOLE}, ps: ${PS}, onclose() {}, onaccount() {}, onpaired() {}, onplay() {} }); 0`)
@@ -437,6 +451,118 @@ const essais = {
     assert.match(await texte(), /Atelier vous montre ses jeux et ses apps\./)
     assert.match(await texte(), /Tout voir/)
   },
+  'Recherche : l’ordinateur d’un ami, les titres fermés, les réglages absents, une Entrée tapée aussitôt': async () => {
+    await p.js(`window.faits = []
+      const titre = (id, name) => ({ id, name, game: true, source: 'steam', source_text: 'Steam', image: null, favourite: false, when: '', drawn: { initials: 'T', tint: 0, from: '#4A3FA8', to: '#231C5E' } })
+      const vue = (can_launch, ...titles) => ({ shelf: 'ready', heading: '', can_launch, resume: null, note: null, sources: [], titles })
+      rep.mic_settings = { devices: [], device: null, voice: false }
+      rep.share_watch_words = { action: 'Regarder', title: '' }
+      rep.titles_view = ({ id }) => ({ libre: vue(true, titre('1', 'Valrouge')), prete: vue(true, titre('2', 'Brumes')), invite: vue(false, titre('3', 'Cendrelune')) })[id] ?? null
+      window.ordi = (id, name, plus = {}) => ({ id, name, os: 'Windows 11', online: true, info: null, wake: [], settings: {}, lend: null, ...plus })
+      window.liste = [ordi('libre', 'Atelier'), ordi('prete', 'Salon', { lend: { name: 'Sam', state: 'lent' } }), ordi('invite', 'Grenier'), ordi('vu', 'Bureau', { account: { rights: ['view'] } }), ordi('mac', 'Studio', { os: 'macOS 26' }), ordi('dort', 'Cave', { online: false })]
+      window.recherche = essai.pose('Palette', { open: false, computers: liste, friends: [{ id: 'a', owner: 'Camille', computer: 'TOUR-BLEUE', login: 'x', state: 'free', slot: null }, { id: 'b', owner: 'Nadia', computer: 'PC-NADIA', login: 'x', state: 'lent', slot: null }], sessions: [], selected: liste[0], consoles: [], listOf: () => 'Chez vous', consoleState: () => '', from: () => null, onclose() {}, onpick: (c) => faits.push([c.do, c.id ?? c.at, c.act ?? c.borrow ?? ''].join(' ')) })
+      recherche.open = true; 0`)
+    assert.ok(await attends(`document.querySelector('.palette [role=option]')`))
+    const tape = async (q, attente = 620) => (await p.js(`{ const i = document.querySelector('.palette input'); i.value = ${JSON.stringify(q)}; i.dispatchEvent(new Event('input', { bubbles: true })); window.faits.length = 0 }`), await pause(attente))
+    const lignes = () => p.js(`[...document.querySelectorAll('.palette [role=option]')].map((o) => [...o.querySelectorAll('b, small, .v')].map((x) => x.textContent.replace('↵', '')).join(' | ')).join('\\n')`)
+    const entree = async () => (await p.js(`document.querySelector('.palette input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); faits.join()`))
+
+    // L'ordinateur d'un ami : par son propriétaire ou par la machine, avec les droits de sa tuile.
+    for (const q of ['camille', 'tour-bl']) {
+      await tape(q)
+      assert.match(await lignes(), /^Ordinateur de Camille \| [^|]+ \| Emprunter/, q)
+      assert.equal(await entree(), 'friend a true')
+    }
+    await tape('nadia')
+    assert.match(await lignes(), /^Ordinateur de Nadia \| [^|]+ \| Ouvrir/)
+    assert.equal(await entree(), 'friend b false', 'prêté à quelqu’un d’autre : il se montre')
+
+    // Un titre fermé se voit avec sa raison, sans s'ouvrir, et la raison se lit à voix haute.
+    await tape('brumes')
+    assert.equal(await lignes(), 'Brumes | Salon · Reprenez l’ordinateur pour ouvrir un titre.')
+    assert.equal(await entree(), '')
+    assert.equal(await p.js(`document.querySelector('.palette [role=option]').click(); faits.join()`), '')
+    assert.equal(await p.js(`document.querySelector('.palette [role=option]').ariaDisabled`), 'true')
+    assert.match(await p.js(`document.querySelector('.palette [role=status]').textContent`), /Reprenez l’ordinateur/)
+    // Passer à une autre ligne tait la raison de la précédente.
+    await tape('e')
+    await p.js(`recherche.computers = liste.filter((c) => c.id === 'prete' || c.id === 'invite'); 0`)
+    await tape('re')
+    const dit = () => p.js(`document.querySelector('.palette [role=status]').textContent`)
+    const fermes = await p.js(`[...document.querySelectorAll('.palette [role=option]')].map((o) => o.ariaDisabled === 'true')`)
+    const i = fermes.indexOf(true)
+    assert.ok(i >= 0 && fermes.length > 1)
+    for (let n = 0; n < i; n++) await p.js(`document.querySelector('.palette input').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })); 0`)
+    await entree()
+    await pause(50)
+    assert.match(await dit(), /titre|apps/)
+    await p.js(`document.querySelector('.palette input').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })); 0`)
+    await pause(50)
+    assert.match(await dit(), /résultat|réponse/)
+    await p.js(`recherche.computers = liste; 0`)
+    await tape('cendre')
+    assert.equal(await lignes(), 'Cendrelune | Grenier vous montre ses jeux et ses apps.')
+    assert.equal(await entree(), '')
+    await tape('valrouge')
+    assert.match(await lignes(), /^Valrouge \| Atelier · Steam \| /)
+    assert.equal(await entree(), 'title libre ')
+
+    // Un ordinateur : ce que fait le bouton de sa page.
+    for (const [q, fait] of [['atelier', 'connect'], ['salon', 'see'], ['bureau', 'watch'], ['cave', 'wake']]) {
+      await tape(q)
+      assert.match(await entree(), new RegExp(`^computer \\S+ ${fait}$`), q)
+    }
+    await p.js(`recherche.sessions = ['libre']; 0`)
+    await tape('atelier')
+    assert.equal(await entree(), 'computer libre show')
+
+    // Les réglages que l'ordinateur choisi n'a pas : la même règle que sa page.
+    const libelle = (r) => p.js(`essai.reglage(${JSON.stringify(r)})`)
+    const trouve = async (r) => (await tape(await libelle(r)), (await lignes()).split('\n').some((l) => l.startsWith(`${NOMS[r]} | `) && /\| (Atelier|Studio|Cave) · /.test(l)))
+    const NOMS = {}
+    for (const r of ['inactif', 'canal', 'relance', 'gamma', 'cmd', 'micro', 'demarrer', 'eveille', 'enreg', 'codec']) NOMS[r] = await libelle(r)
+    assert.deepEqual([await trouve('codec'), await trouve('gamma'), await trouve('cmd'), await trouve('micro'), await trouve('demarrer'), await trouve('enreg')], [true, true, false, false, true, true])
+    await p.js(`recherche.selected = liste[4]; 0`)
+    assert.deepEqual([await trouve('gamma'), await trouve('cmd')], [false, true], 'un Mac')
+    // Sa Station a répondu : ce qu'elle ne connaît pas ne se propose plus.
+    assert.deepEqual([await trouve('inactif'), await trouve('canal'), await trouve('relance')], [true, true, true], 'pas encore lu')
+    // Éteint, il ne dit rien de ses droits : ce que l'on savait reste.
+    await p.js(`rep.computer_rights = { kind: '', text: '', restart: false, update: false, startup_off: '' }; void new essai.StationSettings('dort').read(); recherche.selected = liste[5]; recherche.open = false; 0`)
+    await pause(400)
+    await p.js(`recherche.open = true; 0`)
+    assert.ok(await attends(`document.querySelector('.palette [role=option]')`))
+    assert.ok(await trouve('relance'), 'éteint')
+    await p.js(`rep.computer_rights = { kind: 'not_trusted', text: '', restart: false, update: false, startup_off: '' }; const s = new essai.StationSettings('dort'); s.keep({ awake: { session: true } }); void s.read(); recherche.selected = liste[5]; recherche.open = false; 0`)
+    await pause(400)
+    await p.js(`recherche.open = true; 0`)
+    assert.ok(await attends(`document.querySelector('.palette [role=option]')`))
+    assert.deepEqual([await trouve('eveille'), await trouve('demarrer'), await trouve('enreg'), await trouve('codec')], [true, false, false, true])
+    assert.deepEqual([await trouve('inactif'), await trouve('canal'), await trouve('relance')], [false, false, false])
+
+    // Entrée dans la demi-seconde : elle attend, puis ouvre ; d'autres lettres l'annulent.
+    await tape('nadia', 30)
+    assert.equal(await entree(), '')
+    await pause(700)
+    assert.equal(await p.js('faits.join()'), 'friend b false')
+    await tape('camille', 30)
+    await entree()
+    await tape('camill', 700)
+    assert.equal(await p.js('faits.join()'), '')
+    // L'action de la ligne change pendant l'attente : l'Entrée est annulée, et la demi-seconde repart, à la souris aussi.
+    const etat = (s) => p.js(`recherche.friends = recherche.friends.map((f) => (f.id === 'a' ? { ...f, state: '${s}' } : f)); 0`)
+    await tape('nadia')
+    await tape('camille', 30)
+    await entree()
+    await etat('busy')
+    await pause(700)
+    assert.equal(await p.js('faits.join()'), '', 'l’ordinateur est occupé entre-temps : rien ne se demande')
+    assert.match(await lignes(), /\| Demander à Camille$/)
+    await etat('free')
+    assert.equal(await p.js(`(async () => { await new Promise((ok) => setTimeout(ok, 50)); document.querySelector('.palette [role=option]').click(); return faits.join() })()`), '')
+    await pause(600)
+    assert.equal(await entree(), 'friend a true', 'puis elle répond de nouveau')
+    await p.js('essai.retire(); 0')
+  },
   'Prêt rendu : les titres reviennent tout de suite, sous le message': async () => {
     await p.js(`window.ouverts = []
       rep.titles_view = { shelf: 'ready', heading: 'Jeux', can_launch: true, resume: null, note: null, sources: [], titles: [1, 2].map((n) => ({ id: 't' + n, name: 'Titre ' + n, game: true, source: 'steam', source_text: 'Steam', image: null, favourite: false, when: '', drawn: { initials: 'T' + n, tint: 0, from: '#4A3FA8', to: '#231C5E' } })) }
@@ -459,6 +585,187 @@ const essais = {
     await pause(600)
     if (process.env.PHOTO) writeFileSync(process.env.PHOTO, Buffer.from((await p.d('Page.captureScreenshot', { format: 'png' })).data, 'base64'))
     assert.equal(await clic(), 't1')
+  },
+
+  'Écran en plus : un appui déjà parti ne répond pas, et une seule réponse part': async () => {
+    await fige()
+    await p.js(`window.dites = []; window.demande = essai.pose('NearAsk', { ask: { id: '1', computer: 'a', name: 'Atelier', screen: true, place: 'left', title: 'Atelier veut utiliser cet écran', text: 'À gauche des siens.', origin: 'Demande faite sur l’ordinateur.', until: Date.now() + 60000, adds: false, never: 'Ne plus demander' }, gone: false, onanswer: (x) => dites.push(x), onexpire: () => dites.push('expirée'), onclose: () => dites.push('fermée') }); 0`)
+    assert.ok(await attends(`document.querySelector('.near-ask .acts button')`))
+    await passe(499)
+    await p.js(`document.querySelector('.near-ask .acts button').click()`)
+    assert.equal(await p.js('dites.join()'), '', 'trop tôt')
+    assert.match(await texte(), /Sans réponse, la demande est refusée dans (60|59)\ss\./)
+    await passe(1)
+    await p.js(`for (const b of document.querySelectorAll('.near-ask .acts button')) b.click()`)
+    await pause(600)
+    assert.equal(await p.js('dites.join()'), 'once,fermée')
+  },
+  'Écran en plus : Échap refuse, et une demande retirée part sans réponse': async () => {
+    const pose = () => p.js(`window.dites = []; window.demande = essai.pose('NearAsk', { ask: { id: '1', computer: 'a', name: 'Atelier', screen: true, place: 'right', title: 'T', text: 'x', origin: 'y', until: Date.now() + 60000, adds: false, never: 'Ne plus demander' }, gone: false, onanswer: (x) => dites.push(x), onexpire: () => dites.push('expirée'), onclose: () => dites.push('fermée') }); 0`)
+    await pose()
+    await pause(700)
+    await p.js(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`)
+    await pause(600)
+    assert.equal(await p.js('dites.join()'), 'no,fermée')
+    await pose()
+    await pause(700)
+    await p.js('demande.gone = true')
+    await pause(600)
+    assert.equal(await p.js('dites.join()'), 'fermée')
+  },
+  'Se proposer comme écran : un ordinateur éteint ne se choisit pas, le côté se retient': async () => {
+    const pose = () => p.js(`window.choix = []; essai.pose('UseAsDisplay', { computers: [{ id: 'e', name: 'Grenier', tint: 'spectre', online: false }, { id: 'a', name: 'Atelier', tint: 'spectre', online: true }, { id: 'b', name: 'Salon', tint: 'glacier', online: true }], chosen: 'e', onpick: (id, place) => choix.push(id, place), onclose: () => {} }); 0`)
+    await p.js('localStorage.removeItem("kybernow.near.place")')
+    await pose()
+    await pause(500)
+    assert.equal(await p.js(`document.querySelector('.near-offer [aria-checked=true]').dataset.id`), 'a')
+    await p.js(`document.querySelector('.near-offer [aria-checked=true]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }))`)
+    assert.equal(await p.js(`document.activeElement.dataset.id`), 'b', 'les flèches sautent l’ordinateur éteint')
+    await p.js(`document.querySelector('.near-offer .side [role=radio]').click()`)
+    await bouton('Ajouter cet écran')
+    assert.equal(await p.js('choix.join()'), 'b,left')
+    await pose()
+    await pause(500)
+    assert.equal(await p.js(`document.querySelector('.near-offer .side [role=radio]').ariaChecked`), 'true')
+  },
+  'Pendant qu’il est un écran : « Arrêter » s’efface, revient d’un geste et reste sous le pointeur': async () => {
+    await p.js(`window.places = []; window.dort = 0; window.fin = 0; window.barre = essai.pose('AsDisplay', { text: 'Écran de droite d’Atelier', stop: 'Arrêter', leaving: false, stirred: 0, onstop: () => fin++, onrect: (r) => places.push(r ? Math.round(r.top) : null), onidle: () => dort++ }); 0`)
+    await pause(600)
+    assert.equal(await p.js('places.at(-1)'), 22)
+    await pause(4600)
+    assert.deepEqual(await p.js('[places.at(-1), dort]'), [null, 1], 'plus rien au-dessus de l’image')
+    await fige()
+    await p.js('barre.stirred++')
+    await pause(60)
+    await passe(499)
+    await p.js(`document.querySelector('.as-display button').click()`)
+    assert.equal(await p.js('fin'), 0, 'un clic déjà parti n’arrête rien')
+    await pause(400)
+    await passe(2)
+    assert.equal(await p.js('places.at(-1)'), 22)
+    await p.js(`document.querySelector('.as-display').dispatchEvent(new PointerEvent('pointerenter'))`)
+    await pause(4800)
+    assert.equal(await p.js('dort'), 1, 'le pointeur est dessus')
+    await p.js(`document.querySelector('.as-display button').click(); barre.leaving = true`)
+    await pause(200)
+    assert.equal(await p.js('fin'), 1)
+    assert.ok(!(await p.js(`!!document.querySelector('.as-display button')`)), 'l’ordinateur y met fin : plus rien à arrêter')
+  },
+  'Accueil : une demande d’écran attend la fin d’une saisie, d’une question, et que l’on ait fini de se proposer': async () => {
+    await accueil()
+    const vue = `!!document.querySelector('.near-ask')`
+    // On tape l'adresse d'un ordinateur.
+    await p.js(`nouvelle('action-ready', null)`)
+    assert.ok(await attends(`[...document.querySelectorAll('button b')].find((b) => /Entrer une adresse/.test(b.textContent))`), 'page « Ajouter »')
+    await p.js(`[...document.querySelectorAll('button b')].find((b) => /Entrer une adresse/.test(b.textContent)).closest('button').click()`)
+    await tape('form input', '10.0.0')
+    await p.js(`document.querySelector('form input').focus(); demande('d1')`)
+    await pause(700)
+    assert.equal(await p.js(vue), false, 'par-dessus une saisie')
+    assert.equal(await p.js(`document.querySelector('form input').value`), '10.0.0')
+    await echap()
+    await fige()
+    await echap()
+    assert.ok(await attends(vue), 'la saisie finie, elle se montre')
+    // Sa demi-seconde compte à partir de là, pas de son arrivée ; et Entrée n'accorde jamais pour toujours.
+    const entree = () => p.js(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`)
+    await p.js(`window.reponses = []; rep.near_answer = (a) => void reponses.push([a.ask, a.answer]); 0`)
+    await passe(499)
+    await entree()
+    assert.deepEqual(await p.js('reponses'), [], 'trop tôt')
+    await passe(1)
+    await entree()
+    assert.deepEqual(await p.js('reponses'), [['d1', 'once']])
+    // On se propose : ni fermé, ni recouvert. Une autre demande prend la suite, une fois la place libre.
+    await p.js(`nouvelle('near', { ask: null, computers: ['a'], waits: null })`)
+    await pause(600)
+    assert.ok(await attends(`document.querySelector('.plus button')`))
+    await p.js(`document.querySelector('.plus button').click()`)
+    await pause(500)
+    await p.js(`[...document.querySelectorAll('.plus-menu [role=menuitem]')].at(-1).click()`)
+    assert.ok(await attends(`document.querySelector('.near-offer')`), 'se proposer')
+    await p.js(`demande('d2')`)
+    await pause(700)
+    assert.deepEqual(await p.js(`[${vue}, !!document.querySelector('.near-offer')]`), [false, true])
+    await p.js(`[...document.querySelectorAll('.near-offer .acts button')].at(-1).click()`)
+    assert.ok(await attends(vue))
+    // Retirée avant d'avoir pu se montrer : rien.
+    await p.js(`nouvelle('near', { ask: null, computers: ['a'], waits: null })`)
+    await pause(700)
+    assert.equal(await p.js(vue), false)
+  },
+  'Accueil : l’attente d’un écran se voit dès l’appui, et « Annuler » ne répond pas pendant une demi-seconde': async () => {
+    await accueil()
+    const annule = `[...document.querySelectorAll('.say button')].find((b) => b.textContent.trim() === 'Annuler')`
+    const partis = () => p.js(`appels.filter((x) => x === 'near_cancel').length`)
+    await fige()
+    await p.js(`nouvelle('near', { ask: null, computers: ['a'], waits: 'Atelier', rank: 1 })`)
+    assert.ok(await attends(annule))
+    assert.match(await p.js(`document.querySelector('.say').innerText`), /Atelier · Préparation de l’écran/)
+    await passe(499)
+    await p.js(`${annule}.click()`)
+    assert.equal(await partis(), 0, 'un clic déjà parti')
+    await passe(1)
+    await p.js(`demande('d3', 'Salon', 'Atelier')`)
+    await pause(500)
+    assert.equal(await p.js(`!!document.querySelector('.near-ask')`), false, 'une demande attend aussi la fin de l’attente')
+    await p.js(`${annule}.click()`)
+    assert.equal(await partis(), 1)
+    // Un autre prend la suite, sous le même « Annuler » : le second appui n'est pas pour lui. Le même ordinateur non plus.
+    let n = 1
+    for (const suivant of ['Salon', 'Salon']) {
+      await p.js(`nouvelle('near', { ask: null, computers: ['a'], waits: '${suivant}', rank: ${++n} })`)
+      await pause(100)
+      await p.js(`${annule}.click()`)
+      assert.equal(await partis(), n - 1, 'un double appui n’annule pas la suivante')
+      await passe(500)
+      await p.js(`${annule}.click()`)
+      assert.equal(await partis(), n)
+    }
+  },
+  'Accueil : ce qui échoue pour un ordinateur n’efface pas l’écran d’un autre, et une saisie se retrouve': async () => {
+    await accueil()
+    const etapes = `document.querySelector('.ui')?.innerText.includes('Préparation de l’écran')`
+    const ouvre = (ask) => p.js(`nouvelle('near-open', { id: 'near', ask: '${ask}', computer: 'a', name: 'Atelier', place: 'right' })`)
+    await p.js(`nouvelle('action-ready', null)`)
+    assert.ok(await attends(`[...document.querySelectorAll('button b')].find((b) => /Entrer une adresse/.test(b.textContent))`))
+    await p.js(`[...document.querySelectorAll('button b')].find((b) => /Entrer une adresse/.test(b.textContent)).closest('button').click()`)
+    await tape('form input', '10.0.0')
+    await ouvre('b1')
+    assert.ok(await attends(etapes), 'les étapes')
+    assert.equal(await p.js(`document.querySelector('form input').getClientRects().length`), 0, 'la page attend dessous')
+    await echap()
+    await ouvre('b1')
+    await p.js(`nouvelle('near-failed', { id: 'near', ask: 'a1', text: 'Atelier n’a pas pu être utilisé.' })`)
+    await pause(500)
+    assert.ok(await p.js(etapes), 'l’écran de l’autre continue')
+    assert.match(await texte(), /n’a pas pu être utilisé/, 'et cela se dit')
+    await p.js(`nouvelle('near-failed', { id: 'near', ask: 'b1', text: null })`)
+    assert.ok(await attends(`document.querySelector('form input')?.getClientRects().length`), 'la saisie revient')
+    assert.equal(await p.js(`document.querySelector('form input').value`), '10.0.0')
+  },
+  'Accueil : un écran accepté ne reste pas caché derrière les réglages où l’on tape': async () => {
+    await accueil()
+    await p.js(`rep.take_action = { kind: 'app', check: false }; nouvelle('action-ready', null)`)
+    const champ = `[...document.querySelectorAll('input')].find((i) => !['checkbox', 'radio', 'range'].includes(i.type) && i.getClientRects().length)`
+    assert.ok(await attends(champ), 'le champ de recherche des réglages')
+    await p.js(`${champ}.focus()`)
+    assert.ok(await p.js(`document.querySelector('.kn.away') !== null`))
+    await p.js(`window.champ = ${champ}; nouvelle('near-open', { id: 'near', ask: 'r', computer: 'a', name: 'Atelier', place: 'right' })`)
+    assert.ok(await attends(`document.querySelector('.ui')?.innerText.includes('Préparation de l’écran') && !document.querySelector('.kn.away')`), 'les étapes se voient')
+    assert.equal(await p.js('champ.getClientRects().length'), 0)
+    await p.js(`nouvelle('near-failed', { id: 'near', ask: 'r', text: null })`)
+    assert.ok(await attends('champ.isConnected && champ.getClientRects().length'), 'les réglages reviennent tels quels')
+    // Le champ disparaît avec le clavier : on ne saisit plus, une demande peut se montrer.
+    await p.js(`champ.focus(); champ.remove(); demande('d9')`)
+    assert.ok(await attends(`document.querySelector('.near-ask')`), 'le champ parti, elle se montre')
+  },
+  'La liaison se coupe pendant que « Arrêter » s’efface : sa place reste à la question': async () => {
+    await p.js(`window.places = []; window.dort = 0; essai.pose('AsDisplay', { text: 'Écran de droite d’Atelier', stop: 'Arrêter', leaving: false, stirred: 0, onstop() {}, onrect: (r) => places.push(r ? 'barre' : 'rien'), onidle: () => dort++ }); 0`)
+    await pause(4230)
+    await p.js(`essai.retire()`)
+    await pause(700)
+    assert.deepEqual(await p.js(`[places.at(-1), dort]`), ['barre', 0])
   },
 }
 

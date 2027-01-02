@@ -287,6 +287,16 @@ final class SessionController: NSObject, ObservableObject {
     /// « Ajouter un écran » a pris la place du panneau de l'ordinateur.
     @Published var addingDisplay = false
     @Published var addPlace = NearPlace.right
+    /// Le même panneau, pour « Continuer sur… ».
+    @Published var continuing = false
+    /// La session d'un autre appareil vient ici (docs/envoyer.md) ; puis c'est une session ordinaire.
+    var passage: NearOpened?
+    /// Elle continue sur cet appareil.
+    private(set) var moved: NearWho?
+    /// Partie, il ne reste que sa page : l'appareil peut de nouveau recevoir.
+    var hasLeft: Bool { if moved != nil, case .failed = phase { true } else { false } }
+    /// Elle n'est pas venue : pourquoi.
+    private var notPassed: String?
     @Published private(set) var withdrawing = false
     /// Une demande est partie d'ici : son échec se dit.
     @Published var asking = false
@@ -832,7 +842,14 @@ final class SessionController: NSObject, ObservableObject {
     func withdraw() {
         guard near != nil, !withdrawing else { return }
         withdrawing = true
+        holdInputs()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { [weak self] in self?.end() }
+    }
+
+    /// Un écran de plus : rien ne part avant sa première image, ni pendant qu'il se retire (NearRules.swift).
+    private func holdInputs() {
+        let holds = NearRules.holds(display: near != nil, shown: revealedAt != nil, leaving: withdrawing)
+        allViews.forEach { $0.holdsInputs = holds }
     }
 
     /// L'ordinateur a un écran de plus, ou n'en a plus (Near.swift) : le pointeur
@@ -1880,6 +1897,7 @@ final class SessionController: NSObject, ObservableObject {
             self.mouseHintShown = true
             self.showHint(.mouse, after: 0)
         }
+        view.holdsInputs = NearRules.holds(display: near != nil, shown: revealedAt != nil, leaving: withdrawing)
         viewGroup.add(view)
     }
 
@@ -2191,6 +2209,8 @@ final class SessionController: NSObject, ObservableObject {
     }
 
     func setBar(_ visible: Bool) {
+        // Un écran de l'ordinateur n'a pas de barre : un raccourci montre « Arrêter ».
+        if visible, near != nil { return stir() }
         cancelBarTimers()
         if !visible { closePanel(); leaveKeyMode() }
         if !visible, padMode {
@@ -2583,7 +2603,8 @@ final class SessionController: NSObject, ObservableObject {
         // Une session de plus : sa fenêtre, cadre et mode, règle du cœur.
         if !isFirst { extraWindow = SessionEngine.extraSessionWindow(request) }
         // Un invité n'a qu'un écran : celui de l'hôte, sans écran virtuel ni plan.
-        let plan = isVisitor ? nil : SessionEngine.sessionPlan(request, profile: settings.profile?.rawValue,
+        // Une session qui vient d'un autre appareil n'a que son écran principal.
+        let plan = isVisitor || passage != nil ? nil : SessionEngine.sessionPlan(request, profile: settings.profile?.rawValue,
                                                              virtualDisplay: settings.display != .physical, codec: settings.codec)
         let primary = plan != nil ? devices.screens.first : nil
         deviceScreens = devices.screens
@@ -2776,6 +2797,8 @@ final class SessionController: NSObject, ObservableObject {
         engine.onDirect = { [weak self] in self?.directPath = $0 }
         engine.onDirectNotice = { [weak self] in self?.showHint(.notice($0, self?.path.transport == .directAway ? .vite : .globe), after: 0, for: 4) }
         engine.onTitle = { [weak self] in self?.titleChanged($0) }
+        engine.onPassage = { [weak self] in if case let .failed(why) = $0 { self?.notPassed = why } }
+        engine.onMoved = { [weak self] in self?.moved = $0 }
         engine.onMicrophone = { [weak self] in self?.microphoneChanged($0) }
         engine.onHDR = { [weak self] screens in
             guard let self else { return }
@@ -2815,12 +2838,12 @@ final class SessionController: NSObject, ObservableObject {
                 audioChannels: settings.audio.channels, virtualDisplay: virtualDisplay, settings: engineSettings
             )
             params.clipboard = settings.clipboard
-            params.screens = request
+            params.screens = passage == nil ? request : nil
             // Hors de chez soi : le réseau d'abord, puis le relais si l'accès est actif.
             params.relay = host.sessionRelay
             // Un ordinateur d'un compte KyberNow : le compte et sa Station, sans compte Kyber.
             params.account = store.sessionAccount(for: host)
-            params.near = near
+            params.near = near ?? passage
         }
         // Par le relais, une fin faute de joindre l'ordinateur le dit avec son nom (l'ordinateur du partage pour un invité).
         params.computerName = host.name
@@ -2942,6 +2965,11 @@ final class SessionController: NSObject, ObservableObject {
             // La capsule de la connexion reste ; `ended` en dit la raison
             // (« La connexion a échoué »), comme sur Windows et Linux.
             if revealedAt == nil { break }
+            // Passée à un autre appareil : l'image rentre dans le bloc, et se reprend d'ici.
+            if let moved {
+                fail(Ecran.session("continueOn.theSessionContinuesOn", ["n": moved.name]))
+                return
+            }
             // Fermée faute d'activité : ni une panne, ni l'hôte.
             if let idleEnded, !isBorrower {
                 idleCleared()
@@ -4100,6 +4128,7 @@ final class SessionController: NSObject, ObservableObject {
     /// de la connexion s'efface en même temps.
     private func enter() {
         steps.picture()
+        holdInputs()
         stageLeaving = true
         phase = .streaming
         KyberLog.app.notice("départ : \(SurfacePainter.says(self.tracing), privacy: .public) (\(self.surfaces.map { OverlayLog.place($0.window) }.joined(separator: " ; "), privacy: .public))")
@@ -4170,7 +4199,7 @@ final class SessionController: NSObject, ObservableObject {
         inside = false
         steps.stop()
         // Une fin annoncée (inactivité, prêt repris, partage arrêté) n'est pas une panne.
-        let sound: UISound = revealedAt != nil && (idleEnded != nil || shareEndText != nil || lendEndText != nil) ? .back : .snag
+        let sound: UISound = revealedAt != nil && (moved != nil || idleEnded != nil || shareEndText != nil || lendEndText != nil) || notPassed != nil ? .back : .snag
         let waits = leavePicture(revealedAt == nil ? nil : window, holding: lastSeen) { [weak self] in
             guard let self, self.phase != .ending, self.phase != .ended else { return }
             self.scene.trouble(sound)
@@ -4178,6 +4207,14 @@ final class SessionController: NSObject, ObservableObject {
             if self.stageKind == .lend { self.scene.resume(.lend) }
         }
         defer { updateCompositing() }
+        if let moved {
+            problem = movedPage(moved, again: again, close: { [weak self] in self?.dismissFailure() }, home: home)
+            return
+        }
+        if let notPassed {
+            problem = .notPassed(name, why: notPassed, again: again, home: home)
+            return
+        }
         if let idleEnded, !isBorrower {
             problem = .ended(name, sentence: idleEnded.text, lead: nil, actions: (idleEnded.comeBack.map { [HomeAction(id: "back", title: $0, kind: .primary) { [weak self] in self?.comeBackIdle() }] } ?? []) + [home])
             return
@@ -4295,6 +4332,13 @@ final class SessionController: NSObject, ObservableObject {
         return scene.kind
     }
     #endif
+
+    /// L'appareil qui a la session ne répond plus, ou de nouveau : le bouton le suit.
+    func movedChanged() {
+        guard let moved, case .failed = phase, problem != nil else { return }
+        let alone = isFirst && AppModel.shared.sessions.all.allSatisfy { $0 === self }
+        problem = movedPage(moved, again: { [weak self] in self?.retry() }, close: { [weak self] in self?.dismissFailure() }, home: SessionProblem.backHome(alone) { [weak self] in self?.dismissFailure() })
+    }
 
     /// « Réessayer » : la même connexion, dans une nouvelle session.
     func retry() {

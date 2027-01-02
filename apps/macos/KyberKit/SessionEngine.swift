@@ -257,6 +257,8 @@ public final class SessionEngine: @unchecked Sendable {
         /// Cet appareil est devenu un écran de l'ordinateur
         /// (docs/ecran-en-plus.md) : les autres champs sont ceux d'une session
         /// ordinaire ; le cœur coupe le son, le presse-papiers et le HDR.
+        /// La session d'un autre appareil vient ici (docs/envoyer.md) : une
+        /// session d'hôte ordinaire, qui commence par son image (`onPassage`).
         public var near: NearOpened?
         /// Hors de chez soi (docs/relais.md) : la route de l'ordinateur par son
         /// relais (`Relay.route`). La session passe d'abord par le réseau (Admin
@@ -495,6 +497,10 @@ public final class SessionEngine: @unchecked Sendable {
     public var onDirect: ((DirectPath) -> Void)?
     /// L'avis bref du changement de chemin, une fois par session chacun.
     public var onDirectNotice: ((String) -> Void)?
+    /// La session d'un autre appareil vient ici.
+    public var onPassage: ((Passage) -> Void)?
+    /// Elle continue sur cet appareil : dit avant que l'image s'arrête.
+    public var onMoved: ((NearWho) -> Void)?
     /// Ce que devient le titre choisi (docs/titres.md), à chaque changement.
     public var onTitle: ((TitleProgress) -> Void)?
     /// Le micro de l'appareil (docs/micro.md) : à chaque changement d'état,
@@ -790,6 +796,16 @@ public final class SessionEngine: @unchecked Sendable {
             guard let line = text.map({ String(cString: $0) }) else { return }
             let me = SessionEngine.from(ud)
             DispatchQueue.main.async { me.onDirectNotice?(line) }
+        }
+        platform.on_passage = { ud, step, text in
+            let now: Passage = step == 0 ? .watching : step == 1 ? .taken : .failed(text.map { String(cString: $0) } ?? "")
+            let me = SessionEngine.from(ud)
+            DispatchQueue.main.async { me.onPassage?(now) }
+        }
+        platform.on_moved = { ud, json in
+            guard let json, let o = try? JSONSerialization.jsonObject(with: Data(String(cString: json).utf8)) as? [String: Any], let to = NearWho(o["to"]) else { return }
+            let me = SessionEngine.from(ud)
+            DispatchQueue.main.async { me.onMoved?(to) }
         }
         platform.on_title = { ud, json in
             guard let json else { return }

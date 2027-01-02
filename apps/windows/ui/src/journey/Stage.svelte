@@ -53,7 +53,8 @@
   const settled = new Settled()
   $effect.pre(() => settled.watch(title))
   function key(e: KeyboardEvent) {
-    if (e.key === 'Escape' && !e.defaultPrevented && onback) {
+    // Gardée cachée pendant que ce PC est un écran : la touche n'est pas pour elle.
+    if (e.key === 'Escape' && !e.defaultPrevented && onback && root.getClientRects().length) {
       e.preventDefault()
       onback()
     }

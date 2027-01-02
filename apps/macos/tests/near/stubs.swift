@@ -2,18 +2,23 @@
 import CKyberNow
 import Foundation
 
-enum RealNetwork { static let allowed = true }
+enum RealNetwork { static let allowed = true, trial: String? = nil }
 enum Core {
     static func take(_ p: UnsafeMutablePointer<CChar>?) -> String? { p.map { q in defer { free(q) }; return String(cString: q) } }
 }
-public enum SessionEngine { public struct Mode: Equatable, Sendable { public var width: Int, height: Int, refresh: Int } }
+public struct DecoderCapabilities { static let current = DecoderCapabilities() }
+public enum SessionEngine {
+    public struct Mode: Equatable, Sendable { public var width: Int, height: Int, refresh: Int }
+    static func capabilitiesJSON(_ caps: DecoderCapabilities) -> [String: Any] { ["hevc": true] }
+}
 
 public final class ConsoleClient: @unchecked Sendable {
     static let thisDevice: [String: Any] = ["id": "tele", "name": "Télé"]
     /// Un appel à la fois, comme dans KyberKit.
     private let queue = DispatchQueue(label: "essai.console")
     func withRaw<T>(_ body: (OpaquePointer) -> T) -> T { body(OpaquePointer(bitPattern: 16)!) }
-    func call<T: Sendable>(_ body: @escaping @Sendable (OpaquePointer) throws -> T) async throws -> T {
+    /// Sur le fil principal de bout en bout : les réponses y reviennent dans l'ordre des appels.
+    @MainActor func call<T: Sendable>(_ body: @escaping @Sendable (OpaquePointer) throws -> T) async throws -> T {
         try await withCheckedThrowingContinuation { c in queue.async { c.resume(with: Result { try body(OpaquePointer(bitPattern: 16)!) }) } }
     }
 }
@@ -29,6 +34,8 @@ final class Station: @unchecked Sendable {
     func replies(_ call: String, _ value: Any) { lock.withLock { answers[call] = value } }
     /// La réponse à cet appel attend.
     func hold(_ call: String, _ on: Bool) { lock.withLock { if on { held.insert(call) } else { held.remove(call) }; lock.broadcast() } }
+    /// Une réponse est retenue.
+    var holds: Bool { lock.withLock { !held.isEmpty } }
     /// « ask », « stop q1 », « open t1 »…
     var heard: [String] { lock.withLock { calls } }
 
@@ -58,7 +65,10 @@ final class Station: @unchecked Sendable {
     switch call {
     case "words": reply = ["code": 0, "value": ["titre", "texte", "origine"]]
     case "word": reply = ["code": 0, "value": o["key"] as! String + " {device}"]
-    case "end": reply = ["code": 0, "value": o["end"] as? String == "cancelled" ? NSNull() : "\(o["end"]!) \(o["device"]!)"]
+    case "end":
+        let mine = o["mine"] as! [String: Any]
+        reply = ["code": 0, "value": ["cancelled", "format"].contains(mine["end"] as? String) ? NSNull() : "\(mine["end"]!) \(mine["to_name"]!)"]
+    case "reads": reply = ["code": 0, "value": ((o["mine"] as! [String: Any])["image"] as! [String: Any])["codec"] as? String == "hevc"]
     case "give": kept.append(["computer": print!, "computer_name": o["computer_name"] ?? "", "from": ["id": "k", "name": "iPad"], "use": "display"]); reply = text()
     case "covers": reply = ["code": 0, "value": kept.contains { $0["computer"] as? String == print }]
     case "forget", "revoke": kept.removeAll { $0["computer"] as? String == print }; reply = text()

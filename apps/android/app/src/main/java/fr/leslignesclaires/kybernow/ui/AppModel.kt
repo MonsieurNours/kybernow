@@ -327,6 +327,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         console.use { titles.answered(h.id, it) }
     }
 
+    /** Un titre montré, caché ou favori depuis les réglages : l'accueil relit sa rangée. */
+    fun titlesChanged(id: String) { hosts.value.firstOrNull { it.id == id }?.let(::syncTitles) }
+
     /** Hors de chez soi, la liste passe par le relais : toutes les cinq minutes, ou tout de suite si un titre attend. */
     private fun syncTitlesAway(h: Host) {
         val now = System.currentTimeMillis()

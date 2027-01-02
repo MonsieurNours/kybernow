@@ -339,7 +339,7 @@ enum VitrineSessions {
         ComputerFacts(name: d.name("main"), displays: [.init(id: 1, name: t("displays.display", ["n": "1"]), size: "2560 × 1440"), .init(id: 2, name: t("displays.display", ["n": "2"]), size: "1920 × 1080")], shown: 1,
                       others: [.init(id: UUID(), name: d.name("studio"), state: t("displays.online"), tint: .spectre, alive: true, action: t("displays.open")),
                                .init(id: UUID(), name: d.name("montage"), state: t("displays.online"), tint: .glacier, alive: true, action: t("displays.open")),
-                               .init(id: UUID(), name: d.name("attic"), state: t("displays.offline"), tint: .spectre, alive: false, action: t("displays.wake"))], canAdd: true)
+                               .init(id: UUID(), name: d.name("attic"), state: t("displays.offline"), tint: .spectre, alive: false, action: t("displays.wake"))], canAdd: true, canContinue: true)
     }
 
     /// Les mesures des maquettes : le même hasard (`al`), tiré dans le même ordre.

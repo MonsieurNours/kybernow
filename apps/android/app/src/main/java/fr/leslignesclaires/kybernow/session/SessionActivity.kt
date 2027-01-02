@@ -96,6 +96,7 @@ import fr.leslignesclaires.kybernow.model.ScreenMode
 import fr.leslignesclaires.kybernow.model.SessionMode
 import fr.leslignesclaires.kybernow.model.screenDisplay
 import fr.leslignesclaires.kybernow.model.UiSound
+import fr.leslignesclaires.kybernow.model.Upscaling
 import fr.leslignesclaires.kybernow.ui.KnTheme
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
@@ -461,6 +462,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         state.onInputConnected = { pads.reconnected() }
         state.onKeyboard = ::autoKeyboard
         // L'image refusée par l'encodeur de l'ordinateur : son plafond, gardé avec lui (docs/profil-auto.md).
+        state.onAdapted = ::adapted
         state.onEncoderCeiling = { mbps -> saveSettings { it.copy(encoderMax = mbps) } }
         start()
         observe()
@@ -569,6 +571,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     private fun checkDisplay() {
         if (!::state.isInitialized || handle == 0L) return
         val d = screenDisplay ?: return
+        // La sortie d'un boîtier a pu changer de définition : l'image y couvre d'autres pixels.
+        state.videoSize.value?.let { (w, h) -> fitSurface(w, h) }
         if (d.displayId == displayId) return
         displayId = d.displayId
         android.util.Log.i("KyberNow", "écran : fenêtre passée sur l'écran ${d.displayId}")
@@ -692,7 +696,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             return
         }
         handle = Native.sessionStart(params.toString(), null, state, refresh)
-        if (handle != 0L) watchLink()
+        if (handle != 0L) { watchLink(); watchPower() }
         // Un clavier physique : rien à ouvrir, tant qu'il est là.
         if (handle != 0L && ui.autoKeyboard) lifecycleScope.launch {
             snapshotFlow { ui.keyboardPlugged }.collect { Native.sessionSetAutoKeyboard(handle, !it) }
@@ -974,9 +978,36 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     /** L'image garde son format, centrée (bandes d'encre). */
     private fun fitSurface(vw: Int, vh: Int) {
-        SessionSurface.fit(surfaceView, vw, vh)?.let { r -> stage.video(r.left, r.top, r.width(), r.height()) }
+        SessionSurface.fit(surfaceView, vw, vh)?.let { r ->
+            stage.video(r.left, r.top, r.width(), r.height())
+            val (w, h) = Upscaling.pixels(r.width(), r.height(), screenDisplay)
+            if (handle != 0L) Native.sessionSetPicture(handle, w, h)
+        }
         // L'image a bougé (rotation, fenêtre) : le pointeur la suit sans attendre un geste.
         surfaceView.post { if (!left) placePointer(state.pointer.value) }
+    }
+
+    // MARK: - Agrandir l'image (docs/agrandissement.md)
+
+    /** Un invité, un ami, ou un téléviseur, qui agrandit lui-même : éteint, et rien ne s'en montre. */
+    private val upscales by lazy { hostSession && !Upscaling.television(this, screenDisplay) }
+    private var power: Upscaling.Power? = null
+
+    /** Le réglage de l'ordinateur, au départ et à chaque changement ; [again] : la personne vient de l'allumer. */
+    private fun applyUpscale(again: Boolean = false) {
+        if (handle == 0L || !upscales) return
+        val set = host.settings
+        Native.sessionSetUpscale(handle, Upscaling.choice(set.upscale), ui.profile.id, set.sharpness, power?.onBattery == true, again)
+        state.upscale.value = state.readUpscale?.invoke()
+    }
+
+    /** Branché ou débranché en pleine session. */
+    private fun watchPower() {
+        if (!upscales) return
+        state.readUpscale = { handle.takeIf { it != 0L }?.let { Upscaling.View.parse(Native.sessionUpscale(it)) } }
+        power = Upscaling.Power(this) { applyUpscale() }
+        applyUpscale()
+        Upscaling.live = Upscaling.Live(host.id, state.upscale) { applyUpscale(again = true) }
     }
 
     // MARK: - Surface
@@ -1095,6 +1126,11 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         displayWatch?.let { getSystemService(android.hardware.display.DisplayManager::class.java)?.unregisterDisplayListener(it) }
         displayWatch = null
         if (::ui.isInitialized && ui.micShown) micCapture.stop()
+        power?.let {
+            it.close()
+            if (Upscaling.live?.view === state.upscale) Upscaling.live = null
+        }
+        power = null
         linkWatch?.let { runCatching { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
         linkWatch = null
         // La manette à l'écran n'existe qu'en session : sa place se libère.
@@ -1478,6 +1514,12 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     /** « Passer en HEVC » du bandeau PyroWave : l'image repart en HEVC, pour cette session seulement. */
     private var hevcInstead = false
 
+    /** Coupé tout seul puis rallumé, le choix gardé n'a pas changé : c'est le geste qui lui redonne sa chance. */
+    override fun setUpscale(on: Boolean) {
+        change { it.copy(upscale = on) }
+        if (on) applyUpscale(again = true)
+    }
+
     override fun change(f: (fr.leslignesclaires.kybernow.model.HostSettings) -> fr.leslignesclaires.kybernow.model.HostSettings) {
         if (!hostSession) return
         val was = host.settings
@@ -1499,8 +1541,47 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         // La manette se reconnecte un instant.
         if (now.padView != was.padView) Native.setPadView(handle, now.padView)
         // Le son, lui, se prépare avec la session : il change à la prochaine connexion.
+        // Sans choix de la personne, l'agrandissement suit le profil.
+        if (now.upscale != was.upscale || now.sharpness != was.sharpness || now.profile != was.profile) applyUpscale()
         if (now.profile != was.profile || now.codec != was.codec || now.mbps != was.mbps || now.sharp != was.sharp || now.adaptive != was.adaptive || now.transport != was.transport) Native.sessionSetSettings(handle, settingsJson(ui.profile).toString())
         updateColours()
+        if (now.resolution != was.resolution) { if (resize()) ui.later -= "def" else ui.keepLater("def") }
+    }
+
+    /**
+     * Une autre définition, tout de suite : l'ordinateur refait l'écran de la session et l'image repart. Faux : elle attend la
+     * prochaine connexion (les écrans de l'ordinateur tels quels, une cadence que cet écran ne tient pas à cette taille, ou une coupure).
+     */
+    private fun resize(): Boolean {
+        val able = handle != 0L && host.virtualDisplay && host.settings.virtualDisplay && state.virtualDisplay.value
+        val mode = SessionMode.plan(host, app.decoders, Screen.of(screenDisplay ?: return false), ui.profile).mode
+        when (SessionMode.resize(mode, sessionMode, state.mode.value, able, state.cut)) {
+            SessionMode.Resize.LATER -> return false
+            SessionMode.Resize.DONE -> return true
+            SessionMode.Resize.ASK -> {}
+        }
+        sessionMode = mode
+        resizing = true
+        Native.sessionSetMode(handle, mode.first, mode.second, mode.third)
+        return true
+    }
+
+    /** Une définition choisie en session attend la réponse de l'ordinateur. */
+    private var resizing = false
+
+    /** L'ordinateur a refait l'écran, ou refusé : la définition choisie vaut alors à la prochaine connexion, et sa ligne le dit. */
+    private fun adapted(done: Boolean) {
+        if (!done) {
+            state.mode.value?.let { sessionMode = it }
+            if (resizing) ui.keepLater("def")
+        }
+        resizing = false
+    }
+
+    override fun tryAgain() {
+        if (!hostSession) return
+        ui.next = host.id
+        quit()
     }
 
     /** « Texte net » tel que la session le demande maintenant. */
@@ -1574,10 +1655,9 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (saved.microphone != was.microphone) { saveSettings { it.copy(microphone = was.microphone) }; setMicrophone(saved.microphone) }
         // Ce qui se prépare avec la session.
         if (saved.audio != was.audio) ui.audioChanged = true
-        if (saved.resolution != was.resolution && "def" !in ui.later) ui.later += "def"
         if (saved.refresh != was.refresh && "hz" !in ui.later) ui.later += "hz"
-        fun next(s: fr.leslignesclaires.kybernow.model.HostSettings) = listOf(s.audio, s.resolution, s.refresh, s.virtualDisplay, s.matchDisplay, s.gameMode, s.clipboard, s.combo, s.ctrlCommand, s.reconnect)
-        if (next(saved) != next(was)) state.show(Capsule.NextTime)
+        fun next(s: fr.leslignesclaires.kybernow.model.HostSettings) = listOf(s.audio, s.refresh, s.virtualDisplay, s.matchDisplay, s.gameMode, s.clipboard, s.combo, s.ctrlCommand, s.reconnect)
+        if (next(saved) != next(was) || saved.resolution != was.resolution && "def" in ui.later) state.show(Capsule.NextTime)
     }
 
     override fun switchToHevc() {

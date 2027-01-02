@@ -29,6 +29,12 @@ const GONE_AFTER: Duration = Duration::from_secs(30);
 pub const ASK_LIFE: Duration = Duration::from_secs(60);
 /// Le jeton d'une demande acceptée ne vaut plus ensuite.
 pub const TICKET_LIFE: Duration = Duration::from_secs(30);
+/// Une session qui passe (docs/envoyer.md) : le nouveau a ce temps, depuis
+/// l'ouverture, pour afficher l'image et la prendre. Rien ne le prolonge.
+pub const TAKE_WITHIN: Duration = Duration::from_secs(10);
+/// La session est passée : son spectateur reste ce temps au plus, jusqu'à
+/// l'image de sa connexion d'hôte.
+pub const HANDOVER: Duration = Duration::from_secs(3);
 /// Sans signe de vie de qui reçoit pendant ce temps, c'est fini.
 pub const BEAT_GRACE: Duration = Duration::from_secs(20);
 /// Une session a commencé sans clé prouvée, sous le compte d'un écran en plus :
@@ -145,7 +151,7 @@ pub enum Holder {
 }
 
 impl Holder {
-    fn id(&self) -> Option<&str> {
+    pub(crate) fn id(&self) -> Option<&str> {
         match self {
             Holder::Known { id, .. } => Some(id),
             _ => None,
@@ -172,7 +178,7 @@ pub struct Named {
 
 /// Un appareil d'une demande. Chacun le voit nommé selon ce qu'il en connaît
 /// ([`Inner::named`]).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Face {
     pub id: String,
     pub name: String,
@@ -205,8 +211,12 @@ pub enum End {
     Failed,
     /// Un prêt commence, un accès ou un accord est retiré, l'ordinateur s'arrête.
     Stopped,
-    /// Une session commence et prend les écrans.
+    /// Une session commence et prend les écrans, ou celle de la demande a fini.
     Session,
+    /// L'appareil qui reçoit ne lit pas le format de l'image en cours.
+    Format,
+    /// La session est passée.
+    Done,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -216,6 +226,8 @@ enum State {
     Accepted,
     /// Le jeton a servi.
     Open,
+    /// La session est au nouveau ; son spectateur reste un instant.
+    Passed,
     Ended(End),
 }
 
@@ -319,6 +331,8 @@ pub struct Ask {
     said_yes: Vec<String>,
     /// L'appareil en session quand la demande a été faite.
     holder: Option<String>,
+    /// Son nom, pour celui qui la reçoit.
+    leaver: String,
     /// Et cette session-là, quand c'est elle qui passe.
     session: Option<String>,
     pub place: Place,
@@ -326,8 +340,14 @@ pub struct Ask {
     pub window: Option<String>,
     parties: Vec<Party>,
     state: State,
-    /// Début de l'état en cours.
+    /// Début de l'état en cours, ou dernier signe de vie.
     since: Instant,
+    /// Le jeton a servi à cet instant : un signe de vie ne le change pas.
+    opened: Option<Instant>,
+    /// Ce que l'appareil qui reçoit doit savoir lire, connu avant l'ouverture.
+    image: Value,
+    /// Ce qui s'arrêtera si la session passe (`share`, `recording`).
+    stops: Vec<&'static str>,
     ticket: Option<String>,
     /// Le secret de ses signes de vie, une fois ouverte.
     secret: String,
@@ -342,9 +362,32 @@ impl Ask {
     pub fn secret(&self) -> &str {
         &self.secret
     }
+    /// La session que cette demande fait passer.
+    pub fn session(&self) -> Option<&str> {
+        self.session.as_deref()
+    }
+    pub fn parties(&self) -> &[Party] {
+        &self.parties
+    }
 
     fn live(&self) -> bool {
         !matches!(self.state, State::Ended(_))
+    }
+    /// Une session qui passe d'un appareil à l'autre.
+    pub fn moves(&self) -> bool {
+        matches!(self.what, What::Session | What::Bring)
+    }
+    /// L'image est servie : ouverte, ou passée à l'instant.
+    fn served(&self) -> bool {
+        matches!(self.state, State::Open | State::Passed)
+    }
+    /// L'appareil que la session quitte.
+    fn leaves(&self) -> Option<&str> {
+        self.holder.as_deref()
+    }
+    /// Le nom de l'appareil que la session quitte.
+    pub fn leaver_name(&self) -> &str {
+        &self.leaver
     }
     fn asker(&self) -> &str {
         self.from.as_ref().map_or(HERE, |f| &f.id)
@@ -354,12 +397,17 @@ impl Ask {
             State::Waiting => "waiting",
             State::Accepted => "accepted",
             State::Open => "open",
+            State::Passed => "passed",
             State::Ended(_) => "ended",
         }
     }
     /// Le compte d'un appareil de cette demande ; vide : la personne devant l'ordinateur.
     fn user(&self, id: &str) -> &str {
         self.parties.iter().find(|p| p.id == id).map_or("", |p| &p.user)
+    }
+    /// Tous ceux à qui l'on demandait ont dit oui.
+    fn agreed(&self) -> bool {
+        self.answers.is_empty()
     }
     /// L'accord que `giver` donne en disant oui.
     fn use_for(&self, giver: &str) -> Use {
@@ -376,7 +424,15 @@ impl Ask {
     fn view(&self, me: &str) -> Value {
         // Celui d'en face : qui reçoit, sinon celui qui doit répondre.
         let to = if self.receiver.id != self.asker() { Some(&self.receiver) } else { self.answers.first() }.unwrap_or(&self.receiver);
-        let mut v = json!({ "id": self.id, "what": self.what, "to": to.id, "to_name": to.name, "state": self.word() });
+        // « Reprendre ici » : qui est en session, et ce qu'il y fait, ne se dit qu'une fois qu'il a dit oui.
+        let hidden = self.what == What::Bring && me == self.asker() && !self.agreed();
+        let (to_id, to_name) = match self.leaves() {
+            _ if hidden => ("", ""),
+            // Accepté, il n'y a plus personne à qui demander : c'est l'appareil que la session quitte.
+            Some(id) if self.what == What::Bring => (id, self.leaver_name()),
+            _ => (to.id.as_str(), to.name.as_str()),
+        };
+        let mut v = json!({ "id": self.id, "what": self.what, "to": to_id, "to_name": to_name, "state": self.word() });
         if self.what == What::Screen {
             v["place"] = json!(self.place);
         }
@@ -385,8 +441,33 @@ impl Ask {
         }
         if self.state == State::Accepted && me == self.receiver.id {
             v["ticket"] = json!(self.ticket);
+            if !self.image.is_null() {
+                v["image"] = self.image.clone();
+            }
+        }
+        if !self.stops.is_empty() && !hidden {
+            v["stops"] = json!(self.stops);
         }
         v
+    }
+}
+
+/// Un appareil dont la session est partie ailleurs, gardé d'un démarrage d'Admin à l'autre.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Moved {
+    pub id: String,
+    near: String,
+    to: Face,
+}
+
+impl Moved {
+    /// Ce passage-là, pour l'appareil que la session quitte.
+    pub fn by(a: &Ask) -> Option<Moved> {
+        a.leaves().map(|id| Moved { id: id.to_string(), near: a.id.clone(), to: a.receiver.clone() })
+    }
+
+    pub fn near(&self) -> &str {
+        &self.near
     }
 }
 
@@ -403,6 +484,10 @@ pub enum No {
     TooSoon,
     /// Il ne veut plus de demandes de cet appareil.
     Never,
+    /// Cette session a plusieurs écrans : elle ne passe pas encore.
+    SeveralScreens,
+    /// L'appareil visé est déjà un écran de l'ordinateur.
+    IsDisplay(String),
     /// L'appareil en session ne sait pas répondre : jamais d'accord d'office.
     CannotAnswer(String),
     /// La session n'est plus la même, ou n'est pas à lui.
@@ -419,11 +504,16 @@ pub struct Wish {
     pub to: Option<String>,
     pub place: Place,
     pub window: Option<String>,
+    /// Ce qui s'arrêtera si la session passe.
+    pub stops: Vec<&'static str>,
 }
 
 /// Des demandes refusées ou retirées de suite.
 struct Rest {
     times: usize,
+    /// Un passage ouvert puis laissé là y compte : un « oui » ne l'efface pas,
+    /// seule une session passée pour de bon le fait.
+    passage: bool,
     last: Instant,
     /// Rien à redemander d'ici là.
     until: Instant,
@@ -448,6 +538,9 @@ struct Inner {
     extra: Option<(String, u32, Place)>,
     /// L'appareil en session ([`Near::seat`]).
     in_session: Option<String>,
+    /// Ceux dont la session est passée ailleurs, jusqu'à ce que la personne en
+    /// ouvre une : de quel passage, et vers qui.
+    moved: HashMap<String, (String, Face)>,
 }
 
 #[derive(Default)]
@@ -472,19 +565,24 @@ impl Inner {
         let mut moved = false;
         self.devices.retain(|_, d| now.saturating_duration_since(d.seen) < GONE_AFTER);
         self.refusals.retain(|_, r| now.saturating_duration_since(r.last) < REFUSALS_LAST);
-        let mut unanswered = Vec::new();
+        let (mut unanswered, mut abandoned) = (Vec::new(), Vec::new());
         for a in &mut self.asks {
             let age = now.saturating_duration_since(a.since);
             let end = match a.state {
                 State::Waiting if age >= ASK_LIFE => Some(End::Expired),
                 State::Waiting if a.answers.iter().any(|n| !self.devices.contains_key(&n.id)) => Some(End::Gone),
                 State::Accepted if age >= TICKET_LIFE => Some(End::Expired),
+                State::Open if a.moves() && a.opened.is_some_and(|at| now.saturating_duration_since(at) >= TAKE_WITHIN) => Some(End::Failed),
                 State::Open if age >= BEAT_GRACE => Some(End::Gone),
+                State::Passed if age >= HANDOVER => Some(End::Done),
                 _ => None,
             };
             if let Some(end) = end {
                 if a.state == State::Waiting && end == End::Expired {
                     unanswered.push(a.clone());
+                }
+                if a.state == State::Open && a.moves() {
+                    abandoned.push(a.clone());
                 }
                 (a.state, a.since, a.ticket) = (State::Ended(end), now, None);
                 moved = true;
@@ -492,6 +590,9 @@ impl Inner {
         }
         for a in &unanswered {
             self.rest(a, a.answers.iter().map(|n| n.id.as_str()), &UNANSWERED_REST, now);
+        }
+        for a in &abandoned {
+            self.abandoned(a, now);
         }
         self.asks.retain(|a| a.live() || now.saturating_duration_since(a.since) < TOLD);
         moved || before != (self.devices.len(), self.asks.len())
@@ -508,11 +609,45 @@ impl Inner {
     fn rest<'a>(&mut self, a: &Ask, givers: impl Iterator<Item = &'a str>, after: &[Duration], now: Instant) {
         for giver in givers {
             for key in rest_keys((a.asker(), a.user(a.asker())), (giver, a.user(giver))) {
-                let r = self.refusals.entry(key).or_insert(Rest { times: 0, last: now, until: now });
+                let r = self.refusals.entry(key).or_insert(Rest { times: 0, passage: false, last: now, until: now });
                 r.times += 1;
                 r.last = now;
                 r.until = r.until.max(now + after[r.times.min(after.len()) - 1]);
             }
+        }
+    }
+
+    /// Un passage ouvert puis laissé là compte comme une demande sans réponse,
+    /// dans les deux sens : celui qui reçoit en est toujours l'auteur.
+    fn abandoned(&mut self, a: &Ask, now: Instant) {
+        let from = a.leaves().unwrap_or(HERE).to_string();
+        let (receiver, account) = (a.receiver.id.clone(), a.receiver.user.clone());
+        for (asker, giver) in [((receiver.as_str(), account.as_str()), (from.as_str(), a.user(&from))), ((from.as_str(), a.user(&from)), (receiver.as_str(), account.as_str()))] {
+            for key in rest_keys(asker, giver) {
+                let r = self.refusals.entry(key).or_insert(Rest { times: 0, passage: false, last: now, until: now });
+                r.passage = true;
+                r.times += 1;
+                r.last = now;
+                r.until = r.until.max(now + UNANSWERED_REST[r.times.min(UNANSWERED_REST.len()) - 1]);
+            }
+        }
+    }
+
+    /// Ce que cet appareil peut savoir de la session en cours (docs/envoyer.md) :
+    /// son nom s'il a le droit de le voir, sinon seulement qu'il peut demander.
+    fn session_for(&self, me: &Arrival) -> Value {
+        let Some(id) = self.in_session.as_deref().filter(|id| *id != me.party.id) else { return Value::Null };
+        match self.devices.get(id) {
+            Some(d) if self.shows(me, &d.who) => {
+                let n = self.named(&me.party.id, &Face::from(&d.who));
+                json!({
+                    "id": n.id, "name": n.name, "code": n.code, "person": n.person, "kind": d.who.kind,
+                    "gives": self.granted(id, &me.party.id, Use::Give), "live": self.granted(id, &me.party.id, Use::Live),
+                })
+            }
+            Some(_) => json!({ "can_ask": true }),
+            // Un navigateur, une app d'avant, ou fermée : elle ne répondrait pas.
+            None => Value::Null,
         }
     }
 
@@ -665,11 +800,11 @@ impl Near {
             let mine: Vec<Value> = i.asks.iter().filter(|a| a.asker() == who).map(|a| a.view(who)).collect();
             // Une demande que d'autres ont acceptée pour lui : son jeton l'attend.
             let ready: Vec<Value> = i.asks.iter().filter(|a| a.asker() != who && a.receiver.id == who && a.state == State::Accepted).map(|a| a.view(who)).collect();
-            let receiving: Vec<&str> = i.asks.iter().filter(|a| a.state == State::Open && a.receiver.id == who).map(|a| a.id.as_str()).collect();
+            let receiving: Vec<&str> = i.asks.iter().filter(|a| a.served() && a.receiver.id == who).map(|a| a.id.as_str()).collect();
             let watched: Vec<Value> = i
                 .asks
                 .iter()
-                .filter(|a| a.state == State::Open && a.what != What::Screen && a.receiver.id != who && a.holder.as_deref() == Some(who))
+                .filter(|a| a.served() && a.what != What::Screen && a.receiver.id != who && a.holder.as_deref() == Some(who))
                 .map(|a| {
                     let n = i.named(who, &a.receiver);
                     json!({ "id": a.id, "what": a.what, "name": n.name, "code": n.code, "person": n.person })
@@ -683,6 +818,7 @@ impl Near {
                     "receiver": i.named(who, &a.receiver),
                     // L'accord est déjà gardé ici : l'app peut répondre sans rien montrer, si elle l'a gardé aussi.
                     "known": i.granted(who, a.asker(), a.use_for(who)),
+                    "stops": a.stops,
                 })),
                 "asked": mine.into_iter().chain(ready).collect::<Vec<_>>(),
                 "receiving": receiving,
@@ -701,6 +837,17 @@ impl Near {
             }
             if list {
                 v["devices"] = i.list(me, offered);
+            }
+            if offered.contains(&What::Session)
+                && let Some(d) = me.and_then(|id| i.devices.get(id))
+            {
+                let session = i.session_for(&d.who);
+                if !session.is_null() {
+                    v["session"] = session;
+                }
+            }
+            if let Some((near, to)) = i.moved.get(who) {
+                v["moved"] = json!({ "near": near, "to": i.named(who, to) });
             }
             let tag = hex::encode(&Sha256::digest(v.to_string().as_bytes())[..8]);
             v["tag"] = json!(tag);
@@ -733,8 +880,10 @@ impl Near {
                 None => None,
             };
             let me = w.from.as_deref();
+            // « Reprendre ici » sans dire à qui : à l'appareil en session.
+            let to = w.to.as_deref().or(if w.what == What::Bring { holder.id() } else { None });
             // L'appareil visé, seulement parmi ceux que l'on voit.
-            let target = match w.to.as_deref().filter(|to| Some(*to) != me) {
+            let target = match to.filter(|to| Some(*to) != me) {
                 Some(to) => {
                     let d = i.devices.get(to).map(|d| d.who.clone()).ok_or(No::NotThere)?;
                     if from.as_ref().is_some_and(|m| !i.shows(m, &d) && holder.id() != Some(to)) {
@@ -785,7 +934,18 @@ impl Near {
                     return Err(No::TooSoon);
                 }
             }
-            if i.busy(&receiver.party.id) || answers.iter().any(|a| i.busy(&a.party.id)) {
+            let moves = matches!(w.what, What::Session | What::Bring);
+            if moves && i.asks.iter().any(|a| a.live() && a.what == What::Screen && a.receiver.id == receiver.party.id) {
+                return Err(No::IsDisplay(receiver.name.clone()));
+            }
+            // Une session ne passe qu'à un appareil à la fois. Celui qui la regarde
+            // déjà peut la reprendre : son image devient le passage.
+            if moves && i.asks.iter().any(|a| a.live() && a.moves()) {
+                return Err(No::Busy);
+            }
+            let watches = |id: &str| moves && i.asks.iter().filter(|a| a.live() && (a.receiver.id == id || a.answers.iter().any(|n| n.id == id))).all(|a| a.what == What::Live && a.state == State::Open);
+            let busy = |id: &str| i.busy(id) && !watches(id);
+            if busy(&receiver.party.id) || answers.iter().any(|a| busy(&a.party.id)) {
                 return Err(No::Busy);
             }
             if i.asks.iter().filter(|a| a.live() && a.from.is_some() && a.user(a.asker()) == account).count() >= MAX_LIVE_ASKS {
@@ -809,12 +969,16 @@ impl Near {
                 answers: answers.iter().map(Face::from).collect(),
                 said_yes: vec![],
                 holder: holder.id().map(str::to_string),
+                leaver: holder.id().and_then(|h| i.devices.get(h)).map(|d| d.who.name.clone()).unwrap_or_default(),
                 session: (w.what != What::Screen).then(|| holder.session().map(str::to_string)).flatten(),
                 place: w.place,
                 window: w.window,
                 parties,
                 state,
                 since: now,
+                opened: None,
+                image: Value::Null,
+                stops: if moves { w.stops } else { vec![] },
                 ticket,
                 secret: String::new(),
                 leaving: false,
@@ -849,7 +1013,13 @@ impl Near {
             }
             let (view, a) = (a.view(me), a.clone());
             if yes {
-                rest_keys((&asker, a.user(&asker)), (me, a.user(me))).for_each(|k| drop(i.refusals.remove(&k)));
+                // Pour un passage, c'est la session passée qui efface l'attente ([`Near::take`]).
+                let keys = rest_keys((&asker, a.user(&asker)), (me, a.user(me)));
+                for k in keys.filter(|_| !a.moves()) {
+                    if i.refusals.get(&k).is_some_and(|r| !r.passage) {
+                        i.refusals.remove(&k);
+                    }
+                }
             } else {
                 i.rest(&a, [me].into_iter(), &REFUSED_REST, now);
             }
@@ -897,6 +1067,7 @@ impl Near {
             }
             let open = i.asks.iter_mut().find(|o| o.id == a.id).ok_or(No::Unknown)?;
             (open.state, open.since, open.ticket, open.secret) = (State::Open, now, None, secret());
+            open.opened = Some(now);
             Ok((open.clone(), who))
         });
         // Un refus aussi a pu finir la demande.
@@ -914,6 +1085,8 @@ impl Near {
                     a.since = now;
                     Ok(())
                 }
+                // Passée : le signe de vie de la session a pris la suite.
+                State::Passed => Ok(()),
                 State::Ended(why) => Err(Some(why)),
                 _ => Err(None),
             }
@@ -937,7 +1110,128 @@ impl Near {
     }
 
     pub fn is_open(&self, id: &str) -> bool {
-        self.inner.lock().unwrap().asks.iter().any(|a| a.id == id && a.state == State::Open)
+        self.inner.lock().unwrap().asks.iter().any(|a| a.id == id && a.served())
+    }
+
+    /// Cette demande fait passer une session.
+    pub fn moves(&self, id: &str) -> bool {
+        self.inner.lock().unwrap().asks.iter().any(|a| a.id == id && a.live() && a.moves())
+    }
+
+    /// La fonction est coupée dans Admin : ce qui s'en servait finit. Une
+    /// session déjà passée continue.
+    pub fn switch_off(&self, screens: bool, now: Instant) {
+        self.with(now, |i| {
+            let ids: Vec<String> = i.asks.iter().filter(|a| a.live() && a.state != State::Passed && (a.what == What::Screen) == screens).map(|a| a.id.clone()).collect();
+            for id in ids {
+                i.end(&id, End::Stopped, now);
+            }
+        });
+        self.changed.notify_waiters();
+    }
+
+    /// Ce que l'appareil qui reçoit devra savoir lire : dit avec son jeton.
+    pub fn describe(&self, id: &str, image: Value) {
+        if let Some(a) = self.inner.lock().unwrap().asks.iter_mut().find(|a| a.id == id && a.live()) {
+            a.image = image;
+        }
+    }
+
+    /// Le nouveau prend la session. `pass` la fait passer, sous le verrou des
+    /// demandes : vrai, et la demande est passée, toute autre liée à la session
+    /// d'avant finit, et l'ancien est prévenu. Faux, et rien ne change.
+    ///
+    /// Redemandé, `Ok(false)` : c'est déjà fait.
+    pub fn take(&self, id: &str, me: &str, secret: &str, now: Instant, pass: impl FnOnce(&Ask) -> bool) -> Result<bool, No> {
+        let done = self.with(now, |i| {
+            let given = |a: &&Ask| a.id == id && a.moves() && a.receiver.id == me && !a.secret.is_empty() && same(secret, &a.secret);
+            let a = i.asks.iter().find(given).cloned().ok_or(No::Unknown)?;
+            match a.state {
+                State::Open => {}
+                State::Passed | State::Ended(End::Done) => return Ok(false),
+                _ => return Err(No::NoSession),
+            }
+            if !pass(&a) {
+                return Err(No::NoSession);
+            }
+            if let Some(t) = i.asks.iter_mut().find(|t| t.id == a.id) {
+                (t.state, t.since) = (State::Passed, now);
+            }
+            let others: Vec<String> = i.asks.iter().filter(|o| o.live() && o.id != a.id && o.what != What::Screen && o.session.is_some()).map(|o| o.id.clone()).collect();
+            for o in others {
+                i.end(&o, End::Session, now);
+            }
+            i.moved.remove(me);
+            if let Some(old) = a.leaves() {
+                for (asker, giver) in [(me, old), (old, me)] {
+                    rest_keys((asker, a.user(asker)), (giver, a.user(giver))).for_each(|k| drop(i.refusals.remove(&k)));
+                }
+                i.moved.insert(old.to_string(), (a.id.clone(), a.receiver.clone()));
+            }
+            i.in_session = Some(me.to_string());
+            Ok(true)
+        });
+        self.changed.notify_waiters();
+        done
+    }
+
+    /// L'image de la connexion d'hôte est là : le spectateur a fini son travail.
+    pub fn settled(&self, me: &str, now: Instant) -> Option<String> {
+        let id = self.with(now, |i| {
+            let id = i.asks.iter().find(|a| a.state == State::Passed && a.receiver.id == me)?.id.clone();
+            i.end(&id, End::Done, now);
+            Some(id)
+        });
+        if id.is_some() {
+            self.changed.notify_waiters();
+        }
+        id
+    }
+
+    /// Aucune session ne passe pendant `f`. Rien d'ici ne s'y appelle : ce
+    /// verrou est le même.
+    pub fn held<T>(&self, f: impl FnOnce() -> T) -> T {
+        let _held = self.inner.lock().unwrap();
+        f()
+    }
+
+    /// Où est passée la session de cet appareil ; `None` : nulle part, ou la
+    /// personne en a ouvert une depuis.
+    pub fn moved(&self, me: &str) -> Option<Value> {
+        let i = self.inner.lock().unwrap();
+        i.moved.get(me).map(|(near, to)| json!({ "near": near, "to": i.named(me, to) }))
+    }
+
+    pub fn all_moved(&self) -> Vec<Moved> {
+        let i = self.inner.lock().unwrap();
+        i.moved.iter().map(|(id, (near, to))| Moved { id: id.clone(), near: near.clone(), to: to.clone() }).collect()
+    }
+
+    pub fn restore_moved(&self, all: Vec<Moved>) {
+        self.inner.lock().unwrap().moved = all.into_iter().map(|m| (m.id, (m.near, m.to))).collect();
+    }
+
+    /// L'appareil qui reçoit, tel qu'il s'est présenté.
+    pub fn receiver(&self, id: &str) -> Option<Arrival> {
+        let i = self.inner.lock().unwrap();
+        let a = i.asks.iter().find(|a| a.id == id)?;
+        i.devices.get(&a.receiver.id).map(|d| d.who.clone())
+    }
+
+    pub fn receiver_name(&self, id: &str) -> Option<String> {
+        self.inner.lock().unwrap().asks.iter().find(|a| a.id == id).map(|a| a.receiver.name.clone())
+    }
+
+    /// Un appareil présent, d'après son numéro.
+    pub fn present(&self, id: &str) -> Option<Arrival> {
+        self.inner.lock().unwrap().devices.get(id).map(|d| d.who.clone())
+    }
+
+    /// La personne ouvre une session sur cet appareil : il n'est plus « parti ».
+    pub fn came_back(&self, me: &str) {
+        if self.inner.lock().unwrap().moved.remove(me).is_some() {
+            self.changed.notify_waiters();
+        }
     }
 
     /// Une session commence : les écrans en plus qui doivent partir. Leurs
@@ -964,6 +1258,9 @@ impl Near {
         self.seat(holder);
         let (gone, back) = self.with(now, |i| {
             let (mut gone, mut back) = (Vec::new(), Vec::new());
+            // Liée à une session qui n'est plus celle en cours : autre passage, direct.
+            let over = |a: &&Ask| a.live() && a.state != State::Passed && a.what != What::Screen && a.session.is_some() && a.session.as_deref() != holder.session();
+            gone.extend(i.asks.iter().filter(over).map(|a| (a.id.clone(), End::Session)));
             for a in i.asks.iter_mut().filter(|a| a.live() && a.what == What::Screen) {
                 let theirs = |id: &str| a.parties.iter().any(|p| p.id == id);
                 match (holder, a.suspended) {
@@ -1033,11 +1330,17 @@ impl Near {
 
     /// Celui qui a demandé annule ou arrête ; celui qui reçoit s'arrête ; celui
     /// dont l'accord compte aussi. `None` : pas à lui, ou déjà finie.
-    pub fn stop(&self, id: &str, me: Option<&str>, now: Instant) -> Option<Ask> {
+    pub fn stop(&self, id: &str, me: Option<&str>, format: bool, now: Instant) -> Option<Ask> {
         let who = me.unwrap_or(HERE);
         let was = self.with(now, |i| {
-            let a = i.asks.iter().find(|a| a.id == id && a.live())?;
-            let why = if a.asker() == who {
+            let a = i.asks.iter().find(|a| a.id == id && a.live() && a.state != State::Passed)?;
+            let both = a.asker() == who || a.receiver.id == who || a.leaves() == Some(who);
+            let why = if format && a.receiver.id == who {
+                End::Format
+            } else if a.moves() && both {
+                // Un passage s'annule des deux côtés, et dans les deux sens.
+                End::Cancelled
+            } else if a.asker() == who {
                 End::Cancelled
             } else if a.receiver.id == who {
                 End::Left
@@ -1053,6 +1356,9 @@ impl Near {
             // Retirée avant la réponse : on ne la remontre pas aussitôt.
             if was.state == State::Waiting {
                 i.rest(&was, was.answers.iter().map(|n| n.id.as_str()), &UNANSWERED_REST, now);
+            } else if was.moves() && was.state == State::Open {
+                // Ouvert, il a vu l'image : même « je ne lis pas ce format » compte.
+                i.abandoned(&was, now);
             }
             Some(was)
         });

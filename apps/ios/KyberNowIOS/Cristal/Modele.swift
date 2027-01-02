@@ -64,7 +64,12 @@ extension AppModel {
 
     /// Une fenêtre est devant l'accueil : le clavier est à elle, rien n'agit derrière.
     var windowOpen: Bool {
-        journeying || panel != nil || menu != nil || settingsPage != nil || removing != nil || signingOut != nil || mobileDataAsk != nil || calibrating
+        asks || panel != nil || menu != nil || settingsPage != nil
+    }
+
+    /// On tape, ou une question est posée : une demande d'écran attend (Cristal/NearTouch.swift).
+    var asks: Bool {
+        journeying || removing != nil || signingOut != nil || mobileDataAsk != nil || calibrating
             || lending != nil || borrowPassword != nil || journey.lent != nil || journey.lentAccount || journey.invite != nil || consoles.pair != nil || consoles.accounts != nil
             || welcome.away != nil || store.stationConfirm?.home == true || store.stationNotice != nil
     }

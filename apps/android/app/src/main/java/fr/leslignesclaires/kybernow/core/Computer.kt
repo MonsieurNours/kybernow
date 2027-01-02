@@ -57,6 +57,12 @@ interface ComputerLink : java.io.Closeable {
 
     /** « Essayer le réveil » : cet ordinateur-ci, allumé, envoie la demande pour [targets] ; la réponse de [wake]. */
     suspend fun wakeFromHere(targets: List<WakeTarget>, name: String): JSONObject?
+
+    /** Les titres trouvés, cachés compris ; [title] avec [shown] : le montrer à l'accueil, ou non. */
+    suspend fun foundTitles(title: String? = null, shown: Boolean? = null): Reply<TitlesSettings>
+
+    /** Met un titre de l'ordinateur [computer] dans les favoris, ou l'en retire ; la liste ensuite. */
+    suspend fun starTitle(computer: String, title: String, on: Boolean): Reply<TitlesSettings>
 }
 
 /** La réponse d'un réglage de l'ordinateur. */

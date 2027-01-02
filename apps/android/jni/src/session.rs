@@ -20,6 +20,8 @@ use serde::Deserialize;
 
 use kybernow_core::console::Mode;
 use kybernow_core::decoder::{Ability, Fallback, Ladder, Stream};
+use kybernow_core::enlarge::Enlarge;
+use crate::enlarge::Enlarged;
 use kybernow_core::input::pad_extras;
 use kybernow_core::input::{Clock, GamepadRumble, InputPipeline, InputPlatform, MonotonicClock, Options, PadId, PadKey, Pasteboard, PointerLayer};
 use kybernow_core::kynput_rs::Pipeline;
@@ -58,6 +60,8 @@ pub struct Shared {
     /// L'image en cours est en HDR (`on_hdr` du cœur, un seul écran) : le
     /// décodeur suivant s'ouvre en HDR10.
     hdr: AtomicBool,
+    /// L'agrandissement de l'image (docs/agrandissement.md).
+    pub enlarged: Enlarged,
     /// Les valeurs HDR de l'écran de l'appareil (données à la Station) :
     /// métadonnées HDR10 de secours du décodeur.
     luminance: Mutex<Option<HdrLuminance>>,
@@ -111,6 +115,11 @@ impl Shared {
 
     pub fn set_window(&self, window: Option<NativeWindow>) {
         self.surface.set(window);
+    }
+
+    /// Ce que le panneau Image montre de l'agrandissement ; `None` : ne pas proposer le réglage.
+    pub fn enlarge_view(&self) -> Option<serde_json::Value> {
+        self.enlarged.view(self.hdr.load(Ordering::Acquire), self.video_size())
     }
 
     pub fn set_device_refresh(&self, hz: u32) {
@@ -219,6 +228,10 @@ impl MediaHost for Shared {
 
     fn hdr(&self) -> bool {
         self.hdr.load(Ordering::Acquire)
+    }
+
+    fn enlarge(&self) -> Option<(&Enlarge, (u32, u32))> {
+        Some((&self.enlarged.rule, self.enlarged.size(self.hdr())))
     }
 
     fn hdr_luminance(&self) -> Option<HdrLuminance> {
@@ -958,6 +971,7 @@ pub fn start(params_json: &str, listener: Listener, window: Option<NativeWindow>
         combo_enabled: AtomicBool::new(android.combo),
         control_as_command: AtomicBool::new(android.control_as_command),
         hdr: AtomicBool::new(false),
+        enlarged: Enlarged::new(Enlarge::default()),
         luminance: Mutex::new(luminance),
         sends_camera: android.sends_camera,
         opens_keyboard: android.opens_keyboard,
@@ -970,6 +984,12 @@ pub fn start(params_json: &str, listener: Listener, window: Option<NativeWindow>
         ladder: Mutex::new(ladder),
         shown: AtomicBool::new(false),
         first_images: AtomicBool::new(false),
+    });
+    let weak = Arc::downgrade(&shared);
+    shared.enlarged.rule.on_cut(move || {
+        if let Some(sh) = weak.upgrade() {
+            crate::enlarge::announce(&sh.listener);
+        }
     });
     // « Micro » se montre dès le départ, coupé, avec ses textes.
     shared.mic_changed(&shared.mic_json(&MicUi::default()), None);

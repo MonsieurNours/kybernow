@@ -146,6 +146,8 @@ fn image(app: &App, s: &SessionUi, flow: &Flow) -> Image {
         fps: st.fps.round() as u32,
         screen,
         smaller: kybernow_rules::upscale::worth(size, screen),
+        // Une image HDR a sa propre surface, que rien n'agrandit encore.
+        upscale_hdr: hdr,
         // L'écran qui suit la fenêtre change sans rien annoncer : la dernière image reste telle quelle.
         restarting: if s.follows || matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. }) { Restart::No } else { Restart::Now },
         follows: s.can_follow,
@@ -1593,6 +1595,30 @@ mod tests {
         }
         t.run(6500.0);
         assert!(t.c.ui.loan_view().is_none() && !t.has(".h-avis"), "il s'en va seul");
+    }
+
+    /// En HDR, l'image reste étirée : la ligne reste, grisée, et le dit ; plus de netteté, et le choix se garde.
+    #[test]
+    fn en_hdr_la_ligne_d_agrandissement_reste_grisee() {
+        let (mut t, id) = playing(Layout::Desktop);
+        t.app.machine.upscales = true;
+        t.app.store.hosts[0].settings.upscale = Some(true);
+        t.app.ask(id, Ask::Key('B'));
+        t.run(400.0);
+        t.c.ui.board.as_mut().unwrap().panel(kybernow_ui::vues::session::Pan::Image, true, None);
+        t.run(600.0);
+        const ROW: &str = "[data-a=bascule][data-v=agr]";
+        let off = |t: &Test| t.has(&format!("{ROW}[aria-disabled=true]"));
+        assert!(t.has(ROW) && !off(&t) && t.text().contains("Netteté"), "{}", t.text());
+        s(&mut t, id).hdr = Some(HdrUi { on: true, reason: None });
+        t.run(300.0);
+        assert!(off(&t) && t.has(&format!("{ROW}[aria-checked=false]")) && t.text().contains("En HDR, l’image reste étirée.") && !t.text().contains("Netteté"), "{}", t.text());
+        t.choose(ROW);
+        assert_eq!(t.app.store.hosts[0].settings.upscale, Some(true));
+        // Demandé, mais l'image n'est pas en HDR : elle s'agrandit.
+        s(&mut t, id).hdr = Some(HdrUi { on: true, reason: Some(crate::app::HdrReason::Format) });
+        t.run(300.0);
+        assert!(t.has(ROW) && !off(&t) && t.text().contains("Netteté"));
     }
 
     #[test]

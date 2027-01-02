@@ -326,7 +326,7 @@ class MainActivity : AppCompatActivity() {
                             signOut = { a -> app.accounts.signOut(a.key) },
                             cancelSignIn = app.accounts::cancelSignIn,
                             // « Regarder » (droit d'un compte) : la session d'un invité spectateur, comme « Rejoindre avec un code ».
-                            watch = { h -> val here = here(); model.watch(h.id, fr.leslignesclaires.kybernow.model.Screen.of(this@MainActivity).current) { found -> if (here()) joined(found) else Share.leave(found) } },
+                            watch = { h -> onMobile { val here = here(); model.watch(h.id, fr.leslignesclaires.kybernow.model.Screen.of(this@MainActivity).current) { found -> if (here()) joined(found) else Share.leave(found) } } },
                             // Partie ailleurs dans l'app, la personne n'y est pas ramenée : un avis le lui dit.
                             borrow = { b, password -> if (b.proven) model.borrow(b.id, password, open = Late.onlyHere(::place, ::borrowed, ::lentLater)) else route = Route.Add(invite = b.toCompare()) },
                             cancelBorrow = { b -> model.cancelBorrow(b.id) },
@@ -422,6 +422,7 @@ class MainActivity : AppCompatActivity() {
                             create = { awayHint = null; createAccount(Route.Home) },
                             signIn = { awayHint = null; signIn(app.accounts.signInRelay(), Route.Home) },
                         )
+                        fr.leslignesclaires.kybernow.ui.MobileQuestion(mobileAsk != null, { mobileAsk = null }) { always -> if (always) app.mobile.set(true); mobileAsk.also { mobileAsk = null }?.invoke() }
                         val able by app.near.able.collectAsState()
                         val mine by app.hosts.hosts.collectAsState()
                         val request by app.near.center.request.collectAsState()
@@ -691,7 +692,15 @@ class MainActivity : AppCompatActivity() {
     private fun place() = route to KyberNowApp.instance.hosts.selectedId
 
     /** [title] : un jeu ou une app de l'accueil, ouvert avec la session. */
-    private fun connect(h: Host, title: String? = null) {
+    private fun connect(h: Host, title: String? = null) = onMobile { go(h, title) }
+
+    /** La session à ouvrir une fois la question des données mobiles répondue ; nul : rien n'est demandé. */
+    private var mobileAsk by mutableStateOf<(() -> Unit)?>(null)
+
+    /** En données mobiles, on demande avant d'ouvrir une session. */
+    private fun onMobile(then: () -> Unit) { if (KyberNowApp.instance.form != FormFactor.TV && KyberNowApp.instance.mobile.asks()) mobileAsk = then else then() }
+
+    private fun go(h: Host, title: String?) {
         val here = here()
         val name = title?.let { t -> model.titles.shelves.value[h.id]?.titles?.firstOrNull { it.id == t }?.name }
         // L'app partie en arrière-plan pendant la vérification par le relais : Android n'ouvrirait pas la session.
