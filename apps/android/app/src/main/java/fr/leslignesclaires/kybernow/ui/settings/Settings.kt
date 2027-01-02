@@ -308,7 +308,7 @@ fun HostSettingsScreen(model: AppModel, hostId: String, onBack: () -> Unit, onRe
         HostSettingsState(host, st, screen, app.decoders, adminUrl, tasks[hostId], check, vibrator = vibrator, vibrates = app.gamepads.vibrates.collectAsState().value, mac = mac, hdr = hdr, pyrowave = pyrowave, microphone = app.hasMicrophone, picture = images[hostId], test = test?.takeIf { it.hostId == hostId },
             directAllowed = st.known?.directAllowed?.let { it || away?.optBoolean("direct") == true },
             allowDirect = if (rights?.open == true && away?.optBoolean("remote_access") == true) ({ computer.put("away", org.json.JSONObject().put("direct", true)) }) else null,
-            directForAll = st.known?.directAllowed == false && rights?.open == true && away?.optBoolean("remote_access") == true, inSession = testLater != null, cellular = app.form != fr.leslignesclaires.kybernow.core.FormFactor.TV && fr.leslignesclaires.kybernow.model.MobileData.cellular(context)),
+            directForAll = st.known?.directAllowed == false && rights?.open == true && away?.optBoolean("remote_access") == true, inSession = testLater != null, cellular = fr.leslignesclaires.kybernow.model.MobileData.cellular() && app.form != fr.leslignesclaires.kybernow.core.FormFactor.TV),
         actions, start, computer, rights,
     )
 }

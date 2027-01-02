@@ -1,5 +1,9 @@
 package fr.leslignesclaires.kybernow.model
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.Composable
+import android.net.Network
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -32,12 +36,32 @@ class MobileData(private val context: Context) {
         private fun now(context: Context): NetworkCapabilities? =
             context.getSystemService(ConnectivityManager::class.java)?.let { c -> runCatching { c.getNetworkCapabilities(c.activeNetwork) }.getOrNull() }
 
-        /** Le réseau mobile, ou un Wi-Fi qu'Android sait compté (le partage de connexion d'un téléphone). Jamais le câble. */
-        fun paid(c: NetworkCapabilities?): Boolean = c != null && !c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) &&
-            (c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) || !c.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED))
+        /**
+         * Le réseau mobile, ou un Wi-Fi qu'Android sait compté (le partage de connexion d'un téléphone). Jamais le câble. Un VPN
+         * est « compté » dès que son app n'en dit rien, même sur un Wi-Fi ordinaire : seul le réseau mobile dessous, qu'il laisse
+         * voir, fait demander.
+         */
+        fun paid(c: NetworkCapabilities?): Boolean = when {
+            c == null || c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> false
+            c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> true
+            c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> false
+            else -> !c.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+        }
 
-        /** Le réseau mobile lui-même : ce que coûte un débit se dit dans les réglages. */
-        fun cellular(context: Context): Boolean = now(context)?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+        /** Le réseau mobile lui-même : ce que coûte un débit se dit dans les réglages. Suit le réseau tant que la page est là. */
+        @Composable
+        fun cellular(): Boolean {
+            val context = LocalContext.current
+            fun mobile(c: NetworkCapabilities?) = c?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+            return produceState(mobile(now(context))) {
+                val cm = context.getSystemService(ConnectivityManager::class.java) ?: return@produceState
+                val watch = object : ConnectivityManager.NetworkCallback() {
+                    override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) { value = mobile(caps) }
+                    override fun onLost(network: Network) { value = false }
+                }
+                if (runCatching { cm.registerDefaultNetworkCallback(watch) }.isSuccess) awaitDispose { runCatching { cm.unregisterNetworkCallback(watch) } }
+            }.value
+        }
 
         /** « En données mobiles : environ 9 Go par heure à ce débit. » */
         fun cost(context: Context, mbps: Int): String {

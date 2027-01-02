@@ -13,6 +13,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -109,6 +110,7 @@ private class FakeComputer(val all: JSONObject) : ComputerLink {
     override suspend fun downloadRecording(name: String, to: java.io.File, progress: DownloadProgress) = withContext(Dispatchers.IO) { download(progress) }
     override suspend fun wakeFromHere(targets: List<WakeTarget>, name: String): JSONObject? = null
     override suspend fun foundTitles(title: String?, shown: Boolean?): fr.leslignesclaires.kybernow.core.Reply<fr.leslignesclaires.kybernow.core.TitlesSettings> {
+        if (mute) { if (title != null) asked += "TITRE $title $shown"; return fr.leslignesclaires.kybernow.core.Reply.Failed(0, "") }
         if (title != null) { asked += "TITRE $title $shown"; refuseTitle?.let { return fr.leslignesclaires.kybernow.core.Reply.Failed(-403, it) }; titles = titles.map { if (it.id == title) it.copy(shown = shown!!) else it } }
         return fr.leslignesclaires.kybernow.core.Reply.Ok(fr.leslignesclaires.kybernow.core.TitlesSettings(true, "none", titles.count { it.shown }, titles, listOf("Un disque externe manque.")))
     }
@@ -117,6 +119,8 @@ private class FakeComputer(val all: JSONObject) : ComputerLink {
         return foundTitles()
     }
     var refuseTitle: String? = null
+    /** L'ordinateur ne répond plus du tout. */
+    var mute = false
     var titles = (1..6).map { title("s$it", "Jeu $it", "steam", "Steam") } + title("a1", "Notes", "app", "")
     private fun title(id: String, name: String, source: String, text: String) = fr.leslignesclaires.kybernow.core.HomeTitle(id, name, source != "app", source, text, null, null, name.take(1), 0xFF4A3FA8.toInt(), 0xFF231C5E.toInt(), false, true, "")
     override fun close() {}
@@ -185,6 +189,32 @@ class ComputerSettingsTest {
         rule.onNodeWithText("Laisser les invités parler").performClick()
         rule.waitForIdle()
         assertTrue("${far.asked}", far.asked.any { it.startsWith("PUT share") && "\"guests_speak\":true" in it })
+    }
+
+    /** L'ordinateur ne répond pas : le titre redevient ce qu'il était. */
+    @Test
+    fun un_titre_sans_reponse_revient() {
+        show(FormFactor.PHONE, start = "apps")
+        far.mute = true
+        rule.runOnUiThread { computer.showTitle("s1", false) }
+        rule.waitForIdle()
+        assertTrue("${far.asked}", "TITRE s1 false" in far.asked)
+        assertEquals(true, computer.titles!!.titles.first { it.id == "s1" }.shown)
+        assertEquals(7, computer.titles!!.titles.size)
+    }
+
+    /** Cinq cents titres, tous demandés : seuls ceux qui se voient sont composés. */
+    @Test
+    fun cinq_cents_titres_ne_se_composent_pas_tous() {
+        val one = far.titles.first()
+        far.titles = (1..500).map { one.copy(id = "s$it", name = "Jeu $it") }
+        show(FormFactor.PHONE, start = "apps")
+        rule.onNodeWithText("Voir les 500 titres").performScrollTo().performClick(); rule.waitForIdle()
+        val shown = rule.onAllNodes(hasText("Jeu ", substring = true)).fetchSemanticsNodes().size
+        assertTrue("$shown composés", shown in 6..40)
+        rule.onNodeWithText("500 sur l’accueil, 500 trouvés").assertExists()
+        rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToIndex(499); rule.waitForIdle()
+        rule.onNodeWithText("Jeu 500").assertExists()
     }
 
     /** « Titres trouvés » : filtrer, tout voir, cacher de l'accueil, mettre en favori ; un refus remet la ligne et se dit. */

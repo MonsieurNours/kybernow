@@ -45,6 +45,10 @@ class MobileDataTest {
         assertFalse(MobileData.paid(net(NetworkCapabilities.TRANSPORT_WIFI, free = true)))
         assertFalse(MobileData.paid(net(NetworkCapabilities.TRANSPORT_ETHERNET, free = false)))
         assertFalse("sans réseau", MobileData.paid(null))
+        // Un VPN dont l'app ne dit rien est « compté », quel que soit le réseau dessous.
+        assertFalse("VPN sur un Wi-Fi ordinaire", MobileData.paid(net(NetworkCapabilities.TRANSPORT_VPN, NetworkCapabilities.TRANSPORT_WIFI, free = false)))
+        assertFalse("VPN qui ne montre rien dessous", MobileData.paid(net(NetworkCapabilities.TRANSPORT_VPN, free = false)))
+        assertTrue("VPN sur le réseau mobile", MobileData.paid(net(NetworkCapabilities.TRANSPORT_VPN, NetworkCapabilities.TRANSPORT_CELLULAR, free = true)))
     }
 
     @Test fun toujours_autoriser_ne_demande_plus() {
@@ -61,6 +65,20 @@ class MobileDataTest {
         fun plain(mbps: Int) = MobileData.cost(context, mbps).replace('\u00a0', ' ').replace('\u202f', ' ')
         assertEquals("En données mobiles : environ 9,0 Go par heure à ce débit.", plain(20))
         assertTrue(plain(90).contains("environ 41 Go par heure, et des images perdues"))
+    }
+
+    /** La page des réglages reste ouverte quand on quitte le Wi-Fi : le coût suit. */
+    @Test fun le_cout_suit_le_reseau() {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        val seen = mutableListOf<Boolean>()
+        shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, net(NetworkCapabilities.TRANSPORT_WIFI, free = true))
+        rule.setContent { val on = MobileData.cellular(); androidx.compose.runtime.SideEffect { seen += on } }
+        rule.waitForIdle()
+        for (t in listOf(NetworkCapabilities.TRANSPORT_CELLULAR, NetworkCapabilities.TRANSPORT_WIFI)) {
+            rule.runOnUiThread { shadowOf(cm).networkCallbacks.forEach { it.onCapabilitiesChanged(cm.activeNetwork!!, net(t, free = false)) } }
+            rule.waitForIdle()
+        }
+        assertEquals(listOf(false, true, false), seen)
     }
 
     @Test fun la_question_ouvre_ou_non() {

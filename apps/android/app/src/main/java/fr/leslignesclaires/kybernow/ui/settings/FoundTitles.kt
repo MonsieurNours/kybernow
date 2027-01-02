@@ -1,5 +1,7 @@
 package fr.leslignesclaires.kybernow.ui.settings
 
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,12 +73,16 @@ internal fun FoundTitles(found: TitlesSettings, able: Boolean, star: (String, Bo
             Chip(t.settings("titles.tous"), found.titles.size, filter == null) { pick(null) }
             origins(found.titles).forEach { o -> Chip(if (o.source == "app") t.settings("titles.apps") else o.sourceText, found.titles.count { it.source == o.source }, filter == o.source) { pick(o.source) } }
         }
-        (if (all) list else list.take(few)).chunked(if (wide) 2 else 1).forEachIndexed { i, row ->
+        val rows = (if (all) list else list.take(few)).chunked(if (wide) 2 else 1)
+        val line = @Composable { i: Int ->
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(32.dp)) {
-                row.forEach { x -> key(x.id) { Line(x, i == 0, able, star, show, Modifier.weight(1f)) } }
-                if (wide && row.size == 1) Spacer(Modifier.weight(1f))
+                rows[i].forEach { x -> key(x.id) { Line(x, i == 0, able, star, show, Modifier.weight(1f)) } }
+                if (wide && rows[i].size == 1) Spacer(Modifier.weight(1f))
             }
         }
+        // Ouverte, elle peut en avoir des centaines : elle défile dans son cadre et ne compose que ce qui s'y voit.
+        if (all) LazyColumn(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.7f).dp)) { items(rows.size, key = { rows[it].first().id }) { line(it) } }
+        else rows.indices.forEach { line(it) }
         if (list.size > few) KButton(if (all) t.settings("titles.moins") else t.settings("titles.tout", "x" to "${list.size}"), { all = !all }, kind = Kind.Bare, scale = Scale.Small)
         KText(t.settings("titles.compte", "x" to "${found.titles.count { it.shown }}", "y" to "${found.titles.size}"), KnStyle.body(14.5f), Modifier.padding(top = 6.dp), p.muted)
         found.notes.filter { it.isNotBlank() }.forEach { KText(it, KnStyle.body(14.5f), Modifier.padding(top = 4.dp), p.muted) }

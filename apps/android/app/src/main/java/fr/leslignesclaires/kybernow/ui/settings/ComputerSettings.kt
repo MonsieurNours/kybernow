@@ -121,14 +121,19 @@ class ComputerModel(private val scope: CoroutineScope, private val refusal: () -
 
     private fun title(id: String, now: (HomeTitle) -> HomeTitle, send: suspend (ComputerLink) -> Reply<TitlesSettings>) {
         error = null
-        titles = titles?.let { l -> l.copy(titles = l.titles.map { if (it.id == id) now(it) else it }) }
-        scope.launch { turn.withLock { open()?.use { c ->
-            when (val r = send(c)) {
-                is Reply.Ok -> { titles = r.value; titlesChanged() }
-                // Refusé : la liste revient à ce qu'en dit l'ordinateur.
-                is Reply.Failed -> { error = r.message.ifBlank { null }; (c.foundTitles() as? Reply.Ok)?.let { titles = it.value } }
+        fun change(f: (HomeTitle) -> HomeTitle) { titles = titles?.let { l -> l.copy(titles = l.titles.map { if (it.id == id) f(it) else it }) } }
+        val before = titles?.titles?.firstOrNull { it.id == id } ?: return
+        change(now)
+        scope.launch { turn.withLock {
+            val c = open() ?: return@withLock change { before }
+            c.use {
+                when (val r = send(it)) {
+                    is Reply.Ok -> { titles = r.value; titlesChanged() }
+                    // Refusé : la liste telle que l'ordinateur la donne. Muet : ce titre redevient ce qu'il était.
+                    is Reply.Failed -> { error = r.message.ifBlank { null }; (it.foundTitles() as? Reply.Ok)?.let { l -> titles = l.value } ?: change { before } }
+                }
             }
-        } } }
+        } }
     }
 
     private suspend fun readVideos(c: ComputerLink) {
