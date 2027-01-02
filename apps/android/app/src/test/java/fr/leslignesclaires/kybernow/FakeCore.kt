@@ -75,11 +75,12 @@ open class FakeCore : Core.Source {
             ?: profileSettings(if (profile == "auto") "jeu" else profile, caps.optBoolean("hevc"), caps.optBoolean("hevc444"))
         var custom = false
         c.optString("codec").takeIf { it.isNotEmpty() && it != s.optString("codec") }?.let { s.put("codec", it); custom = true }
+        if (c.has("yuv444")) { val y = c.getBoolean("yuv444") && s.optString("codec") in listOf("hevc", "pyrowave"); if (y != s.optBoolean("yuv444")) s.put("yuv444", y).also { custom = true } }
         if (c.has("reliable") && c.getBoolean("reliable") != s.optBoolean("reliable")) s.put("reliable", c.getBoolean("reliable")).also { custom = true }
         if (c.has("mbps")) s.put("mbps", c.getInt("mbps")).also { custom = true }
         if (custom) s.put("profile", JSONObject.NULL)
         if (c.optBoolean("hevc_instead")) s.put("codec", "hevc").put("wired", false)
-        if (s.optString("codec") != "hevc") s.put("yuv444", false)
+        if (s.optString("codec") !in listOf("hevc", "pyrowave") || s.optString("codec") == "hevc" && !caps.optBoolean("hevc444")) s.put("yuv444", false)
         s.put("adaptive", !c.optBoolean("fixed")).put("encoder_max", c.opt("encoder_max") ?: JSONObject.NULL)
         var (w, h) = width to height
         if (s.optString("codec") == "h264" && w > 4096) {

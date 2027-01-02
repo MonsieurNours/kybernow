@@ -542,7 +542,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
-        kn.peers = null
+        // Un autre modèle a pu prendre la suite (Android avait fermé l'accueil) : c'est le sien qui sert.
+        if (kn.home === this) { kn.home = null; kn.peers = null }
         closeAutoTest()
         super.onCleared()
     }
@@ -1050,6 +1051,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     // Après `_waking` : lus dès la première session.
     init {
+        kn.home = this
         kn.peers = fr.leslignesclaires.kybernow.Peers(
             combine(store.hosts, _status, _waking, kn.accounts.accounts, kn.accounts.computers) { hosts, status, waking, _, _ ->
                 val watchOnly = kn.accounts.watchRights(hosts)

@@ -110,6 +110,13 @@ class SettingsSyncTest {
         assertEquals("""{"hdr":false}""", SyncedKeys.changed(game, game.copy(hdr = false), stream(game)).toString())
         assertNull(SyncedKeys.changed(game, game.withTransport(true), stream(game)))
         assertNull(SyncedKeys.changed(game, game.copy(onScreenPad = true), stream(game)))
+        // Le texte net choisi à la main : « Personnalisé », puis la clé seule.
+        val sharp = game.copy(sharp = true)
+        assertTrue(SyncedKeys.changed(game, sharp, stream(sharp))!!.let { it.isNull("profile") && it.getBoolean("yuv444") })
+        assertEquals(setOf("profile", "yuv444"), SyncedKeys.changed(faster, faster.copy(codec = "h264", sharp = false), stream(faster))!!.keys().asSequence().toSet())
+        // Reçu d'un autre appareil : gardé tel quel.
+        val heard = JSONObject("""{"profile":null,"codec":"hevc","yuv444":true,"mbps":80}""")
+        assertEquals(true, SyncedKeys.applied(game, heard, JSONObject("""{"codec":"hevc","yuv444":false,"mbps":80}""")).sharp)
         // Revenir à un profil depuis « Personnalisé ».
         assertEquals("""{"profile":"jeu"}""", SyncedKeys.changed(faster, faster.apply(Profile.GAME), stream(game)).toString())
     }

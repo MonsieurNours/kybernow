@@ -52,6 +52,8 @@ data class HostSettings(
     val codec: String = "auto",
     /** 0 : celui du profil (Mbit/s, calé sur la 4K à 60 Hz). */
     val mbps: Int = 0,
+    /** « Texte net » (4:4:4) choisi à la main ; nul : celui du profil. Le cœur ne le demande que si le format et l'appareil le prennent. */
+    val sharp: Boolean? = null,
     /** `auto`, `stereo`, `5.1`, `7.1`, `computer` (le son reste sur l'ordinateur). */
     val audio: String = "auto",
     /** « Manette vue par les jeux » ([PadView], docs/dualsense.md) : `auto`, `dualsense`, `xbox`, ou `asis` (« Fidèle » d'avant la 0.90). */
@@ -137,7 +139,7 @@ data class HostSettings(
     val ctrlCommandCode get() = when (ctrlCommand) { null -> -1; true -> 1; false -> 0 }
 
     /** Les réglages s'écartent du profil : « Personnalisé ». */
-    val custom get() = codec != "auto" || mbps != 0 || transport != "auto"
+    val custom get() = codec != "auto" || mbps != 0 || transport != "auto" || sharp != null
 
     /** Le transport du profil : celui du test pour Auto, sinon celui du profil. */
     val profileReliable: Boolean get() = if (profile == Profile.AUTO) AutoProfile.reliable(autoResult) ?: profile.reliable else profile.reliable
@@ -149,8 +151,11 @@ data class HostSettings(
         else -> profileReliable
     }
 
-    /** Choisir un profil remet le format, le débit et le transport à ceux du profil. */
-    fun apply(p: Profile) = copy(profile = p, codec = "auto", mbps = 0, transport = "auto")
+    /** Choisir un profil remet le format, le débit, le texte net et le transport à ceux du profil. */
+    fun apply(p: Profile) = copy(profile = p, codec = "auto", mbps = 0, transport = "auto", sharp = null)
+
+    /** Choisir le texte net ou non : ce que le profil donne déjà ([byProfile]) n'est pas un écart. */
+    fun withSharp(on: Boolean, byProfile: Boolean) = copy(sharp = if (on == byProfile) null else on)
 
     /** Choisir le transport : celui du profil n'est pas un écart. */
     fun withTransport(reliable: Boolean) = copy(transport = if (reliable == profileReliable) "auto" else if (reliable) "reliable" else "fast")
@@ -163,7 +168,7 @@ data class HostSettings(
         .put("clipboard", clipboard).put("camera1080", camera1080).put("cameraSeen", cameraSeen).put("ctrlCommand", ctrlCommand ?: JSONObject.NULL).put("reconnect", reconnect).put("direct", direct).put("keepPicture", keepPicture).put("transport", transport)
         .put("onScreenPad", onScreenPad).put("padLayout", padLayout).put("padSize", padSize)
         .put("padOpacity", padOpacity).put("padHaptics", padHaptics).put("hdr", hdr)
-        .put("adaptive", adaptive).put("autoResult", autoResult ?: JSONObject.NULL)
+        .put("sharp", sharp ?: JSONObject.NULL).put("adaptive", adaptive).put("autoResult", autoResult ?: JSONObject.NULL)
         .put("encoderMax", encoderMax ?: JSONObject.NULL).put("microphone", microphone)
         .put("pen", pen)
 
@@ -181,6 +186,7 @@ data class HostSettings(
                 virtualDisplay = o.optBoolean("virtualDisplay", d.virtualDisplay),
                 codec = o.optString("codec", d.codec),
                 mbps = o.optInt("mbps", d.mbps),
+                sharp = if (o.has("sharp") && !o.isNull("sharp")) o.optBoolean("sharp") else d.sharp,
                 audio = o.optString("audio", d.audio),
                 padView = PadView.parse(o.optString("padView")) ?: PadView.fromFormer(o.optBoolean("xbox360", true)),
                 combo = o.optBoolean("combo", d.combo),

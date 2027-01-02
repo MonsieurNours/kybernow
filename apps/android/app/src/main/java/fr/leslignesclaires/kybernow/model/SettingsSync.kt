@@ -22,14 +22,14 @@ import org.json.JSONObject
  * l'autre ; Android n'a pas de mode immersif : il ne l'envoie pas et n'y touche pas.
  *
  * Les réglages d'Android ([HostSettings]) : un profil toujours choisi, dont « Format vidéo » et « Débit » s'écartent
- * (« Personnalisé » pour le relais : `"profile": null`, avec `codec`, `yuv444` et `mbps`) ; le 4:4:4 suit le profil
- * (Bureau, Max) et ce que l'appareil décode, il n'est jamais réglé à la main ici ; le transport ne se synchronise pas.
+ * (« Personnalisé » pour le relais : `"profile": null`, avec `codec`, `yuv444` et `mbps`), comme « Texte net » (4:4:4)
+ * choisi à la main ([HostSettings.sharp]) ; le transport ne se synchronise pas.
  */
 
 /** Les clés d'un ordinateur, entre les réglages d'Android et le relais ; sans état, pour les essais. */
 object SyncedKeys {
-    /** « Personnalisé » pour le relais : le format ou le débit s'écartent du profil (le transport ne compte pas). */
-    fun custom(set: HostSettings) = set.codec != "auto" || set.mbps != 0
+    /** « Personnalisé » pour le relais : le format, le débit ou le texte net s'écartent du profil (le transport ne compte pas). */
+    fun custom(set: HostSettings) = set.codec != "auto" || set.mbps != 0 || set.sharp != null
 
     /**
      * Les réglages de session de cet ordinateur tels que le relais les garde : le plan du cœur ([SessionMode.plan],
@@ -59,6 +59,7 @@ object SyncedKeys {
             else -> {
                 if (before.codec != after.codec) v.put("profile", JSONObject.NULL).put("codec", stream.optString("codec")).put("yuv444", stream.optBoolean("yuv444"))
                 if (before.mbps != after.mbps) v.put("profile", JSONObject.NULL).put("mbps", stream.optInt("mbps"))
+                if (before.sharp != after.sharp) v.put("profile", JSONObject.NULL).put("yuv444", stream.optBoolean("yuv444"))
             }
         }
         if (before.hdr != after.hdr) v.put("hdr", after.hdr)
@@ -84,12 +85,15 @@ object SyncedKeys {
         var s = current
         val codec = result.optString("codec").takeIf { it in listOf("h264", "hevc", "av1", "pyrowave") }
         val mbps = result.optInt("mbps").takeIf { it > 0 }
+        // Le choix reçu, pas ce que cet appareil en tient : le cœur le ramène à chaque session.
+        val sharp = if (values.has("yuv444") && !values.isNull("yuv444")) values.optBoolean("yuv444") else null
         if (values.has("profile")) {
-            if (values.isNull("profile")) s = s.copy(codec = codec ?: s.codec, mbps = mbps ?: s.mbps)
-            else Profile.entries.firstOrNull { it.id == values.optString("profile") }?.let { p -> s = s.copy(profile = p, codec = "auto", mbps = 0) }
+            if (values.isNull("profile")) s = s.copy(codec = codec ?: s.codec, mbps = mbps ?: s.mbps, sharp = sharp ?: s.sharp)
+            else Profile.entries.firstOrNull { it.id == values.optString("profile") }?.let { p -> s = s.copy(profile = p, codec = "auto", mbps = 0, sharp = null) }
         } else if (custom(current)) {
             if (values.has("codec") && codec != null) s = s.copy(codec = codec)
             if (values.has("mbps") && mbps != null) s = s.copy(mbps = mbps)
+            if (sharp != null) s = s.copy(sharp = sharp)
         }
         if (values.has("hdr")) s = s.copy(hdr = values.optBoolean("hdr"))
         if (values.has("pen")) PenMode.parse(values.optString("pen"))?.let { s = s.copy(pen = it) }
