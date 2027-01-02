@@ -1445,7 +1445,8 @@ Contract: [titres.en.md](titres.en.md). Wording: `titles` in the `ecrans/link` a
 - **No row**: older Station, titles turned off, nothing allowed. The block takes the space.
 - **Say where the title is**, without ever holding up the session: a short notice per step (five seconds, never kept over the picture), shown as an error if it won't open. Open: nothing, you can see it.
 - **A guest sees the titles but can't open them**: "{name} shows you their games and apps."; no favourite, and with the computer off, no "Choose a title…". "See all" is open to them, on a phone too; OK on a cover does nothing and the window stays.
-- **Search (⌘K, Ctrl+K)**, on computers, on the home screen and at the end of a session: a computer, a console, a title, a setting, an action. During a session, the shortcut goes to the computer. It waits during a journey or under a question. The same half-second applies; Enter, pressed right after typing, opens the chosen line once the half-second is over. On Mac, a title that can't be opened (lent computer, guest) still shows, with the reason, and a lent computer is shown without being taken back. Also on Mac, a friend's computer is found by its owner's name or the machine's: it is borrowed if it can be, otherwise shown. Settings the chosen computer does not have are left out.
+- **Search (⌘K, Ctrl+K)**, on computers, on the home screen and at the end of a session: a computer, a console, a title, a setting, an action. During a session, the shortcut goes to the computer. It waits during a journey or under a question. The same half-second applies; Enter, pressed right after typing, opens the chosen line once the half-second is over; if that line's action changes meanwhile, nothing happens. On Mac and Windows, a title that can't be opened (lent computer, guest) still shows, with the reason, and a lent computer is shown without being taken back. Also on Mac and Windows, a friend's computer is found by its owner's name or the machine's: it is borrowed if it can be, otherwise shown. Settings the chosen computer does not have are left out.
+  - **Linux** follows the same rules: a friend's computer is found by its owner's name or the machine's, and does what its page's button does (borrow, watch, back to the session); when it isn't free, it is only shown. Titles that can't be opened are listed with the reason. The settings offered are exactly the rows of the chosen computer's page and the app's; before its Station has been read for the first time, what only the Station knows is still offered, unless it can't be read. If what the chosen row would do changes (“Borrow” becoming “Ask…”), the half-second starts again and a waiting Enter is cancelled.
 - **Lent computer**: the row stays, dimmed, opening nothing, with its reason: "Take the computer back to open a title." No "See all"; if it was open when the loan began, it closes and does not come back by itself.
 - **A borrower** whose chosen app does not open reads it: "{title} could not be opened."
 - **Half a second without presses** when a list arrives (row, "See all") and after each change of order, search or filter: a double press does not open what lands underneath.
@@ -1636,6 +1637,20 @@ Done on Mac on 29/12/2026; the other apps follow with their own lot. Texts: `set
 - **“With a friend account”** first shows the computers found on this network, then the address.
 - **A lending link** adds the computer without asking for the password: it comes with “Borrow”.
 - **Lending takes this right** (`access.lend`, [droits.en.md](droits.en.md)); without it, the reason is written.
+
+### A device as an extra display
+
+The contract is in [ecran-en-plus.en.md](ecran-en-plus.en.md). Texts: `titles.useAsDisplay`, `titles.request` (`link` domain) and `near.*`, in the catalogues. The same rules in every app:
+
+- **A single window on the home screen**: offering the device (“Use this device as a display”), answering a computer, then waiting. A request waits until typing, a question or the Auto test is over, and until the device has been offered; past its time limit, it goes away.
+- **The wait shows**: the computer's name, “Preparing the display” and “Cancel”, 60 s at most. Then come the three connection steps, with the block at the edge the picture enters by, and still “Cancel”. Once cancelled, the computer is told and nothing opens, even if it answers later. If it restarts and forgets the request, the wait stops after those 60 s, and the app says so.
+- **The answer is for the request being read**, never for one that may have replaced it meanwhile.
+- **“Accept once” comes first**, and Enter takes it: an absent-minded press never grants for good.
+- **One wait at a time**: a computer already accepted that asks while you wait for another one's display goes next, if the device is still free.
+- **“Always accept” is confirmed** once it has reached the computer: “Future requests from {computer} will be accepted”. When another device asked, its name follows: “{computer} ({device})”.
+- **A press already under way does not count**: the request, the “Cancel” of the wait and “Stop” do not answer for half a second, each time they appear; a request that had to wait counts it from the moment it shows.
+- **Nothing goes to the computer before the first picture**, nor while the display is leaving. Whatever was held down at that moment is released.
+- **A display nobody is looking at is no longer one.** Phone, tablet and TV: the app in the background, the device locked. Mac: locked, asleep, switched to another user, the window minimised or the app hidden; another window on top stops nothing. Locked or in the background, the device no longer offers itself and no request opens anything.
 
 ### PlayStation consoles (0.90)
 

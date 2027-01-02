@@ -663,6 +663,8 @@ pub struct Hit {
     pub name: String,
     pub detail: String,
     pub verb: String,
+    /// Se voit sans s'ouvrir : `detail` dit pourquoi.
+    pub shut: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -690,7 +692,7 @@ pub fn palette(query: &str, groups: &[(&'static str, Vec<Hit>)], on: usize) -> L
             let i = n;
             n += 1;
             let icon = match &h.icon { HitIcon::Picto(p) => picto(p), HitIcon::Block(t, on) => petit(*t, *on), HitIcon::Cover(t) => cover(t) };
-            html!("<div role=\"option\" data-a=\"palva\" data-v=\"{}\" aria-selected=\"{}\"><span class=\"po-i\">{}</span><span class=\"po-n\"><b>{}</b>{}</span><span class=\"po-v\">{}<kbd>{}</kbd></span></div>", i, i == on, icon, marked(&h.name, query), when(!h.detail.is_empty(), || html!("<small>{}</small>", h.detail)), h.verb, enter())
+            html!("<div role=\"option\" data-a=\"palva\" data-v=\"{}\" aria-selected=\"{}\" {}><span class=\"po-i\">{}</span><span class=\"po-n\"><b>{}</b>{}</span>{}</div>", i, i == on, if h.shut { Html("aria-disabled=\"true\"".into()) } else { Html::default() }, icon, marked(&h.name, query), when(!h.detail.is_empty(), || html!("<small>{}</small>", h.detail)), when(!h.shut, || html!("<span class=\"po-v\">{}<kbd>{}</kbd></span>", h.verb, enter())))
         }).collect();
         html!("<div role=\"group\"><h3>{}</h3>{}</div>", tx(&format!("link.titles.search.groupes.{g}")), l)
     }).collect();

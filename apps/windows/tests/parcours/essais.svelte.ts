@@ -4,7 +4,7 @@ import '../../../../brand/v3/produits/web/kybernow.css'
 import '../../ui/src/app.css'
 import '$cristal/cristal.css'
 import { setAppearance } from '$cristal'
-import { load } from '$cristal/texts'
+import { load, tx } from '$cristal/texts'
 import { answerBy, noticeBy } from '../../ui/src/lib/arrivals'
 import * as pads from '../../ui/src/lib/pads'
 import { Sounds } from '../../ui/src/lib/sounds'
@@ -23,8 +23,10 @@ import Gamepads from '../../ui/src/settings/Gamepads.svelte'
 import LendCode from '../../ui/src/settings/LendCode.svelte'
 import HomeScreen from '../../ui/src/cristal/HomeScreen.svelte'
 import TitleRow from '../../ui/src/cristal/TitleRow.svelte'
+import Palette from '../../ui/src/settings/Palette.svelte'
+import { StationSettings } from '../../ui/src/settings/station.svelte'
 
-const all = { Add, Join, LendAsk, Pair, Settings, Shelf, LendCode, HomeScreen, TitleRow, Gamepads } as unknown as Record<string, Component>
+const all = { Add, Join, LendAsk, Pair, Settings, Shelf, LendCode, HomeScreen, TitleRow, Gamepads, Palette } as unknown as Record<string, Component>
 setAppearance('dark')
 await load(['link', 'settings', 'games', 'session'], 'fr')
 const target = document.getElementById('app')!
@@ -44,6 +46,8 @@ Object.assign(window, {
     answerBy,
     noticeBy,
     loans,
+    StationSettings,
+    reglage: (id: string) => tx('settings', `setting.${id}.label`),
     Sounds,
     pads,
     Opening,

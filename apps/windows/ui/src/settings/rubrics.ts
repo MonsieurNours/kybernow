@@ -1,5 +1,8 @@
 // Où vit chaque réglage : ses rubriques, dans l'ordre du rail. La recherche des réglages et celle de l'accueil les lisent.
 import type { IconName } from '$cristal'
+import { available } from '../cristal/available.svelte'
+import { isMacStation, type Computer } from '../lib/api'
+import type { Rights, Settings } from './station.svelte'
 
 export type Place = { id: string; icon: IconName; rows: string[] }
 /** Pour ce PC seulement. */
@@ -31,3 +34,36 @@ export const APP: Place[] = [
 ]
 /** Ce que l'app n'a pas encore (`available`) : ces lignes n'existent pas. */
 export const ABSENT = { agrandir: 'sharpUpscale', nettete: 'sharpUpscale', hz: 'frameRate', directe: 'directPath', sons: 'sounds', hdrcal: 'hdrSetup', licences: 'licences' } as const
+
+/** Les rubriques que sa Station ne connaît pas. */
+const KNOWN: Record<string, (all: Settings) => unknown> = { ecrans: (a) => a.screen, invites: (a) => a.share, pret: (a) => a.lend?.available, videos: (a) => a.recordings }
+export const hasRubric = (id: string, all: Settings | null) => !all || !(id in KNOWN) || !!KNOWN[id](all)
+
+/**
+ * Les lignes que cet ordinateur et ce PC n'ont pas : ni montrées par sa page, ni trouvées par les deux recherches.
+ * `all`, `rights` : ce que sa Station a dit la dernière fois ; rien avant une première lecture, et tout se propose.
+ */
+export function missing(c: Computer, others: Computer[], all: Settings | null, rights: Rights | null, mic: boolean, mock = false): Set<string> {
+  const no = new Set<string>()
+  const drop = (on: unknown, ...ids: string[]) => on || ids.forEach((id) => no.add(id))
+  for (const [id, f] of Object.entries(ABSENT)) drop(available[f], id)
+  const os = c.info?.os || c.os
+  drop(mic, 'micro')
+  drop(mock || isMacStation(os), 'cmd')
+  drop(/^windows/i.test(os), 'gamma')
+  // Éteint, il ne dit plus s'il connaît la connexion directe.
+  drop(mock || !c.info || c.info.direct, 'directe')
+  drop(mock || others.length, 'reveilpar')
+  drop(mock || (c.online !== false && others.some((o) => o.online === false && (o.wake?.length ?? 0) > 0)), 'essaireveil')
+  drop(mock || !rights || rights.restart, 'relance')
+  if (!all) return no
+  drop(all.waking, 'reveilpar', 'reveille', 'essaireveil')
+  drop(all.awake, 'eveille')
+  drop(mock || all.idle, 'inactif')
+  drop(all.startup, 'demarrer')
+  drop(all.update?.channel, 'canal')
+  drop(all.titles, 'titres', 'catalogue', 'titresinv', 'titrespret')
+  drop(all.lend, 'titrespret')
+  drop(all.lend && 'duration' in all.lend, 'duree')
+  return no
+}

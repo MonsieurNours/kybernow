@@ -1450,7 +1450,8 @@ Contrat : [titres.md](titres.md). Textes : `titles` des catalogues `ecrans/link`
 - **Une demi-seconde sans appui** à l'arrivée d'une liste (rangée, « Tout voir ») et après chaque changement d'ordre, de recherche ou de filtre : un double appui n'ouvre pas ce qui se pose dessous.
 - **À la télécommande**, « Tout voir » pose le focus sur la première jaquette à l'ouverture, une seule fois. Ensuite, il reste où on l'a mis, quoi que fasse la liste ; un titre qui change de place garde le sien.
 - **Un favori refusé** se dit devant « Tout voir », pas derrière.
-- **Recherche (⌘K, Ctrl+K)**, sur ordinateur, à l'accueil et à la fin d'une session : un ordinateur, une console, un titre, un réglage, une action. Pendant une session, le raccourci va à l'ordinateur. Elle attend pendant un parcours ou sous une question. La même demi-seconde vaut pour elle ; Entrée, tapée aussitôt après les lettres, ouvre la ligne choisie une fois la demi-seconde passée. Sur Mac, un titre qui ne s'ouvre pas (ordinateur prêté, invité) se voit quand même, avec sa raison, et un ordinateur prêté se montre sans se reprendre. Toujours sur Mac, l'ordinateur d'un ami s'y trouve, par le nom de son propriétaire ou de la machine : il s'emprunte s'il le peut, sinon il se montre. Les réglages que l'ordinateur choisi n'a pas n'y viennent pas.
+- **Recherche (⌘K, Ctrl+K)**, sur ordinateur, à l'accueil et à la fin d'une session : un ordinateur, une console, un titre, un réglage, une action. Pendant une session, le raccourci va à l'ordinateur. Elle attend pendant un parcours ou sous une question. La même demi-seconde vaut pour elle ; Entrée, tapée aussitôt après les lettres, ouvre la ligne choisie une fois la demi-seconde passée ; si l'action de cette ligne change entre-temps, rien ne part. Sur Mac et Windows, un titre qui ne s'ouvre pas (ordinateur prêté, invité) se voit quand même, avec sa raison, et un ordinateur prêté se montre sans se reprendre. Sur Mac et Windows aussi, l'ordinateur d'un ami s'y trouve, par le nom de son propriétaire ou de la machine : il s'emprunte s'il le peut, sinon il se montre. Les réglages que l'ordinateur choisi n'a pas n'y viennent pas.
+  - **Linux** suit les mêmes règles : l'ordinateur d'un ami se trouve par le nom de son propriétaire ou de la machine, et fait ce que fait le bouton de sa page (emprunter, regarder, revenir à la session) ; pas libre, il se montre. Les titres fermés se voient avec leur raison. Les réglages proposés sont exactement les lignes des pages de l'ordinateur choisi et de l'app ; avant la première lecture de sa Station, ce qu'elle seule connaît se propose encore, sauf si elle ne peut pas être lue. Si ce que ferait la ligne choisie change (« Emprunter » devenu « Demander à… »), la demi-seconde repart et l'Entrée en attente s'annule.
 - Un nom de titre ne va ni dans un journal, ni dans une notification du système.
 - **Sans image** : les initiales en blanc sur un dégradé en diagonale, une teinte parmi huit (`tint`), dans cet ordre : `#4A3FA8`→`#231C5E`, `#1F6F8B`→`#0D3242`, `#1E7A5A`→`#0C3527`, `#8A5A1B`→`#3D260A`, `#9A3B4F`→`#451824`, `#7A3C94`→`#351842`, `#3E5C8F`→`#1A2842`, `#5F6B2A`→`#292F10`. La liste vaut pour toutes les apps ; elle vient du cœur (`titles::TINTS`), et un essai compare ce qui en est recopié.
 - L'app Linux a un premier usage sans la rangée : réglages de l'ordinateur, « Jeux et apps », un bouton par titre.
@@ -1636,6 +1637,20 @@ Fait sur Mac le 29/12/2026 ; les autres apps suivent avec leur lot. Textes : `se
 - **« Avec un compte d'ami »** montre d'abord les ordinateurs trouvés sur ce réseau, puis l'adresse.
 - **Un lien de prêt** ajoute l'ordinateur sans demander le mot de passe : il viendra à « Emprunter ».
 - **Prêter demande ce droit** (`access.lend`, [droits.md](droits.md)) ; sans lui, la raison est écrite.
+
+### Un appareil comme écran de plus
+
+Le contrat est dans [ecran-en-plus.md](ecran-en-plus.md). Textes : `titles.useAsDisplay`, `titles.request` (domaine `link`) et `near.*`, dans les catalogues. Les mêmes règles dans toutes les apps :
+
+- **Une seule fenêtre à l'accueil** : se proposer (« Utiliser cet appareil comme écran »), répondre à un ordinateur, puis attendre. Une demande attend la fin d'une saisie, d'une question ou du test Auto, et que l'on ait fini de se proposer ; passé son délai, elle s'en va.
+- **L'attente se voit** : le nom de l'ordinateur, « Préparation de l'écran » et « Annuler », 60 s au plus. Ensuite viennent les trois étapes de la connexion, le bloc au bord par où l'image entre, et toujours « Annuler ». Annulée, l'ordinateur l'apprend et rien ne s'ouvre, même s'il répond ensuite. S'il redémarre et oublie la demande, elle s'arrête au bout de ces 60 s, et l'app le dit.
+- **La réponse vaut pour la demande lue**, jamais pour celle qui l'aurait remplacée entre-temps.
+- **« Accepter une fois » d'abord**, et c'est lui que prend Entrée : un appui distrait n'accorde jamais pour toujours.
+- **Une seule attente à la fois** : un ordinateur déjà accepté qui demande pendant que l'on attend l'écran d'un autre passe après, si l'appareil est encore libre.
+- **« Toujours accepter » se confirme** une fois arrivé à l'ordinateur : « Les prochaines demandes de {ordinateur} seront acceptées ». Demandé d'un autre appareil, son nom suit : « {ordinateur} ({appareil}) ».
+- **Un appui déjà parti ne compte pas** : la demande, l'« Annuler » de l'attente et « Arrêter » ne répondent pas pendant une demi-seconde, chaque fois qu'ils apparaissent ; une demande qui a attendu la compte à partir du moment où elle se montre.
+- **Rien ne part à l'ordinateur avant la première image**, ni pendant que l'écran se retire. Ce qui était enfoncé à ce moment-là se relâche.
+- **Un écran que personne ne regarde n'en est plus un.** Téléphone, tablette et télé : l'app en arrière-plan, l'appareil verrouillé. Mac : verrouillé, endormi, passé à un autre utilisateur, la fenêtre réduite ou l'app cachée ; une autre fenêtre par-dessus n'arrête rien. Verrouillé ou en arrière-plan, l'appareil ne se propose plus et aucune demande n'ouvre rien.
 
 ### Les consoles PlayStation (0.90)
 

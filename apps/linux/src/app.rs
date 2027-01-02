@@ -3110,6 +3110,8 @@ pub struct App {
     pub near_reads: bool,
     /// L'app n'est plus à l'écran (`App::near_hide`).
     pub near_hidden: bool,
+    /// Par où chacun se joint (`App::near_far`).
+    pub near_paths: HashMap<String, bool>,
     pub shortcuts_scroll: f32,
     pub shortcuts_view: std::cell::RefCell<crate::shortcuts::ShortcutsView>,
     /// Un clavier a servi (au salon, sur le Deck, sur KyberNow Link OS) : la liste montre aussi ses raccourcis.
@@ -3436,6 +3438,7 @@ impl App {
             near_leaves: None,
             near_reads: false,
             near_hidden: false,
+            near_paths: HashMap::new(),
             shortcuts_scroll: 0.0,
             shortcuts_view: Default::default(),
             keyboard_used: false,

@@ -170,5 +170,63 @@ do {
     check("⌃⌥⌘/ : liste des raccourcis", got.map { $0 ? "oui" : "non" }, ["oui", "oui", "non", "non"])
 }
 
+// Un écran de plus (docs/ecran-en-plus.md) : rien ne part avant sa première image, ni quand il se retire,
+// et ce qui était tenu à ce moment-là se relâche.
+do {
+    func key(_ type: NSEvent.EventType) -> NSEvent {
+        NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                         windowNumber: 0, context: nil, characters: "a", charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0)!
+    }
+    let s = Scene()
+    func all() { s.view.keyDown(with: key(.keyDown)); s.view.keyUp(with: key(.keyUp)); s.click(); s.flags(0x3B, leftCtrl); s.flags(0x3B, []) }
+    s.view.holdsInputs = true
+    (s.input.sent, s.input.moves) = ([], 0)
+    all()
+    check("avant la première image, rien ne part", s.input.sent + ["\(s.input.moves)"], ["0"])
+    // L'image repart sur une chaîne neuve pendant la retenue : toujours rien.
+    let next = InputPipeline()
+    s.view.attach(input: next, hostSize: CGSize(width: 400, height: 200))
+    all()
+    check("une chaîne neuve non plus", next.sent, [])
+    s.view.attach(input: s.input, hostSize: CGSize(width: 400, height: 200))
+    s.view.holdsInputs = false
+    s.input.sent = []
+    s.click()
+    check("à la première image, tout part", s.input.sent, ["left+", "left-"])
+    // Il se retire, un bouton et une touche enfoncés.
+    s.input.sent = []
+    s.mouse(.leftMouseDown, []); s.view.keyDown(with: key(.keyDown)); s.turn()
+    let held = s.input.sent
+    s.view.holdsInputs = true
+    let released = Array(s.input.sent.dropFirst(held.count))
+    check("au retrait, ce qui est tenu se relâche", released, held.map { $0.dropLast() + "-" })
+    s.input.sent = []
+    s.mouse(.leftMouseUp, []); s.view.keyUp(with: key(.keyUp)); all()
+    check("puis plus rien ne part", s.input.sent, [])
+}
+// Le stylet posé sur l'image se lève aussi.
+do {
+    let s = Scene()
+    s.input.takesPen = true
+    let cg = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: CGPoint(x: 50, y: CGDisplayBounds(CGMainDisplayID()).height - 50), mouseButton: .left)!
+    cg.setIntegerValueField(.mouseEventSubtype, value: Int64(NSEvent.EventSubtype.tabletPoint.rawValue))
+    s.view.mouseDown(with: NSEvent(cgEvent: cg)!)
+    s.view.holdsInputs = true
+    check("au retrait, le stylet se lève", s.input.sent, ["stylet+", "stylet-"])
+}
+
+// La souris des jeux parle depuis sa propre file pendant que le fil principal retient les commandes, rattache
+// ou détache la chaîne : elle ne lit rien de la vue. Le surveillant de fils (run.sh) arrête l'essai sinon.
+do {
+    let s = Scene()
+    let move = RelativeMouse.last!.onMove!
+    let done = DispatchGroup()
+    DispatchQueue(label: "souris").async(group: done) { for _ in 0 ..< 4000 { move(1, 1) } }
+    for i in 0 ..< 400 { s.view.holdsInputs = i % 2 == 0 }
+    s.view.detach()
+    done.wait()
+    print("ok    la souris des jeux, sur sa file, ne lit rien de la vue")
+}
+
 print(failures == 0 ? "Modificateurs et clics : tout passe." : "\(failures) essai(s) raté(s).")
 exit(failures == 0 ? 0 : 1)

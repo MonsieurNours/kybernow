@@ -133,6 +133,7 @@
 		8273A8042AF8EF87E7A4DB85 /* HomeBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 695AAEAD00C4CCC50B9DD189 /* HomeBoard.swift */; };
 		8343649BE18A8DC3C8D5B786 /* ShortcutsList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CD84A2BB1F27B86FA9C4721 /* ShortcutsList.swift */; };
 		83A855B7AAAC907E2BC22B6A /* SessionRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 647CEC0B268ED66CF311A51C /* SessionRules.swift */; };
+		849EADDCB88BDCAE96FC93B8 /* NearRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4F1067BF1328F88460EDD5F /* NearRules.swift */; };
 		85ABED043636FD27B49995CE /* CoreRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36706BD2BF1BADAEFAA10189 /* CoreRules.swift */; };
 		85C20CCBC6F4A3D436C65519 /* KNPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = D162A3E29E82FBEAFA18F17F /* KNPalette.swift */; };
 		86468B92C625C587213360F0 /* OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = F0FC01552ACFFE060EB414DC /* OFL.txt */; };
@@ -462,6 +463,7 @@
 		A311A16A82D70847AAB768D2 /* CoreBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoreBridge.swift; sourceTree = "<group>"; };
 		A33C1D4DB362DC67A26E445E /* PlayStationTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayStationTools.swift; sourceTree = "<group>"; };
 		A3E7A618783C6CB97DA829D6 /* AppJournal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppJournal.swift; sourceTree = "<group>"; };
+		A4F1067BF1328F88460EDD5F /* NearRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearRules.swift; sourceTree = "<group>"; };
 		A9806B80E480AFD194BFAAC2 /* d-spectre-jour.webp */ = {isa = PBXFileReference; path = "d-spectre-jour.webp"; sourceTree = "<group>"; };
 		AAEC48ADA0D339AB302C807A /* HomeRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeRules.swift; sourceTree = "<group>"; };
 		AB2DA829F4E2C2EFE05349D8 /* SessionTouchDesk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionTouchDesk.swift; sourceTree = "<group>"; };
@@ -914,6 +916,7 @@
 				2A6E1351863BB088A8938F59 /* Model.swift */,
 				6A3084F9871E9AC4972D0C16 /* Moment.swift */,
 				BC2D614817C2A0A751A5F949 /* NearDesk.swift */,
+				A4F1067BF1328F88460EDD5F /* NearRules.swift */,
 				C81BE51F581BDDEB7CA26D63 /* PlayStation.swift */,
 				ECBF1456A4F19E45D580937C /* PlayStationCloud.swift */,
 				4A2DDF0D3DA8C83BA46D2835 /* PlayStationHandoffModel.swift */,
@@ -1269,6 +1272,7 @@
 				5939DCBABF5EEF352ED06276 /* Modele.swift in Sources */,
 				8DF6706ACEBA3E56B979634C /* Moment.swift in Sources */,
 				5EFA45D60D6BE239C807F70E /* NearDesk.swift in Sources */,
+				849EADDCB88BDCAE96FC93B8 /* NearRules.swift in Sources */,
 				374E6E80450A2E9E51E0F022 /* NearTouch.swift in Sources */,
 				50D8F6B3D6858CBA3149911E /* Pages.swift in Sources */,
 				76340BEE20BF9C3C36CE3F56 /* Panels.swift in Sources */,
