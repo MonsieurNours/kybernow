@@ -35,16 +35,27 @@ extension NearDesk {
                 s.setAddingDisplay(false)
                 s.nearHint(Ecran.session("displays.isNowADisplayOf", ["n": n[2]]))
             }.store(in: &watchers)
+        // « Toujours » : confirmé une fois arrivé, avec l'ordinateur et l'appareil qui demandait.
+        center.onKept = { [weak app] r in app?.show(t("request.acquis", ["n": r.from.map { "\(r.computer) (\($0.name))" } ?? r.computer])) }
         center.$problem.compactMap { $0 }.sink { [weak app] in app?.show($0, warning: true) }.store(in: &watchers)
         let note = NotificationCenter.default
-        note.publisher(for: UIApplication.didEnterBackgroundNotification).sink { [weak self] _ in self?.leave(true) }.store(in: &watchers)
+        // En arrière-plan, la télé ne se propose plus, et un écran en cours s'arrête.
+        note.publisher(for: UIApplication.didEnterBackgroundNotification).sink { [weak self, weak app] _ in
+            self?.leave(true)
+            if app?.session?.near != nil { app?.session?.end() }
+        }.store(in: &watchers)
         note.publisher(for: UIApplication.willEnterForegroundNotification).sink { [weak self] _ in self?.leave(false) }.store(in: &watchers)
         #if DEBUG
         // Une démonstration ne se présente à personne : ce qu'elle montre est posé.
-        if app.store.demo { return center.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watchers) }
+        if app.store.demo { 
+            center.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watchers)
+            return app.store.objectWillChange.debounce(for: .milliseconds(300), scheduler: DispatchQueue.main).sink { [weak self] _ in self?.forgetRemoved() }.store(in: &watchers)
+        }
         #endif
         begin([app.$session.map { _ in () }.eraseToAnyPublisher(), app.$consoleSession.map { _ in () }.eraseToAnyPublisher()])
     }
+
+    func name(_ id: String) -> String { computers.first { $0.id.uuidString == id }?.name ?? "" }
 
     /// « Écran », à l'accueil : un ordinateur en ligne sait en recevoir un.
     var usable: Bool { Available.extraDisplay && !computers.isEmpty }
@@ -60,8 +71,50 @@ struct NearPresenter: ViewModifier {
     @Environment(\.dynamicTypeSize) private var type
     func body(content: Content) -> some View {
         let shown = away && !app.inSession && app.screen != .hdrCalibration && app.screen != .gamepads
-        content.fullScreenCover(item: Binding(get: { shown ? app.near.center.request : nil }, set: { _ in })) { r in
-            TVNearRequest(near: app.near, request: r).environment(\.knUnit, type.tvScale).knTheme(.spectre, alwaysDark: true).presentationBackground(.clear)
+        content.fullScreenCover(isPresented: Binding(get: { shown && (app.near.center.request != nil || app.near.center.opening != nil) }, set: { _ in })) {
+            TVNearSheet(app: app, near: app.near).environment(\.knUnit, type.tvScale).knTheme(.spectre, alwaysDark: true).presentationBackground(.clear)
+        }
+    }
+}
+
+/// Une seule fenêtre : se proposer, répondre, puis attendre l'écran.
+struct TVNearSheet: View {
+    let app: AppModel
+    @ObservedObject var near: NearDesk
+    private enum Page { case offer, asked(NearRequest), waits(String) }
+    /// Ce qu'elle montrait reste pendant qu'elle se referme.
+    @State private var last: Page?
+
+    private var now: Page? {
+        if let id = near.center.opening { return .waits(near.name(id)) }
+        if near.offering { return .offer }
+        return near.center.request.map { .asked($0) }
+    }
+
+    var body: some View {
+        ZStack {
+            switch now ?? last {
+            case .offer?: TVUseAsDisplay(app: app, near: near)
+            case let .asked(r)?: TVNearRequest(near: near, request: r).id(r.id)
+            case let .waits(name)?: TVNearWaiting(name: name) { near.center.abandon() }
+            case nil: Color.clear
+            }
+        }
+        .onChange(of: near.center.opening ?? near.center.request?.id ?? "\(near.offering)", initial: true) { _, _ in if let now { last = now } }
+    }
+}
+
+/// L'ordinateur prépare l'écran : on le voit, et l'on peut renoncer.
+private struct TVNearWaiting: View {
+    let name: String
+    let cancel: () -> Void
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+    var body: some View {
+        TVDialog(first: "annuler", look: .display, cancel: cancel) { focus in
+            KNText(name, .title(50, leading: 1.06, tracking: -0.018), wrap: .balance).accessibilityAddTraits(.isHeader)
+            TVWaiting(Ecran.link("connection.steps.display.text")).padding(.top, 24 * u)
+            TVActions(actions: [.init(id: "annuler", title: t("useAsDisplay.annuler"), run: cancel)], focus: focus, top: 40)
         }
     }
 }
@@ -73,17 +126,20 @@ struct TVNearRequest: View {
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
+    /// À cette demande, pas à celle qui l'aurait remplacée.
+    private func answer(_ a: NearCenter.Answer) { near.answer(a, for: request.id) }
+
     var body: some View {
-        TVDialog(first: "une", look: .display, cancel: { near.answer(.no) }) { focus in
+        TVDialog(first: "une", look: .display, cancel: { answer(.no) }) { focus in
             // À droite, le dessin commence au premier écran de l'ordinateur.
             KNNearDrawing(place: request.place, here: t("useAsDisplay.ici"), height: 150).offset(x: request.place == .right ? -151 * u : 0).frame(height: 150 * u, alignment: .top).padding(.bottom, 34 * u)
             KNText(request.title, .title(50, leading: 1.06, tracking: -0.018), wrap: .balance).accessibilityAddTraits(.isHeader)
             KNText(request.text, .body(28), color: kn.textSecond).padding(.top, 9.2 * u)
             KNText(request.origin, .body(28), color: kn.muted).padding(.top, 4 * u)
             Flow(spacing: 18 * u, line: 18 * u) {
-                TVItem(title: t("request.une"), id: "une", focus: focus, look: .primary, pad: 38) { near.answer(.once) }
-                TVItem(title: t("request.toujours"), id: "toujours", focus: focus, pad: 38) { near.answer(.always) }
-                TVItem(title: t("request.non"), id: "non", focus: focus, pad: 38) { near.answer(.no) }
+                TVItem(title: t("request.une"), id: "une", focus: focus, look: .primary, pad: 38) { answer(.once) }
+                TVItem(title: t("request.toujours"), id: "toujours", focus: focus, pad: 38) { answer(.always) }
+                TVItem(title: t("request.non"), id: "non", focus: focus, pad: 38) { answer(.no) }
             }
             .padding(.top, 40.8 * u).focusSection()
             VStack(alignment: .leading, spacing: 0) {
@@ -96,7 +152,7 @@ struct TVNearRequest: View {
             }
             .padding(.top, 26 * u).frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .top) { kn.line.frame(height: 1) }
-            .overlay(alignment: .bottomTrailing) { TVItem(title: Near.word("never"), id: "jamais", focus: focus, look: .bar) { near.answer(.never) }.offset(x: 24 * u, y: 14 * u) }
+            .overlay(alignment: .bottomTrailing) { TVItem(title: Near.word("never"), id: "jamais", focus: focus, look: .bar) { answer(.never) }.offset(x: 24 * u, y: 14 * u) }
             .focusSection()
             .padding(.top, 34 * u)
         }
@@ -142,11 +198,13 @@ struct TVUseAsDisplay: View {
     private func close() { near.offering = false }
     private func go() {
         guard let id = current else { return }
-        close()
-        near.center.offer(id.uuidString, place: place)
         #if DEBUG
-        if app.store.demo, let h = app.store.host(id), let o = NearOpened(demo: "1", computer: id.uuidString, name: h.name, place: place) { app.open(o) }
+        // `-demoWait 6` : l'ordinateur met ce temps à préparer l'écran.
+        if app.store.demo, let h = app.store.host(id), let o = NearOpened(demo: "1", computer: id.uuidString, name: h.name, place: place) { near.center.pose(opening: o, after: UserDefaults.standard.double(forKey: "demoWait")) }
         #endif
+        near.center.offer(id.uuidString, place: place)
+        // La même fenêtre montre l'attente.
+        close()
     }
 
     private func head(_ text: String) -> some View { KNText(text, .custom(28, weight: 600, leading: 1.06), color: kn.textSecond, maxLines: 1).accessibilityAddTraits(.isHeader) }

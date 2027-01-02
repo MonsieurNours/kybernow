@@ -303,6 +303,8 @@ public final class NearCenter: ObservableObject {
     public var onEnd: ((String) -> Void)?
     /// Une session commence sur cet ordinateur : l'app le dit, puis se referme d'elle-même.
     public var onLeaving: ((String) -> Void)?
+    /// « Toujours accepter » est arrivé à l'ordinateur : l'app le confirme.
+    public var onKept: ((NearRequest) -> Void)?
     /// Ce que chaque Station garde, une fois lu (`loadAgreements`).
     @Published private var agreements: [String: [NearConsent]] = [:]
 
@@ -316,7 +318,36 @@ public final class NearCenter: ObservableObject {
     private var receiving: [String: Set<String>] = [:]
     private var warned: Set<String> = []
 
+    /// Un écran qui se prépare : au-delà, l'ordinateur a disparu.
+    public static var patience = Duration.seconds(60)
+    /// Chaque préparation a son numéro : la réponse d'une préparation abandonnée n'ouvre rien.
+    private var turn = 0
+    private var limit: Task<Void, Never>?
+    private var expiry: Task<Void, Never>?
+
     public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    @discardableResult
+    private func prepares(_ id: String, _ name: String) -> Int {
+        turn += 1
+        opening = id
+        limit?.cancel()
+        let mine = turn
+        limit = Task { [weak self] in
+            try? await Task.sleep(for: Self.patience)
+            guard let self, !Task.isCancelled, self.turn == mine else { return }
+            self.abandon()
+            self.problem = Near.word("expired").replacingOccurrences(of: "{device}", with: name)
+        }
+        return mine
+    }
+
+    /// « Annuler », la liste des ordinateurs qui s'en va, l'app en arrière-plan : ce qui se préparait ne s'ouvrira pas.
+    public func abandon() {
+        turn += 1
+        limit?.cancel()
+        opening = nil
+    }
 
     // MARK: Au premier plan
 
@@ -340,6 +371,7 @@ public final class NearCenter: ObservableObject {
 
     /// L'app n'est plus au premier plan. Ce que l'appareil reçoit continue.
     public func stop() {
+        abandon()
         watch = nil
         request = nil
         devices = posed
@@ -376,6 +408,7 @@ public final class NearCenter: ObservableObject {
                 Task { await reply(r, computer, .always) }
             } else if request == nil || request?.computerID == id {
                 request = r
+                expires(r)
             }
         } else if request?.computerID == id {
             request = nil
@@ -387,29 +420,53 @@ public final class NearCenter: ObservableObject {
         }
     }
 
+    /// Sans réponse à l'heure dite, la demande s'en va, même si l'ordinateur ne parle plus.
+    private func expires(_ r: NearRequest) {
+        expiry?.cancel()
+        expiry = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(0, r.until.timeIntervalSinceNow) + 1))
+            if let self, !Task.isCancelled, self.request == r { self.request = nil }
+        }
+    }
+
     // MARK: Répondre
 
-    public func answer(_ answer: Answer) {
+    /// `id` : la demande à laquelle la personne répond ; une autre l'a remplacée, la réponse n'est pas pour elle.
+    public func answer(_ answer: Answer, for id: String? = nil) {
+        guard id == nil || id == request?.id else { return }
         #if DEBUG
         // Démonstration : la demande s'en va, rien ne part.
-        if !RealNetwork.allowed { return request = nil }
+        if !RealNetwork.allowed {
+            let r = request
+            request = nil
+            if answer == .always, let r { onKept?(r) }
+            return
+        }
         #endif
         guard let r = request, let computer = computers[r.computerID] else { return }
         request = nil
         answered.insert(r.id)
         if answer == .always { consents = (try? Near.call(nil, "give", subject(computer, r.json))) as? String ?? consents }
-        Task { await reply(r, computer, answer) }
+        // Oui : l'écran se prépare, et cela se voit.
+        if answer == .always || answer == .once, !r.adds, r.what == .screen { prepares(computer.id, computer.name) }
+        Task { await reply(r, computer, answer, asked: true) }
     }
 
-    private func reply(_ r: NearRequest, _ computer: NearComputer, _ answer: Answer) async {
-        let yes = answer == .always || answer == .once
+    /// `asked` : la personne vient de répondre ; faux, un accord gardé l'a fait pour elle.
+    private func reply(_ r: NearRequest, _ computer: NearComputer, _ answer: Answer, asked: Bool = false) async {
+        let yes = answer == .always || answer == .once, mineTurn = turn
         do {
             let mine = try await computer.console.call { console -> NearAsk? in
                 (try Near.call(console, "answer", ["ask": r.id, "reply": answer.rawValue]) as? [String: Any]).flatMap(NearAsk.init)
             }
+            if answer == .always, asked { onKept?(r) }
             // Rendre sa session n'ouvre rien ici.
-            if let mine, yes, mine.ticket != nil { await open(mine, computer) }
-        } catch { if yes { said(error) } }
+            if let mine, yes, mine.ticket != nil {
+                // Abandonné pendant la réponse : rien ne s'ouvre, et l'ordinateur le sait.
+                if !r.adds, turn != mineTurn { return end(computer.id, mine.id) }
+                await open(mine, computer)
+            } else if yes, !r.adds, turn == mineTurn { abandon() }
+        } catch { if yes, turn == mineTurn { said(error) } }
     }
 
     // MARK: Demander
@@ -427,15 +484,21 @@ public final class NearCenter: ObservableObject {
     private func send(_ id: String, _ fields: [String: String]) {
         guard let computer = computers[id] else { return }
         problem = nil
-        if fields["to"] == nil { opening = id }
+        let offers = fields["to"] == nil
+        if offers { prepares(id, computer.name) }
+        let mineTurn = turn
         Task {
             do {
                 let mine = try await computer.console.call { console -> NearAsk? in
                     (try Near.call(console, "ask", fields) as? [String: Any]).flatMap(NearAsk.init)
                 }
+                if offers, turn != mineTurn {
+                    if let mine { answered.insert(mine.id); end(id, mine.id) }
+                    return
+                }
                 guard let mine else { return }
                 if mine.ticket != nil, answered.insert(mine.id).inserted { await open(mine, computer) }
-            } catch { said(error) }
+            } catch { if !offers || turn == mineTurn { said(error) } }
         }
     }
 
@@ -448,22 +511,26 @@ public final class NearCenter: ObservableObject {
 
     private func open(_ mine: NearAsk, _ computer: NearComputer) async {
         guard let ticket = mine.ticket else { return }
-        opening = computer.id
-        defer { opening = nil }
         let (id, name) = (computer.id, computer.name)
+        let mineTurn = opening == id ? turn : prepares(id, name)
         do {
             let opened = try await computer.console.call { console -> NearOpened? in
                 (try Near.call(console, "open", ["ticket": ticket]) as? [String: Any]).flatMap { NearOpened($0, computerID: id, name: name) }
             }
+            guard turn == mineTurn else {
+                if let opened { end(id, opened.id) }
+                return
+            }
+            abandon()
             if let opened {
                 receiving[id, default: []].insert(opened.id)
                 onOpen?(opened)
             }
-        } catch { said(error) }
+        } catch { if turn == mineTurn { said(error) } }
     }
 
     private func said(_ error: Error) {
-        opening = nil
+        abandon()
         problem = (error as? NearError)?.message ?? error.localizedDescription
     }
 
@@ -526,6 +593,24 @@ public final class NearCenter: ObservableObject {
     public func show(request: NearRequest? = nil, devices: [String: [NearDevice]] = [:]) { (self.request, self.devices, posed) = (request, devices, devices) }
     /// Les appareils d'une démonstration : aucun ordinateur ne les redit.
     private var posed: [String: [NearDevice]] = [:]
+    /// Une préparation jouée : l'écran arrive après ce délai, comme d'un ordinateur.
+    public func pose(opening opened: NearOpened, after: Double) {
+        let mine = prepares(opened.computerID, opened.computer)
+        Task {
+            try? await Task.sleep(for: .seconds(after))
+            guard turn == mine else { return }
+            abandon()
+            onOpen?(opened)
+        }
+    }
+    /// Des accords gardés ici, comme ceux d'un ordinateur éteint.
+    public func pose(accepted n: Int, computer: String, fingerprint: String) {
+        consents = ""
+        for i in 0 ..< n {
+            let ask: [String: Any] = ["id": "\(i)", "what": "screen", "place": "right", "adds": false, "from": ["id": "appareil \(i)", "name": "Appareil \(i + 1)"]]
+            consents = (try? Near.call(nil, "give", ["consents": consents, "computer": fingerprint, "computer_name": computer, "ask": ask])) as? String ?? consents
+        }
+    }
     #else
     private let posed: [String: [NearDevice]] = [:]
     #endif

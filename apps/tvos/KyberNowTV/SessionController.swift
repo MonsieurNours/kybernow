@@ -145,6 +145,8 @@ final class SessionController: SessionModel {
         super.init(.display(opened, host), store: store, streamView: Self.makeView())
         self.host.settings.hdr = false
         streamView.absoluteOnly = true
+        // Rien ne part à l'ordinateur avant la première image.
+        streamView.holdsInputs = true
     }
 
     // MARK: Un écran de plus (docs/ecran-en-plus.md)
@@ -183,10 +185,19 @@ final class SessionController: SessionModel {
         linger()
     }
 
+    /// « Arrêter ». Entrée tapée au clavier va à l'ordinateur : elle n'arrête rien au passage.
+    func stopDisplay() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            guard let self, !self.streamView.typing else { return }
+            self.end()
+        }
+    }
+
     /// Le mot se lit, puis l'image se referme. La Station attend une seconde et demie.
     func withdraw() {
         guard near != nil, !withdrawing else { return }
         (withdrawing, stopShown) = (true, false)
+        streamView.holdsInputs = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { [weak self] in self?.end() }
     }
 
@@ -574,7 +585,10 @@ final class SessionController: SessionModel {
     /// La première image est affichée, sous le bloc : il s'ouvre et l'on y entre.
     override func revealed() {
         steps.picture()
-        if near != nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in self?.showStop() } }
+        if near != nil {
+            streamView.holdsInputs = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in self?.showStop() }
+        }
         stage?.enter(video: videoArea) { [weak self] in self?.engine?.snapshot(maxWidth: 1600) }
     }
 
@@ -1028,7 +1042,8 @@ final class SessionController: SessionModel {
             }
             return
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
+        // `-demoSlowImage 6` : la première image se fait attendre.
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(1.6, UserDefaults.standard.double(forKey: "demoSlowImage"))) { [weak self] in
             guard let self else { return }
             self.revealedAt = Date()
             self.phase = .streaming

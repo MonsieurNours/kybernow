@@ -132,6 +132,148 @@ final class DisplayTests: XCTestCase {
         XCTAssertTrue(app.buttons["Reprendre"].exists)
     }
 
+    // MARK: Les règles communes aux apps (docs/refonte-0.90/APPLE-TV.md, « Un écran de plus »)
+
+    /// 1. « Arrêter » arrive sous le doigt de quelqu'un qui appuie déjà : rien ne s'arrête.
+    func testRule1PressInFlightDoesNotStop() {
+        let app = launch(["-screen", "display", "-demoDisplayThen", "touch"])
+        let stop = app.buttons["Arrêter"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 12))
+        XCTAssertTrue(stop.waitForNonExistence(timeout: 7))
+        // L'image est seule : ces appuis ne font rien ; le dernier tombe juste après l'arrivée du bandeau.
+        while !stop.exists { remote.press(.select) }
+        sleep(1)
+        XCTAssertFalse(text(app, "Cet appareil n’est plus un écran", 1), "l'appui déjà parti a tout arrêté")
+        XCTAssertFalse(text(app, "Se connecter", 1))
+    }
+
+    /// 1. En session, la demande d'un autre appareil ne prend pas l'appui en cours ; elle se rejoint, et se refuse.
+    func testRule1RequestDuringASession() {
+        let app = launch(["-screen", "menu", "-demoNearby", "YES", "-demoAsked", "YES"])
+        XCTAssertTrue(app.buttons["Reprendre"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.buttons["Refuser"].waitForExistence(timeout: 8), "la demande se montre en avis")
+        sleep(1)
+        XCTAssertEqual(focused(app), "Reprendre", "le focus n'y va pas tout seul")
+        XCTAssertTrue(reach("Refuser", .up, app, 3) || reach("Refuser", .left, app, 2), focused(app))
+        press(.select)
+        XCTAssertTrue(app.buttons["Refuser"].waitForNonExistence(timeout: 3))
+        check(app, "après le refus")
+    }
+
+    /// 2. L'app en arrière-plan : l'écran en cours s'arrête, et ce qui se préparait ne s'ouvre pas.
+    func testRule2BackgroundStops() {
+        var app = launch(["-screen", "display"])
+        XCTAssertTrue(app.buttons["Arrêter"].waitForExistence(timeout: 12))
+        remote.press(.home)
+        sleep(4)
+        app.activate()
+        XCTAssertTrue(text(app, "Se connecter", 8), "l'accueil, plus l'écran")
+        check(app, "retour au premier plan")
+        app = waiting(["-demoWait", "8"])
+        remote.press(.home)
+        sleep(3)
+        app.activate()
+        sleep(8)
+        XCTAssertFalse(app.buttons["Arrêter"].exists, "rien ne s'ouvre après un passage en arrière-plan")
+        XCTAssertTrue(text(app, "Se connecter"))
+    }
+
+    /// 3. « Toujours accepter » se confirme, avec le nom de l'ordinateur.
+    func testRule3AlwaysIsConfirmed() {
+        let app = launch(["-demoNearby", "YES", "-demoAsked", "YES"])
+        XCTAssertTrue(text(app, "Cet appareil devient un écran de plus", 12))
+        sleep(1)
+        XCTAssertTrue(reach("Toujours accepter", .right, app, 2), focused(app))
+        press(.select)
+        let said = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Les prochaines demandes de' AND label CONTAINS 'seront acceptées'")).firstMatch
+        XCTAssertTrue(said.waitForExistence(timeout: 4))
+    }
+
+    /// Se propose, et attend l'ordinateur.
+    private func waiting(_ args: [String]) -> XCUIApplication {
+        let app = launch(["-demoNearby", "YES"] + args)
+        XCTAssertTrue(text(app, "Se connecter", 10))
+        sleep(1)
+        press(.up)
+        XCTAssertTrue(reach("Utiliser cet appareil", .right, app) || reach("Utiliser cet appareil", .left, app), focused(app))
+        press(.select)
+        XCTAssertTrue(text(app, "Il s’ajoute aux écrans"))
+        sleep(1)
+        XCTAssertTrue(reach("Ajouter cet écran", .down, app, 3) || reach("Ajouter cet écran", .left, app, 2), focused(app))
+        press(.select)
+        XCTAssertTrue(text(app, "Préparation de l’écran"), "l'attente se voit")
+        return app
+    }
+
+    /// 4. L'attente s'annule, et la réponse tardive n'ouvre rien ; sans réponse, elle s'arrête d'elle-même et le dit.
+    func testRule4WaitingCanBeLeftAndEnds() {
+        var app = waiting(["-demoWait", "7"])
+        sleep(1)
+        XCTAssertEqual(focused(app), "Annuler")
+        press(.select)
+        XCTAssertTrue(text(app, "Se connecter"))
+        sleep(8)
+        XCTAssertFalse(app.buttons["Arrêter"].exists, "la réponse tardive a ouvert l'écran")
+        check(app, "accueil")
+        app = waiting(["-demoWait", "60", "-demoPatience", "5"])
+        XCTAssertTrue(text(app, "Personne n’a répondu à temps", 9))
+        XCTAssertFalse(text(app, "Préparation de l’écran", 1))
+        check(app, "accueil après l'attente")
+    }
+
+    /// 5. Rien ne part à l'ordinateur avant la première image, ni pendant qu'une session commence.
+    func testRule5InputsAreHeld() {
+        let app = launch(["-screen", "display", "-demoDisplayThen", "leaving", "-demoSlowImage", "6"])
+        XCTAssertTrue(app.descendants(matching: .any)["entrées retenues"].waitForExistence(timeout: 4), "avant l'image")
+        XCTAssertTrue(app.descendants(matching: .any)["entrées ouvertes"].waitForExistence(timeout: 8), "l'image est là")
+        XCTAssertTrue(app.descendants(matching: .any)["entrées retenues"].waitForExistence(timeout: 12), "l'écran se retire")
+    }
+
+    /// 6. Une demande en remplace une autre : l'appui en cours ne répond pas à la nouvelle.
+    func testRule6AnswerIsForItsRequest() {
+        let app = launch(["-demoNearby", "YES", "-demoAskedTwice", "9", "-demoAsked", "YES"])
+        XCTAssertTrue(text(app, "Cet appareil devient un écran de plus, à droite", 12))
+        sleep(1)
+        XCTAssertTrue(reach("Refuser", .right, app, 3), focused(app))
+        let second = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Cet appareil devient un écran de plus, à gauche'")).firstMatch
+        // Sans attendre : l'appui suit l'arrivée de moins d'une demi-seconde.
+        let limit = Date().addingTimeInterval(12)
+        while !second.exists, Date() < limit {}
+        remote.press(.select)
+        sleep(1)
+        XCTAssertTrue(second.exists, "la seconde demande attend toujours sa réponse")
+        XCTAssertEqual(focused(app), "Accepter une fois", "et son focus est le sien")
+        press(.menu)
+        XCTAssertTrue(second.waitForNonExistence(timeout: 3))
+    }
+
+    /// 7. Vingt appareils acceptés se parcourent et se retirent ; retirer l'ordinateur les efface.
+    func testRule7AcceptedDevices() {
+        var app = launch(["-demoNearby", "YES", "-demoAccepted", "20", "-screen", "app"])
+        XCTAssertTrue(app.buttons["Cette télé"].waitForExistence(timeout: 8))
+        sleep(1)
+        XCTAssertTrue(reach("Cette télé", .down, app, 5), focused(app))
+        press(.select)
+        sleep(1)
+        XCTAssertTrue(reach("Appareil 20", .down, app, 30), focused(app))
+        check(app, "le vingtième")
+        press(.select)
+        sleep(1)
+        XCTAssertTrue(app.buttons["Annuler"].exists)
+        XCTAssertTrue([.up, .down, .left, .right].contains { reach("Retirer", $0, app, 2) }, focused(app))
+        press(.select)
+        sleep(1)
+        XCTAssertFalse(app.buttons["Appareil 20"].exists)
+        check(app, "après le retrait")
+        app = launch(["-demoNearby", "YES", "-demoAccepted", "20", "-demoForget", "YES", "-screen", "app"])
+        XCTAssertTrue(app.buttons["Cette télé"].waitForExistence(timeout: 8))
+        sleep(4)
+        XCTAssertTrue(reach("Cette télé", .down, app, 5), focused(app))
+        press(.select)
+        sleep(1)
+        XCTAssertFalse(text(app, "Appareil ", 1), "l'ordinateur retiré emporte ses accords")
+    }
+
     /// Le texte le plus grand, en français et en anglais : tout tient.
     func testLargestText() {
         let size = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]

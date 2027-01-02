@@ -357,11 +357,23 @@ final class AppModel: ObservableObject {
             settingsSection = section
         }
         // `-demoNearby YES` : les ordinateurs savent recevoir un écran, et deux appareils sont prêts ;
-        // `-demoAsked YES` : le premier ordinateur demande celui-ci, quatre secondes plus tard.
+        // `-demoAsked YES` : le premier ordinateur demande celui-ci, quatre secondes plus tard ; `-demoAskedTwice 8` : une
+        // autre demande la remplace alors. `-demoPatience 3` : au lieu de 60 s. `-demoAccepted 20 [-demoForget YES]` : des
+        // appareils acceptés, d'un ordinateur qui est retiré au bout de trois secondes.
         near.demo = UserDefaults.standard.bool(forKey: "demoNearby")
         if near.demo, let h = store.ordered.first {
             let devices = [h.id.uuidString: [NearDevice(id: "1", name: "Tablette de la cuisine", kind: "tablet"), NearDevice(id: "2", name: "iPhone de Camille", kind: "phone", busy: true)]]
             near.center.show(devices: devices)
+            let args = UserDefaults.standard, patience = args.double(forKey: "demoPatience")
+            if patience > 0 { NearCenter.patience = .seconds(patience) }
+            near.center.pose(accepted: args.integer(forKey: "demoAccepted"), computer: h.name, fingerprint: h.consoleFingerprint ?? "demo")
+            if args.bool(forKey: "demoForget") { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.store.remove(h) } }
+            let twice = args.double(forKey: "demoAskedTwice")
+            if twice > 0 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + twice) { [weak self] in
+                    self?.near.center.show(request: NearRequest(id: "2", what: .screen, place: .left, from: NearWho(id: "9", name: "iPad de Léa"), computerID: h.id.uuidString, computer: h.name, until: Date().addingTimeInterval(60)), devices: devices)
+                }
+            }
             if UserDefaults.standard.bool(forKey: "demoAsked") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
                     self?.near.center.show(request: NearRequest(id: "1", what: .screen, place: .right, from: nil, computerID: h.id.uuidString, computer: h.name, until: Date().addingTimeInterval(60)), devices: devices)

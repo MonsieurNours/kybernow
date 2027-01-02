@@ -68,6 +68,16 @@ public final class StreamView: UIView {
     private let keyboardMouse = KeyboardMouse()
     /// Un écran de plus : la Station y refuse les déplacements bruts.
     public var absoluteOnly = false { didSet { updateRelative() } }
+    /// Rien ne part encore à l'ordinateur, ou plus rien (un écran de plus avant sa première image, ou qui se retire).
+    public var holdsInputs = false {
+        didSet {
+            guard holdsInputs != oldValue else { return }
+            keyboardMouse.held = holdsInputs
+            accessibilityIdentifier = holdsInputs ? "entrées retenues" : "entrées ouvertes"
+        }
+    }
+    /// Une touche du clavier a servi il y a moins d'un tiers de seconde.
+    public var typing: Bool { ProcessInfo.processInfo.systemUptime - keyboardMouse.keyAt < 0.35 }
     /// Une souris Bluetooth a bougé pendant cette session.
     private var mouseSeen = false
     private var input: InputPipeline?
@@ -158,7 +168,7 @@ public final class StreamView: UIView {
         guard input != nil else { return }
         updateRelative()
         keyboardMouse.inputConnected()
-        if remoteMouse || padMouse || mouseSeen {
+        if !holdsInputs, remoteMouse || padMouse || mouseSeen {
             pointer.resendHeld()
         }
     }

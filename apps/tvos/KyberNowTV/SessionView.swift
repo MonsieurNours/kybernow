@@ -29,7 +29,7 @@ struct SessionView: View {
             SessionStage(view: session.streamView, gameOnly: SessionRules.gameOwnsRemote(session.phase.stage) && !session.ownsInputs, scale: 1, corner: 0)
                 .frame(width: 1920, height: 1080)
             if showsStop, let near = session.near {
-                TVAsDisplay(name: session.host.name, place: near.place, shown: session.stopShown, leaving: session.withdrawing) { session.end() }.environment(\.knUnit, type.tvScale)
+                TVAsDisplay(name: session.host.name, place: near.place, shown: session.stopShown, leaving: session.withdrawing) { session.stopDisplay() }.environment(\.knUnit, type.tvScale)
             } else if showsBoard { TVSessionBoard(session: session, share: session.share, lend: session.lend) }
         }
         .frame(width: 1920, height: 1080)

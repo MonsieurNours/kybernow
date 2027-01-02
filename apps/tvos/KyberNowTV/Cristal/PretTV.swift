@@ -164,8 +164,8 @@ enum TVFriendSheet: Identifiable {
     case link(LendInvite), account, invitation(InviteAddModel), password(BorrowedComputer)
     /// Les comptes et les consoles d'un autre appareil (ConsolesTV.swift).
     case receive
-    /// « Utiliser cet appareil comme écran », et la demande d'un ordinateur (EcranEnPlusTV.swift).
-    case display, asked(NearRequest)
+    /// « Utiliser cet appareil comme écran », la demande d'un ordinateur, l'écran qui se prépare (EcranEnPlusTV.swift).
+    case near
     var id: String {
         switch self {
         case let .link(i): "lien \(i.id)"
@@ -173,8 +173,7 @@ enum TVFriendSheet: Identifiable {
         case let .invitation(m): "invitation \(ObjectIdentifier(m).hashValue)"
         case let .password(c): "motdepasse \(c.id)"
         case .receive: "recevoir"
-        case .display: "ecran"
-        case let .asked(r): "demande \(r.computerID) \(r.id)"
+        case .near: "proche"
         }
     }
 }
@@ -191,14 +190,15 @@ extension AppModel {
         if let i = journey.lent { return .link(i) }
         if let m = journey.invite { return .invitation(m) }
         if journey.lentAccount { return .account }
-        if near.offering { return .display }
+        if near.offering || near.center.opening != nil { return .near }
         // La dernière : ce que l'on tape reste.
-        return roomForRequest ? near.center.request.map { .asked($0) } : nil
+        return roomForRequest && near.center.request != nil ? .near : nil
     }
     func closeFriendSheet() {
         if consoles.accounts == .receive { consoles.closeAccounts() }
         borrowPassword = nil
         near.offering = false
+        if near.center.opening != nil { near.center.abandon() }
         journey.lent = nil
         journey.lentAccount = false
         if journey.invite != nil { journey.dropInvite() }
@@ -221,8 +221,7 @@ struct TVFriendSheets: View {
         case let .invitation(m): InvitationSheet(app: app, invite: m)
         case let .password(c): PasswordSheet(app: app, computer: c)
         case .receive: TVReceiveSheet(model: app.consoles)
-        case .display: TVUseAsDisplay(app: app, near: app.near)
-        case let .asked(r): TVNearRequest(near: app.near, request: r)
+        case .near: TVNearSheet(app: app, near: app.near)
         }
     }
 }
