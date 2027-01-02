@@ -131,7 +131,14 @@ final class StageDirector: ObservableObject {
     /// L'écran en plus : le bloc va se tenir au bord d'où vient l'image.
     func byEdge(_ s: NearPlace, in size: CGSize) {
         (side, self.size) = (s, size)
-        driver.block.move(to: NearEdge.place(s, in: size), ms: still ? 0 : NearEdge.slide)
+        driver.block.move(to: edge(s), ms: still ? 0 : NearEdge.slide)
+    }
+
+    /// Un téléphone debout : plus haut que le milieu, au-dessus des étapes.
+    private func edge(_ s: NearPlace) -> CrystalBlock.Place {
+        var at = NearEdge.place(s, in: size)
+        if size.width < 500, size.height > size.width { at.y = min(at.y, size.height * 0.28) }
+        return at
     }
 
     /// La première image est là, sous le bloc : on y entre.
@@ -159,7 +166,7 @@ final class StageDirector: ObservableObject {
         // L'accueil se remet en place d'abord : après une rotation, celle du bloc a changé.
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            self.driver.block.close(to: self.side.map { NearEdge.place($0, in: self.size) } ?? self.home)
+            self.driver.block.close(to: self.side.map(self.edge) ?? self.home)
         }
         // Une vue cachée ne joue pas ses animations : la fin ne l'attend pas plus de 1,5 s.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in

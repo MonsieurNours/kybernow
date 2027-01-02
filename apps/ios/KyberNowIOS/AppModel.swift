@@ -321,7 +321,11 @@ final class AppModel: ObservableObject {
         // `-screen display [-demoPlace left] [-demoSlowImage 6] [-demoDisplayThen leaving]` : cet appareil, écran de plus du premier ordinateur.
         case "display":
             launched = true
-            if let h = store.ordered.first, let o = NearOpened(demo: "1", computer: h.id.uuidString, name: h.name, place: UserDefaults.standard.string(forKey: "demoPlace") == "left" ? .left : .right) { openAsDisplay(o) }
+            // L'accueil d'abord, comme en vrai : le bloc en part.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                guard let self, let h = store.ordered.first, let o = NearOpened(demo: "1", computer: h.id.uuidString, name: h.name, place: UserDefaults.standard.string(forKey: "demoPlace") == "left" ? .left : .right) else { return }
+                openAsDisplay(o)
+            }
             if UserDefaults.standard.string(forKey: "demoDisplayThen") == "leaving" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 9) { [weak self] in self?.session?.withdraw() }
             }
