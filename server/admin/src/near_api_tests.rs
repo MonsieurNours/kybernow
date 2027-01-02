@@ -16,7 +16,7 @@ const ASKS: &str = "/api/stream/near/asks";
 fn ready() -> Station {
     let mut st = station();
     std::sync::Arc::get_mut(&mut st.s.0).unwrap().tls_fingerprint = Some(PRINT.into());
-    st.s.near.offer(vec![What::Screen, What::Session]);
+    st.s.near.offer(vec![What::Screen, What::Session, What::Live]);
     st
 }
 
@@ -57,7 +57,7 @@ impl Phone {
         call(s, Way::Lan, &method, path, &h, body).await
     }
     async fn hello(&self, s: &AppState, more: &str) -> Value {
-        let body = format!(r#"{{"device":{{"id":"x","name":"Annoncé"}},"screen":{{"width":2752,"height":2064,"refresh":120}},"can":["screen","session","hologramme"]{more}}}"#);
+        let body = format!(r#"{{"device":{{"id":"x","name":"Annoncé"}},"screen":{{"width":2752,"height":2064,"refresh":120}},"can":["screen","session","live","hologramme"]{more}}}"#);
         let (code, v) = self.call(s, Method::POST, NEAR, &body).await;
         assert_eq!(code, StatusCode::OK, "{v}");
         v
@@ -412,7 +412,7 @@ async fn admin_coupe_toute_la_fonction() {
     let Json(off) = admin_settings(State(s.clone()), Json(change(json!({ "displays": false })))).await.unwrap_or_else(|_| panic!("réglage"));
     assert_eq!(off["displays"], false);
     assert!(s.display.extra().is_none() && s.cuts.closes(&kyber_user(v["near"].as_str().unwrap())));
-    assert_eq!(info(s)["can"], json!(["session"]), "l'autre fonction reste");
+    assert_eq!(info(s)["can"], json!(["session", "live"]), "l'autre fonction reste");
     let Json(off) = admin_settings(State(s.clone()), Json(change(json!({ "sessions": false })))).await.unwrap_or_else(|_| panic!("réglage"));
     assert_eq!(off["displays"], false, "un réglage à la fois");
     assert!(info(s).is_null() && for_icon(s).is_null(), "ni dans les apps, ni dans l'icône");
@@ -420,7 +420,7 @@ async fn admin_coupe_toute_la_fonction() {
     p.hello(s, "").await;
     assert_eq!(p.ask(s, json!({ "what": "screen" })).await.1["code"], "unable");
     let Json(on) = admin_settings(State(s.clone()), Json(change(json!({ "displays": true })))).await.unwrap_or_else(|_| panic!("réglage"));
-    assert!(on["displays"] == true && info(s)["can"] == json!(["screen", "session"]));
+    assert!(on["displays"] == true && info(s)["can"] == json!(["screen", "session", "live"]));
     let old: NearSettings = serde_json::from_str("{}").unwrap();
     assert!(old.displays && old.sessions, "allumé sur une Station qui ne connaissait pas le réglage");
 }

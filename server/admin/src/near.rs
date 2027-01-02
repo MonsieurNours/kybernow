@@ -35,6 +35,10 @@ pub const TAKE_WITHIN: Duration = Duration::from_secs(10);
 /// La session est passée : son spectateur reste ce temps au plus, jusqu'à
 /// l'image de sa connexion d'hôte.
 pub const HANDOVER: Duration = Duration::from_secs(3);
+/// Plus longtemps qu'un refus dans Kyber ([`crate::rights::BAN_SECONDS`]).
+const EYE_LASTS: Duration = Duration::from_secs(150);
+/// Ceux qui regardent une session à la fois.
+const MAX_EYES: usize = 2;
 /// Sans signe de vie de qui reçoit pendant ce temps, c'est fini.
 pub const BEAT_GRACE: Duration = Duration::from_secs(20);
 /// Une session a commencé sans clé prouvée, sous le compte d'un écran en plus :
@@ -131,6 +135,8 @@ pub struct Arrival {
     pub screen: Option<Size>,
     /// Ce qu'il sait recevoir.
     pub can: Vec<What>,
+    /// En session, il sait montrer qu'on le regarde (« pas d'œil, pas d'image »).
+    pub eye: bool,
 }
 
 struct Present {
@@ -138,6 +144,10 @@ struct Present {
     /// Son attente en cours : une plus récente la remplace.
     turn: u64,
     seen: Instant,
+    /// La dernière réponse faite, et les regards qu'elle disait ; il en a pris
+    /// connaissance quand il revient avec cette réponse ([`Near::heard`]).
+    told: (String, Vec<String>),
+    knows: Vec<String>,
 }
 
 /// L'appareil en session.
@@ -353,6 +363,8 @@ pub struct Ask {
     secret: String,
     /// Une session commence : l'appareil est prié de se refermer.
     leaving: bool,
+    /// Un regard fini, que Kyber n'a pas encore fermé : l'œil reste.
+    closing: bool,
     /// Ni image ni commandes : la session qui s'ouvre est peut-être celle d'un
     /// des siens. Jusqu'à quand attendre, et si elle a commencé.
     suspended: Option<(Instant, bool)>,
@@ -376,6 +388,10 @@ impl Ask {
     /// Une session qui passe d'un appareil à l'autre.
     pub fn moves(&self) -> bool {
         matches!(self.what, What::Session | What::Bring)
+    }
+    /// L'image de la session, sans rien pouvoir y faire.
+    pub fn looks(&self) -> bool {
+        self.moves() || self.what == What::Live
     }
     /// L'image est servie : ouverte, ou passée à l'instant.
     fn served(&self) -> bool {
@@ -538,6 +554,8 @@ struct Inner {
     extra: Option<(String, u32, Place)>,
     /// L'appareil en session ([`Near::seat`]).
     in_session: Option<String>,
+    /// « Arrêter » tient jusqu'à la fin de la session : elle, et qui ne la regarde plus.
+    unseen: Vec<(String, String)>,
     /// Ceux dont la session est passée ailleurs, jusqu'à ce que la personne en
     /// ouvre une : de quel passage, et vers qui.
     moved: HashMap<String, (String, Face)>,
@@ -584,6 +602,7 @@ impl Inner {
                 if a.state == State::Open && a.moves() {
                     abandoned.push(a.clone());
                 }
+                a.closing = a.what == What::Live && a.state == State::Open;
                 (a.state, a.since, a.ticket) = (State::Ended(end), now, None);
                 moved = true;
             }
@@ -594,13 +613,16 @@ impl Inner {
         for a in &abandoned {
             self.abandoned(a, now);
         }
-        self.asks.retain(|a| a.live() || now.saturating_duration_since(a.since) < TOLD);
+        // Kyber ne l'a jamais confirmé : son dernier jeton est échu, plus rien ne part.
+        self.asks.iter_mut().filter(|a| a.closing && now.saturating_duration_since(a.since) >= EYE_LASTS).for_each(|a| a.closing = false);
+        self.asks.retain(|a| a.live() || a.closing || now.saturating_duration_since(a.since) < TOLD);
         moved || before != (self.devices.len(), self.asks.len())
     }
 
     fn end(&mut self, id: &str, why: End, now: Instant) -> Option<Ask> {
         let a = self.asks.iter_mut().find(|a| a.id == id && a.live())?;
         let was = a.clone();
+        a.closing = a.what == What::Live && a.state == State::Open;
         (a.state, a.since, a.ticket) = (State::Ended(why), now, None);
         Some(was)
     }
@@ -642,13 +664,20 @@ impl Inner {
                 let n = self.named(&me.party.id, &Face::from(&d.who));
                 json!({
                     "id": n.id, "name": n.name, "code": n.code, "person": n.person, "kind": d.who.kind,
-                    "gives": self.granted(id, &me.party.id, Use::Give), "live": self.granted(id, &me.party.id, Use::Live),
+                    "gives": self.granted(id, &me.party.id, Use::Give), "live": self.granted(id, &me.party.id, Use::Live) && !self.hidden(&me.party.id),
+                    // Cet appareil peut le demander : l'autre saura montrer qu'on le regarde.
+                    "sees": d.who.eye && !self.hidden(&me.party.id),
                 })
             }
             Some(_) => json!({ "can_ask": true }),
             // Un navigateur, une app d'avant, ou fermée : elle ne répondrait pas.
             None => Value::Null,
         }
+    }
+
+    /// « Arrêter » a été répondu à cet appareil, pour la session en cours.
+    fn hidden(&self, me: &str) -> bool {
+        self.unseen.iter().any(|(_, d)| d == me)
     }
 
     /// Le nom à montrer à l'appareil `to`. Le code s'y joint tant qu'aucun
@@ -702,7 +731,8 @@ impl Inner {
     }
 
     fn busy(&self, id: &str) -> bool {
-        self.asks.iter().any(|a| a.live() && (a.receiver.id == id || a.answers.iter().any(|n| n.id == id)))
+        // Regarder n'occupe pas : on peut y recevoir la session, ou devenir un écran.
+        self.asks.iter().any(|a| a.live() && ((a.receiver.id == id && a.what != What::Live) || a.answers.iter().any(|n| n.id == id)))
     }
 }
 
@@ -769,13 +799,30 @@ impl Near {
             for p in i.asks.iter_mut().flat_map(|a| &mut a.parties).filter(|p| p.id == id) {
                 p.away = who.party.away;
             }
-            i.devices.insert(id, Present { who, turn, seen: now });
+            let knows = i.devices.get(&id).map(|d| (d.told.clone(), d.knows.clone())).unwrap_or_default();
+            i.devices.insert(id, Present { who, turn, seen: now, told: knows.0, knows: knows.1 });
             (turn, news)
         });
         if news {
             self.changed.notify_waiters();
         }
         turn
+    }
+
+    /// Il revient avec cette réponse : il l'a lue.
+    pub fn heard(&self, id: &str, tag: &str) {
+        let mut i = self.inner.lock().unwrap();
+        let Some(d) = i.devices.get_mut(id).filter(|d| !tag.is_empty() && d.told.0 == tag && d.knows != d.told.1) else { return };
+        d.knows = d.told.1.clone();
+        drop(i);
+        self.changed.notify_waiters();
+    }
+
+    /// L'appareil en session sait-il qu'on va le regarder par cette demande ?
+    pub fn aware(&self, id: &str) -> bool {
+        let i = self.inner.lock().unwrap();
+        let holder = i.asks.iter().find(|a| a.id == id).and_then(|a| a.holder.clone());
+        holder.and_then(|h| i.devices.get(&h)).is_some_and(|d| d.knows.iter().any(|k| k == id))
     }
 
     /// Cette attente est-elle encore la dernière de l'appareil ?
@@ -804,7 +851,9 @@ impl Near {
             let watched: Vec<Value> = i
                 .asks
                 .iter()
-                .filter(|a| a.served() && a.what != What::Screen && a.receiver.id != who && a.holder.as_deref() == Some(who))
+                // Un regard se dit avant que l'image parte, et jusqu'à ce que Kyber l'ait fermé.
+                .filter(|a| a.served() || a.closing || (a.what == What::Live && a.state == State::Accepted))
+                .filter(|a| a.what != What::Screen && a.receiver.id != who && (who == HERE || a.holder.as_deref() == Some(who)))
                 .map(|a| {
                     let n = i.named(who, &a.receiver);
                     json!({ "id": a.id, "what": a.what, "name": n.name, "code": n.code, "person": n.person })
@@ -851,6 +900,10 @@ impl Near {
             }
             let tag = hex::encode(&Sha256::digest(v.to_string().as_bytes())[..8]);
             v["tag"] = json!(tag);
+            if let Some(d) = i.devices.get_mut(who) {
+                let eyes = v["watched"].as_array().into_iter().flatten().filter_map(|w| w["id"].as_str().map(str::to_string)).collect();
+                d.told = (tag, eyes);
+            }
             if let Some(a) = to_me {
                 v["ask"]["expires_in"] = json!(ASK_LIFE.saturating_sub(now.saturating_duration_since(a.since)).as_secs());
             }
@@ -921,6 +974,15 @@ impl Near {
             if !receiver.can.contains(&needs) || (needs == What::Screen && receiver.screen.is_none()) {
                 return Err(No::Unable);
             }
+            if w.what == What::Live {
+                let asks = |own: bool| i.asks.iter().filter(|a| a.what == What::Live && (a.live() || a.closing) && (!own || a.receiver.id == receiver.party.id)).count();
+                if !answers.iter().all(|a| a.eye) || i.hidden(&receiver.party.id) {
+                    return Err(No::Unable);
+                }
+                if asks(true) > 0 || asks(false) >= MAX_EYES {
+                    return Err(No::Busy);
+                }
+            }
             let asker = me.unwrap_or(HERE);
             let account = from.as_ref().map_or("", |d| &d.party.user);
             for a in &answers {
@@ -943,9 +1005,7 @@ impl Near {
             if moves && i.asks.iter().any(|a| a.live() && a.moves()) {
                 return Err(No::Busy);
             }
-            let watches = |id: &str| moves && i.asks.iter().filter(|a| a.live() && (a.receiver.id == id || a.answers.iter().any(|n| n.id == id))).all(|a| a.what == What::Live && a.state == State::Open);
-            let busy = |id: &str| i.busy(id) && !watches(id);
-            if busy(&receiver.party.id) || answers.iter().any(|a| busy(&a.party.id)) {
+            if i.busy(&receiver.party.id) || answers.iter().any(|a| i.busy(&a.party.id)) {
                 return Err(No::Busy);
             }
             if i.asks.iter().filter(|a| a.live() && a.from.is_some() && a.user(a.asker()) == account).count() >= MAX_LIVE_ASKS {
@@ -982,6 +1042,7 @@ impl Near {
                 ticket,
                 secret: String::new(),
                 leaving: false,
+                closing: false,
                 suspended: None,
             };
             let v = a.view(asker);
@@ -1113,7 +1174,27 @@ impl Near {
         self.inner.lock().unwrap().asks.iter().any(|a| a.id == id && a.served())
     }
 
+    /// Les regards finis que Kyber n'a pas encore fermés.
+    pub fn closing(&self) -> Vec<String> {
+        self.inner.lock().unwrap().asks.iter().filter(|a| a.closing).map(|a| a.id.clone()).collect()
+    }
+
+    /// Kyber les a fermés : l'œil s'en va.
+    pub fn closed(&self, ids: &[String]) {
+        if ids.is_empty() {
+            return;
+        }
+        self.inner.lock().unwrap().asks.iter_mut().filter(|a| ids.contains(&a.id)).for_each(|a| a.closing = false);
+        self.changed.notify_waiters();
+    }
+
+    /// Cette demande montre la session.
+    pub fn looks(&self, id: &str) -> bool {
+        self.inner.lock().unwrap().asks.iter().any(|a| a.id == id && a.live() && a.looks())
+    }
+
     /// Cette demande fait passer une session.
+    #[cfg(test)]
     pub fn moves(&self, id: &str) -> bool {
         self.inner.lock().unwrap().asks.iter().any(|a| a.id == id && a.live() && a.moves())
     }
@@ -1162,6 +1243,7 @@ impl Near {
                 i.end(&o, End::Session, now);
             }
             i.moved.remove(me);
+            i.unseen.clear();
             if let Some(old) = a.leaves() {
                 for (asker, giver) in [(me, old), (old, me)] {
                     rest_keys((asker, a.user(asker)), (giver, a.user(giver))).for_each(|k| drop(i.refusals.remove(&k)));
@@ -1259,6 +1341,7 @@ impl Near {
         let (gone, back) = self.with(now, |i| {
             let (mut gone, mut back) = (Vec::new(), Vec::new());
             // Liée à une session qui n'est plus celle en cours : autre passage, direct.
+            i.unseen.retain(|(session, _)| Some(session.as_str()) == holder.session());
             let over = |a: &&Ask| a.live() && a.state != State::Passed && a.what != What::Screen && a.session.is_some() && a.session.as_deref() != holder.session();
             gone.extend(i.asks.iter().filter(over).map(|a| (a.id.clone(), End::Session)));
             for a in i.asks.iter_mut().filter(|a| a.live() && a.what == What::Screen) {
@@ -1353,6 +1436,10 @@ impl Near {
                 return None;
             };
             let was = i.end(id, why, now)?;
+            // Celui qu'on regarde a dit non : cela vaut pour toute sa session.
+            if was.what == What::Live && (me.is_none() || was.leaves() == Some(who)) && let Some(session) = was.session.clone() {
+                i.unseen.push((session, was.receiver.id.clone()));
+            }
             // Retirée avant la réponse : on ne la remontre pas aussitôt.
             if was.state == State::Waiting {
                 i.rest(&was, was.answers.iter().map(|n| n.id.as_str()), &UNANSWERED_REST, now);

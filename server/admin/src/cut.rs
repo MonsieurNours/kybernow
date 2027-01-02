@@ -300,6 +300,11 @@ pub async fn once(s: &AppState, user: &str) {
     }
 }
 
+/// Kyber a fermé les sessions de ce nom, ou ne tourne plus.
+pub fn done(s: &AppState, name: &str) -> bool {
+    s.cuts.names.lock().unwrap().get(name).is_some_and(|c| c.done.is_some() || c.gone)
+}
+
 /// Un appareil de ce compte ouvre une session : le refus laissé par un passage
 /// est levé. Un accès retiré, lui, le reste.
 pub async fn welcome(s: &AppState, user: &str) {

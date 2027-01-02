@@ -395,3 +395,48 @@ async fn dix_allers_et_retours() {
     assert_eq!((names.len(), s.near.serving.lock().unwrap().len()), (10, 0));
     assert!(!s.audio.status()["session"].is_null());
 }
+
+/// L'image en direct, face à une Station entière : rien ne part avant que le
+/// Mac ait lu qu'on le regarde, et l'œil attend que Kyber ait fermé.
+#[tokio::test]
+async fn regarder_depuis_l_accueil() {
+    let t = two().await;
+    let s = &t.st.s;
+    let eye = r#","eye":true"#;
+    // Un premier accord, pour que l'iPad voie le Mac.
+    t.ipad.hello(s, "").await;
+    let (_, b) = t.ipad.ask(s, json!({ "what": "bring" })).await;
+    t.mac.call(s, Method::POST, &format!("{ASKS}/{}/accept", b["id"].as_str().unwrap()), r#"{"keep":true}"#).await;
+    t.ipad.call(s, Method::POST, &format!("{ASKS}/{}/stop", b["id"].as_str().unwrap()), "{}").await;
+    t.mac.hello(s, eye).await;
+    let there = t.ipad.hello(s, "").await["session"].clone();
+    assert!(there["sees"] == true && there["live"] == false, "{there}");
+    let (code, a) = t.ipad.ask(s, json!({ "what": "live", "to": there["id"] })).await;
+    assert_eq!(code, StatusCode::OK, "{a}");
+    t.mac.call(s, Method::POST, &format!("{ASKS}/{}/accept", a["id"].as_str().unwrap()), "{}").await;
+    let ready = mine(&t.ipad.hello(s, "").await, &a["id"]);
+    assert_eq!(ready["image"]["codec"], "hevc");
+    let ticket = json!({ "ticket": ready["ticket"] }).to_string();
+    let open = async || t.ipad.call(s, Method::POST, "/api/stream/near/open", &ticket).await;
+    let reads = async || {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        assert!(s.near.serving.lock().unwrap().is_empty(), "rien ne part encore");
+        let news = t.mac.hello(s, eye).await;
+        assert_eq!(news["watched"][0]["id"], a["id"], "{news}");
+        // Il revient avec cette réponse, et attend la suite.
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(1), t.mac.hello(s, &format!(r#"{eye},"tag":{}"#, news["tag"]))).await;
+    };
+    let ((code, v), _) = tokio::join!(open(), reads());
+    assert_eq!((code, &v["what"], &v["take_within"]), (StatusCode::OK, &json!("live"), &Value::Null), "{v}");
+    let look = claims(&v["kyber"]["token"]);
+    assert_eq!((look["kn_role"].as_str(), &look["kn_only_host"]), (Some("spectator"), &json!(true)));
+    // Il ne peut pas prendre la session avec ce regard-là.
+    assert_eq!(takes(s, &t.ipad, &v).await.0, StatusCode::NOT_FOUND);
+    // « Arrêter », depuis le Mac : Kyber ferme, puis l'œil s'en va.
+    t.mac.call(s, Method::POST, &format!("{ASKS}/{}/stop", a["id"].as_str().unwrap()), "{}").await;
+    settle(s).await;
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    settle(s).await;
+    assert_eq!(t.mac.hello(s, eye).await["watched"], json!([]));
+    assert_eq!(t.ipad.ask(s, json!({ "what": "live", "to": there["id"] })).await.1["code"], "unable");
+}

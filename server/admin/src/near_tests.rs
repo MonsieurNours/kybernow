@@ -5,7 +5,7 @@ const ALL: [What; 5] = [What::Screen, What::Session, What::Bring, What::Live, Wh
 fn device(id: &str, user: &str) -> Arrival {
     let party = Party { id: id.into(), user: user.into(), entry: None, away: false };
     let screen = Some(Size { width: 2752, height: 2064, refresh: 120, hdr: false });
-    Arrival { party, name: format!("Nom de {id}"), code: format!("CODE-{id}"), shared: false, person: Some(format!("Personne {user}")), kind: "tablet".into(), screen, can: ALL.to_vec() }
+    Arrival { party, name: format!("Nom de {id}"), code: format!("CODE-{id}"), shared: false, person: Some(format!("Personne {user}")), kind: "tablet".into(), screen, can: ALL.to_vec(), eye: true }
 }
 
 /// Un iPad et un Mac de Léa, un téléphone de Max ; leur app est ouverte.
@@ -796,4 +796,119 @@ fn le_regard_ne_reste_que_trois_secondes() {
     assert!(n.is_open(&a));
     n.tick(after(t, 3));
     assert!(!n.is_open(&a) && end_of(&n, "mac", after(t, 3)) == "done");
+}
+
+// --- L'image en direct, depuis l'accueil (docs/envoyer.md) -------------------------
+
+/// `who` regarde la session du Mac, qui a accepté. Rend la demande et son secret.
+fn watching(n: &Near, who: &str, t: Instant) -> (String, String) {
+    let a = n.ask(wish(What::Live, Some(who), Some("mac")), &held("mac"), t).unwrap();
+    n.answer(&id(&a), "mac", Reply::Once, 0, t).unwrap();
+    let asked = n.news(Some(who), &ALL, false, t)["asked"].clone();
+    let given = asked.as_array().unwrap().iter().find(|x| x["id"] == a["id"]).unwrap();
+    let (ask, _) = n.redeem(&ticket(given), who, &held("mac"), |_| true, t).unwrap();
+    (ask.id.clone(), ask.secret().to_string())
+}
+
+fn eyes(n: &Near, t: Instant) -> Vec<String> {
+    n.news(Some("mac"), &ALL, false, t)["watched"].as_array().unwrap().iter().map(|w| w["name"].as_str().unwrap().to_string()).collect()
+}
+
+#[test]
+fn pas_d_oeil_pas_d_image() {
+    let t = Instant::now();
+    let n = home(t);
+    // Son app ne sait pas montrer l'œil : personne ne la regarde.
+    n.arrive(Arrival { eye: false, ..device("mac", "lea") }, t);
+    assert_eq!(n.ask(wish(What::Live, Some("ipad"), Some("mac")), &held("mac"), t).unwrap_err(), No::Unable);
+    n.arrive(device("mac", "lea"), t);
+    let a = n.ask(wish(What::Live, Some("ipad"), Some("mac")), &held("mac"), t).unwrap();
+    assert!(eyes(&n, t).is_empty(), "pas encore accepté");
+    n.answer(&id(&a), "mac", Reply::Once, 0, t).unwrap();
+    // L'œil se montre dès l'accord, avant toute image ; il ne compte que lu.
+    let news = n.news(Some("mac"), &ALL, false, t);
+    assert_eq!(news["watched"][0]["id"], a["id"]);
+    assert!(!n.aware(&id(&a)));
+    n.heard("mac", "une vieille réponse");
+    assert!(!n.aware(&id(&a)));
+    n.heard("mac", news["tag"].as_str().unwrap());
+    assert!(n.aware(&id(&a)));
+    // Se présenter de nouveau ne le fait pas oublier.
+    n.arrive(device("mac", "lea"), t);
+    assert!(n.aware(&id(&a)));
+}
+
+#[test]
+fn l_oeil_reste_jusqu_a_la_fermeture_confirmee() {
+    let t = Instant::now();
+    let n = home(t);
+    let (a, secret) = watching(&n, "ipad", t);
+    assert_eq!((eyes(&n, t), n.beat(&a, "ipad", &secret, t)), (vec!["Nom de ipad".to_string()], Ok(())));
+    // Sans signe de vie, la Station coupe d'elle-même.
+    let late = after(t, 60);
+    stay(&n, &[("mac", "lea"), ("ipad", "lea")], late);
+    assert_eq!(n.beat(&a, "ipad", &secret, late), Err(Some(End::Gone)));
+    assert_eq!((eyes(&n, late).len(), n.closing()), (1, vec![a.clone()]), "demandée, pas confirmée");
+    n.closed(&[a]);
+    assert!(eyes(&n, late).is_empty() && n.closing().is_empty());
+    // Kyber ne répond jamais : l'œil finit par partir, le jeton est échu depuis longtemps.
+    let (_, _) = watching(&n, "ipad", late);
+    n.stop(&n.news(Some("ipad"), &ALL, false, late)["receiving"][0].as_str().unwrap().to_string(), Some("ipad"), false, late);
+    let end = after(t, 300);
+    stay(&n, &[("mac", "lea"), ("ipad", "lea")], end);
+    assert!(eyes(&n, end).is_empty());
+}
+
+#[test]
+fn arreter_vaut_pour_toute_la_session() {
+    let t = Instant::now();
+    let n = home(t);
+    n.arrive(device("tele", "lea"), t);
+    n.seat(&held("mac"));
+    assert_eq!(n.news(Some("ipad"), &ALL, false, t)["session"]["sees"], true);
+    let (a, _) = watching(&n, "ipad", t);
+    assert!(n.stop(&a, Some("mac"), false, t).is_some());
+    n.closed(&n.closing());
+    // Même avec un accord gardé.
+    assert_eq!(n.ask(wish(What::Live, Some("ipad"), Some("mac")), &held("mac"), t).unwrap_err(), No::Unable);
+    let seen = n.news(Some("ipad"), &ALL, false, t)["session"].clone();
+    assert!(seen["sees"] == false && seen["live"] == false, "{seen}");
+    // Cet appareil seulement ; et la session suivante repart de zéro.
+    watching(&n, "tele", t);
+    n.follow(&Holder::Known { id: "mac".into(), session: "une autre".into() }, t);
+    assert_eq!(n.news(Some("ipad"), &ALL, false, t)["session"]["sees"], true);
+}
+
+#[test]
+fn deux_regards_au_plus_et_un_seul_par_appareil() {
+    let t = Instant::now();
+    let n = home(t);
+    for id in ["tele", "phone"] {
+        n.arrive(device(id, "lea"), t);
+    }
+    watching(&n, "ipad", t);
+    let asks = |who: &str| n.ask(wish(What::Live, Some(who), Some("mac")), &held("mac"), t).map(|_| ());
+    assert_eq!(asks("ipad"), Err(No::Busy));
+    watching(&n, "tele", t);
+    assert_eq!(asks("phone"), Err(No::Busy));
+    // Regarder n'occupe pas : la session peut y aller.
+    let list = n.news(Some("mac"), &ALL, true, t)["devices"].clone();
+    assert!(list.as_array().unwrap().iter().all(|d| d["busy"] == false), "{list}");
+}
+
+/// « Reprendre ici » pendant qu'on regarde : la session passe, et tous les regards finissent.
+#[test]
+fn un_passage_termine_tous_les_regards() {
+    let t = Instant::now();
+    let n = home(t);
+    n.arrive(device("tele", "lea"), t);
+    let looks = [watching(&n, "ipad", t).0, watching(&n, "tele", t).0];
+    let a = n.ask(wish(What::Bring, Some("ipad"), None), &held("mac"), t).unwrap();
+    n.answer(&id(&a), "mac", Reply::Once, 0, t).unwrap();
+    let asked = n.news(Some("ipad"), &ALL, false, t)["asked"].clone();
+    let given = asked.as_array().unwrap().iter().find(|x| x["id"] == a["id"]).unwrap();
+    let (ask, _) = n.redeem(&ticket(given), "ipad", &held("mac"), |_| true, t).unwrap();
+    assert!(looks.iter().all(|l| n.is_open(l)), "pas avant qu'elle passe");
+    assert_eq!(n.take(&ask.id, "ipad", ask.secret(), t, |_| true), Ok(true));
+    assert!(looks.iter().all(|l| !n.is_open(l)));
 }
