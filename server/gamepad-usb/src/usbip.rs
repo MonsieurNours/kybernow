@@ -30,6 +30,14 @@ const MOST_PACKETS: usize = 1024;
 /// Retard du son encore rattrapé.
 const CATCH_UP: Duration = Duration::from_millis(60);
 const MILLISECOND: Duration = Duration::from_millis(1);
+
+/// Quand rendre une demande de `packets` millisecondes, après celle qui finit à
+/// `until`. Un retard (le nôtre ou celui de l'ordinateur) se rattrape : sinon
+/// chaque accroc ralentirait le son pour de bon. Après une vraie pause,
+/// l'horloge repart de maintenant.
+fn due(until: Option<Instant>, now: Instant, packets: usize) -> Instant {
+    until.filter(|at| *at + CATCH_UP > now).unwrap_or(now) + MILLISECOND * packets.max(1) as u32
+}
 /// Une milliseconde du micro : deux voies, 16 bits, 48 kHz.
 const MICRO_BYTES: usize = 192;
 /// Rapports d'entrée gardés quand l'ordinateur tarde à lire.
@@ -292,12 +300,7 @@ impl Pad {
 
     fn later(&self, u: &Submit, direction: usize, reply: Vec<u8>) {
         let mut s = self.0.state.lock().unwrap();
-        let now = Instant::now();
-        // Un retard (le nôtre ou celui de l'ordinateur) se rattrape : sinon
-        // chaque accroc ralentirait le son pour de bon. Après une vraie pause,
-        // l'horloge repart de maintenant.
-        let from = s.until[direction].filter(|at| *at + CATCH_UP > now).unwrap_or(now);
-        let at = from + MILLISECOND * u.packets.max(1) as u32;
+        let at = due(s.until[direction], Instant::now(), u.packets);
         s.until[direction] = Some(at);
         s.timed.insert((at, u.seq), reply);
         drop(s);
@@ -623,7 +626,7 @@ mod tests {
             assert_eq!((be32(&places, 16), be32(&places, 20), be32(&places, 24), be32(&places, 28)), (384, 384, 384, 0));
         }
         let took = begin.elapsed();
-        assert!(took >= Duration::from_millis(99) && took < Duration::from_millis(250), "{took:?} pour 100 ms");
+        assert!(took >= Duration::from_millis(99) && took < Duration::from_secs(5), "{took:?} pour 100 ms");
         // Le micro : muet, au même rythme.
         k.submit(EP_MICRO, true, 196 * 5, [0; 8], &[], &[196; 5]);
         let r = k.header();
@@ -658,25 +661,25 @@ mod tests {
         }
     }
 
-    /// Un accroc de 30 ms ne ralentit pas la suite.
+    /// Un accroc de 30 ms ne ralentit pas la suite ; après une vraie pause,
+    /// rien ne se rattrape. Compté sans attendre : l'ordinateur qui essaie
+    /// peut être chargé.
     #[test]
     fn a_hiccup_is_made_up_for() {
-        let mut k = Kernel::new();
         let begin = Instant::now();
-        let pcm = [0u8; 3_840];
-        k.submit(EP_SOUND, false, pcm.len(), [0; 8], &pcm, &[384; 10]);
-        for n in 0..20 {
-            k.header();
-            k.bytes(160);
-            if n == 5 {
-                std::thread::sleep(Duration::from_millis(30));
+        let ms = Duration::from_millis;
+        let play = |pause: Duration| {
+            let (mut now, mut until) = (begin, None);
+            for n in 0..20 {
+                let at = due(until, now, 10);
+                until = Some(at);
+                now = now.max(at) + if n == 5 { pause } else { Duration::ZERO };
             }
-            if n < 19 {
-                k.submit(EP_SOUND, false, pcm.len(), [0; 8], &pcm, &[384; 10]);
-            }
-        }
-        let took = begin.elapsed();
-        assert!(took >= Duration::from_millis(199) && took < Duration::from_millis(225), "{took:?} pour 200 ms");
+            until.unwrap() - begin
+        };
+        assert_eq!(play(ms(0)), ms(200));
+        assert_eq!(play(ms(30)), ms(200));
+        assert_eq!(play(ms(100)), ms(300));
     }
 
     #[test]

@@ -842,6 +842,7 @@ fn command(ui: &mut Ui, app: &mut App, id: SessionId, c: Command, flow: &mut Flo
         }
         C::Rumble(on) => {
             session!(|s| s.no_rumble = !on);
+            #[cfg(feature = "device")]
             kybernow_core::playstation::dualsense::hd_haptics().set_still(!on);
             Vec::new()
         }
