@@ -3839,8 +3839,13 @@ impl Worker {
         }
         self.status(Status::Preparing);
         // L'image de l'autre appareil se prépare pendant que le chemin s'ouvre.
+        let mut unread = None;
         if let SessionRole::Passage(o) = self.params.role.clone() {
-            self.start_look(*o)?;
+            if self.passage_format(&o).is_some() {
+                self.start_look(*o)?;
+            } else {
+                unread = Some(o.near);
+            }
         }
         let p = self.params.clone();
         // Un ordinateur d'un compte KyberNow : le jeton d'accès du relais,
@@ -3887,6 +3892,14 @@ impl Worker {
         };
         self.console = Some(console.clone());
         self.open_relay(&console)?;
+        // Un format connu seulement à l'ouverture, et que cet appareil ne lit
+        // pas : la Station le sait dès qu'elle est jointe, sans attendre dix secondes.
+        if let Some(near) = unread {
+            if let Err(e) = console.near_unreadable(&near) {
+                warn!("passage : format refusé, pas dit ({})", e.text(Lang::Fr));
+            }
+            return Err(self.passage_failed(t("near.take_format", &[])));
+        }
         self.read_station_hdr(&console)?;
         match self.params.role.clone() {
             SessionRole::Passage(o) => self.take_over(&console, &o)?,
@@ -3931,15 +3944,18 @@ impl Worker {
         Ok(())
     }
 
+    /// Le format dans lequel regarder ce passage ; `None` : illisible ici.
+    fn passage_format(&self, o: &crate::near::Opened) -> Option<(Codec, bool)> {
+        let caps = self.capabilities().unwrap_or(Capabilities { hevc: true, ..Capabilities::default() });
+        o.image.as_ref().map_or(Some((Codec::Hevc, false)), |i| i.read_by(caps))
+    }
+
     /// Le spectateur d'un passage ; rien ne s'ouvre si cet appareil ne lit pas
     /// l'image en cours.
     fn start_look(&mut self, o: crate::near::Opened) -> Result<(), Failure> {
         info!("la session de {} vient ici : son image d'abord", o.computer);
         self.platform.on_passage(&crate::passage::Step::Watching);
-        let caps = self.capabilities().unwrap_or(Capabilities { hevc: true, ..Capabilities::default() });
-        let read = o.image.as_ref().map_or(Some((Codec::Hevc, false)), |i| i.read_by(caps));
-        let Some((codec, yuv444)) = read else {
-            // La Station n'est pas encore jointe : c'est à l'app de lire le format avant d'ouvrir (`Mine::readable`).
+        let Some((codec, yuv444)) = self.passage_format(&o) else {
             return Err(self.passage_failed(t("near.take_format", &[])));
         };
         // La connexion d'hôte demandera le même format : un seul encodage.
@@ -9472,6 +9488,19 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         let w = Worker::new(params, None, recorder.clone(), tx, rx, Arc::new(LatencyTracker::new()), Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)), FocusState::new());
         (w, recorder)
+    }
+
+    /// Un format appris seulement à l'ouverture, et illisible : la Station le sait.
+    #[test]
+    fn un_format_illisible_appris_a_l_ouverture_se_dit() {
+        kybernow_tunnel::device::set_local(&[3; 32], "essai");
+        let (mut w, recorder) = heir("av1");
+        let (port, seen, print) = crate::console::tests::fake_admin_pinned(vec![(200, "", r#"{"challenge":"un"}"#), (200, "", "{}")]);
+        (w.params.console_port, w.params.console_fingerprint, w.params.route) = (port, Some(print), Route::Direct);
+        assert_eq!(w.open().unwrap_err().text, t("near.take_format", &[]));
+        let seen = seen.lock().unwrap();
+        assert!(seen.iter().any(|(call, _)| call.contains("/near/asks/") && call.contains("/stop") && call.contains("format")), "{seen:?}");
+        assert!(recorder.events.lock().unwrap().iter().any(|e| e.starts_with("passage Failed")));
     }
 
     /// Le spectateur tourne (face à personne) ; `shown` : son image est affichée.

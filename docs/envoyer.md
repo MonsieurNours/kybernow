@@ -214,7 +214,7 @@ Les apps n'ont **ni seconde session, ni second décodeur** à gérer. Le cœur t
 | dire que l'image est affichée | `frame_displayed`, comme aujourd'hui ; le cœur appelle `take` |
 | savoir où en est le passage | `Platform::on_passage(step)` : `Watching`, `Taken`, `Failed(texte)` |
 | dire ce qui s'arrêtera | `Asked::stops`, à montrer sous la question |
-| savoir si le format se lit | `Mine::readable(capabilities)`, **avant** `near_open` ; non : `near_unreadable(demande)`, et `near.take_format` à la personne. C'est à l'app de le faire : le cœur ne joint pas encore la Station à ce moment-là |
+| savoir si le format se lit | `Mine::readable(capabilities)`, **avant** `near_open` ; non : `near_unreadable(demande)`, et `near.take_format` à la personne. Si le format n'est connu qu'à l'ouverture, le cœur fait les deux lui-même |
 | ne pas reprendre la session tout seul | rien : le cœur marque lui-même ses `prepare` automatiques |
 | l'ancien apprend le départ | `Platform::on_moved(moved)`, puis `Status::Ended { error: None }` |
 | la carte de l'accueil | `News::session` ; `near_ask(Some(id), What::Bring, …)` |

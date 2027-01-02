@@ -259,6 +259,16 @@ func count(_ call: String) -> Int { station.heard.filter { $0 == call }.count }
     await b.sixty()
     check(b.opened == ["n1"] && count("open t1") == 1 && !station.heard.contains { $0.hasPrefix("stop") }, "elle s'ouvre, et rien ne l'arrête : \(station.heard)")
 
+    // Refusée avant la première nouvelle : cela se dit quand même, une fois.
+    b = Bench()
+    var ends: [String] = []
+    b.near.onEnding = { _, text in ends.append(text) }
+    station.replies("ask", asked)
+    b.near.bring("a")
+    await b.rest()
+    for _ in 0 ..< 2 { await b.says(["asked": [mine("s1", "ended", end: "refused", what: "bring")]]) }
+    check(ends.count == 1, "un refus très rapide se dit, une fois : \(ends)")
+
     // Déjà acceptée là-bas : le jeton vient avec la réponse.
     b = Bench()
     station.replies("ask", mine("s1", "accepted", ticket: "t1", what: "bring"))

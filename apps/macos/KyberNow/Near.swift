@@ -46,7 +46,9 @@ extension NearDesk {
 
 extension AppModel {
     func openAsDisplay(_ opened: NearOpened) {
-        guard let id = UUID(uuidString: opened.computerID), let host = store.host(id), sessions.isEmpty else { return near.center.end(opened.computerID, opened.id) }
+        guard let id = UUID(uuidString: opened.computerID), let host = store.host(id), sessions.all.allSatisfy(\.hasLeft) else { return near.center.end(opened.computerID, opened.id) }
+        // « La session continue sur… » se lisait encore ici : elle laisse la place.
+        sessions.all.forEach { $0.dismissFailure() }
         near.offering = false
         let session = SessionController(near: opened, host: host, store: store, opening: .first(home: homeWindow)) { [weak self] in self?.sessionFinished($0) }
         session.onWindowClosed = { [weak self] in self?.sessionWindowClosed($0) }

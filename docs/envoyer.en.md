@@ -214,7 +214,7 @@ Apps have **neither a second session nor a second decoder** to manage. The core 
 | say the picture is shown | `frame_displayed`, as today; the core calls `take` |
 | know how the move is going | `Platform::on_passage(step)`: `Watching`, `Taken`, `Failed(text)` |
 | say what will stop | `Asked::stops`, to show under the question |
-| know whether the format can be read | `Mine::readable(capabilities)`, **before** `near_open`; if not: `near_unreadable(request)`, and `near.take_format` to the person. This is the app's job: the core hasn't reached the Station yet at that point |
+| know whether the format can be read | `Mine::readable(capabilities)`, **before** `near_open`; if not: `near_unreadable(request)`, and `near.take_format` to the person. If the format is only known once opened, the core does both itself |
 | not take the session back on its own | nothing: the core marks its automatic `prepare` calls itself |
 | the old one learns it has left | `Platform::on_moved(moved)`, then `Status::Ended { error: None }` |
 | the home card | `News::session`; `near_ask(Some(id), What::Bring, …)` |

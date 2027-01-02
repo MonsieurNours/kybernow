@@ -66,7 +66,9 @@ struct NearSheets: View {
 extension AppModel {
     /// L'écran est fait : l'image vient du côté où l'appareil est posé.
     func openAsDisplay(_ opened: NearOpened) {
-        guard let id = UUID(uuidString: opened.computerID), let host = store.host(id), !inSession else { return near.center.end(opened.computerID, opened.id) }
+        guard let id = UUID(uuidString: opened.computerID), let host = store.host(id), !inSession || session?.hasLeft == true else { return near.center.end(opened.computerID, opened.id) }
+        // « La session continue sur… » se lisait encore ici : elle laisse la place.
+        session?.dismissFailure()
         near.offering = false
         (settingsPage, panel, menu) = (nil, nil, nil)
         selected = id

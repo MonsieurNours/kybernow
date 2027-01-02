@@ -1578,8 +1578,8 @@ The contract is in [envoyer.en.md](envoyer.en.md). Every text is in the catalogu
 |---|---|---|
 | Computer panel of a session | “Continue on…” and its sentence; then the list of devices that are ready, the taken ones dimmed with “Already busy” | choose a device; “Cancel” |
 | Request sent | “Request sent to {device}” instead of the list | “Cancel” |
-| The receiving device, on the home screen | “Continue the session here?”, what will happen, what will stop in the warning colour | “Always accept”, “Accept once”, “Decline”, “Stop asking” |
-| The device in session, when asked for it | a notice that doesn't cover the picture: “Continue the session on {device}?” | “Decline”, “Accept once”, “Always accept” |
+| The receiving device, on the home screen | “Continue the session here?”, what will happen, what will stop in the warning colour | “Accept once”, “Always accept”, “Decline”, “Stop asking” |
+| The device in session, when asked for it | a notice that doesn't cover the picture: “Continue the session on {device}?” | “Decline”, “Always accept”, “Accept once” |
 | The old one, during the move | a notice: “{device} is taking over”; picture and sound stay | “Cancel” |
 | The old one, afterwards | the picture goes back into the block, “The session continues on {device}” | “Bring back here”, or “Take back control” if the other no longer answers; home |
 | Another device's home screen | under the computer's name: “In session on {device}” | “Bring back here” first, “Take back control” second |

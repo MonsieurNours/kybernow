@@ -554,25 +554,32 @@ final class SessionController: SessionModel {
     }
 
     /// L'appareil qui a la session ne répond plus, ou de nouveau : le bouton le suit.
+    /// Rien d'autre ne bouge : le bloc est déjà en place, il ne se referme pas une seconde fois.
     func movedChanged() {
-        if moved != nil, case let .failed(why) = phase { showProblem(why) }
+        if let moved, case .failed = phase, problem != nil { problem = movedPage(moved) }
+    }
+
+    private func movedPage(_ moved: NearWho) -> SessionProblem {
+        movedPage(moved, again: { [weak self] in self?.again() }, close: { [weak self] in self?.dismissFailure() }, home: SessionProblem.backHome(true) { [weak self] in self?.dismissFailure() })
+    }
+
+    /// La même connexion, dans une nouvelle session.
+    private func again() {
+        let host = host
+        dismissFailure()
+        AppModel.shared?.reconnect(host)
     }
 
     /// Un échec : ce que l'on sait tout de suite, puis ce que l'ordinateur en dit, une fois interrogé.
     private func showProblem(_ message: String) {
         let home = SessionProblem.backHome(true) { [weak self] in self?.dismissFailure() }
-        let again: () -> Void = { [weak self] in
-            guard let self else { return }
-            let host = self.host
-            self.dismissFailure()
-            AppModel.shared?.reconnect(host)
-        }
+        let again: () -> Void = { [weak self] in self?.again() }
         let reason = message.prefix(1).uppercased() + message.dropFirst(), name = isVisitor ? title : host.name
         steps.stop()
         // Une session oubliée n'est pas une panne : rien ne sonne.
         stage?.trouble(quiet: idleEnded != nil || moved != nil || notPassed != nil)
         if let moved {
-            problem = movedPage(moved, again: again, close: { [weak self] in self?.dismissFailure() }, home: home)
+            problem = movedPage(moved)
             return
         }
         if let notPassed {

@@ -680,6 +680,8 @@ public final class NearCenter: ObservableObject {
                     (try Near.call(console, "ask", fields) as? [String: Any]).flatMap(NearAsk.init)
                 }
                 if offers { return named(mine, computer, mineTurn) }
+                // Connue dès la réponse : un refus arrivé avant toute nouvelle se dit aussi.
+                if let mine, mine.what == .session || mine.what == .bring, mine.stage != .ended { pending.insert(mine.id) }
                 if let mine, mine.ticket != nil { open(mine, computer) }
             } catch { if !offers { tells(error) } else if turn == mineTurn { said(error) } }
         }
