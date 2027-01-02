@@ -108,6 +108,17 @@ private class FakeComputer(val all: JSONObject) : ComputerLink {
 
     override suspend fun downloadRecording(name: String, to: java.io.File, progress: DownloadProgress) = withContext(Dispatchers.IO) { download(progress) }
     override suspend fun wakeFromHere(targets: List<WakeTarget>, name: String): JSONObject? = null
+    override suspend fun foundTitles(title: String?, shown: Boolean?): fr.leslignesclaires.kybernow.core.Reply<fr.leslignesclaires.kybernow.core.TitlesSettings> {
+        if (title != null) { asked += "TITRE $title $shown"; refuseTitle?.let { return fr.leslignesclaires.kybernow.core.Reply.Failed(-403, it) }; titles = titles.map { if (it.id == title) it.copy(shown = shown!!) else it } }
+        return fr.leslignesclaires.kybernow.core.Reply.Ok(fr.leslignesclaires.kybernow.core.TitlesSettings(true, "none", titles.count { it.shown }, titles, listOf("Un disque externe manque.")))
+    }
+    override suspend fun starTitle(computer: String, title: String, on: Boolean): fr.leslignesclaires.kybernow.core.Reply<fr.leslignesclaires.kybernow.core.TitlesSettings> {
+        asked += "FAVORI $computer $title $on"; titles = titles.map { if (it.id == title) it.copy(favourite = on) else it }
+        return foundTitles()
+    }
+    var refuseTitle: String? = null
+    var titles = (1..6).map { title("s$it", "Jeu $it", "steam", "Steam") } + title("a1", "Notes", "app", "")
+    private fun title(id: String, name: String, source: String, text: String) = fr.leslignesclaires.kybernow.core.HomeTitle(id, name, source != "app", source, text, null, null, name.take(1), 0xFF4A3FA8.toInt(), 0xFF231C5E.toInt(), false, true, "")
     override fun close() {}
 }
 
@@ -174,6 +185,28 @@ class ComputerSettingsTest {
         rule.onNodeWithText("Laisser les invités parler").performClick()
         rule.waitForIdle()
         assertTrue("${far.asked}", far.asked.any { it.startsWith("PUT share") && "\"guests_speak\":true" in it })
+    }
+
+    /** « Titres trouvés » : filtrer, tout voir, cacher de l'accueil, mettre en favori ; un refus remet la ligne et se dit. */
+    @Test
+    fun les_titres_trouves_se_filtrent_se_cachent_et_se_gardent() {
+        show(FormFactor.PHONE, start = "apps")
+        rule.onNodeWithText("Un disque externe manque.").assertExists()
+        rule.onNodeWithText("Jeu 6").assertDoesNotExist()
+        rule.onNodeWithText("Voir les 7 titres").performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Jeu 6").assertExists()
+        rule.onNode(hasContentDescription("Apps, 1")).performScrollTo().performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Jeu 1").assertDoesNotExist()
+        rule.onNode((hasContentDescription("Montrer sur l’accueil", substring = true) and hasContentDescription("Notes", substring = true))).performScrollTo().performClick(); rule.waitForIdle()
+        assertTrue("${far.asked}", "TITRE a1 false" in far.asked)
+        rule.onNodeWithText("App · Caché de l’accueil").assertExists()
+        rule.onNodeWithText("6 sur l’accueil, 7 trouvés").assertExists()
+        rule.onNode((hasContentDescription("Favori", substring = true) and hasContentDescription("Notes", substring = true))).performClick(); rule.waitForIdle()
+        assertTrue("${far.asked}", "FAVORI a a1 true" in far.asked)
+        far.refuseTitle = "Ce droit a été retiré."
+        rule.onNode((hasContentDescription("Montrer sur l’accueil", substring = true) and hasContentDescription("Notes", substring = true))).performClick(); rule.waitForIdle()
+        assertEquals("Ce droit a été retiré.", computer.error)
+        assertEquals(false, computer.titles!!.titles.last().shown)
     }
 
     // 1
