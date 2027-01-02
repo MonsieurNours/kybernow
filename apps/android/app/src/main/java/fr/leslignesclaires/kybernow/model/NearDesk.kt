@@ -126,6 +126,8 @@ class NearDesk(private val app: KyberNowApp) {
             if (--started > 0 || a.isChangingConfigurations) return
             front = false
             refreshing?.cancel()
+            // L'écran était fait, mais Android n'ouvre plus rien à une app que l'on quitte : l'ordinateur le reprend tout de suite.
+            app.takeDisplay()?.let { center.end(it.computerId, it.id) }
             center.stop()
         }
         override fun onActivityCreated(a: Activity, b: Bundle?) {}
