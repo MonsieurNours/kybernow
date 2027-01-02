@@ -1637,6 +1637,20 @@ Done on Mac on 29/12/2026; the other apps follow with their own lot. Texts: `set
 - **A lending link** adds the computer without asking for the password: it comes with “Borrow”.
 - **Lending takes this right** (`access.lend`, [droits.en.md](droits.en.md)); without it, the reason is written.
 
+### A device as an extra display
+
+The contract is in [ecran-en-plus.en.md](ecran-en-plus.en.md). Texts: `titles.useAsDisplay`, `titles.request` (`link` domain) and `near.*`, in the catalogues. The same rules in every app:
+
+- **A single window on the home screen**: offering the device (“Use this device as a display”), answering a computer, then waiting. A request waits until typing, a question or the Auto test is over, and until the device has been offered; past its time limit, it goes away.
+- **The wait shows**: the computer's name, “Preparing the display” and “Cancel”, 60 s at most. Then come the three connection steps, with the block at the edge the picture enters by, and still “Cancel”. Once cancelled, the computer is told and nothing opens, even if it answers later. If it restarts and forgets the request, the wait stops after those 60 s, and the app says so.
+- **The answer is for the request being read**, never for one that may have replaced it meanwhile.
+- **“Accept once” comes first**, and Enter takes it: an absent-minded press never grants for good.
+- **One wait at a time**: a computer already accepted that asks while you wait for another one's display goes next, if the device is still free.
+- **“Always accept” is confirmed** once it has reached the computer: “Future requests from {computer} will be accepted”. When another device asked, its name follows: “{computer} ({device})”.
+- **A press already under way does not count**: the request, the “Cancel” of the wait and “Stop” do not answer for half a second, each time they appear; a request that had to wait counts it from the moment it shows.
+- **Nothing goes to the computer before the first picture**, nor while the display is leaving. Whatever was held down at that moment is released.
+- **A display nobody is looking at is no longer one.** Phone, tablet and TV: the app in the background, the device locked. Mac: locked, asleep, switched to another user, the window minimised or the app hidden; another window on top stops nothing. Locked or in the background, the device no longer offers itself and no request opens anything.
+
 ### PlayStation consoles (0.90)
 
 Done on Mac on 29/12/2026; the other apps follow with their own lot. Texts: the `games` domain of `apps/core/src/i18n/ecrans`. The rules above (“PlayStation consoles”) still hold; this is the shape.

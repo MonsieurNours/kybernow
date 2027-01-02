@@ -47,7 +47,11 @@ extension SessionController {
         // Quelqu'un attend une réponse : avant la question de la fenêtre, elle-même avant les rappels.
         if case .request? = hint, let hint { return facts(hint) }
         // Une minute pour répondre : elle passe devant les avis.
-        if let nearNotice { return nearNotice }
+        if var n = nearNotice {
+            // Montrée après une autre, elle a sa demi-seconde à elle.
+            n.actions = n.actions.map { a in NoticeAction(a.id, a.title, primary: a.primary) { [weak self] in self?.noticeGate.run(a.run) } }
+            return n
+        }
         if let ask = followNotice(.question) { return ask }
         if let hint { return facts(hint) }
         if let offer = followNotice(.offer) { return offer }
@@ -116,7 +120,7 @@ struct SessionNotices: View {
                 .onAppear {
                     // Revenue après une autre : de nouveau une demi-seconde.
                     if n.id.hasPrefix("follow.") { session.followGate.show([]); session.followGate.show([n.id]) }
-                    if n.id.hasPrefix("ask.") { session.noticeGate.show([]); session.noticeGate.show([n.id]) }
+                    if n.id.hasPrefix("ask.") || n.id.hasPrefix("near.") { session.noticeGate.show([]); session.noticeGate.show([n.id]) }
                 }
             }
         }
