@@ -897,6 +897,8 @@ export interface NearWho {
 export interface NearView {
   consents: NearConsent[]
   displays: boolean | null
+  /** « Continuer sur un autre appareil » (docs/envoyer.md). */
+  sessions: boolean
 }
 
 /** `GET /api/near/consents` : ce que les appareils proches ont accepté une fois pour toutes (docs/ecran-en-plus.md). */
@@ -1131,7 +1133,7 @@ export const api = {
   /** Refus `400` : nom vide, durée inconnue, deux invitations déjà. */
   createInvite: (name: string, days: number) => request<InviteShown>('POST', '/api/invites', { name, days }),
   near: () => request<NearView>('GET', '/api/near/consents'),
-  setNearDisplays: (displays: boolean) => request<NearView>('PUT', '/api/near/settings', { displays }),
+  setNear: (changes: { displays?: boolean; sessions?: boolean }) => request<NearView>('PUT', '/api/near/settings', changes),
   revokeNear: (id: string) => request<unknown>('DELETE', `/api/near/consents/${encodeURIComponent(id)}`),
   deleteInvite: (id: string) => request<InvitesView>('DELETE', `/api/invites/${encodeURIComponent(id)}`),
   invitePassword: (id: string) => request<InviteShown>('POST', `/api/invites/${encodeURIComponent(id)}/password`),

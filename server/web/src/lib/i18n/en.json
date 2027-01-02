@@ -210,6 +210,8 @@
       "title": "Between your devices",
       "displays": "Devices as displays",
       "displaysHelp": "An added device can become one more display of this computer. Turned off, nothing offers it, and an open display closes.",
+      "sessions": "Continue on another device",
+      "sessionsHelp": "A session can move from one added device to another, without closing anything. The device that receives it or gives it accepts the first time.",
       "here": "the person at the computer",
       "display": "Becomes a display of the computer whenever {name} asks.",
       "adds": "Lets {name} add a display during its session.",
