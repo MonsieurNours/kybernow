@@ -7,7 +7,7 @@ description: Install KyberNow Link on your Mac, add your computer over the netwo
 rubrique: Connecter un appareil
 rubrique_en: Connect a device
 univers: commun
-relu: 2026-12-29
+relu: 2027-01-02
 duree: 2 min
 connexes: [connecter-un-appareil, clavier-et-raccourcis, plusieurs-ecrans-et-ordinateurs, profils-et-qualite]
 ---
@@ -50,7 +50,7 @@ Found on the network or added with the link, the computer is already checked. Ad
 
 ## Your games and apps
 
-Under the chosen computer: the one you have just left, your favourites, then the last ones opened. One click opens the session and starts the title. If the computer is asleep, the app wakes it first. “See all” gives the full list, with a search. The Station must be up to date.
+Under the chosen computer: the one you have just left, your favourites, then the last ones opened. One click opens the session and starts the title. If the computer is asleep, the app wakes it first. “See all” gives the full list, with a search. The Station must be up to date. From the keyboard, ⌘K looks for a computer, a console, a game or a setting, on the home screen and at the end of a session. During the session, ⌘K goes to the computer.
 
 ## During the session
 

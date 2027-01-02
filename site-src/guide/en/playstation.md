@@ -7,7 +7,7 @@ description: Pair your PS5 or PS4 once, then play it from a Mac, a PC, a TV or a
 rubrique: Consoles
 rubrique_en: Consoles
 univers: jeu
-relu: 2026-12-29
+relu: 2027-01-02
 duree: 5 min
 connexes: [hors-de-chez-vous, clavier-et-raccourcis, apple-tv, connecter-un-appareil]
 ---
@@ -44,7 +44,7 @@ Several accounts can live on the same device, each with its own consoles, and a 
 
 The game has the same bar as a computer session (“Status”, “Picture”, “Sound”, “Controls”, full screen), the same statistics, and “Put the console in rest mode”. It has no profiles, no sharing and no displays. On the controller, holding <kbd>Options</kbd> <kbd>Create</kbd> <kbd>L1</kbd> <kbd>R1</kbd> together opens the bar; while it is open, the console receives a controller at rest.
 
-- The console sends 1080p at most, at 60 frames per second. On Mac, iPhone, iPad and Apple TV, the app upscales the picture to your screen's pixels, with adjustable sharpness.
+- The console sends 1080p at most, at 60 frames per second. On Mac, iPhone, iPad, Apple TV and Linux, the app upscales the picture to your screen's pixels, with adjustable sharpness.
 - On an HDR screen, the game is in HDR (in H.265, on PS5).
 - One game at a time per console.
 - When the console can't stream what it is showing (some videos), the app says “The console can't stream what it's showing.”
@@ -74,7 +74,7 @@ The cog next to “Play” opens the console settings. By default, “Auto”: t
 | Frame rate | 60 fps, 30 fps |
 | Bitrate | Auto (follows the resolution), or from 2 to 100 Mbit/s |
 | Video format | Auto (H.265 if the device can play it), H.264 (no HDR), H.265 |
-| Upscale the picture to the screen size | Mac, iPhone, iPad and Apple TV, with “Sharpness” |
+| Upscale the picture to the screen size | Mac, iPhone, iPad, Apple TV and Linux (except on a Raspberry Pi and for an HDR picture), with “Sharpness” |
 | Full screen | “Open the game in full screen”, remembered for each console |
 
 The PS4 only sends H.264. Picture settings apply to the next game; keyboard, mouse and DualSense settings change straight away.

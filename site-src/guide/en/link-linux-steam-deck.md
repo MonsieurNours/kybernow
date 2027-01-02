@@ -7,7 +7,7 @@ description: Install KyberNow Link as a Flatpak on a Linux PC, a Steam Deck or a
 rubrique: Connecter un appareil
 rubrique_en: Connect a device
 univers: commun
-relu: 2026-12-29
+relu: 2027-01-02
 duree: 10 min
 connexes: [connecter-un-appareil, clavier-et-raccourcis, profils-et-qualite, installer-station-linux]
 ---
@@ -68,6 +68,8 @@ On a Steam Machine, a PC running SteamOS or Bazzite plugged into the TV, or the 
 3. Choose a profile, then “Connect”.
 
 Over a VPN, choose “Add a computer”, then “Enter an address”: the computer's IP address or name, and Admin's port. Then compare the four groups of the fingerprint with those Admin shows, and choose “They match”. On the Deck, type with the on-screen keypad or Steam's keyboard.
+
+If you are not in front of the computer, choose “I’m not at the computer” on the code page. Compare the four groups of the fingerprint with those in Admin, then enter the username and password chosen when the Station was installed.
 
 <!-- capture: deck.accueil | The home screen on the Steam Deck, with the button legend. -->
 
