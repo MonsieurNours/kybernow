@@ -480,8 +480,11 @@ final class AppModel: ObservableObject {
         }
         if args.bool(forKey: "demoAsked") { ask("1", nil, after: 4) }
         if args.double(forKey: "demoAskedTwice") > 0 { ask("2", NearWho(id: "9", name: "iPad de Léa"), after: args.double(forKey: "demoAskedTwice")) }
+        // Après l'arrivée au premier plan, qui annule ce qui se préparait.
         let wait = args.double(forKey: "demoWaiting")
-        if wait > 0, let o = NearOpened(demo: "1", computer: h.id.uuidString, name: h.name, place: .right) { near.center.pose(opening: o, after: wait) }
+        if wait > 0, let o = NearOpened(demo: "1", computer: h.id.uuidString, name: h.name, place: .right) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.near.center.pose(opening: o, after: wait) }
+        }
     }
     #endif
 
