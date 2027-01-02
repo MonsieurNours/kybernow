@@ -187,6 +187,7 @@ class UpscalingTest {
     fun une_console_en_hdr_n_en_parle_pas() {
         console(hdr = true)
         rule.onNode(hasContentDescription(agrandir)).assertDoesNotExist()
+    }
 
     /** L'image y reste étirée : rien ne doit annoncer le contraire. */
     @Test
