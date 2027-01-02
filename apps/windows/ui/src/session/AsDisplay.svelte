@@ -26,6 +26,8 @@
   let there = $state(false)
   let over = false
   let timer = 0
+  /** Elle arrive sous un clic ou une touche déjà partis : rien pendant une demi-seconde. */
+  let since = 0
   let turn = 0
 
   const busy = () => over || !!el.querySelector(':focus-visible') || leaving
@@ -35,6 +37,7 @@
     if (there) return
     const n = ++turn
     there = true
+    since = performance.now()
     await tick()
     if (n !== turn) return
     onrect(el.getBoundingClientRect())
@@ -76,7 +79,7 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="as-display" class:leaving role="group" bind:this={el} onpointerenter={() => (over = true)} onpointerleave={rest}>
     <p role="status"><Dot state="on" /><span>{text}</span></p>
-    {#if !leaving}<Button onclick={onstop}>{stop}</Button>{/if}
+    {#if !leaving}<Button onclick={() => performance.now() - since > 500 && onstop()}>{stop}</Button>{/if}
   </div>
 </div>
 

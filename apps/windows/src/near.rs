@@ -41,6 +41,37 @@ pub enum Todo {
     Said(String),
 }
 
+/// Ce PC peut-il servir ? Un écran que personne ne regarde ne se propose pas, même avec « Toujours accepter ».
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Presence {
+    /// La session de Windows est verrouillée.
+    pub locked: bool,
+    /// L'accueil se voit : ni caché près de l'horloge, ni réduit.
+    pub seen: bool,
+    /// Une session, une partie ou une connexion occupe ce PC.
+    pub busy: bool,
+}
+
+impl Presence {
+    /// Se présenter et attendre : pendant une session aussi, pour répondre à sa place.
+    pub fn watches(self) -> bool {
+        !self.locked && (self.seen || self.busy)
+    }
+
+    /// Pouvoir devenir un écran.
+    pub fn offers(self) -> bool {
+        !self.locked && self.seen && !self.busy
+    }
+
+    /// L'écran en cours reste : `shown`, son image est là et l'accueil lui a laissé la place.
+    pub fn keeps(self, shown: bool) -> bool {
+        !self.locked && (shown || self.seen)
+    }
+}
+
+/// Une demande de cet appareil attend au plus ce temps, même si l'ordinateur disparaît.
+pub const WAITS_MS: u64 = 60_000;
+
 #[derive(Debug, Default)]
 pub struct Desk {
     pub request: Option<Request>,
@@ -49,7 +80,8 @@ pub struct Desk {
     receiving: HashMap<String, HashSet<String>>,
     warned: HashSet<String>,
     /// Les demandes de cet appareil qui attendent une réponse.
-    waiting: HashSet<String>,
+    /// Leur ordinateur, le nom de qui doit dire oui, et l'heure où elles finissent (ms Unix).
+    waiting: HashMap<String, (String, String, u64)>,
     agreements: HashMap<String, Vec<Agreement>>,
 }
 
@@ -75,6 +107,7 @@ impl Desk {
         }
         // Un ordinateur qui se tait un instant ne fait pas disparaître ce qui est en cours.
         let Some(news) = news else { return todo };
+        let at = now;
         let now: HashSet<String> = news.receiving.iter().cloned().collect();
         let before = self.receiving.insert(from.id.clone(), now.clone()).unwrap_or_default();
         if !before.is_empty() && before.is_disjoint(&now) {
@@ -87,11 +120,12 @@ impl Desk {
         }
         for m in &news.asked {
             match (m.state, &m.ticket) {
-                (Stage::Accepted, Some(ticket)) if self.answered.insert(m.id.clone()) => {
+                // Une réponse après l'heure, ou après que la personne a renoncé, n'ouvre rien.
+                (Stage::Accepted, Some(ticket)) if self.waiting.get(&m.id).is_some_and(|w| at <= w.2) && self.answered.insert(m.id.clone()) => {
                     self.waiting.remove(&m.id);
                     todo.push(Todo::Open { computer: from.id.clone(), ask: m.id.clone(), ticket: ticket.clone(), place: m.place });
                 }
-                (Stage::Ended, _) if self.waiting.remove(&m.id) => todo.extend(m.end.and_then(|e| e.text(lang, &m.to_name)).map(Todo::Said)),
+                (Stage::Ended, _) if self.waiting.remove(&m.id).is_some() => todo.extend(m.end.and_then(|e| e.text(lang, &m.to_name)).map(Todo::Said)),
                 _ => {}
             }
         }
@@ -110,12 +144,19 @@ impl Desk {
     }
 
     /// Cet appareil s'est proposé : vrai si c'est à l'appelant d'échanger le jeton, déjà là.
-    pub fn asked(&mut self, id: &str, ticket: bool) -> bool {
+    pub fn asked(&mut self, computer: &str, id: &str, to: &str, ticket: bool, now: u64) -> bool {
         if ticket {
             return self.answered.insert(id.to_string());
         }
-        self.waiting.insert(id.to_string());
+        self.waiting.insert(id.to_string(), (computer.to_string(), to.to_string(), now + WAITS_MS));
         false
+    }
+
+    /// Les demandes restées sans réponse : leur ordinateur, leur numéro et de qui on l'attendait. `all` : la personne
+    /// n'est plus là, elles finissent toutes.
+    pub fn give_up(&mut self, now: u64, all: bool) -> Vec<(String, String, String)> {
+        let late: Vec<String> = self.waiting.iter().filter(|(_, w)| all || now >= w.2).map(|(id, _)| id.clone()).collect();
+        late.into_iter().filter_map(|id| self.waiting.remove(&id).map(|w| (w.0, id, w.1))).collect()
     }
 
     /// L'écran de cet ordinateur est en place.
@@ -311,13 +352,56 @@ mod tests {
     #[test]
     fn se_proposer_attend_puis_ouvre_ou_dit_pourquoi() {
         let (mut d, c) = (Desk::default(), Consents::default());
-        assert!(d.asked("1", true), "rien à accepter : le jeton est déjà là");
-        assert!(!d.asked("2", false) && !d.asked("3", false));
+        assert!(d.asked("a", "1", "", true, 0), "rien à accepter : le jeton est déjà là");
+        assert!(!d.asked("a", "2", "iPad", false, 0) && !d.asked("a", "3", "iPad", false, 0));
         let n = News { asked: vec![mine("1", Stage::Accepted, Some("x"), None), mine("2", Stage::Accepted, Some("y"), None), mine("3", Stage::Ended, None, Some(End::Refused))], ..news(None) };
         let todo = d.heard(&atelier(), Some(n.clone()), &c, 0, Lang::Fr);
         assert_eq!(todo[0], Todo::Open { computer: "a".into(), ask: "2".into(), ticket: "y".into(), place: Place::Left });
         assert!(matches!(&todo[1], Todo::Said(t) if t.contains("iPad")) && todo.len() == 2);
         assert!(d.heard(&atelier(), Some(n), &c, 0, Lang::Fr).is_empty());
+    }
+
+    #[test]
+    fn une_reponse_tardive_n_ouvre_rien() {
+        let (mut d, c) = (Desk::default(), Consents::default());
+        let yes = |id: &str| Some(News { asked: vec![mine(id, Stage::Accepted, Some("x"), None)], ..news(None) });
+        d.asked("a", "1", "iPad", false, 0);
+        assert!(d.give_up(WAITS_MS - 1, false).is_empty());
+        // L'ordinateur a disparu : il ne dira jamais la fin.
+        d.heard(&atelier(), None, &c, 5000, Lang::Fr);
+        assert_eq!(d.give_up(WAITS_MS, false), [("a".to_string(), "1".to_string(), "iPad".to_string())]);
+        assert!(d.heard(&atelier(), yes("1"), &c, WAITS_MS + 1, Lang::Fr).is_empty(), "abandonnée");
+        d.asked("a", "2", "iPad", false, 0);
+        assert!(d.heard(&atelier(), yes("2"), &c, WAITS_MS + 1, Lang::Fr).is_empty(), "après l'heure");
+        d.asked("a", "3", "iPad", false, 0);
+        assert_eq!(d.give_up(10, true).len(), 2, "l'app se cache");
+        assert!(d.heard(&atelier(), yes("3"), &c, 20, Lang::Fr).is_empty());
+    }
+
+    #[test]
+    fn un_ecran_que_personne_ne_regarde_ne_se_propose_pas() {
+        let p = |locked, seen, busy| Presence { locked, seen, busy };
+        assert!(p(false, true, false).offers() && p(false, true, false).watches());
+        for hidden in [p(false, false, false), p(true, true, false), p(true, false, false)] {
+            assert!(!hidden.offers() && !hidden.watches(), "{hidden:?}");
+        }
+        // En session, il répond pour elle sans se proposer ; verrouillé, il ne répond plus.
+        assert!(p(false, false, true).watches() && !p(false, false, true).offers() && !p(false, true, true).offers());
+        assert!(!p(true, false, true).watches());
+        // L'image est là : l'accueil caché est normal. Avant elle, le cacher y renonce. Verrouillé : toujours fini.
+        assert!(p(false, false, true).keeps(true) && p(false, true, true).keeps(false));
+        assert!(!p(false, false, true).keeps(false) && !p(true, true, true).keeps(true));
+    }
+
+    #[test]
+    fn un_accord_se_retire_au_bon_rang_meme_au_dela_de_seize() {
+        let mut d = Desk::default();
+        let all: Vec<serde_json::Value> = (0..24).map(|i| serde_json::json!({ "id": format!("n{i}"), "use": "display", "given": true, "other": { "id": format!("i{i}"), "name": "iPad" } })).collect();
+        d.agreed("a", serde_json::from_value(serde_json::Value::Array(all)).unwrap());
+        let lines = d.accepted(&[atelier()], &Consents::default(), Lang::Fr);
+        let keys: HashSet<&str> = lines.iter().map(|l| l.key.as_str()).collect();
+        assert_eq!((lines.len(), keys.len()), (24, 24), "même nom, clés distinctes");
+        assert_eq!(lines.iter().find(|l| l.key == lines[19].key).unwrap().agreement.as_deref(), Some("n19"));
     }
 
     #[test]

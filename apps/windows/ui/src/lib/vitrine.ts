@@ -237,6 +237,8 @@ Object.assign(ECRANS, {
       recue(g, true)
       await g.attend(700)
       g.clic('.near-ask .acts button:nth-of-type(2)')
+      await g.attend(0)
+      g.dit('near-kept', g.modele.computers[0].name)
       await devient(g, 1)
     },
   },

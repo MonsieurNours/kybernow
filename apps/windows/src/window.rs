@@ -1201,11 +1201,11 @@ impl App {
         }
     }
 
-    /// « Ctrl agit comme ⌘ » : pour les chaînes d'entrées à venir et celle
-    /// en cours (réglage changé en session).
     /// Ce PC est un écran en plus ; sa première image est gardée pour l'ouverture.
+    /// Rien ne part à l'ordinateur avant qu'elle se voie ([`Self::set_keyboard_mouse`]).
     pub fn set_as_display(&self) {
         self.as_display.store(true, Ordering::Relaxed);
+        self.set_keyboard_mouse(false);
     }
 
     /// À sa création, la fenêtre de l'écran en plus garde sa première image.
@@ -1229,6 +1229,8 @@ impl App {
         }
     }
 
+    /// « Ctrl agit comme ⌘ » : pour les chaînes d'entrées à venir et celle
+    /// en cours (réglage changé en session).
     pub fn set_control_as_command(&self, on: bool) {
         self.control_as_command.store(on, Ordering::Relaxed);
         if let Some(input) = self.input() {
@@ -3484,6 +3486,9 @@ unsafe fn screen_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
         match msg {
             WM_SIZE => {
                 update_client_size(&app, &win);
+                if app.as_display.load(Ordering::Relaxed) && wparam.0 as u32 == windows::Win32::UI::WindowsAndMessaging::SIZE_MINIMIZED {
+                    app.events.hidden();
+                }
                 follow_minimized(&app);
                 app.post(WM_APP_SIGNS);
                 LRESULT(0)

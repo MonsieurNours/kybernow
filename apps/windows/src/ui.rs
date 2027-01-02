@@ -5430,6 +5430,7 @@ pub fn run(args: Vec<String>) {
             {
                 system::set_home_window(hwnd.0 as isize);
                 crate::pages::follow(&home);
+                near::watch_home(&handle, hwnd.0 as isize);
                 if !background {
                     veil_home(&home, hwnd.0 as isize);
                 }

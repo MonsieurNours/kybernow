@@ -634,6 +634,8 @@
         if (!passage) edge = null
         if (text) brief = { text, icon: 'non' }
       }),
+      // « Toujours accepter » : dit quand l'ordinateur l'a gardé lui aussi.
+      listen<string>('near-kept', (name) => (brief = { text: tx('link', 'titles.request.acquis', { n: name }) })),
       listen<string>('near-picture', (url) => void (passage?.display && (passage.display.image = url))),
       listen<number>('update-progress', (p) => (progress = p)),
       listen<AccountView[]>('accounts', (a) => {
@@ -871,7 +873,6 @@
   }
   async function answerNear(a: NearAsk, answer: NearAnswer) {
     if (answer === 'no' || answer === 'never') brief = { text: tx('link', 'titles.request.refus'), icon: 'non' }
-    else if (answer === 'always') brief = { text: tx('link', 'titles.request.acquis', { n: a.name }) }
     await invoke('near_answer', { ask: a.id, answer }).catch((e) => (brief = { text: String(e), icon: 'non' }))
   }
 

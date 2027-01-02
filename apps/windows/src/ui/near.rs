@@ -12,7 +12,7 @@ use kybernow_core::screens::DisplaysSetting;
 use kybernow_core::session::SessionParams;
 
 use super::*;
-use crate::near::{AskView, Desk, Line, Station, Todo};
+use crate::near::{AskView, Desk, Line, Presence, Station, Todo};
 
 /// La session de l'écran en plus : une seule à la fois, et jamais un ordinateur de la liste.
 pub const ID: &str = "near";
@@ -31,6 +31,8 @@ pub struct NearState {
     /// Un relevé des ordinateurs est déjà demandé.
     due: AtomicBool,
     shown: Mutex<Option<NearView>>,
+    /// La session de Windows est verrouillée.
+    locked: AtomicBool,
 }
 
 /// Ce PC, tel que l'autre ordinateur s'en sert.
@@ -41,6 +43,8 @@ pub struct Display {
     /// La demande, pour l'arrêter.
     ask: String,
     leaving: AtomicBool,
+    /// Son image est là.
+    visible: AtomicBool,
     end: Mutex<Option<End>>,
 }
 
@@ -116,6 +120,73 @@ fn background(name: &str, f: impl FnOnce() + Send + 'static) {
     }
 }
 
+// MARK: - Quelqu'un regarde
+
+fn presence(state: &UiState) -> Presence {
+    Presence { locked: state.near.locked.load(Ordering::Relaxed), seen: system::home_seen(), busy: !idle(state) }
+}
+
+/// L'accueil se montre, se cache ou se réduit, Windows se verrouille : suivi jusqu'à la fin de l'app.
+pub fn watch_home(app: &AppHandle, hwnd: isize) {
+    use windows::Win32::System::RemoteDesktop::{NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification};
+    let kept = Box::into_raw(Box::new(app.clone())) as usize;
+    unsafe {
+        let _ = WTSRegisterSessionNotification(hwnd_of(hwnd), NOTIFY_FOR_THIS_SESSION);
+        if !windows::Win32::UI::Shell::SetWindowSubclass(hwnd_of(hwnd), Some(home_changed), 3, kept).as_bool() {
+            drop(Box::from_raw(kept as *mut AppHandle));
+            log::warn!("écran en plus : l'accueil caché ne se verra pas");
+        }
+    }
+}
+
+unsafe extern "system" fn home_changed(hwnd: windows::Win32::Foundation::HWND, msg: u32, wparam: windows::Win32::Foundation::WPARAM, lparam: windows::Win32::Foundation::LPARAM, _id: usize, app: usize) -> windows::Win32::Foundation::LRESULT {
+    use windows::Win32::UI::WindowsAndMessaging::{WM_SHOWWINDOW, WM_SIZE, WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK};
+    let done = unsafe { windows::Win32::UI::Shell::DefSubclassProc(hwnd, msg, wparam, lparam) };
+    let app = unsafe { &*(app as *const AppHandle) };
+    match msg {
+        WM_WTSSESSION_CHANGE if [WTS_SESSION_LOCK, WTS_SESSION_UNLOCK].contains(&(wparam.0 as u32)) => {
+            app.state::<UiState>().near.locked.store(wparam.0 as u32 == WTS_SESSION_LOCK, Ordering::Relaxed);
+            attention(app);
+        }
+        WM_SIZE | WM_SHOWWINDOW => attention(app),
+        _ => {}
+    }
+    done
+}
+
+/// Plus personne ne regarde : l'écran en cours s'arrête, ce qui attendait finit, et ce PC ne se propose plus. Tout se
+/// décide hors du fil de la fenêtre, une fois Windows passé.
+fn attention(app: &AppHandle) {
+    let app = app.clone();
+    background("kybernow-near-seen", move || {
+        std::thread::sleep(Duration::from_millis(50));
+        let state = app.state::<UiState>();
+        let here = presence(&state);
+        let display = state.near.session.locked().clone();
+        if display.is_some_and(|d| !here.keeps(d.visible.load(Ordering::Relaxed))) {
+            end_session(&app, ID, "écran en plus : plus personne ne le regarde");
+        }
+        if !here.watches() {
+            abandon(&app, true);
+        }
+        refresh(&app);
+    });
+}
+
+/// Ce que cet appareil a demandé et qui n'a pas eu de réponse ; `all` : sans attendre l'heure.
+fn abandon(app: &AppHandle, all: bool) {
+    let state = app.state::<UiState>();
+    let late = state.near.desk.locked().give_up(now_ms(), all);
+    for (computer, ask, to) in late {
+        if let Some((_, console)) = console_named(&state, &computer) {
+            let _ = console.near_stop(&ask);
+        }
+        if !all && let Some(text) = End::Expired.text(i18n::lang(), &to) {
+            say(app, text);
+        }
+    }
+}
+
 // MARK: - Se présenter
 
 /// Les ordinateurs, l'écran de ce PC ou les sessions ont pu changer : l'attente suit, un instant plus tard.
@@ -178,7 +249,11 @@ fn follow(app: &AppHandle) {
         let mut watch = state.near.watch.locked();
         let all = || known.iter().map(|(s, _, c)| Watched { id: s.id.clone(), console: c.clone() }).collect::<Vec<_>>();
         match watch.as_ref() {
-            _ if known.is_empty() => *watch = None,
+            _ if known.is_empty() || !presence(&state).watches() => {
+                // La demande à l'écran n'est plus pour personne.
+                state.near.desk.locked().keep(&[]);
+                *watch = None;
+            }
             None => {
                 log::info!("écran en plus : {} ordinateur(s) savent se servir de ce PC", known.len());
                 *watch = Some(Watch::start(all(), hello, Arc::new(Ear(app.clone()))));
@@ -200,7 +275,7 @@ fn hello(state: &UiState) -> Hello {
         device: DeviceInfoEq(system::device_info()),
         screen: Some(Size { width: m.width, height: m.height, refresh: m.refresh, hdr: false }),
         // En session, ce PC ne reçoit rien : il répond seulement pour la sienne.
-        can: if idle(state) { vec![What::Screen] } else { Vec::new() },
+        can: if presence(state).offers() { vec![What::Screen] } else { Vec::new() },
     }
 }
 
@@ -209,7 +284,7 @@ fn publish(app: &AppHandle) {
     let state = app.state::<UiState>();
     let view = NearView {
         ask: state.near.desk.locked().request.as_ref().map(|r| AskView::new(r, i18n::lang())),
-        computers: if idle(&state) { state.near.known.locked().iter().map(|k| k.0.id.clone()).collect() } else { Vec::new() },
+        computers: if presence(&state).offers() { state.near.known.locked().iter().map(|k| k.0.id.clone()).collect() } else { Vec::new() },
     };
     let before = state.near.shown.locked().replace(view.clone());
     if before.as_ref() == Some(&view) {
@@ -293,9 +368,17 @@ fn showing(state: &UiState, computer: &str) -> Option<Arc<Display>> {
     state.near.session.locked().clone().filter(|d| d.computer == computer)
 }
 
+/// La souris, le clavier, le doigt et le stylet vont à l'ordinateur, ou nulle part.
+fn hands(state: &UiState, on: bool) {
+    if let Some(w) = state.with_session(ID, |r| r.host.window_app()).flatten() {
+        w.set_keyboard_mouse(on);
+    }
+}
+
 /// Une session commence sur l'ordinateur : l'écran l'annonce, puis se retire.
 fn withdraw(app: &AppHandle, d: &Arc<Display>) {
     d.leaving.store(true, Ordering::Relaxed);
+    hands(&app.state::<UiState>(), false);
     *d.end.locked() = Some(End::Session);
     let (a, hwnd) = (app.clone(), app.state::<UiState>().with_session(ID, |r| r.host.bar_window()));
     if let Some(hwnd) = hwnd {
@@ -397,14 +480,22 @@ pub fn near_offer(app: AppHandle, id: String, place: Place) -> Result<Option<Str
     let (station, console) = console_named(&state, &id).ok_or_else(|| t("errors.unknown_computer", &[]))?;
     let mine = console.near_ask(None, What::Screen, place, None).map_err(|e| refusal(&e, &station.name))?;
     log::info!("écran en plus : ce PC proposé à {} ({:?})", station.name, mine.state);
-    let here = state.near.desk.locked().asked(&mine.id, mine.ticket.is_some());
+    let here = state.near.desk.locked().asked(&id, &mine.id, &mine.to_name, mine.ticket.is_some(), now_ms());
     match mine.ticket {
         Some(ticket) if here => {
             receive(&app, &id, &mine.id, &ticket, place);
             Ok(None)
         }
         Some(_) => Ok(None),
-        None => Ok(Some(mine.to_name)),
+        None => {
+            // L'ordinateur peut disparaître entre-temps : il ne dirait jamais que c'est fini.
+            let app = app.clone();
+            background("kybernow-near-wait", move || {
+                std::thread::sleep(Duration::from_millis(crate::near::WAITS_MS + 500));
+                abandon(&app, false);
+            });
+            Ok(Some(mine.to_name))
+        }
     }
 }
 
@@ -421,9 +512,6 @@ fn refusal(e: &NearError, computer: &str) -> String {
 pub fn near_answer(app: AppHandle, ask: String, answer: Reply) -> Result<(), String> {
     let state = app.state::<UiState>();
     let Some(r) = state.near.desk.locked().answer(&ask) else { return Ok(()) };
-    if answer == Reply::Always {
-        change_consents(&state, |c| c.give(&r.from.print, &r.from.name, &r.ask));
-    }
     publish(&app);
     reply(&app, &r.from.id, &r.ask, answer)
 }
@@ -436,6 +524,11 @@ fn reply(app: &AppHandle, computer: &str, ask: &Asked, answer: Reply) -> Result<
     match console.near_answer(&ask.id, answer) {
         // Un autre appareil devient l'écran : rien ne s'ouvre ici.
         Ok(mine) => {
+            // Gardé, et dit, une fois la réponse arrivée là-bas.
+            if answer == Reply::Always && !consents(&state).covers(&station.print, &Asked { known: true, ..ask.clone() }) {
+                change_consents(&state, |c| c.give(&station.print, &station.name, ask));
+                let _ = app.emit_to("main", "near-kept", &station.name);
+            }
             if let Some(ticket) = mine.ticket.filter(|_| yes) {
                 receive(app, computer, &ask.id, &ticket, mine.place);
             }
@@ -487,13 +580,14 @@ fn receive(app: &AppHandle, computer: &str, ask: &str, ticket: &str, place: Plac
             return failed(Some(refusal(&e, &station.name)));
         }
     };
-    if take_cancelled_launch(&state, ID) || state.quitting.load(Ordering::Relaxed) {
+    // Cachée, réduite ou verrouillée pendant la préparation : plus personne n'attend cet écran.
+    if !presence(&state).keeps(false) || take_cancelled_launch(&state, ID) || state.quitting.load(Ordering::Relaxed) {
         give_up("annulé pendant sa préparation");
         drop(launching);
         return failed(None);
     }
     state.near.desk.locked().opened(computer, &opened.near);
-    let display = Arc::new(Display { computer: computer.to_string(), name: station.name.clone(), place, ask: opened.near.clone(), leaving: AtomicBool::new(false), end: Mutex::new(None) });
+    let display = Arc::new(Display { computer: computer.to_string(), name: station.name.clone(), place, ask: opened.near.clone(), leaving: AtomicBool::new(false), visible: AtomicBool::new(false), end: Mutex::new(None) });
     *state.near.session.locked() = Some(display.clone());
     // Le seul endroit où l'usage choisit la suite (docs/envoyer.md) : une session reçue s'ouvrira ici, comme celle d'un hôte.
     let started = match opened.what {
@@ -659,6 +753,11 @@ impl HostEvents for NearEvents {
     }
 
     fn visible(&self, foreground: bool) {
+        // Avant que l'accueil se cache : c'est lui qu'on regardait.
+        if let Some(d) = &self.0.near {
+            d.visible.store(true, Ordering::Relaxed);
+            hands(&self.0.app.state::<UiState>(), !d.leaving.load(Ordering::Relaxed));
+        }
         self.0.visible(foreground);
         if let Some(hwnd) = self.0.app.state::<UiState>().with_session(ID, |r| r.host.bar_window()) {
             self.remind(hwnd);
@@ -679,6 +778,13 @@ impl HostEvents for NearEvents {
 
     fn stirred(&self, hwnd: isize) {
         self.remind(hwnd);
+    }
+
+    fn hidden(&self) {
+        let app = self.0.app.clone();
+        background("kybernow-near-hidden", move || {
+            end_session(&app, ID, "écran en plus : sa fenêtre est réduite");
+        });
     }
 
     fn display_end(&self, end: End) {

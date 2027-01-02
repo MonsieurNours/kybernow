@@ -223,6 +223,8 @@ pub trait HostEvents: Send + Sync {
     fn front(&self) {}
     /// Écran en plus : un geste sur l'image, et pourquoi l'ordinateur y a mis fin.
     fn stirred(&self, _hwnd: isize) {}
+    /// Écran en plus : sa fenêtre est réduite, plus personne ne le regarde.
+    fn hidden(&self) {}
     fn display_end(&self, _end: kybernow_core::near::End) {}
     /// La fenêtre `_hwnd` a bougé ou changé de taille : la page de la barre la suit.
     fn moved(&self, _hwnd: isize) {}
