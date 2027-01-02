@@ -7,7 +7,7 @@ description: Install KyberNow on an Android phone, tablet or TV, then add your c
 rubrique: Connecter un appareil
 rubrique_en: Connect a device
 univers: commun
-relu: 2026-12-29
+relu: 2027-01-02
 duree: 5 min
 connexes: [connecter-un-appareil, clavier-et-raccourcis, profils-et-qualite, hors-de-chez-vous]
 ---
@@ -73,6 +73,9 @@ Under the chosen computer: the one you have just left, your favourites, then the
 
 - On phones and tablets, a handle on the right edge opens the session menu, and its other half the keyboard or the on-screen controller, with the “Full” or “Simple” layout. The keyboard also opens by itself when you tap a text field on the computer. An Android stylus reaches the computer as a real stylus.
 - On a TV, the controller and the remote drive the app. The session bar opens at the bottom of the picture, with Back or L1 + R1 + Start + Select. Pair controllers over Bluetooth in the TV's settings.
+- “Mute here”, in “Sound”, silences the device; the computer carries on. “Rumble”, in “Controls”, turns it off for this computer.
+- “Your other computers”, in the computer's panel, opens another one or wakes it. The current session closes first.
+- If the network slows down, the app offers “Lighten the picture”: it goes to 1080p at 60 frames per second, for this session.
 
 <!-- capture: session.tele.ouvert | The session bar, at the bottom of the TV. -->
 

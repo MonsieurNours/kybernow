@@ -37,19 +37,19 @@ Ce qu'il faut savoir :
 <!-- si ecranEnPlus -->
 ## Un autre appareil comme écran de plus
 
-Un iPad, un iPhone, un Mac, un PC Linux, un Steam Deck, un Raspberry Pi ou un téléviseur LG peut servir d'écran. Posez l'appareil à côté de l'ordinateur et faites-y glisser une fenêtre. Les écrans de l'ordinateur restent allumés.
+Un iPad, un iPhone, un Mac, un téléphone ou une tablette Android, un PC Linux, un Steam Deck, un Raspberry Pi ou une télé (Apple TV, Android TV, LG) peut servir d'écran. Posez l'appareil à côté de l'ordinateur et faites-y glisser une fenêtre. Les écrans de l'ordinateur restent allumés.
 
-1. Sur l'appareil, choisissez « Utiliser cet appareil comme écran » (« Écran », sur une télé ou un Steam Deck), puis l'ordinateur, et « À gauche » ou « À droite ». Devant l'ordinateur, vous pouvez aussi choisir « Ajouter un écran » dans l'icône de la Station.
+1. Sur l'appareil, choisissez « Utiliser cet appareil comme écran » (« Écran » sur un téléphone Android, une télé ou un Steam Deck), puis l'ordinateur, et « À gauche » ou « À droite ». Devant l'ordinateur, vous pouvez aussi choisir « Ajouter un écran » dans l'icône de la Station.
 2. L'appareil accepte la première fois.
 3. Le toucher, le stylet, la souris et le clavier de l'appareil agissent sur cet écran.
 
-Pour arrêter, bougez la souris, ou glissez le doigt depuis le bord haut, et choisissez « Arrêter ». Sur un téléviseur LG, le pointeur de la Magic Remote agit sur cet écran ; les flèches, Retour ou la manette montrent « Arrêter », puis <kbd>OK</kbd> arrête.
+Pour arrêter, bougez la souris, ou glissez le doigt depuis le bord haut, et choisissez « Arrêter ». À la télé, une flèche de la télécommande ou Retour montre « Arrêter », puis <kbd>OK</kbd> arrête. L'écran n'a pas de son. Sur un téléviseur LG, le pointeur de la Magic Remote y agit aussi ; sur une Apple TV, une souris et un clavier Bluetooth.
 
-Sous Linux et sur un téléviseur LG, gardez l'app à l'écran : si vous la fermez, la réduisez ou verrouillez l'appareil, l'écran se retire.
+Sur Android, sous Linux et à la télé, gardez l'app à l'écran : si vous la quittez ou verrouillez l'appareil, l'écran se retire.
 
 Quand vous arrêtez, vos fenêtres reviennent sur les écrans de l'ordinateur. Sous Windows et Linux, l'écran ne s'ajoute pas pendant une session.
 
-> Bon à savoir : sous Linux, nous l'avons essayé sur un bureau GNOME seulement. Pas encore sous KDE, ni sur un Steam Deck, un Raspberry Pi ou un vrai téléviseur LG : dites-nous ce que vous voyez.
+> Bon à savoir : sous Linux, nous l'avons essayé sur un bureau GNOME seulement, pas encore sous KDE. Pas encore non plus sur un vrai appareil Android, une vraie télé, un Steam Deck ou un Raspberry Pi : dites-nous ce que vous voyez.
 <!-- fin -->
 
 ## Plusieurs ordinateurs à la fois

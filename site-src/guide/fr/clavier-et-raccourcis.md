@@ -5,7 +5,7 @@ title: Clavier, souris et raccourcis · KyberNow
 description: Le mode immersif, la souris des jeux, les raccourcis de chaque app et les commandes à la télécommande, à la manette et au Steam Deck.
 rubrique: Pendant la session
 univers: commun
-relu: 2026-12-29
+relu: 2027-01-02
 duree: 6 min
 connexes: [profils-et-qualite, apple-tv, link-linux-steam-deck, televiseur-lg]
 ---
@@ -102,6 +102,10 @@ Dans « Commandes », « Manette vue par les jeux » choisit ce que l'ordinateur
 | Xbox | Toutes les manettes se présentent en Xbox. |
 
 Selon l'ordinateur et votre appareil, le gyroscope, le pavé tactile et la lumière passent aussi. Pendant la session, l'app montre ce qui marche avec votre manette, et pourquoi le reste ne marche pas. La manette à l'écran est toujours vue comme une Xbox.
+
+Face à une Station Mac, une DualSense branchée par câble à un Mac ou à un PC Windows ou Linux reçoit aussi les vibrations fines du jeu et le son de son haut-parleur. En Bluetooth, sur un téléphone ou avec une autre manette, vous sentez une vibration simple. Face à une Station Linux, il faut d'abord [les allumer](/guide/installer-station-linux/).
+
+> Bon à savoir : nous ne l'avons pas encore essayé avec une vraie DualSense dans un jeu. Dites-nous ce que vous voyez.
 
 ## Un stick qui bouge tout seul
 
