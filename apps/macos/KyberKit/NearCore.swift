@@ -355,9 +355,13 @@ public final class NearCenter: ObservableObject {
         return mine
     }
 
-    /// Le temps est passé et l'ordinateur ne parle plus. S'il parle, un autre appareil réfléchit encore : la Station dira la fin.
+    /// Le temps est passé, et l'ordinateur ne parle plus, ou ne connaît pas la demande (redémarré entre-temps, il l'a
+    /// oubliée). S'il la dit encore, un autre appareil réfléchit : la Station dira la fin.
     private func lapse() {
-        guard late, let id = opening, watch == nil || computers[id] == nil || quiet.contains(id) else { return }
+        guard late, let id = opening else { return }
+        let silent = watch == nil || computers[id] == nil || quiet.contains(id)
+        let known = own.map { a in spent.contains(a) || asked[id]?.contains { $0.id == a } == true } ?? false
+        guard silent || !known else { return }
         let name = openingName
         abandon()
         problem = Near.word("expired").replacingOccurrences(of: "{device}", with: name)
@@ -369,10 +373,31 @@ public final class NearCenter: ObservableObject {
         limit?.cancel()
         (own, late) = (nil, false)
         opening = nil
+        if later != nil { Task { resume() } }
+    }
+
+    /// Un autre ordinateur demande, et son accord est gardé ; mais la personne attend déjà un écran : il passe après.
+    private var later: NearRequest?
+    private func resume() {
+        guard opening == nil, let r = later else { return }
+        later = nil
+        // L'écran attendu s'est ouvert : l'appareil est pris.
+        guard receiving.values.allSatisfy(\.isEmpty), r.until > Date(), let computer = computers[r.computerID] else { return }
+        agrees(r, computer)
+    }
+
+    /// Un accord gardé répond pour la personne.
+    private func agrees(_ r: NearRequest, _ computer: NearComputer) {
+        answered.insert(r.id)
+        // Avant la réponse : son jeton peut arriver le premier.
+        if r.opens { prepares(computer.id, computer.name, own: r.id) }
+        Task { await reply(r, computer, .always) }
     }
 
     /// « Annuler », l'app en arrière-plan : ce qui se préparait ne s'ouvrira pas, et l'ordinateur le sait.
-    public func abandon() {
+    /// `all` : plus personne n'est là, l'ordinateur qui passait après attendra aussi.
+    public func abandon(all: Bool = false) {
+        if all { later = nil }
         let (computer, ask) = (opening, own)
         settled()
         // Sans numéro encore, `send` la rend à sa réponse.
@@ -411,7 +436,7 @@ public final class NearCenter: ObservableObject {
     public func stop() {
         defer { lapse() }
         watch = nil
-        request = nil
+        (request, later) = (nil, nil)
         devices = posed
     }
 
@@ -443,10 +468,7 @@ public final class NearCenter: ObservableObject {
             let r = NearRequest(id: key, what: what, place: (ask["place"] as? String).flatMap(NearPlace.init) ?? .right,
                                 from: NearWho(ask["from"]), adds: ask["adds"] as? Bool ?? false, computerID: id, computer: computer.name, until: Date().addingTimeInterval(left))
             if covers(computer, ask) {
-                answered.insert(key)
-                // Avant la réponse : son jeton peut arriver le premier.
-                if r.opens { prepares(id, computer.name, own: key) }
-                Task { await reply(r, computer, .always) }
+                if r.opens, opening != nil { later = r } else { agrees(r, computer) }
             } else if request == nil || request?.computerID == id {
                 request = r
                 expires(r)
@@ -454,7 +476,9 @@ public final class NearCenter: ObservableObject {
         } else if request?.computerID == id {
             request = nil
         }
-        if news != nil { heed(computer) }
+        // Retirée là-bas pendant qu'elle attendait.
+        if news != nil, let l = later, l.computerID == id, ask?["id"] as? String != l.id { later = nil }
+        if news != nil { heed(computer); lapse() }
     }
 
     /// Les demandes de cet appareil, telles que l'ordinateur les dit : un jeton ouvre ou se rend, une fin se dit.

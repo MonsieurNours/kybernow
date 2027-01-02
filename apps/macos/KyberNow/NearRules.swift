@@ -59,6 +59,8 @@ final class NearSight: NSObject {
         case back
         /// Seul l'écran ne se voit plus.
         case unseen
+        /// Le Mac s'endort : l'écran s'arrête, et celui qui se préparait ne s'ouvrira pas au réveil.
+        case asleep
     }
 
     struct Signal {
@@ -71,10 +73,11 @@ final class NearSight: NSObject {
 
     private let signals: [Signal]
     private let away: (Bool) -> Void
+    private let abandon: () -> Void
     private let end: () -> Void
 
-    init(_ signals: [Signal], away: @escaping (Bool) -> Void, end: @escaping () -> Void) {
-        (self.signals, self.away, self.end) = (signals, away, end)
+    init(_ signals: [Signal], away: @escaping (Bool) -> Void, abandon: @escaping () -> Void = {}, end: @escaping () -> Void) {
+        (self.signals, self.away, self.abandon, self.end) = (signals, away, abandon, end)
         super.init()
         for s in signals {
             #if os(macOS)
@@ -99,6 +102,7 @@ final class NearSight: NSObject {
             case .gone: away(true); end()
             case .back: away(false)
             case .unseen: end()
+            case .asleep: abandon(); end()
             }
         }
     }
@@ -116,7 +120,7 @@ extension NearSight {
          Signal(center: system, name: .init("com.apple.screenIsUnlocked"), news: .back),
          Signal(center: workspace, name: NSWorkspace.sessionDidResignActiveNotification, news: .gone),
          Signal(center: workspace, name: NSWorkspace.sessionDidBecomeActiveNotification, news: .back),
-         Signal(center: workspace, name: NSWorkspace.willSleepNotification, news: .unseen),
+         Signal(center: workspace, name: NSWorkspace.willSleepNotification, news: .asleep),
          Signal(center: local, name: NSApplication.didHideNotification, news: .unseen),
          Signal(center: local, name: NSWindow.didMiniaturizeNotification, news: .unseen, concerns: isDisplay)]
     }

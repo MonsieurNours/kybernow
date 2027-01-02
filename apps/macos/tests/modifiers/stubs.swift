@@ -20,6 +20,9 @@ struct MouseModeRules {
 }
 
 final class RelativeMouse {
+    /// La dernière faite : l'essai y joue la souris, sur son propre fil.
+    nonisolated(unsafe) static weak var last: RelativeMouse?
+    init() { Self.last = self }
     var onMove: ((Int16, Int16) -> Void)?
     var active = false
     func start() {}

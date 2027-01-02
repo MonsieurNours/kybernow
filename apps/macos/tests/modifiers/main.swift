@@ -215,5 +215,18 @@ do {
     check("au retrait, le stylet se lève", s.input.sent, ["stylet+", "stylet-"])
 }
 
+// La souris des jeux parle depuis sa propre file pendant que le fil principal retient les commandes, rattache
+// ou détache la chaîne : elle ne lit rien de la vue. Le surveillant de fils (run.sh) arrête l'essai sinon.
+do {
+    let s = Scene()
+    let move = RelativeMouse.last!.onMove!
+    let done = DispatchGroup()
+    DispatchQueue(label: "souris").async(group: done) { for _ in 0 ..< 4000 { move(1, 1) } }
+    for i in 0 ..< 400 { s.view.holdsInputs = i % 2 == 0 }
+    s.view.detach()
+    done.wait()
+    print("ok    la souris des jeux, sur sa file, ne lit rien de la vue")
+}
+
 print(failures == 0 ? "Modificateurs et clics : tout passe." : "\(failures) essai(s) raté(s).")
 exit(failures == 0 ? 0 : 1)

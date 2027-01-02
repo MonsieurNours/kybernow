@@ -215,7 +215,8 @@ public final class StreamView: NSView {
         if relative.active { input.setRelative(true) }
         // AppKit ne transmet pas aux vues le relâchement d'une touche tapée
         // avec ⌘ : on le récupère avant qu'il ne se perde.
-        relative.onMove = { [weak self] dx, dy in self?.input?.mouseMove(dx: dx, dy: dy) }
+        // Sur la file de la souris : la chaîne elle-même, rien de la vue, que le fil principal change.
+        relative.onMove = { [weak input] dx, dy in input?.mouseMove(dx: dx, dy: dy) }
         if let keyUpMonitor { NSEvent.removeMonitor(keyUpMonitor) }
         keyUpMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyUp) { [weak self] event in
             guard let self, event.modifierFlags.contains(.command), self.window?.isKeyWindow == true, self.window?.firstResponder === self else { return event }

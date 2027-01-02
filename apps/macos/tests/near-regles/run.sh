@@ -17,8 +17,12 @@ for f in $MAC/Near.swift $IOS/Cristal/NearTouch.swift; do
 done
 tient $MAC/Near.swift "NearSight(NearSight.mac" "Mac verrouillé, fenêtre réduite : l'écran continue"
 tient $IOS/Cristal/NearTouch.swift "NearSight(NearSight.touch()" "app en arrière-plan : l'écran continue"
-tient $VUES "near.answer(\$0, for: r.id)" "une réponse vaut pour la demande qui a remplacé celle qu'on lisait"
-tient $MAC/NearDesk.swift "{ gate.run { center.answer(a, for: id) } }" "une demande répond à un appui parti avant elle"
+tient $VUES "memory.gate.run { near.answer(a, for: r.id) }" "une réponse vaut pour la demande qui a remplacé celle qu'on lisait"
+tient $VUES "gate.run { answer(.no, for: id) }" "fermer la demande répond à un appui parti avant elle"
+[ "$(grep -c 'kind: .primary.*answer(.once)' "$APPS/$VUES")" = 2 ] || { echo "ÉCHEC : « Accepter une fois » n'est plus le bouton principal"; exit 1; }
+if grep -q "answer(.always).*defaultAction" "$APPS/$VUES"; then echo "ÉCHEC : Entrée accorde pour toujours"; exit 1; fi
+tient $MAC/Near.swift "abandon(all: true)" "Mac endormi : un écran s'ouvre au réveil"
+tient $MAC/Cristal/SessionNotices.swift "n.id.hasPrefix(\"near.\")" "Mac, en session : une demande montrée en retard répond tout de suite"
 tient $IOS/Cristal/Panels.swift "alignment: low ? .bottom : .center)" "la feuille saute au milieu de l'écran en se fermant"
 tient $IOS/SessionController.swift "guard revealedAt == nil else { return .none }" "iPhone : plus moyen d'annuler entre l'attente et la première image"
 tient $MAC/SessionController.swift "if visible, near != nil { return stir() }" "Mac : un raccourci ouvre une barre invisible sur un écran de plus"

@@ -103,7 +103,7 @@ struct KNNearRequest: View {
     let request: NearRequest
     /// Au téléphone, les boutons l'un sous l'autre.
     var stacked = false
-    /// Un appui déjà parti quand la demande apparaît n'y répond pas : `NearDesk.answer` attend une demi-seconde.
+    /// Un appui déjà parti quand la demande apparaît n'y répond pas : `NearMemory.gate` attend une demi-seconde.
     let answer: (NearCenter.Answer) -> Void
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
@@ -137,14 +137,15 @@ struct KNNearRequest: View {
     @ViewBuilder private var buttons: some View {
         if stacked {
             VStack(spacing: 10 * u) {
-                KNButton(t("toujours"), kind: .primary, size: .large, wide: true) { answer(.always) }
-                KNButton(t("une"), size: .large, wide: true) { answer(.once) }
+                KNButton(t("une"), kind: .primary, size: .large, wide: true) { answer(.once) }
+                KNButton(t("toujours"), size: .large, wide: true) { answer(.always) }
                 KNButton(t("non"), kind: .bare, wide: true) { answer(.no) }
             }
         } else {
             HStack(spacing: 10 * u) {
-                KNButton(t("toujours"), kind: .primary, size: .large, padding: 20, fontSize: 16) { answer(.always) }.keyboardShortcut(.defaultAction).fixedSize()
-                KNButton(t("une"), size: .large, padding: 20, fontSize: 16) { answer(.once) }.fixedSize()
+                // Entrée n'accorde jamais pour toujours.
+                KNButton(t("une"), kind: .primary, size: .large, padding: 20, fontSize: 16) { answer(.once) }.keyboardShortcut(.defaultAction).fixedSize()
+                KNButton(t("toujours"), size: .large, padding: 20, fontSize: 16) { answer(.always) }.fixedSize()
                 Spacer(minLength: 0)
                 KNButton(t("non"), kind: .bare) { answer(.no) }.keyboardShortcut(.cancelAction).fixedSize()
             }
@@ -190,7 +191,8 @@ struct KNNearPages: View {
             } cancel: { near.offering = false }
         case .asked?:
             // La réponse porte le numéro de ce qu'on lit : elle ne vaut pas pour la demande qui l'aurait remplacée.
-            if let r = memory.request { KNNearRequest(request: r, stacked: stacked) { near.answer($0, for: r.id) }.id(r.id) }
+            // Montrée en retard (on tapait, une question était posée), elle a sa demi-seconde à elle.
+            if let r = memory.request { KNNearRequest(request: r, stacked: stacked) { a in memory.gate.run { near.answer(a, for: r.id) } }.id(r.id) }
         case .waits?: KNNearWaiting(name: near.center.openingName, stacked: stacked) { near.close(page, memory.gate) }
         case nil: EmptyView()
         }
@@ -224,7 +226,7 @@ extension NearDesk {
     func close(_ page: NearPage?, _ gate: ListGate) {
         switch page {
         case .offer: offering = false
-        case let .asked(id): answer(.no, for: id)
+        case let .asked(id): gate.run { answer(.no, for: id) }
         case .waits: gate.run { center.abandon() }
         case nil: break
         }

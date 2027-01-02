@@ -207,6 +207,9 @@ jobs:
       # Un appareil comme écran de plus : Mac, iPhone et iPad.
       - name: Essai d'apps/macos/tests/near-regles
         run: apps/macos/tests/near-regles/run.sh
+      # Modificateurs, clics, commandes retenues, souris des jeux sur sa file.
+      - name: Essai d'apps/macos/tests/modifiers
+        run: apps/macos/tests/modifiers/run.sh
       # Consoles PlayStation : reprendre la partie, dernière image, réveil abandonné.
       - name: Essai d'apps/macos/tests/consoles
         run: apps/macos/tests/consoles/run.sh

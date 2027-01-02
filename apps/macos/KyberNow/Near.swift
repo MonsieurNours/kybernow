@@ -30,7 +30,7 @@ extension NearDesk {
         center.$problem.compactMap { $0 }.sink { [weak app] in app?.show($0, warning: true) }.store(in: &watchers)
         // Ce Mac verrouillé ne se propose plus ; un écran que personne ne voit s'arrête.
         NearSight(NearSight.mac { [weak app] w in app?.sessions.all.contains { $0.near != nil && $0.windows.contains { $0 === w as? NSWindow } } ?? false },
-                          away: { [weak self] in self?.leave($0) }, end: { [weak app] in app?.sessions.all.first { $0.near != nil }?.end() }).store(in: &watchers)
+                          away: { [weak self] in self?.leave($0) }, abandon: { [weak self] in self?.center.abandon(all: true) }, end: { [weak app] in app?.sessions.all.first { $0.near != nil }?.end() }).store(in: &watchers)
         begin([app.sessions.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
                NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification).map { _ in () }.eraseToAnyPublisher()])
     }

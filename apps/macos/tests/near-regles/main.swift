@@ -28,8 +28,16 @@ MainActor.assumeIsolated {
     check(cancels == 0, "un second appui sur « Accepter » n'annule pas l'attente")
     clock += 0.4; memory.gate.run { cancels += 1 }
     check(cancels == 1, "ensuite, « Annuler » annule")
+    // Une demande reçue pendant une saisie, montrée ensuite : un second Entrée ne l'accepte pas.
+    memory.sees(nil, "demande 2"); clock += 30
+    var yes = 0
+    memory.sees(.asked("2"), "demande 2"); memory.gate.run { yes += 1 }
+    check(yes == 0, "montrée en retard, la demande attend encore une demi-seconde")
+    clock += 0.6; memory.gate.run { yes += 1 }
+    check(yes == 1, "puis elle répond")
+    memory.sees(.waits("pc"), nil)
     memory.sees(nil, nil)
-    check(memory.page == .waits("pc") && memory.request == "demande 1", "refermée, elle garde ses mots")
+    check(memory.page == .waits("pc") && memory.request == "demande 2", "refermée, elle garde ses mots")
 
     // Les commandes.
     check(NearRules.holds(display: true, shown: false, leaving: false), "avant la première image : retenues")
@@ -58,7 +66,7 @@ MainActor.assumeIsolated {
     let mine = NSObject(), other = NSObject()
     var said: [String] = []
     var sight: NearSight? = NearSight(NearSight.mac(local: local, workspace: workspace, system: system) { $0 as AnyObject? === mine },
-                                      away: { said.append($0 ? "absent" : "revenu") }, end: { said.append("fin") })
+                                      away: { said.append($0 ? "absent" : "revenu") }, abandon: { said.append("renonce") }, end: { said.append("fin") })
     func says(_ center: NotificationCenter, _ name: Notification.Name, _ object: Any? = nil) -> [String] {
         said = []
         center.post(name: name, object: object)
@@ -68,7 +76,7 @@ MainActor.assumeIsolated {
     check(says(system, locked) == ["absent", "fin"], "Mac verrouillé : il ne se propose plus, l'écran s'arrête")
     check(says(system, unlocked) == ["revenu"], "déverrouillé : il se propose de nouveau")
     check(says(workspace, NSWorkspace.sessionDidResignActiveNotification) == ["absent", "fin"], "un autre utilisateur prend le Mac")
-    check(says(workspace, NSWorkspace.willSleepNotification) == ["fin"], "le Mac s'endort")
+    check(says(workspace, NSWorkspace.willSleepNotification) == ["renonce", "fin"], "le Mac s'endort : rien ne s'ouvrira au réveil")
     check(says(local, NSWindow.didMiniaturizeNotification, mine) == ["fin"], "la fenêtre de l'écran réduite")
     check(says(local, NSWindow.didMiniaturizeNotification, other) == [], "une autre fenêtre réduite n'arrête rien")
     check(says(local, NSApplication.didHideNotification) == ["fin"], "l'app cachée")
