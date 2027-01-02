@@ -30,7 +30,7 @@ D'après le contrat, `docs/envoyer.md`, encore en relecture.
 
 ## 3. L'écran en plus, sur les autres appareils
 
-Android, Android TV, Apple TV, Windows, Linux et LG, un lot chacun. À chaque fusion, ajouter l'appareil à la liste, aux quatre endroits : la puce des notes, l'annonce, le titre du guide, `llms.txt`. S'ils y sont tous, dire « un autre de vos appareils » au lieu de la liste :
+iPhone, iPad, Mac, Linux, Steam Deck, Raspberry Pi et LG y sont déjà. Restent Android, Android TV, Apple TV et Windows. À chaque fusion, ajouter l'appareil à la liste, aux quatre endroits : la puce des notes, l'annonce, le titre du guide, `llms.txt`. S'ils y sont tous, dire « un autre de vos appareils » au lieu de la liste :
 
 | Où | Français | English |
 |---|---|---|
@@ -48,14 +48,7 @@ Android, Android TV, Apple TV, Windows, Linux et LG, un lot chacun. À chaque fu
 
 À vérifier : téléphone et tablette seulement, ou télé aussi ; la valeur au départ.
 
-## 5. La recherche sur Mac
-
-| Où | Français | English |
-|---|---|---|
-| Notes, puce « Mac » | ⌘ K cherche un ordinateur, un jeu ou un réglage. | ⌘ K looks for a computer, a game or a setting. |
-| Guide, `link-mac.md`, « Vos jeux et vos apps » | Au clavier, ⌘ K cherche un ordinateur, un jeu ou un réglage. | From the keyboard, ⌘ K looks for a computer, a game or a setting. |
-
-## 6. La DualSense complète
+## 5. La DualSense complète
 
 Les notes et le guide disent déjà ce qui passe aujourd'hui, et que nous ne l'avons pas essayé avec une vraie manette dans un jeu. Garder cette réserve. **Rien sur Windows de plus que le gyroscope, le pavé tactile et la lumière** tant que son pilote n'est pas tranché : ni gâchettes adaptatives, ni « comme si elle était branchée ».
 

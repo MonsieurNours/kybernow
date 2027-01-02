@@ -7,7 +7,7 @@ description: Extend the session across every display of your Mac or PC, and open
 rubrique: Pendant la session
 rubrique_en: During a session
 univers: pro
-relu: 2026-12-29
+relu: 2027-01-02
 duree: 4 min
 connexes: [profils-et-qualite, clavier-et-raccourcis, link-mac, link-windows]
 ---
@@ -37,15 +37,21 @@ Worth knowing:
 “Displays shown” is dimmed with a custom resolution, a session in a window, or when the virtual display is turned off. Changed during a session, this setting applies to the next one; a profile chosen in the bar applies to the current session.
 
 <!-- si ecranEnPlus -->
-## An iPad, an iPhone or a Mac as one more display
+## Another device as one more display
 
-Put the device next to the computer and drag a window onto it. The computer's own displays stay on.
+An iPad, an iPhone, a Mac, a Linux PC, a Steam Deck, a Raspberry Pi or an LG TV can serve as a display. Put the device next to the computer and drag a window onto it. The computer's own displays stay on.
 
-1. On the device, choose “Use this device as a display”, then the computer, and “On the left” or “On the right”. In front of the computer, you can also choose “Add a display” in the Station's icon.
+1. On the device, choose “Use this device as a display” (“Display”, on a TV or a Steam Deck), then the computer, and “On the left” or “On the right”. In front of the computer, you can also choose “Add a display” in the Station's icon.
 2. The device accepts the first time.
 3. The device's touch, stylus, mouse and keyboard act on that display.
 
+To stop, move the mouse, or swipe down from the top edge, and choose “Stop”. On an LG TV, the Magic Remote's pointer acts on that display; the arrows, Back or the controller show “Stop”, then <kbd>OK</kbd> stops.
+
+On Linux and on an LG TV, keep the app on screen: if you close it, minimize it or lock the device, the display is removed.
+
 When you stop, your windows return to the computer's own displays. On Windows and Linux, the display can't be added during a session.
+
+> Good to know: on Linux, we have only tried it on a GNOME desktop. Not yet on KDE, nor on a Steam Deck, a Raspberry Pi or a real LG TV: tell us what you see.
 <!-- fin -->
 
 ## Several computers at once

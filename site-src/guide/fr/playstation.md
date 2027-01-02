@@ -5,7 +5,7 @@ title: Jouer à votre PS5 ou PS4 à distance · KyberNow
 description: Associez votre PS5 ou votre PS4 une fois, puis jouez-y depuis un Mac, un PC, une télé ou un téléphone, avec la DualSense au complet.
 rubrique: Consoles
 univers: jeu
-relu: 2026-12-29
+relu: 2027-01-02
 duree: 5 min
 connexes: [hors-de-chez-vous, clavier-et-raccourcis, apple-tv, connecter-un-appareil]
 ---
@@ -42,7 +42,7 @@ Plusieurs comptes peuvent vivre sur le même appareil, chacun avec ses consoles,
 
 La partie a la même barre qu'une session d'ordinateur (« État », « Image », « Son », « Commandes », plein écran), les mêmes statistiques, et « Mettre la console en veille ». Elle n'a ni profils, ni partage, ni écrans. À la manette, <kbd>Options</kbd> <kbd>Create</kbd> <kbd>L1</kbd> <kbd>R1</kbd> tenus ensemble ouvrent la barre ; tant qu'elle est ouverte, la console reçoit une manette au repos.
 
-- La console envoie du 1080p au plus, à 60 images par seconde. Sur Mac, iPhone, iPad et Apple TV, l'app agrandit l'image aux pixels de votre écran, avec une netteté réglable.
+- La console envoie du 1080p au plus, à 60 images par seconde. Sur Mac, iPhone, iPad, Apple TV et Linux, l'app agrandit l'image aux pixels de votre écran, avec une netteté réglable.
 - Sur un écran HDR, la partie est en HDR (en H.265, sur PS5).
 - Une seule partie à la fois par console.
 - Quand la console ne peut pas diffuser ce qu'elle affiche (certaines vidéos), l'app affiche « La console ne peut pas diffuser ce qu'elle affiche. »
@@ -72,7 +72,7 @@ L'engrenage à côté de « Jouer » ouvre les réglages de la console. Par 
 | Images par seconde | 60 i/s, 30 i/s |
 | Débit | Auto (suit la définition), ou de 2 à 100 Mbit/s |
 | Format vidéo | Auto (H.265 si l'appareil le lit), H.264 (sans HDR), H.265 |
-| Agrandir l'image à la taille de l'écran | Mac, iPhone, iPad et Apple TV, avec « Netteté » |
+| Agrandir l'image à la taille de l'écran | Mac, iPhone, iPad, Apple TV et Linux (sauf Raspberry Pi et image HDR), avec « Netteté » |
 | Plein écran | « Ouvrir la partie en plein écran », retenu pour chaque console |
 
 La PS4 n'envoie que du H.264. Les réglages de l'image valent pour la partie suivante ; ceux du clavier, de la souris et de la DualSense changent tout de suite.

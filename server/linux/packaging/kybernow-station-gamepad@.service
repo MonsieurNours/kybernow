@@ -1,0 +1,36 @@
+# KyberNow Station pour Linux : tient une DualSense USB virtuelle (kyber-admin
+# gamepad serve, la connexion en entrée standard), par le contrôleur USB
+# virtuel du noyau (vhci_hcd). Ne sait présenter que cette manette ; la
+# débranche dès que la connexion se ferme. Journal :
+# journalctl -u 'kybernow-station-gamepad@*'.
+[Unit]
+Description=KyberNow Station (manette USB de l'appareil)
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/lib/kybernow-station/bin/kyber-admin gamepad serve
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+# Le son de la manette bat toutes les millisecondes.
+Nice=-10
+# Rien d'autre que /sys/devices/platform/vhci_hcd.0 (d'où l'absence de
+# ProtectKernelTunables, qui mettrait /sys en lecture seule).
+DevicePolicy=closed
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=-/sys/devices/platform/vhci_hcd.0
+ProtectHome=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native

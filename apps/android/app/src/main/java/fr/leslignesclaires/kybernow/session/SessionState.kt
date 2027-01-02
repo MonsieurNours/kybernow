@@ -132,6 +132,8 @@ sealed class Capsule {
     data class ShareNotice(val text: String) : Capsule()
     /** Caméra de l'appareil : un refus ou un problème (le texte du cœur). */
     data class CameraNotice(val text: String) : Capsule()
+    /** « Alléger l'image » est fait. */
+    data object PictureLightened : Capsule()
     /** Hôte : un invité demande à rejoindre par le relais (« Léa demande à rejoindre »), à accepter ou à refuser dans le panneau. */
     data class ShareRequest(val name: String) : Capsule()
     /** Emprunt : le préavis de 2 min (« Fin du prêt dans 2 min : sauvegardez votre partie. ») ; [text] : celui du cœur. */
@@ -367,6 +369,8 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
 
     fun show(c: Capsule, ms: Long = 4000) = main.post {
         val now = capsule.value
+        // « Alléger l'image » a déjà dit la nouvelle taille.
+        if (now == Capsule.PictureLightened && (c is Capsule.Adapting || c is Capsule.ModeChanged)) return@post
         when {
             !asks(now) -> {}
             c is Capsule.Reconnecting -> waiting = now!! to if (now is Capsule.LendRequest) lendLeft(now.id) else SHARE_ASK_MS
@@ -662,6 +666,12 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         idle.value = n
         onIdleNotice?.invoke(n)
     }
+
+    /** Écran en plus : pourquoi l'ordinateur y a mis fin ; nul s'il n'a rien dit. */
+    @Volatile var nearEnd: String? = null
+        private set
+
+    override fun onNearEnd(end: String) { nearEnd = end }
 
     override fun onIdleEnd(json: String) {
         idleEnd = IdleEnd.parse(json)
