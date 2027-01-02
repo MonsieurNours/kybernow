@@ -1956,6 +1956,8 @@ pub struct App {
     pub near_reads: bool,
     /// L'app n'est plus à l'écran (`App::near_hide`).
     pub near_hidden: bool,
+    /// Par où chacun se joint (`App::near_far`).
+    pub near_paths: HashMap<String, bool>,
 }
 
 /// L'écran « Réglage du HDR » (docs/hdr.md) : l'étape, le palier choisi à chaque étape, et où revenir.
@@ -2050,6 +2052,7 @@ impl App {
             near_leaves: None,
             near_reads: false,
             near_hidden: false,
+            near_paths: HashMap::new(),
         }
     }
 

@@ -25,7 +25,7 @@ index 6a4a24d..6fbc331 100644
  use crate::types::gamepad_extra::{GamepadExtra, SpeakerCode, feature};
  
 diff --git a/kynput/src/macos/host_gamepad.rs b/kynput/src/macos/host_gamepad.rs
-index db2b0b5..be37fa2 100644
+index db2b0b5..6823f0d 100644
 --- a/kynput/src/macos/host_gamepad.rs
 +++ b/kynput/src/macos/host_gamepad.rs
 @@ -50,6 +50,8 @@ use std::time::{Duration, Instant};
@@ -37,7 +37,7 @@ index db2b0b5..be37fa2 100644
  use crate::pipeline::{InputConsumerHandle, InputHandler};
  use crate::types::gamepad_extra::{GamepadExtra, PadModel};
  use crate::utils::threaded_consumer::{ThreadedConsumer, ThreadedConsumerBackend};
-@@ -194,6 +196,45 @@ pub(crate) fn helper_present() -> bool {
+@@ -194,6 +196,77 @@ pub(crate) fn helper_present() -> bool {
      Helper::path().is_some_and(|p| p.is_file())
  }
  
@@ -50,19 +50,51 @@ index db2b0b5..be37fa2 100644
 +/// La carte son d'une DualSense, et ce qu'on en fait.
 +struct PadSound {
 +    sound: Arc<Mutex<Sound>>,
++    told: Arc<Mutex<Told>>,
 +    _card: Shown,
++}
++
++/// La carte s'ouvre sur un autre fil, avant ou après la question de l'app : le
++/// son n'est annoncé qu'une fois la carte ouverte.
++#[derive(Default)]
++struct Told {
++    open: bool,
++    /// L'app a déjà eu une réponse.
++    answered: bool,
++}
++
++impl Told {
++    /// L'app demande ce que voient les jeux.
++    fn asked(&mut self) -> u32 {
++        self.answered = true;
++        DUALSENSE_FEATURES | if self.open { SOUND_FEATURES } else { 0 }
++    }
++
++    /// La carte est là : ce qu'il faut redire à l'app, si elle a déjà demandé.
++    fn opened(&mut self) -> Option<u32> {
++        self.open = true;
++        self.answered.then_some(DUALSENSE_FEATURES | SOUND_FEATURES)
++    }
 +}
 +
 +impl PadSound {
 +    fn show(id: u32, consumer: &Weak<dyn InputConsumer>) -> Self {
 +        let sound = Arc::new(Mutex::new(Sound::new(id)));
++        let told = Arc::new(Mutex::new(Told::default()));
 +        let (heard, client) = (sound.clone(), consumer.clone());
++        let (answer, app) = (told.clone(), consumer.clone());
 +        let card = pad_card::show(move |pcm| {
 +            if let Ok(mut sound) = heard.lock() {
 +                sound.pcm(pcm, &mut |played| send_played(&client, id, played));
 +            }
++        }, move || {
++            // Envoyé sous le verrou : jamais avant la première réponse, ni dépassé par elle.
++            let Ok(mut told) = answer.lock() else { return };
++            if let Some(features) = told.opened() {
++                send_extra(&app, GamepadExtra::Model { id, model: PadModel::DualSense, features });
++            }
 +        });
-+        Self { sound, _card: card }
++        Self { sound, told, _card: card }
 +    }
 +}
 +
@@ -83,7 +115,7 @@ index db2b0b5..be37fa2 100644
  /// Manettes branchées, partagées avec le fil qui lit l'aide.
  struct Pads {
      models: HashMap<u32, Model>,
-@@ -202,17 +243,24 @@ struct Pads {
+@@ -202,17 +275,28 @@ struct Pads {
      rumbled: HashMap<u32, (u16, u16)>,
      /// Gâchettes et lumières demandées par les jeux aux DualSense.
      effects: HashMap<u32, Effects>,
@@ -94,6 +126,10 @@ index db2b0b5..be37fa2 100644
  impl Pads {
 +    fn sound_of(&self, id: u32) -> Option<Arc<Mutex<Sound>>> {
 +        self.sound.as_ref().filter(|(owner, _)| *owner == id).map(|(_, s)| s.sound.clone())
++    }
++
++    fn told_of(&self, id: u32) -> Option<Arc<Mutex<Told>>> {
++        self.sound.as_ref().filter(|(owner, _)| *owner == id).map(|(_, s)| s.told.clone())
 +    }
 +
      fn new() -> Self {
@@ -109,7 +145,7 @@ index db2b0b5..be37fa2 100644
      }
  }
  
-@@ -318,6 +366,10 @@ fn read_helper(mut out: impl Read, pads: Arc<Mutex<Pads>>, consumer: Weak<dyn In
+@@ -318,6 +402,10 @@ fn read_helper(mut out: impl Read, pads: Arc<Mutex<Pads>>, consumer: Weak<dyn In
                  if model == Model::DualSense
                      && let Some(report) = dualsense_output(data[1], &data[2..])
                  {
@@ -120,7 +156,7 @@ index db2b0b5..be37fa2 100644
                      let effect = pads.lock().ok().and_then(|mut p| p.effects.entry(id).or_default().merge(report));
                      if let Some(report) = effect {
                          send_extra(&consumer, GamepadExtra::Effect { id, report });
-@@ -335,17 +387,7 @@ fn read_helper(mut out: impl Read, pads: Arc<Mutex<Pads>>, consumer: Weak<dyn In
+@@ -335,17 +423,7 @@ fn read_helper(mut out: impl Read, pads: Arc<Mutex<Pads>>, consumer: Weak<dyn In
                      }
                      p.rumbled.insert(id, (large, small));
                  }
@@ -139,7 +175,7 @@ index db2b0b5..be37fa2 100644
              }
              _ => {}
          }
-@@ -433,6 +475,9 @@ impl Backend {
+@@ -433,6 +511,9 @@ impl Backend {
          if let Ok(mut p) = self.pads.lock() {
              p.forget(id);
              p.models.insert(id, model);
@@ -149,25 +185,46 @@ index db2b0b5..be37fa2 100644
          }
          self.devices.insert(id, Pad { model, state: PadState::default() });
          // Une aide (re)lancée n'a aucune manette : elle les reçoit toutes.
-@@ -503,12 +548,17 @@ impl Backend {
+@@ -503,12 +584,19 @@ impl Backend {
          let ticks = self.ticks();
          let Some(id) = extra.id() else { return Ok(()) };
          let Some(pad) = self.devices.get_mut(&id) else { return Ok(()) };
 -        if matches!(extra, GamepadExtra::Caps { .. }) {
 +        if let GamepadExtra::Caps { features: has, .. } = *extra {
 +            let sound = self.pads.lock().ok().and_then(|p| p.sound_of(id));
++            let told = self.pads.lock().ok().and_then(|p| p.told_of(id));
++            let mut told = told.as_ref().and_then(|t| t.lock().ok());
              let (model, features) = match pad.model {
-+                Model::DualSense if sound.is_some() => (PadModel::DualSense, DUALSENSE_FEATURES | SOUND_FEATURES),
-                 Model::DualSense => (PadModel::DualSense, DUALSENSE_FEATURES),
+-                Model::DualSense => (PadModel::DualSense, DUALSENSE_FEATURES),
++                Model::DualSense => (PadModel::DualSense, told.as_mut().map_or(DUALSENSE_FEATURES, |t| t.asked())),
                  Model::Xbox => (PadModel::Xbox, 0),
              };
              send_extra(&self.consumer, GamepadExtra::Model { id, model, features });
++            drop(told);
 +            if let Some(mut sound) = sound.as_ref().and_then(|s| s.lock().ok()) {
 +                sound.wanted(has, &mut |played| send_played(&self.consumer, id, played));
 +            }
              // Ce que des jeux ont déjà demandé ; la suite part dès maintenant.
              let effect = self.pads.lock().ok().and_then(|mut p| p.effects.entry(id).or_default().wanted());
              if let Some(report) = effect {
+@@ -632,6 +720,17 @@ mod tests {
+         s
+     }
+ 
++    #[test]
++    fn sound_is_announced_once_its_card_is_open() {
++        let (plain, sound) = (DUALSENSE_FEATURES, DUALSENSE_FEATURES | SOUND_FEATURES);
++        // L'app demande d'abord ; la carte s'ouvre ensuite : redit.
++        let mut told = Told::default();
++        assert_eq!((told.asked(), told.opened(), told.asked()), (plain, Some(sound), sound));
++        // La carte d'abord : dit une seule fois.
++        let mut told = Told::default();
++        assert_eq!((told.opened(), told.asked()), (None, sound));
++    }
++
+     #[test]
+     fn xbox_report_layout() {
+         use GamepadButton as B;
 diff --git a/kynput/src/macos/mod.rs b/kynput/src/macos/mod.rs
 index cb41572..958f2eb 100644
 --- a/kynput/src/macos/mod.rs
@@ -182,10 +239,10 @@ index cb41572..958f2eb 100644
  pub use client_keyboard_mouse::ClientKeyboardMouseHandler;
 diff --git a/kynput/src/macos/pad_card.rs b/kynput/src/macos/pad_card.rs
 new file mode 100644
-index 0000000..784a0f9
+index 0000000..89ada73
 --- /dev/null
 +++ b/kynput/src/macos/pad_card.rs
-@@ -0,0 +1,362 @@
+@@ -0,0 +1,365 @@
 +// Project Kyber: macos/pad_card.rs
 +// Copyright © 2022-2026 Kyber SAS
 +// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
@@ -405,16 +462,19 @@ index 0000000..784a0f9
 +/// avant que la suivante ne s'ouvre.
 +static TURN: Mutex<()> = Mutex::new(());
 +
-+pub(crate) fn show(heard: impl FnMut(&[u8]) + Send + 'static) -> Shown {
++/// `opened` : la carte est là, les jeux la voient. Rien sinon.
++pub(crate) fn show(heard: impl FnMut(&[u8]) + Send + 'static, opened: impl FnOnce() + Send + 'static) -> Shown {
 +    let (held, dropped) = mpsc::channel();
 +    let apart = thread::Builder::new().name("kybernow-pad-card-open".into()).spawn(move || {
 +        let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
-+        // Débranchée pendant l'attente.
-+        if matches!(dropped.try_recv(), Err(mpsc::TryRecvError::Disconnected)) {
++        let unplugged = || matches!(dropped.try_recv(), Err(mpsc::TryRecvError::Disconnected));
++        // Pendant l'attente, puis pendant l'ouverture.
++        if unplugged() {
 +            return;
 +        }
 +        let card = Card::open(heard);
-+        if card.is_some() {
++        if card.is_some() && !unplugged() {
++            opened();
 +            let _ = dropped.recv();
 +        }
 +    });
@@ -541,7 +601,7 @@ index 0000000..784a0f9
 +        let busy = TURN.lock().unwrap_or_else(PoisonError::into_inner);
 +        let begin = std::time::Instant::now();
 +        let (told, heard) = mpsc::channel::<()>();
-+        let shown = show(move |_| drop(told.send(())));
++        let shown = show(move |_| drop(told.send(())), || panic!("no card, nothing to announce"));
 +        drop(shown);
 +        assert!(begin.elapsed() < Duration::from_secs(2), "the turn is still taken");
 +        drop(busy);
