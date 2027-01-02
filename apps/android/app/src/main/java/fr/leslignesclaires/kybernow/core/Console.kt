@@ -296,6 +296,9 @@ class ConsoleClient private constructor(private var handle: Long) : ComputerLink
         return Reply.Failed(code, o.optString("error"), device, seconds)
     }
 
+    /** La console du cœur, pour un appel défini dans un autre fichier ([NearLink]). */
+    internal fun <T> lent(call: (Long) -> T): T = call(handle)
+
     /** Un appel du cœur qui répond comme les autres (`{code, value}` ou `{code, error}`), défini dans un autre fichier ([syncTitles]…). */
     internal fun <T> read(call: (Long) -> String?, value: (Any?) -> T): Reply<T> = parse(call(handle), value)
 

@@ -4,7 +4,7 @@ Chaque fonction a ses lignes à elle : on les retire sans rien réécrire autour
 
 ## Écran en plus, connexion directe
 
-Les deux sont fusionnées : iPhone, iPad, Mac, Linux, Steam Deck, Raspberry Pi et LG pour l'écran en plus, toutes les apps pour la connexion directe.
+Les deux sont fusionnées : toutes les apps sauf Windows et le navigateur pour l'écran en plus, toutes les apps pour la connexion directe.
 
 | Où | Écran en plus | Connexion directe |
 |---|---|---|
@@ -17,7 +17,7 @@ Les fiches des boutiques n'en parlent pas.
 
 ## Attendu, pas encore écrit dans les notes
 
-« Continuer sur… », « Reprendre ici », l'écran en plus sur les autres appareils, l'agrandissement sur Android, la suite de la DualSense. Leurs lignes sont prêtes dans [site-src/a-venir/textes.md](../../site-src/a-venir/textes.md), et n'entrent dans les notes qu'une fois chaque lot fusionné : si l'un glisse, rien n'est à retirer.
+« Continuer sur… », « Reprendre ici », l'écran en plus sous Windows, l'agrandissement sur Android. Leurs lignes sont prêtes dans [site-src/a-venir/textes.md](../../site-src/a-venir/textes.md), et n'entrent dans les notes qu'une fois chaque lot fusionné : si l'un glisse, rien n'est à retirer.
 
 ## Fusionné, pas encore essayé pour de vrai
 
@@ -26,9 +26,11 @@ Les notes le disent à chaque fois. Si un essai échoue, retirer la ligne.
 | Fonction | Où |
 |---|---|
 | L'image entière dans Edge sous Windows | puce « Navigateur » |
-| Écran en plus sous KDE, sur Steam Deck, Raspberry Pi et télé LG | sa puce et `plusieurs-ecrans-et-ordinateurs.md` : retirer l'appareil de la liste ; annonce ; `llms.txt` |
+| Écran en plus sous KDE, sur Android, Apple TV, Android TV, télé LG, Steam Deck et Raspberry Pi | sa puce et `plusieurs-ecrans-et-ordinateurs.md` : retirer l'appareil de la liste ; annonce ; `llms.txt` |
 | « Je ne suis pas devant l'ordinateur » sur Steam Deck et télé LG | puce « Ajouter un ordinateur par code », `link-linux-steam-deck.md`, `televiseur-lg.md`, tableau de `connecter-un-appareil.md` |
 | Agrandissement d'une console sous Linux | puce « Consoles PlayStation », `playstation.md` |
+| Nouveautés de session sur Android (son coupé ici, vibrations, image allégée, autres ordinateurs) | puce « Android et Android TV », `android.md` |
+| Vibrations fines et haut-parleur de la DualSense | puce « Votre DualSense », annonce, `clavier-et-raccourcis.md`, `installer-station-linux.md` |
 | DualSense dans un jeu | puce « Votre DualSense », annonce |
 | Agrandissement sur iPhone, iPad, Windows, Linux | les trois puces, `profils-et-qualite.md` |
 | Nouveaux écrans de l'Apple TV | puce « Apple TV », `apple-tv.md` |

@@ -5,7 +5,7 @@ title: KyberNow Link sur Android et Android TV · KyberNow
 description: Installez KyberNow sur un téléphone, une tablette ou un téléviseur Android, puis ajoutez votre ordinateur par le réseau, un code ou un QR code.
 rubrique: Connecter un appareil
 univers: commun
-relu: 2026-12-29
+relu: 2027-01-02
 duree: 5 min
 connexes: [connecter-un-appareil, clavier-et-raccourcis, profils-et-qualite, hors-de-chez-vous]
 ---
@@ -71,6 +71,9 @@ Sous l'ordinateur choisi : celui que vous venez de quitter, vos favoris, puis le
 
 - Au téléphone et à la tablette, une poignée au bord droit ouvre le menu de session, et sa seconde moitié le clavier ou la manette à l'écran, en disposition « Complète » ou « Simple ». Le clavier s'ouvre aussi tout seul quand vous touchez un champ de texte de l'ordinateur. Le stylet d'Android arrive sur l'ordinateur comme un vrai stylet.
 - Au téléviseur, la manette et la télécommande pilotent l'app. La barre de session s'ouvre en bas de l'image, avec Retour ou L1 + R1 + Start + Select. Associez les manettes en Bluetooth dans les réglages du téléviseur.
+- « Couper le son ici », dans « Son », fait taire l'appareil ; l'ordinateur continue. « Vibrations », dans « Commandes », les coupe pour cet ordinateur.
+- « Vos autres ordinateurs », dans le panneau de l'ordinateur, en ouvre un autre ou le réveille. La session en cours se ferme d'abord.
+- Si le réseau ralentit, l'app propose « Alléger l'image » : elle passe en 1080p à 60 images par seconde, pour cette session.
 
 <!-- capture : session.tele.ouvert | La barre de session, en bas de la télé. -->
 

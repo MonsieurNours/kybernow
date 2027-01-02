@@ -215,6 +215,7 @@ struct TVAppSettings: View {
     @State private var language = LanguageChoice.current
     @State private var route = AudioRoute.current
     @State private var shortcuts: ShortcutSheet?
+    @State private var dropping: NearConsent?
     @StateObject private var journal = TVJournalBox()
     private static let launched = LanguageChoice.current
 
@@ -227,6 +228,13 @@ struct TVAppSettings: View {
         }
         .onAppear { if let back = app.appSettingsPlace { place.open(section: back.0); place.kept[back.0] = back.1; app.appSettingsPlace = nil } }
         .onDisappear { journal.finish() }
+        .task { app.near.center.loadAgreements() }
+        .tvAsk(dropping.map { c in
+            TVQuestion(id: c.id, title: Near.word("accepted_drop") + " · " + (c.from?.name ?? c.computerName), message: Near.word("accepted_help"), action: Near.word("accepted_drop"), cancel: StationText.cancel) { yes in
+                dropping = nil
+                if yes { app.near.center.revoke(c) }
+            }
+        })
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in route = .current }
     }
 
@@ -280,6 +288,11 @@ struct TVAppSettings: View {
             }
             r.append(button("manettes", tvs("button.manettes"), about: plugged) { leave(s, "manettes") { app.showGamepads(from: .appSettings) } })
             r.append(flip("iso", prefs.appleISOKeyboard, title: KeyboardText.appleISO, about: KeyboardText.appleISOHelp) { prefs.appleISOKeyboard = $0 })
+            // Ceux dont les demandes passent sans question ; rien tant qu'il n'y en a pas.
+            r += app.near.center.accepted.map { c in
+                let detail = c.never ? Near.word("accepted_never", ["computer": c.computerName]) : c.from == nil ? Near.word("accepted_here") : Near.word("accepted_from", ["computer": c.computerName])
+                return button("accepte-\(c.id)", "", title: c.from?.name ?? c.computerName, about: Near.word("accepted") + ". " + detail + ". " + Near.word("accepted_help")) { dropping = c }
+            }
             r.append(TVSetting(id: "journal", name: name("journal"), help: help("journal"), value: tvs("button.journal"), kind: .opens))
             return r
         case .raccourcis:

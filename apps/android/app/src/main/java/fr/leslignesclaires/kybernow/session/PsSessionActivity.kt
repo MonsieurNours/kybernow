@@ -340,7 +340,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
 
         override fun onPsRumble(pad: Int, large: Int, small: Int, durationMs: Int) {
             val g = app.gamepads.pads.value.firstOrNull { it.slot == pad } ?: return
-            state.rumbleGate.pass { app.gamepads.rumble(g.deviceId, large, small, durationMs) }
+            state.rumbleGate.pass { app.gamepads.rumble(g.deviceId, large, small, durationMs, console = true) }
         }
 
         override fun onDecoder(name: String) = state.onDecoder(name)

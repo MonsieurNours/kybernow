@@ -1,0 +1,209 @@
+diff --git a/kynput-types/src/types/gamepad_extra.rs b/kynput-types/src/types/gamepad_extra.rs
+index dc18f7b..0681ea1 100644
+--- a/kynput-types/src/types/gamepad_extra.rs
++++ b/kynput-types/src/types/gamepad_extra.rs
+@@ -38,6 +38,8 @@ pub mod feature {
+     pub const BATTERY: u32 = 1 << 6;
+     /// HD haptics (voice coils): `Haptics` packets.
+     pub const HD_HAPTICS: u32 = 1 << 7;
++    /// The gamepad's own speaker: `Speaker` packets.
++    pub const SPEAKER: u32 = 1 << 8;
+ }
+ 
+ /// Which gamepad games see on the host.
+@@ -87,6 +89,65 @@ pub fn safe_trigger(trigger: &mut [u8]) {
+ /// Most bytes of a `Haptics` packet (40 ms).
+ pub const MAX_HAPTICS: usize = 480;
+ 
++/// Samples per second of the `Speaker` packets.
++pub const SPEAKER_RATE: u32 = 48_000;
++/// Most bytes of sound in a `Speaker` packet (20 ms).
++pub const MAX_SPEAKER: usize = 480;
++
++/// Steps of the IMA ADPCM code: 4 bits per sample, no table to send, and a
++/// decoder that starts anywhere, so a lost packet costs its own 10 ms only.
++const ADPCM_STEPS: [i32; 89] = [
++    7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107,
++    118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963,
++    1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894,
++    6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794,
++    32767,
++];
++const ADPCM_NEXT: [i32; 8] = [-1, -1, -1, -1, 2, 4, 6, 8];
++
++/// Where the speaker's code is: the same on both sides after each sample.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++pub struct SpeakerCode {
++    last: i16,
++    step: u8,
++}
++
++impl SpeakerCode {
++    fn take(&mut self, code: u8) -> i16 {
++        let step = ADPCM_STEPS[usize::from(self.step)];
++        let mut diff = step >> 3;
++        for (bit, part) in [(4, step), (2, step >> 1), (1, step >> 2)] {
++            if code & bit != 0 {
++                diff += part;
++            }
++        }
++        let diff = if code & 8 != 0 { -diff } else { diff };
++        self.last = (i32::from(self.last) + diff).clamp(-32_768, 32_767) as i16;
++        self.step = (i32::from(self.step) + ADPCM_NEXT[usize::from(code & 7)]).clamp(0, 88) as u8;
++        self.last
++    }
++
++    fn give(&mut self, sample: i16) -> u8 {
++        let step = ADPCM_STEPS[usize::from(self.step)];
++        let diff = i32::from(sample) - i32::from(self.last);
++        let code = (diff.abs() * 4 / step).min(7) as u8 | if diff < 0 { 8 } else { 0 };
++        self.take(code);
++        code
++    }
++
++    /// A packet of these samples (an even number of them).
++    pub fn packet(&mut self, id: u32, seq: u16, samples: &[i16]) -> GamepadExtra {
++        let start = *self;
++        let data = samples.chunks_exact(2).map(|two| self.give(two[0]) | self.give(two[1]) << 4).collect();
++        GamepadExtra::Speaker { id, seq, start, data }
++    }
++
++    /// The samples of a packet, from its `start`.
++    pub fn samples(mut self, data: &[u8]) -> impl Iterator<Item = i16> + '_ {
++        data.iter().flat_map(move |two| [self.take(two & 15), self.take(two >> 4)])
++    }
++}
++
+ /// Battery level unknown.
+ pub const BATTERY_UNKNOWN: u8 = 255;
+ 
+@@ -125,6 +186,10 @@ pub enum GamepadExtra {
+     /// Host to client: HD haptics, 16-bit little-endian stereo at 3 kHz (what
+     /// a PlayStation streams to a DualSense). `seq` counts packets.
+     Haptics { id: u32, seq: u16, pcm: Vec<u8> },
++    /// Host to client: what a game plays on the gamepad's own speaker, mono at
++    /// [`SPEAKER_RATE`], 4 bits per sample ([`SpeakerCode`]). Nothing is sent
++    /// while it is silent. `seq` counts packets.
++    Speaker { id: u32, seq: u16, start: SpeakerCode, data: Vec<u8> },
+ }
+ 
+ const HOST: u8 = 0;
+@@ -136,6 +201,7 @@ const BATTERY: u8 = 5;
+ const EFFECT: u8 = 6;
+ const HAPTICS: u8 = 7;
+ const SLIDE: u8 = 8;
++const SPEAKER: u8 = 9;
+ 
+ const TOUCH_CLICK: u8 = 1 << 0;
+ const TOUCH_MUTE: u8 = 1 << 1;
+@@ -200,7 +266,8 @@ impl GamepadExtra {
+             | Self::Slide { id, .. }
+             | Self::Battery { id, .. }
+             | Self::Effect { id, .. }
+-            | Self::Haptics { id, .. } => Some(id),
++            | Self::Haptics { id, .. }
++            | Self::Speaker { id, .. } => Some(id),
+         }
+     }
+ 
+@@ -275,6 +342,14 @@ impl GamepadExtra {
+                 out.extend(seq.to_be_bytes());
+                 out.extend(pcm);
+             }
++            Self::Speaker { id, seq, start, data } => {
++                out.push(SPEAKER);
++                out.extend(id.to_be_bytes());
++                out.extend(seq.to_be_bytes());
++                out.extend(start.last.to_be_bytes());
++                out.push(start.step);
++                out.extend(data);
++            }
+         }
+         out
+     }
+@@ -317,6 +392,15 @@ impl GamepadExtra {
+                 }
+                 Self::Haptics { id, seq, pcm: pcm.to_vec() }
+             }
++            SPEAKER => {
++                let seq = r.u16()?;
++                let start = SpeakerCode { last: r.u16()? as i16, step: r.u8()? };
++                let data = r.0;
++                if usize::from(start.step) >= ADPCM_STEPS.len() || data.is_empty() || data.len() > MAX_SPEAKER {
++                    return None;
++                }
++                Self::Speaker { id, seq, start, data: data.to_vec() }
++            }
+             _ => return None,
+         })
+     }
+@@ -343,6 +427,7 @@ mod tests {
+             GamepadExtra::Battery { id: 2, percent: BATTERY_UNKNOWN, charging: false },
+             GamepadExtra::Effect { id: 7, report },
+             GamepadExtra::Haptics { id: 0, seq: 65535, pcm: vec![1; 120] },
++            GamepadExtra::Speaker { id: 2, seq: 7, start: SpeakerCode { last: -5, step: 88 }, data: vec![0x80; 240] },
+         ]
+     }
+ 
+@@ -357,7 +442,11 @@ mod tests {
+     fn short_or_unknown_is_refused() {
+         for extra in samples() {
+             let data = extra.to_bytes();
+-            let fixed = if matches!(extra, GamepadExtra::Haptics { .. }) { 7 } else { data.len() - 1 };
++            let fixed = match extra {
++                GamepadExtra::Haptics { .. } => 7,
++                GamepadExtra::Speaker { .. } => 10,
++                _ => data.len() - 1,
++            };
+             for len in 0..=fixed {
+                 assert_eq!(GamepadExtra::from_bytes(&data[..len]), None, "{extra:?}, {len} bytes");
+             }
+@@ -370,6 +459,48 @@ mod tests {
+         assert_eq!(GamepadExtra::from_bytes(&long.to_bytes()), None);
+     }
+ 
++    #[test]
++    fn a_speaker_packet_out_of_bounds() {
++        let packet = |step: u8, len: usize| {
++            let start = SpeakerCode { last: 0, step };
++            GamepadExtra::from_bytes(&GamepadExtra::Speaker { id: 0, seq: 0, start, data: vec![0; len] }.to_bytes())
++        };
++        assert!(packet(88, MAX_SPEAKER).is_some());
++        assert_eq!(packet(89, 10), None, "a step that does not exist");
++        assert_eq!(packet(0, MAX_SPEAKER + 1), None);
++        // Any packet fits in what the C API gives (560 bytes).
++        assert!(packet(0, MAX_SPEAKER).unwrap().to_bytes().len() <= 560);
++    }
++
++    /// A tone through the speaker's code: close enough, and a packet decodes
++    /// alone, whatever was lost before.
++    #[test]
++    fn the_speaker_sounds_right() {
++        let tone: Vec<i16> =
++            (0..4_800).map(|i| (f64::from(i) * 1_000.0 * std::f64::consts::TAU / 48_000.0).sin() * 12_000.0).map(|v| v as i16).collect();
++        let mut code = SpeakerCode::default();
++        let (mut noise, mut signal) = (0f64, 0f64);
++        for (n, ten_ms) in tone.chunks(480).enumerate() {
++            let GamepadExtra::Speaker { start, data, .. } = code.packet(0, n as u16, ten_ms) else { panic!() };
++            assert_eq!(data.len(), 240);
++            let heard: Vec<i16> = start.samples(&data).collect();
++            assert_eq!(heard.len(), ten_ms.len());
++            if n == 0 {
++                continue; // the code finds its step
++            }
++            for (a, b) in ten_ms.iter().zip(heard) {
++                noise += (f64::from(*a) - f64::from(b)).powi(2);
++                signal += f64::from(*a).powi(2);
++            }
++        }
++        assert!(10.0 * (signal / noise).log10() > 25.0, "{}", 10.0 * (signal / noise).log10());
++        // The loudest step to the other, without overflow.
++        let mut code = SpeakerCode::default();
++        for _ in 0..50 {
++            code.packet(0, 0, &[i16::MAX, i16::MIN, i16::MIN, i16::MAX]);
++        }
++    }
++
+     #[test]
+     fn later_fields_are_ignored() {
+         let motion = GamepadExtra::Motion { id: 1, timestamp_us: 5, gyro: [1, 2, 3], accel: [4, 5, 6] };

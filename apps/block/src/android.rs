@@ -179,6 +179,11 @@ native! {
         let p = Place { x, y, side };
         if ms > 0.0 { view(h).block.move_to(p, ms) } else { view(h).block.set_place(p) }
     };
+    // Le bord d'où entre l'image d'un écran en plus : 0 et 1 le centre, 2 le côté, 3 le temps pour y aller.
+    Java_fr_leslignesclaires_kybernow_block_NativeBlock_edge(env, right: u8, w: f64, hh: f64, what: i32) -> f64 = {
+        let p = edge_place(if right != 0 { Edge::Right } else { Edge::Left }, w, hh);
+        match what { 0 => p.x, 1 => p.y, 2 => p.side, _ => EDGE_MOVE }
+    };
     Java_fr_leslignesclaires_kybernow_block_NativeBlock_alive(env, h: i64, on: u8) = view(h).block.set_alive(on != 0);
     Java_fr_leslignesclaires_kybernow_block_NativeBlock_life(env, h: i64, life: f64, ms: f64) = view(h).block.set_life(life, ms);
     Java_fr_leslignesclaires_kybernow_block_NativeBlock_part(env, h: i64, part: f64, ms: f64) = view(h).block.set_part(part, ms);

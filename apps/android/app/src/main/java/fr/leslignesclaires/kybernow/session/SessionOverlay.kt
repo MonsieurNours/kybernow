@@ -104,7 +104,8 @@ import fr.leslignesclaires.kybernow.ui.panel
 enum class ShareCopy { COPIED, FAILED }
 
 /** Un autre ordinateur, dans le panneau de celui de la session. */
-class Other(val name: String, val on: Boolean, val tint: fr.leslignesclaires.kybernow.ui.KnTokens.Tint)
+/** Un autre ordinateur, dans le panneau de celui-ci. [waking] : on le réveille ; [wakes] : on sait le faire. */
+class Other(val name: String, val on: Boolean, val tint: fr.leslignesclaires.kybernow.ui.KnTokens.Tint, val id: String = "", val waking: Boolean = false, val wakes: Boolean = true)
 
 /** Ce que l'interface de session montre et ce qu'elle peut demander. */
 class SessionUi(
@@ -180,7 +181,11 @@ class SessionUi(
     /** « Garder à l'écran » : trois chiffres, en bas à droite. */
     var pinned by mutableStateOf(false)
     /** Partir arrêterait un enregistrement ou un partage : la question est posée. */
-    var leaveAsk by mutableStateOf(false)
+    private var asked by mutableStateOf(false)
+    /** « Se déconnecter ? » ; refermée sans partir, l'ordinateur qui devait suivre est oublié. */
+    var leaveAsk: Boolean
+        get() = asked
+        set(v) { asked = v; if (!v) next = null }
     /** La session a quelque chose à montrer par-dessus l'image ; faux : l'interface n'est même pas composée. */
     var overlaid by mutableStateOf(true)
     /** À la télé, Retour depuis un panneau : le focus revient sur « Reprendre ». */
@@ -193,13 +198,31 @@ class SessionUi(
     /** L'emprunt coupé : jusqu'à quand on peut y revenir (`elapsedRealtime`), et s'il a fini entre-temps. */
     var comeBackUntil by mutableStateOf(0L)
     var comeBackOver by mutableStateOf(false)
+    /** Les appareils proches : « Ajouter un écran », la demande d'un autre appareil. Nul hors de la session d'un de ses ordinateurs. */
+    var near: fr.leslignesclaires.kybernow.session.bar.SessionNear? = null
+    /** Un autre appareil veut quelque chose de cet ordinateur : l'avis à montrer. */
+    var nearAsks by mutableStateOf(false)
     /** Vitrine seulement : le panneau montre sa fin. */
     var bottom = false
-    /** Vitrine seulement, tant qu'on ne change pas d'ordinateur en session : les autres, et s'ils sont en ligne. */
-    var others: List<Other> = emptyList()
+    /** Les autres ordinateurs de la personne, et s'ils sont en ligne ; vide chez un invité ou un ami. */
+    var others by mutableStateOf<List<Other>>(emptyList())
+    /** Celui qui s'ouvrira à la fin de cette session ; nul : l'accueil. */
+    var next: String? = null
+    /** « Vibrations » ; nul : une console, qui a les siennes. */
+    var vibrates by mutableStateOf<Boolean?>(null)
+    /** « Couper le son ici », pour cette session. */
+    var silent by mutableStateOf(false)
+    /** L'image s'est déjà allégée : une fois par session. */
+    var lightened by mutableStateOf(false)
+
+    /** L'image peut encore s'alléger : plus grande que 1080p à 60 images par seconde, sur un écran fait pour la session. */
+    fun canLighten(): Boolean { val m = state.mode.value ?: return false; return !guest && !borrower && !lightened && state.virtualDisplay.value && m.first.toLong() * m.second * maxOf(m.third, 60) > 1920L * 1080 * 60 }
     /** Vitrine seulement : le focus commence dans le panneau. */
     var inside = false
-    fun leave() { if (!guest && !borrower && (state.recording.value?.active == true || state.share.value?.guests?.isNotEmpty() == true)) leaveAsk = true else actions.quit() }
+    /** Passer à un autre ordinateur : cette session finit d'abord, avec la même question qu'en partant. */
+    fun goTo(id: String) { depart(id) }
+    fun leave() { depart(null) }
+    private fun depart(to: String?) { next = to; if (!guest && !borrower && (state.recording.value?.active == true || state.share.value?.guests?.isNotEmpty() == true)) leaveAsk = true else actions.quit() }
     var keyboardOpen by mutableStateOf(false)
     /** Ouvert par l'ordinateur sur un champ de texte (docs/clavier-automatique.md), et les touches de ce champ. */
     var keyboardAuto by mutableStateOf(false)
@@ -345,7 +368,7 @@ class SessionUi(
     val covering get() = leaving || !passageDone || menuOpen || barOpen || keyboardOpen || typing || leaveAsk || giveBackConfirm || shortcutsOpen
 
     /** Quelque chose est à l'écran par-dessus l'image (l'avis des raccourcis compris, qui ne prend rien). */
-    val anything get() = passageDone && !leaving && (covering || padShown || pinned || reminder != null || pyroBanner || otherNetwork || mic.sent)
+    val anything get() = passageDone && !leaving && (covering || padShown || pinned || reminder != null || nearAsks || pyroBanner || otherNetwork || mic.sent)
 
     /** Suit ce qu'il y a à montrer ; [extra] : ce qu'une partie PlayStation ajoute. Au départ d'un menu, le temps de son mouvement. */
     suspend fun followOverlay(extra: () -> Boolean = { false }, show: (Boolean) -> Unit) {
@@ -381,6 +404,14 @@ interface SessionActions {
     fun change(f: (fr.leslignesclaires.kybernow.model.HostSettings) -> fr.leslignesclaires.kybernow.model.HostSettings) {}
     /** « Micro » allumé ou coupé (barre, raccourci V) ; refusé par l'ordinateur : la raison en avis. */
     fun setMicrophone(on: Boolean) {}
+    /** « Couper le son ici » : l'appareil se tait, l'ordinateur continue. */
+    fun setSilent(on: Boolean) {}
+    /** « Alléger l'image » : 1920 × 1080 à 60 Hz, pour cette session seulement. */
+    fun lighten() {}
+    /** Réveiller un autre ordinateur, sans quitter celui-ci. */
+    fun wakeOther(id: String) {}
+    /** « Vibrations » : celles des jeux, sur toutes les manettes. */
+    fun setVibrates(on: Boolean) {}
     /** « Stylet » : bascule entre « Pression » et « Souris » (tuile, raccourci P) ; retenu pour l'ordinateur. */
     fun togglePen() {}
     /** « Passer en HEVC » du bandeau PyroWave : l'image repart en HEVC, pour cette session seulement. */
@@ -553,6 +584,7 @@ internal fun capsuleText(c: Capsule): String = when (c) {
     is Capsule.DecoderFallback -> c.text
     is Capsule.PenNotice -> c.text
     is Capsule.TitleNotice -> c.text
+    Capsule.PictureLightened -> fr.leslignesclaires.kybernow.ui.cristal.texts().session("weakNetwork.pictureAt19201080And")
     Capsule.MicNoAccess -> stringResource(R.string.mic_no_access)
 }
 

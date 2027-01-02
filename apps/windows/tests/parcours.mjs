@@ -530,6 +530,7 @@ const essais = {
     assert.equal(await p.js('faits.join()'), '')
     // L'action de la ligne change pendant l'attente : l'Entrée est annulée, et la demi-seconde repart, à la souris aussi.
     const etat = (s) => p.js(`recherche.friends = recherche.friends.map((f) => (f.id === 'a' ? { ...f, state: '${s}' } : f)); 0`)
+    await tape('nadia')
     await tape('camille', 30)
     await entree()
     await etat('busy')
