@@ -287,6 +287,8 @@ pub struct Board {
     asked: f64,
     /// Les réponses de l'avis sur la taille comptent à partir d'ici.
     gate: f64,
+    /// La demande d'un autre appareil est à l'écran depuis.
+    asked_at: f64,
     /// Une page vient d'arriver par-dessus l'image : ce qui était déjà parti n'y répond pas.
     fresh: f64,
     reveal: Option<(&'static str, &'static str)>,
@@ -318,6 +320,7 @@ impl Board {
             slowed: None, upscale_told: false,
             asked: f64::NEG_INFINITY,
             gate: f64::NEG_INFINITY,
+            asked_at: f64::MIN,
             fresh: f64::NEG_INFINITY,
             reveal: None,
             formed: false,
@@ -459,6 +462,10 @@ impl Board {
     /// L'avis du moment n'a plus lieu d'être.
     pub fn quiet(&mut self) {
         self.hush();
+    }
+    /// La demande d'un autre appareil arrive à l'écran.
+    pub(super) fn asks_now(&mut self) {
+        self.asked_at = self.now;
     }
     /// L'avis qui se lit en ce moment, titre ou texte.
     pub fn told_now(&self) -> &str {
@@ -900,6 +907,8 @@ impl Board {
             "reessayer" => self.send(Command::Retry),
             "main" => { self.unask(); self.send(Command::TakeOver); self.toast(plain("relance", tx("session.connectionLost.reconnecting").into()), 900.0) }
             "accueil" => { self.unask(); self.send(Command::Home) }
+            // La demande d'un autre appareil vient d'arriver : l'appui était pour la session.
+            "app" if value.starts_with("ecran") && self.now < self.asked_at + super::parcours::GUARD => {}
             "app" => { self.hush(); self.send(Command::Answer(value.into())) }
             "reste" => { self.unask(); self.send(Command::Stay) }
             "stopAbsent" => { self.unask(); self.send(Command::Stay); self.act("stopEnreg", "", None) }

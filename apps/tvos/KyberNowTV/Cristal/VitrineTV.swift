@@ -85,6 +85,7 @@ enum TVVitrine {
     /// Met le modèle dans l'état de l'écran, et rend le temps de le poser ; nil : pas encore dans la vitrine.
     private static func pose(_ id: String, _ app: AppModel, _ d: VitrineData) -> Int? {
         func pick(_ key: String) { app.selected = d.id(key) }
+        app.stage.poseHome()
         if let scene = TVVitrineSession.scene(id, d) {
             app.vitrineSession = (id, scene)
             return 700
@@ -149,6 +150,12 @@ enum TVVitrine {
                 app.consoles.accounts = .receive
             }
             return 1200
+        }
+        if id.hasPrefix("session.tele.console.") || id == "console.telepartie" {
+            let ids = app.playstation.demoPose(names: [(french ? "PS5 du salon" : "Living room PS5", "PS5")], accounts: ["Camille_K"], game: "", paired: [true], standby: false, gone: false, away: nil)
+            guard let c = app.playstation.console(ids[0]), let scene = TVVitrineSession.console(String(id.split(separator: ".").last ?? ""), c, app.playstation, d.image("jeu2.webp")) else { return nil }
+            app.vitrineSession = (id, scene)
+            return 900
         }
         if id == "compte.tele.g1" {
             app.accounts.setDemo(name: "Camille", email: french ? "camille@exemple.org" : "camille@example.org")
@@ -230,6 +237,13 @@ enum TVVitrine {
             app.vitrineBanner = HomeBanner(icon: .account, title: Ecran.link(card ? "start.accountHint.findYourComputersEverywhere" : "start.accountHint.findItAwayFromHome"),
                                            text: card ? Ecran.link("start.accountHint.onAllYourDevicesEven") : nil,
                                            primary: .init(id: "account", title: app.accounts.signInTitle) {}, secondary: .init(id: "notnow", title: Ecran.link("start.common.later")) {})
+        case "demarrage.appletv.normal.fixe", "demarrage.appletv.normal.0", "demarrage.appletv.premier.fixe", "demarrage.appletv.premier.0", "demarrage.appletv.titre.fixe", "demarrage.appletv.titre.0": app.stage.pose(start: false)
+        case "demarrage.appletv.normal.640": break
+        case "demarrage.appletv.titre.1200":
+            let wait = session(.steps(steps(LanguageChoice.effective == "fr" ? "Cap Mistral" : "Cape Mistral", .firstImages)), beam: 1)
+            app.stage.pose(start: true)
+            app.vitrine?.journey = false
+            return wait
         case "ajouter.tele.x1": return session(.problem(.silent(name, again: {}, home: home)))
         case "ajouter.tele.x2": return session(.problem(.asleep(name, wake: {}, home: home)))
         case "ajouter.tele.x3": return session(.problem(.noPicture(name, again: {}, home: home)))

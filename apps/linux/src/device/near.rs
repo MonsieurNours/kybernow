@@ -25,13 +25,18 @@ pub fn start(tx: Sender<Event>) {
     DESK.set(Some((desk, Instant::now() - READS)));
 }
 
-/// À chaque tour de boucle.
-pub fn turn(app: &mut App, device: impl FnOnce(&App) -> DeviceInfo) -> Vec<Action> {
-    let acts = app.near_turn();
+/// À chaque tour de boucle. `unseen` : toutes les fenêtres de l'app sont cachées ou réduites.
+pub fn turn(app: &mut App, unseen: bool, device: impl FnOnce(&App) -> DeviceInfo) -> Vec<Action> {
+    // Une session ordinaire réduite reste un appareil occupé, que l'on peut joindre.
+    let only = app.sessions.iter().all(|s| s.near.is_some());
+    let locked = super::lock::locked();
+    app.near.asks = locked.is_none();
+    let mut acts = app.near_hide(unseen && only || locked == Some(true) || app.screen == crate::app::Screen::Standby);
+    acts.extend(app.near_turn());
     DESK.with_borrow_mut(|d| {
         let Some((desk, at)) = d.as_mut().filter(|d| d.1.elapsed() >= READS) else { return };
         *at = Instant::now();
-        if app.screen == crate::app::Screen::Standby { return desk.leave() }
+        if app.near_hidden { return desk.leave() }
         let l = app.near_computers().into_iter().map(|h| {
             let away = app.live.get(&h.id).is_some_and(|l| l.online == Online::Away);
             let (host, path) = (h.clone(), format!("{}:{}:{}:{:?}:{away}:{}", h.address, h.port, h.user, h.fingerprint, super::accounts::access(&h.id).is_some()));

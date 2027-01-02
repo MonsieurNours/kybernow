@@ -303,6 +303,26 @@ final class JourneyTests: XCTestCase {
         XCTAssertNotEqual(focused(app), "aucun")
     }
 
+    /// Textes au plus grand, en français et en anglais : chaque page tient dans l'écran, et tout s'y rejoint.
+    func testLargestText() {
+        let size = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        let pages: [[String]] = [["-screen", "add", "-demoNear", "YES"], ["-screen", "join"], ["-demoWelcome", "1"], ["-demoWelcome", "3"], ["-demoPlayStation", "YES", "-screen", "consolePair"],
+                                 ["-screen", "borrow-waiting"], ["-screen", "connecting"]]
+        for (i, page) in pages.enumerated() {
+            let app = launch(page + size + (i % 2 == 0 ? [] : ["-AppleLanguages", "(en)"]))
+            sleep(3)
+            for b: XCUIRemote.Button in [.down, .down, .right, .down, .up, .left] {
+                let f = app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true"))
+                XCTAssertTrue(f.exists, "plus aucun focus : \(page)")
+                if f.exists { XCTAssertTrue(app.windows.firstMatch.frame.contains(f.frame), "\(f.label) sort de l'écran (\(page)) : \(f.frame)") }
+                press(b)
+            }
+            for t in app.staticTexts.allElementsBoundByIndex where t.exists && t.frame.minY > 0 && t.frame.maxY < 1080 {
+                XCTAssertLessThanOrEqual(t.frame.maxX, 1925, "« \(t.label) » déborde à droite (\(page))")
+            }
+        }
+    }
+
     /// Retour remonte d'un niveau sur chaque page, celles qui n'en montrent pas le bouton comprises : il ne quitte jamais l'app.
     func testBackNeverLeavesTheApp() {
         for (page, title, next) in [("joinWaiting", "Votre demande", "Rejoindre avec un code"), ("joinDeclined", "Votre demande", "Rejoindre avec un code"), ("joinSilent", "Personne", "Rejoindre avec un code"),

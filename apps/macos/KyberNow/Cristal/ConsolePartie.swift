@@ -227,6 +227,7 @@ struct ConsolePicture: View {
     @ObservedObject var store: PlayStationStore
     let maxHeight: CGFloat
     let close: () -> Void
+    @Environment(\.knUnit) private var u
 
     private var s: PSSettings { store.settings(session.console) }
     private func update(_ change: (inout PSSettings) -> Void) { var v = s; change(&v); store.setSettings(v, for: session.console) }
@@ -235,39 +236,59 @@ struct ConsolePicture: View {
     }
 
     var body: some View {
-        SessionPanel(title: t("group.picture"), maxHeight: maxHeight, close: close) {
+        #if os(tvOS)
+        // Vu de loin : ce qu'on reçoit est sous le titre, et chaque choix dit ce qu'il fait.
+        let under: String? = session.received.isEmpty ? nil : session.received.joined(separator: " · "), what: String? = t("upscaling.fromToThisScreens", ["n": session.received.first ?? LinkFormat.dims(1920, 1080), "m": LinkFormat.dims(TVDisplay.native.width, TVDisplay.native.height)])
+        #else
+        let under: String? = nil, what: String? = nil
+        #endif
+        SessionPanel(title: t("group.picture"), under: under, maxHeight: maxHeight, close: close) {
             VStack(alignment: .leading, spacing: 0) {
                 PartTitle(gm("settings.appliesRightAway"), .vite)
                 let stopped = session.upscaleStopped, shown = s.upscales && !stopped
-                PanelRow(name: t("common.upscaleThePictureToThe"), help: s.upscaleHeld ?? (s.upscales && stopped ? UpscaleRule.cutHelp : nil), warns: s.upscaleHeld != nil && UpscaleRule.isCut("console") || s.upscales && stopped, ruled: false) {
+                PanelRow(name: t("common.upscaleThePictureToThe"), help: s.upscaleHeld ?? (s.upscales && stopped ? UpscaleRule.cutHelp : what), warns: s.upscaleHeld != nil && UpscaleRule.isCut("console") || s.upscales && stopped, ruled: false) {
                     PanelSwitch(label: t("common.upscaleThePictureToThe"), on: shown) { v in
                         update { $0.upscale = v }
                         if v, stopped { session.upscaleAgain(s.upscaleSettings) }
                     }
                 }
                 if shown {
+                    #if os(tvOS)
+                    PanelDial(name: t("common.sharpness"), spoken: PSText.percent(s.sharpness), value: Double(s.sharpness) / 100) { v, done in if done { update { $0.sharpness = Int((v * 20).rounded()) * 5 } } }
+                    #else
                     PanelStack(name: t("common.sharpness") + " · " + PSText.percent(s.sharpness), ruled: false) {
                         PanelSlider(label: t("common.sharpness"), spoken: PSText.percent(s.sharpness), value: Double(s.sharpness) / 100) { v, done in if done { update { $0.sharpness = Int((v * 20).rounded()) * 5 } } }
                     }
+                    #endif
                 }
-                PartTitle(t("playstation.fromTheNextGame"), .update).padding(.top, 15)
+                PartTitle(t("playstation.fromTheNextGame"), .update).padding(.top, far ? 0 : 15 * u)
                 PanelStack(name: t("common.resolution"), ruled: false) { choice(t("common.resolution"), PSSettings.resolutions.map { ($0, PSSettings.resolutionLabel($0)) }, s.resolution, wide: true) { v in update { $0.resolution = v } } }
                 PanelRow(name: t("common.framesPerSecond")) { choice(t("common.framesPerSecond"), [(60, "60"), (30, "30")], s.fps == 30 ? 30 : 60) { v in update { $0.fps = v } }.fixedSize() }
                 PanelRow(name: t("common.videoFormat"), help: session.console.hasHDR ? nil : t("playstation.264")) {
                     if session.console.hasHDR { choice(t("common.videoFormat"), PSSettings.codecs.map { ($0, $0 == "h264" ? "H.264" : $0 == "h265" ? "H.265" : t("format.auto")) }, s.codec) { v in update { $0.codec = v } }.fixedSize() }
                 }
-                ReceivedBox(items: session.received).padding(.top, 15)
+                #if !os(tvOS)
+                ReceivedBox(items: session.received).padding(.top, 15 * u)
+                #endif
             }
         }
     }
 }
 
+#if os(tvOS)
+/// Un panneau de la télé, lu de loin.
+private let far = true
+#else
+private let far = false
+#endif
+
 private struct PartTitle: View {
     let text: String
     let icon: KN.Icon
+    @Environment(\.knUnit) private var u
     init(_ text: String, _ icon: KN.Icon) { (self.text, self.icon) = (text, icon) }
     var body: some View {
-        HStack(spacing: 7.5) { KNIcon(icon, side: 18, color: SessionInk.quiet); KNText(text, .part, color: SessionInk.quiet, maxLines: 1) }.padding(.bottom, 4.5).accessibilityAddTraits(.isHeader)
+        HStack(spacing: 7.5 * u) { KNIcon(icon, side: 17.2 * u, color: SessionInk.quiet); KNText(text, far ? .custom(13.5, weight: 560, width: 112, leading: 1.06) : .part, color: SessionInk.quiet, maxLines: 1) }.padding(.bottom, 4.5 * u).accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -276,44 +297,59 @@ struct ConsoleControls: View {
     @ObservedObject var store: PlayStationStore
     let maxHeight: CGFloat
     let close: () -> Void
+    @Environment(\.knUnit) private var u
 
     var body: some View {
         let s = store.settings(session.console)
         SessionPanel(title: t("group.controls"), maxHeight: maxHeight, close: close) {
             VStack(alignment: .leading, spacing: 0) {
                 if session.padConnected {
-                    KNText(t("playstation.dualsense"), .part).padding(.bottom, 4.5).accessibilityAddTraits(.isHeader)
+                    KNText(t("playstation.dualsense"), .part).padding(.bottom, 4.5 * u).accessibilityAddTraits(.isHeader)
                     strength(gm("settings.rumble"), s.rumble, ruled: false) { v in var n = s; n.rumble = v; store.setSettings(n, for: session.console) }
                     strength(gm("settings.adaptiveTriggers"), s.triggers) { v in var n = s; n.triggers = v; store.setSettings(n, for: session.console) }
                     #if os(macOS)
                     // iOS ne donne pas la carte son de la DualSense.
-                    KNText(t("playstation.hdHapticsGoThroughThe"), .rowHelp, color: SessionInk.quiet).padding(.top, 6)
+                    KNText(t("playstation.hdHapticsGoThroughThe"), .rowHelp, color: SessionInk.quiet).padding(.top, 6 * u)
+                    #elseif os(tvOS)
+                    KNText(PSTVText.controllerHelp, .rowHelp, color: SessionInk.quiet).padding(.top, 6 * u)
                     #endif
                 }
                 #if os(macOS)
                 if !session.padConnected {
-                    KNText(t("playstation.theKeyboardAndMouseStand"), .panelText, color: SessionInk.quiet).padding(.bottom, 6)
+                    KNText(t("playstation.theKeyboardAndMouseStand"), .panelText, color: SessionInk.quiet).padding(.bottom, 6 * u)
                     PanelRow(name: t("playstation.mouse"), help: t("playstation.capturedItTurnsTheCamera"), ruled: false) {
                         PanelButton(title: t(session.mouseCaptured ? "playstation.releaseTheMouse" : "playstation.captureTheMouse")) { session.toggleMouse() }
                     }
                 }
                 #endif
-                HStack(spacing: 7.5) {
+                HStack(spacing: 7.5 * u) {
                     #if os(iOS)
                     if DeviceDisplay.isPad { PanelButton(title: t("playstation.setUpTheKeys"), icon: .sessionClavier) { session.openConsoleSettings(.controls) } }
                     if session.shortcutsReachable { PanelButton(title: Shortcuts.texts(.settings(.ios)).entry, icon: .aide, kind: .bare) { session.toggleShortcuts() } }
+                    #elseif os(tvOS)
+                    VStack(alignment: .leading, spacing: 7.5 * u) {
+                        HStack(spacing: 7.5 * u) {
+                            PanelButton(title: t("common.shortcuts"), icon: .aide) { session.sheet = .shortcuts }
+                            PanelButton(title: gm("settings.tryTheController"), icon: .pad) { session.sheet = .pads }
+                        }
+                        PanelButton(title: gm("common.consoleSettings"), icon: .reglages) { session.sheet = .settings }
+                    }
                     #else
                     PanelButton(title: t("playstation.setUpTheKeys"), icon: .sessionClavier) { session.openConsoleSettings(session.padConnected ? .pad : .controls) }
                     PanelButton(title: Shortcuts.texts(.settings(.mac)).entry, icon: .aide, kind: .bare) { session.toggleShortcuts() }
                     #endif
                 }
-                .padding(.top, 15)
+                .padding(.top, 15 * u)
             }
         }
     }
 
     private func strength(_ name: String, _ value: Int, ruled: Bool = true, _ set: @escaping (Int) -> Void) -> some View {
+        #if os(tvOS)
+        PanelDial(name: name, ruled: ruled, spoken: PSText.percent(value), value: Double(value) / 100, step: 0.1) { v, done in if done { set(Int((v * 10).rounded()) * 10) } }
+        #else
         PanelStack(name: name + " · " + PSText.percent(value), ruled: ruled) { PanelSlider(label: name, spoken: PSText.percent(value), value: Double(value) / 100, step: 0.1) { v, done in if done { set(Int((v * 10).rounded()) * 10) } } }
+        #endif
     }
 }
 
@@ -321,16 +357,17 @@ struct ConsoleFigures: View {
     @ObservedObject var session: PlayStationSession
     let maxHeight: CGFloat
     let close: () -> Void
+    @Environment(\.knUnit) private var u
 
     var body: some View {
         SessionPanel(title: t("statistics.statistics"), maxHeight: maxHeight, close: close) {
             VStack(alignment: .leading, spacing: 0) {
                 FigureCurve(curve: .init(name: t("statistics.bitrate"), values: session.rates, guide: Double(session.stats?.targetKbps ?? 0) / 1000, guideName: t("statistics.targetBitrate")) { t("common.mbitS", ["n": FiguresPanel.number($0)]) })
-                VStack(spacing: 5.5) { ForEach(rows, id: \.0) { name, value in
-                    HStack(alignment: .firstTextBaseline, spacing: 16.5) { KNText(name, .custom(13.8, leading: 1.35), color: SessionInk.quiet, maxLines: 1).fixedSize(); KNText(value, .custom(13.8, leading: 1.35), align: .trailing).frame(maxWidth: .infinity, alignment: .trailing) }.accessibilityElement(children: .combine)
+                VStack(spacing: 5.5 * u) { ForEach(rows, id: \.0) { name, value in
+                    HStack(alignment: .firstTextBaseline, spacing: 16.5 * u) { KNText(name, .custom(13.8, leading: 1.35), color: SessionInk.quiet, maxLines: 1).fixedSize(); KNText(value, .custom(13.8, leading: 1.35), align: .trailing).frame(maxWidth: .infinity, alignment: .trailing) }.accessibilityElement(children: .combine)
                 } }
-                .padding(.top, 15)
-                PanelRow(name: t("statistics.keepOnScreen")) { PanelSwitch(label: t("statistics.keepOnScreen"), on: session.pinned) { session.pinned = $0 } }.padding(.top, 9)
+                .padding(.top, (far ? 19 : 15) * u)
+                PanelRow(name: t("statistics.keepOnScreen")) { PanelSwitch(label: t("statistics.keepOnScreen"), on: session.pinned) { session.pinned = $0 } }.padding(.top, (far ? 11.7 : 9) * u)
             }
         }
     }

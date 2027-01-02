@@ -900,6 +900,12 @@
   {"apps": ["windows"], "ecrans": "session.fenetre.taille.non", "rect": [690, 0, 230, 72], "raison": "la vidéo étirée ou bordée et l’étiquette de taille : dans l’app Windows, l’image est dessinée hors de la page ; l’avis, lui, reste comparé"},
   {"apps": ["windows"], "ecrans": "session.fenetre.taille.non", "rect": [0, 62, 920, 386], "raison": "la vidéo étirée ou bordée et l’étiquette de taille : dans l’app Windows, l’image est dessinée hors de la page ; l’avis, lui, reste comparé"},
   {"apps": ["windows"], "ecrans": "session.fenetre.taille.non", "rect": [230, 0, 460, 14], "raison": "la vidéo étirée ou bordée et l’étiquette de taille : dans l’app Windows, l’image est dessinée hors de la page ; l’avis, lui, reste comparé"},
-  {"apps": ["windows"], "ecrans": "session.fenetre.taille", "rect": [230, 84, 470, 26], "langue": "en", "raison": "l’avis anglais tient sur moins de lignes : dessous, c’est la vidéo, dessinée hors de la page"}
+  {"apps": ["windows"], "ecrans": "session.fenetre.taille", "rect": [230, 84, 470, 26], "langue": "en", "raison": "l’avis anglais tient sur moins de lignes : dessous, c’est la vidéo, dessinée hors de la page"},
+  {"apps": ["appletv"], "ecrans": "demarrage.appletv.normal.640", "rect": [0, 0, 1920, 1080], "raison": "l'accueil se compare dans tv.accueil, qui fait foi ; l'app y arrive par le même bloc en relief"},
+  {"apps": ["appletv"], "ecrans": "demarrage.appletv.titre.1200", "rect": [70, 40, 200, 80], "raison": "« Annuler » reste à l'écran : à la télé, le foyer se voit toujours"},
+  {"apps": ["appletv"], "ecrans": "session.tele.console.commandes,session.tele.console.partieC", "rect": [811, 300, 858, 540], "raison": "l'app y ajoute l'essai de la manette et les réglages de la console ; sur l'Apple TV, les vibrations HD deviennent des vibrations simples"},
+  {"apps": ["appletv"], "ecrans": "session.tele.console.son", "rect": [638, 420, 858, 420], "raison": "une console n'envoie que de la stéréo : pas de choix de canaux ni de son sur l'ordinateur"},
+  {"apps": ["appletv"], "ecrans": "session.tele.console.image", "rect": [1063, 575, 754, 64], "raison": "« 360p » en plus, que la console sait envoyer"},
+  {"apps": ["appletv"], "ecrans": "session.tele.console.partieM", "rect": [566, 518, 44, 44], "raison": "œil barré : l'image ne se voit pas"}
  ]
 }

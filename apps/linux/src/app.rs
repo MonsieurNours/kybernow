@@ -2816,6 +2816,8 @@ pub enum Action {
     OpenDisplay { computer: String, right: bool, opened: serde_json::Value },
     /// La liste des appareils prêts se regarde, ou non.
     NearLook(bool),
+    /// L'écran en plus se retire : ce qui est appuyé se relâche.
+    NearRelease,
     /// Invitations : le mot de passe pour le code d'invitation gardé par le pilote (`invite::redeem`), suivi sous ce
     /// numéro d'essai.
     RedeemInvite { attempt: u32, compared: String, password: String },
@@ -3094,6 +3096,8 @@ pub struct App {
     pub near_leaves: Option<Instant>,
     /// Les réglages de l'app sont ouverts : les accords ont été relus.
     pub near_reads: bool,
+    /// L'app n'est plus à l'écran (`App::near_hide`).
+    pub near_hidden: bool,
     pub shortcuts_scroll: f32,
     pub shortcuts_view: std::cell::RefCell<crate::shortcuts::ShortcutsView>,
     /// Un clavier a servi (au salon, sur le Deck, sur KyberNow Link OS) : la liste montre aussi ses raccourcis.
@@ -3419,6 +3423,7 @@ impl App {
             reread: None,
             near_leaves: None,
             near_reads: false,
+            near_hidden: false,
             shortcuts_scroll: 0.0,
             shortcuts_view: Default::default(),
             keyboard_used: false,

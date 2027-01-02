@@ -572,7 +572,7 @@ impl Crystal {
         self.told = None;
         if self.session.take().is_some() {
             self.leave();
-        } else if self.ui.mode == Mode::Connecting && !self.asked && app.opening.is_none() && app.near.opening.is_none() && !self.ui.orders.iter().any(|o| matches!(o, Order::BecomeDisplay { .. } | Order::Answer(_))) {
+        } else if self.ui.mode == Mode::Connecting && !self.asked && app.opening.is_none() && app.near.opening.is_none() && !self.ui.orders.iter().any(|o| matches!(o, Order::BecomeDisplay { .. } | Order::Answer(..))) {
             self.ui.go_home();
         }
         if let Some(id) = app.store.selected.as_deref() {
@@ -650,7 +650,7 @@ impl Crystal {
                 self.ui.orders.push(o);
                 continue;
             }
-            self.asked |= matches!(o, Order::Connect { .. } | Order::BecomeDisplay { .. } | Order::Answer(_) | Order::Console(ConsoleAsk::Play { .. }));
+            self.asked |= matches!(o, Order::Connect { .. } | Order::BecomeDisplay { .. } | Order::Answer(..) | Order::Console(ConsoleAsk::Play { .. }));
             // L'app garde peut-être autre chose que ce que l'écran vient de changer : il le relit.
             if let Some(a) = crate::crystal_session::obey(&mut self.ui, app, session, &o, &mut self.live) {
                 acts.extend(a);
@@ -795,7 +795,7 @@ fn obey(app: &mut App, session: Option<SessionId>, o: Order) -> Vec<Action> {
             app.near_do(l)
         }
         Order::StopDisplay => session.map(|id| vec![Action::Disconnect(id)]).unwrap_or_default(),
-        Order::Answer(a) => app.near_answer(a),
+        Order::Answer(id, a) => app.near_answer(&id, a),
         Order::Wake { machine } => {
             select(app, &machine);
             app.activate(Target::Wake)
@@ -992,7 +992,8 @@ pub(crate) mod tests {
             app.screen = Screen::Home;
             app.live.insert("a".into(), crate::app::HostLive { online: Online::Online, ..Default::default() });
             let size = if layout == Layout::Desktop { (1280.0, 800.0) } else { (1920.0, 1080.0) };
-            let win = Window::new(kybernow_ui::vues::SHEET, Surface { w: size.0, h: size.1, k: 1.0, reduced: false });
+            let mut win = Window::new(kybernow_ui::vues::SHEET, Surface { w: size.0, h: size.1, k: 1.0, reduced: false });
+            win.lagging(0.0);
             let c = Crystal::new(&app, size, 0.0);
             let mut t = Test { app, c, win, now: 0.0 };
             // L'ouverture de l'app, jusqu'au bout.

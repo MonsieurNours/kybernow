@@ -124,7 +124,6 @@ targets:
       - path: ../tvos/KyberNowTV/AudioRoute.swift
       # Les préférences communes de l'app (IOS-23).
       - path: ../tvos/KyberNowTV/AppPreferences.swift
-      - path: ../tvos/KyberNowTV/Backdrops.swift
       - path: ../macos/KyberNow/Fonts
         buildPhase: resources
       # Les sons de l'interface (docs/sons.md) ; Cran n'est pas pour le toucher.

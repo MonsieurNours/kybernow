@@ -881,7 +881,8 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
     // ou son clavier se pilotent comme les menus.
     // Une confirmation arrivée en jeu est dessinée par-dessus l'image : OK et flèches sont à elle (WEBOS-12).
     let in_game = in_game(app);
-    let input = live.as_ref().and_then(|l| l.handle.shared.current_input());
+    // Un écran en plus ne reçoit rien avant sa première image, ni pendant qu'il se retire.
+    let input = live.as_ref().and_then(|l| l.handle.shared.current_input()).filter(|_| app.session.as_ref().is_none_or(|s| app.near_lets(s)));
     // Une touche prise par le menu se relâche ici, même s'il s'est refermé entre-temps : l'ordinateur ne l'a jamais vue.
     let ours = ev.kind() == sdl::SDL_KEYUP && front.key_up(ev.key().0);
     if front.on && !in_game && front.event(ev, app, actions) {
@@ -912,9 +913,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
         // demandé à l'ordinateur ramené à 2 Mbit/s (`set_background`, docs/link-ui.md, « Image qui n'est plus
         // regardée ») jusqu'au retour au premier plan.
         sdl::SDL_APP_WILLENTERBACKGROUND => {
-            near::leave();
-            // Un écran en plus que personne ne voit n'en est plus un.
-            if app.session.as_ref().is_some_and(|s| s.near.is_some()) { actions.push(Action::Disconnect) }
+            actions.extend(near::leave(app));
             pads.set_front(false);
             if let Some(p) = &input {
                 p.release_all();
@@ -1906,6 +1905,7 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
         Action::FriendProbe { address, port } => jobs::friend_probe(address, port, tx.clone()),
         Action::Near(a) => near::ask(a),
         Action::NearLook(on) => near::look(on),
+        Action::NearRelease => if let Some(p) = live.as_ref().and_then(|l| l.handle.shared.current_input()) { p.release_all() },
         Action::OpenDisplay { computer, right, opened } => {
             app.near.opened();
             match kybernow_ui::near_core::opened(&opened) {

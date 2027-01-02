@@ -84,6 +84,8 @@ targets:
     platform: tvOS
     sources:
       - path: KyberNowTV
+      # L'image fixe du lancement, exportée par le moteur du bloc.
+      - path: ../../brand/v3/produits/demarrage/tvos/Launch.xcassets
       # Règles de session sans interface (veille, Retour pendant la
       # reconnexion), communes avec l'iPhone ; essais : apps/ios/tests/session-rules.
       - path: ../ios/KyberNowIOS/SessionRules.swift
@@ -154,6 +156,7 @@ targets:
       - path: ../macos/KyberNow/Cristal/ParcoursModel.swift
       - path: ../macos/KyberNow/Cristal/ParcoursRegles.swift
       - path: ../macos/KyberNow/Cristal/ConsoleModele.swift
+      - path: ../macos/KyberNow/Cristal/ConsolePartie.swift
       - path: ../macos/KyberNow/Cristal/Pret.swift
       - path: ../macos/KyberNow/Cristal/VitrinePret.swift
       - path: ../macos/KyberNow/Cristal/VitrineConsoles.swift
@@ -209,7 +212,10 @@ targets:
         GCSupportedGameControllers:
           - ProfileName: ExtendedGamepad
           - ProfileName: MicroGamepad
-        UILaunchScreen: {}
+        # L'image fixe du lancement, que l'app reprend et anime (docs/refonte-0.90/DEMARRAGE.md).
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+          UIImageName: LaunchBlock
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         # Chiffrement standard hors du système d'Apple (rustls, quinn, ring ;
