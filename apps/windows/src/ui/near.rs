@@ -576,19 +576,24 @@ fn receive(app: &AppHandle, computer: &str, ask: &str, ticket: &str, place: Plac
         Ok(o) => o,
         Err(e) => {
             log::warn!("écran en plus : pas ouvert ({e})");
+            // Sans réponse à temps, l'ordinateur a pu créer l'écran quand même : il ne doit pas rester ouvert là-bas.
+            give_up("rien ne s'est ouvert ici");
             drop(launching);
             return failed(Some(refusal(&e, &station.name)));
         }
     };
-    // Cachée, réduite ou verrouillée pendant la préparation : plus personne n'attend cet écran.
+    state.near.desk.locked().opened(computer, &opened.near);
+    let display = Arc::new(Display { computer: computer.to_string(), name: station.name.clone(), place, ask: opened.near.clone(), leaving: AtomicBool::new(false), visible: AtomicBool::new(false), end: Mutex::new(None) });
+    *state.near.session.locked() = Some(display.clone());
+    // Cachée, réduite ou verrouillée pendant la préparation : plus personne n'attend cet écran. Regardé une fois
+    // l'écran inscrit : un départ plus tardif le trouve, et l'arrête.
     if !presence(&state).keeps(false) || take_cancelled_launch(&state, ID) || state.quitting.load(Ordering::Relaxed) {
+        *state.near.session.locked() = None;
+        state.near.desk.locked().stopped(computer);
         give_up("annulé pendant sa préparation");
         drop(launching);
         return failed(None);
     }
-    state.near.desk.locked().opened(computer, &opened.near);
-    let display = Arc::new(Display { computer: computer.to_string(), name: station.name.clone(), place, ask: opened.near.clone(), leaving: AtomicBool::new(false), visible: AtomicBool::new(false), end: Mutex::new(None) });
-    *state.near.session.locked() = Some(display.clone());
     // Le seul endroit où l'usage choisit la suite (docs/envoyer.md) : une session reçue s'ouvrira ici, comme celle d'un hôte.
     let started = match opened.what {
         What::Screen => start(app, opened, &display, launching),
