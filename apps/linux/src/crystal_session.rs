@@ -938,8 +938,10 @@ fn command(ui: &mut Ui, app: &mut App, id: SessionId, c: Command, flow: &mut Flo
         }
         C::FullScreen => vec![Action::ToggleFullscreen(Some(id))],
         C::Answer(a) if a == "hevc" => app.pyrowave_to_hevc(),
-        C::Answer(a) if a == "ecranoui" => app.near_answer(kybernow_ui::near::Reply::Once),
-        C::Answer(a) if a == "ecrannon" => app.near_answer(kybernow_ui::near::Reply::No),
+        C::Answer(a) if a.starts_with("ecran") => {
+            let (yes, id) = a.split_once(':').unwrap_or_default();
+            app.near_answer(id, if yes == "ecranoui" { kybernow_ui::near::Reply::Once } else { kybernow_ui::near::Reply::No })
+        }
         C::Answer(_) => app.activate(Target::AutoBannerRetest),
 
         // Un autre appareil devient un écran de cet ordinateur

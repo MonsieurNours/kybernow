@@ -28,7 +28,7 @@ impl Ui {
             if let Some(r) = r && self.mode == Mode::Home && self.top().is_none_or(|k| k != Kind::Notice) && self.dawning().is_none() {
                 self.close_all();
                 seen.ask = Some(r.id.clone());
-                self.asked(Ask { display: true, computer: r.computer.clone(), from: String::new(), told: Some((r.right, r.words(), r.seconds)) });
+                self.asked(Ask { id: r.id.clone(), display: true, computer: r.computer.clone(), from: String::new(), told: Some((r.right, r.words(), r.seconds)) });
             }
         }
         // Un accord gardé : l'écran se prépare sans question.
@@ -114,16 +114,22 @@ impl Ui {
             }
             Event::Leave => { self.screen_over = false; false }
             Event::Down(x, y) | Event::Up(x, y) | Event::Second(x, y) => !self.on_display_words(win, *x, *y),
-            Event::Key { key, .. } => {
+            Event::Key { key, repeat, .. } => {
                 if matches!(key, Key::Escape | Key::Back) { self.display_back(); return true }
                 let told = self.display_told();
                 self.stir_display();
-                if told && matches!(key, Key::Enter | Key::Space) && self.screen_leaves.is_none() { self.orders.push(Order::StopDisplay) }
+                // Une touche gardée enfoncée montre le mot, sans l'arrêter.
+                if told && !repeat && matches!(key, Key::Enter | Key::Space) { self.stop_display() }
                 true
             }
             Event::Choose(_) => false,
             _ => true,
         }
+    }
+
+    /// « Arrêter ». L'image vient d'arriver : un appui déjà parti ne l'arrête pas.
+    pub(super) fn stop_display(&mut self) {
+        if self.screen_leaves.is_none() && self.now >= self.screen_from + parcours::GUARD { self.orders.push(Order::StopDisplay) }
     }
 
     /// Retour montre « Arrêter », ou le cache. Seul OK arrête : appuyé deux fois, Retour n'arrête rien par surprise.
@@ -153,14 +159,16 @@ impl Board {
         use crate::vues::session::{Reply, Toast, Tone};
         if r.map(|r| &r.id) == seen.as_ref() { return }
         let toast = self.view.toast.as_ref().filter(|t| !t.motion.closing);
-        let ours = toast.is_some_and(|t| t.replies.iter().any(|r| r.value == "ecranoui"));
+        let ours = toast.is_some_and(|t| t.replies.iter().any(|r| r.value.starts_with("ecranoui:")));
         if seen.take().is_some() && ours { self.quiet() }
         let Some(r) = r else { return };
         // Un avis qui attend déjà une réponse la garde.
         if self.view.toast.as_ref().is_some_and(|t| !t.motion.closing && !t.replies.is_empty()) { return }
         *seen = Some(r.id.clone());
         let (title, text, [yes, no]) = crate::near::adds(r);
-        let reply = |text: &str, value: &str, main| Reply { text: text.into(), act: "app", value: value.into(), main };
+        let r_id = r.id.clone();
+        self.asks_now();
+        let reply = |text: &str, value: &str, main| Reply { text: text.into(), act: "app", value: format!("{value}:{}", r_id), main };
         self.sounds.push("knock");
         self.toast(Toast { icon: "ecranplus", title, text, combo: None, replies: vec![reply(no, "ecrannon", false), reply(yes, "ecranoui", true)], tone: Tone::Plain, place: "", motion: Default::default(), swap: None }, f64::from(r.seconds) * 1000.0);
     }

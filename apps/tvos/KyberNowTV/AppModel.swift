@@ -291,6 +291,16 @@ final class AppModel: ObservableObject {
                     self.open(url)
                 }
             }
+            // `-demoLink connect|show|join|borrow -demoLinkAfter 5` : un lien ouvert d'ailleurs ; `-demoLateLoan YES` : la
+            // connexion échoue deux secondes plus tard, l'ordinateur est prêté.
+            if let kind = UserDefaults.standard.string(forKey: "demoLink"), let h = store.ordered.first {
+                let text = ["join": "join?host=192.0.2.9&port=37462&fp=sha256:ab12&code=305718", "borrow": "borrow?host=192.0.2.9&port=37462&fp=sha256:ab12&login=camille"][kind] ?? "\(kind)/\(h.id.uuidString)"
+                DispatchQueue.main.asyncAfter(deadline: .now() + max(0.1, UserDefaults.standard.double(forKey: "demoLinkAfter"))) { [weak self] in
+                    if let url = URL(string: "kybernow-tv://" + text) { self?.open(url) }
+                    guard UserDefaults.standard.bool(forKey: "demoLateLoan") else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.session?.fail(PSText.unreachable) }
+                }
+            }
             // `-demoNoWake YES` : aucun ordinateur ne sait se réveiller, « Réessayer » à la place de « Réveiller ».
             if UserDefaults.standard.bool(forKey: "demoNoWake") { for var h in store.ordered { h.wake = nil; store.update(h) } }
             // `-demoOne YES` : un seul ordinateur.
@@ -386,23 +396,13 @@ final class AppModel: ObservableObject {
             if let c = playstation.consoles.first { consoles.start(PairTarget(console: c, live: playstation.live(c))) }
             if let a = playstation.accounts.first { consoles.take(a) }
         case "consoleAccount": consoles.start(.newAccount)
-        case "consoleConnecting", "consoleFirstFrames", "consoleFailed":
+        case "consoleConnecting", "consoleFirstFrames", "consoleFailed", "consoleStopped", "consoleUnpaired", "consoleMenu", "consolePlay":
             if let c = playstation.consoles.first {
                 let s = PlayStationSession(console: c, address: c.address, registered: "{}", settings: PlayStation.defaultSettings, layout: "{}", fullScreen: true,
                                            onFullScreen: { _ in }) { _, _ in }
-                consoleSession = s
-                screen = .console(c.id)
-                s.demoConnecting(UserDefaults.standard.string(forKey: "screen") ?? "")
+                presentConsole(s)
+                s.demo(UserDefaults.standard.string(forKey: "screen") ?? "")
             }
-        case "consoleMenu":
-            if let c = playstation.consoles.first {
-                let s = PlayStationSession(console: c, address: c.address, registered: "{}", settings: PlayStation.defaultSettings, layout: "{}", fullScreen: true,
-                                           onFullScreen: { _ in }) { _, _ in }
-                consoleSession = s
-                screen = .console(c.id)
-                s.demoMenu()
-            }
-        // `-screen hdrCalibration -calibrationStep 0…3` (avec `-hdrScreen YES`) : le réglage du HDR, à cette étape.
         case "hdrCalibration": screen = .hdrCalibration
         case "gamepads": screen = .gamepads
         case "settings": if let id = selected { screen = .settings(id) }
@@ -537,10 +537,8 @@ final class AppModel: ObservableObject {
     /// La partie s'est fermée : retour à l'accueil, sur la console.
     func consoleEnded(_ s: PlayStationSession) {
         guard consoleSession === s else { return }
-        withAnimation(Theme.join) {
-            consoleSession = nil
-            screen = .home
-        }
+        consoleSession = nil
+        screen = .home
     }
 
     /// Où en est la personne, le temps d'une réponse (HomeRules.swift).
@@ -574,24 +572,11 @@ final class AppModel: ObservableObject {
     }
 
     /// `title` : le jeu ou l'app à ouvrir au début de la session.
-    func connect(_ id: UUID, title: GameTitle? = nil, synced: Bool = false) {
+    func connect(_ id: UUID, title: GameTitle? = nil) {
         guard session == nil, consoleSession == nil, let host = store.host(id) else { return }
         // Le droit « Regarder » seul : « Se connecter » n'est pas proposé, on regarde.
         if store.watchOnly(host) {
             watch(id)
-            return
-        }
-        // Ordinateur du compte : ses réglages synchronisés relus juste avant (1,5 s au plus).
-        if !synced, let accounts = store.accounts, accounts.syncsBeforeSession(host) || slowSync {
-            selected = id
-            Task {
-                let from = place
-                await accounts.beforeSession(host)
-                if slowSync { try? await Task.sleep(for: .seconds(3)) }
-                // Partie ailleurs pendant ce temps : la session ne s'ouvre pas toute seule.
-                guard place == from else { return }
-                connect(id, title: title, synced: true)
-            }
             return
         }
         selected = id
@@ -603,7 +588,17 @@ final class AppModel: ObservableObject {
         controller.openedTitle = title
         session = controller
         screen = .session(id)
-        controller.start()
+        guard let accounts = store.accounts, accounts.syncsBeforeSession(host) || slowSync else { return controller.start() }
+        // Ordinateur du compte : ses réglages synchronisés relus juste avant (1,5 s au plus), la scène déjà posée.
+        controller.settle()
+        Task {
+            await accounts.beforeSession(host)
+            if slowSync { try? await Task.sleep(for: .seconds(3)) }
+            // Annulée pendant ce temps : rien ne s'ouvre tout seul.
+            guard session === controller, controller.phase == .preparing else { return }
+            if let fresh = store.host(id) { controller.host = fresh }
+            controller.start()
+        }
     }
 
     /// « Regarder » un ordinateur du compte (droit `view`) : une session
@@ -705,6 +700,8 @@ final class AppModel: ObservableObject {
     /// `kybernow-tv://join?host=…&port=…&fp=…&code=…` : un partage à rejoindre
     /// (le lien `kybernow://join` de l'hôte, sous le schéma de l'Apple TV).
     func open(_ url: URL) {
+        // Une partie sur une console : un lien ne la touche pas, ni rien dessous.
+        guard consoleSession == nil else { return }
         if url.scheme == "kybernow-tv", url.host == "join" {
             let text = url.absoluteString.replacingOccurrences(of: "kybernow-tv://", with: "kybernow://")
             if session == nil, let link = Share.parseLink(text) { join(link: link) }
@@ -724,7 +721,8 @@ final class AppModel: ObservableObject {
             return
         }
         guard url.scheme == "kybernow-tv", let id = UUID(uuidString: url.lastPathComponent), store.host(id) != nil else { return }
-        if url.host == "connect", store.status[id]?.online != false {
+        // Prêté : l'accueil le dit, avec de quoi le reprendre.
+        if url.host == "connect", store.status[id]?.online != false, store.lends[id]?.isLent != true {
             connect(id)
         } else if session == nil {
             closeWindows()

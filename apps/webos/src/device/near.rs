@@ -27,11 +27,12 @@ pub fn start(tx: Sender<Event>) {
 
 /// À chaque tour de boucle.
 pub fn turn(app: &mut App, device: impl FnOnce(&App) -> DeviceInfo) -> Vec<Action> {
-    let acts = app.near_turn();
+    let mut acts = app.near_hide(AWAY.get());
+    acts.extend(app.near_turn());
     DESK.with_borrow_mut(|d| {
         let Some((desk, at)) = d.as_mut().filter(|d| d.1.elapsed() >= READS) else { return };
         *at = Instant::now();
-        if AWAY.get() { return desk.leave() }
+        if app.near_hidden { return desk.leave() }
         let l = app.near_computers().into_iter().map(|h| {
             let away = app.live.get(&h.id).is_some_and(|l| l.online == Online::Away);
             let (host, path) = (h.clone(), format!("{}:{}:{}:{:?}:{away}:{}", h.address, h.port, h.user, h.fingerprint, super::accounts::access(&h.id).is_some()));
@@ -56,10 +57,13 @@ thread_local! {
 pub fn back() {
     AWAY.set(false);
 }
-/// Une autre app passe devant, ou la télé s'éteint : ses ordinateurs ne la montrent plus.
-pub fn leave() {
+/// Une autre app passe devant, ou la télé s'éteint : ses ordinateurs ne la montrent plus, ce qui s'ouvrait s'annule et un
+/// écran en plus se retire. Tout de suite : la boucle peut s'arrêter là.
+pub fn leave(app: &mut App) -> Vec<Action> {
     AWAY.set(true);
+    let acts = app.near_hide(true);
     DESK.with_borrow_mut(|d| if let Some((desk, _)) = d { desk.leave() });
+    acts
 }
 
 /// Ce qui revient du cœur.

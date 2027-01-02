@@ -329,7 +329,10 @@ final class SessionMenuTests: XCTestCase {
         sleep(2)
         XCTAssertFalse(app.buttons["Reprendre"].isHittable, "la page couvre la session")
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Retirer' OR label BEGINSWITH 'Régler le HDR'")).firstMatch.exists)
-        press(.menu, 3)
+        press(.menu, 2)
+        sleep(2)
+        XCTAssertEqual(focused(app).label, "Tous les réglages", "le focus revient d'où l'on vient")
+        press(.menu, 2)
         sleep(1)
         XCTAssertEqual(app.state, .runningForeground)
     }

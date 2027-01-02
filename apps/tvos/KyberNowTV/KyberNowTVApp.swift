@@ -41,18 +41,17 @@ struct KyberNowTVApp: App {
 struct RootView: View {
     @EnvironmentObject private var app: AppModel
 
-    private var onConsole: Bool { if case .console = app.screen { true } else { false } }
     /// L'accueil ou la session : rien par-dessus eux.
-    private var staged: Bool { switch app.screen { case .home, .session, .accounts, .welcome: true; default: false } }
+    private var staged: Bool { switch app.screen { case .home, .session, .console, .accounts, .welcome: true; default: false } }
 
     var body: some View {
         ZStack {
             KN.color(0x05070A).ignoresSafeArea()
-            // L'accueil, la session et leur bloc. Une partie sur une console a encore les siens.
-            if !onConsole { TVStageView(app: app) }
+            // L'accueil, la session ou la partie, et leur bloc.
+            TVStageView(app: app)
             Group {
             switch app.screen {
-            case .home, .session, .accounts, .welcome: EmptyView()
+            case .home, .session, .console, .accounts, .welcome: EmptyView()
             case let .settings(id):
                 TVComputerSettings(hostID: id, auto: app.autoTest)
                     .transition(.opacity.combined(with: .scale(scale: 1.02)))
@@ -65,13 +64,8 @@ struct RootView: View {
             case .hdrCalibration:
                 HDRCalibrationView()
                     .transition(.opacity)
-            case .console:
-                if let session = app.consoleSession {
-                    ConsoleSessionView(session: session)
-                        .transition(.opacity)
-                }
             case let .consoleSettings(id):
-                ConsoleSettingsView(consoleID: id)
+                TVConsoleSettings(consoleID: id)
                     .transition(.opacity.combined(with: .scale(scale: 1.02)))
             }
             }

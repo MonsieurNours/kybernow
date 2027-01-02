@@ -236,17 +236,17 @@ fn la_telecommande() {
 #[test]
 fn une_demande_ne_s_accepte_pas_par_accident() {
     let mut t = Try::new(Place::Tv);
-    t.ui.asked(Ask { display: false, computer: "un".into(), from: "portable".into(), told: None });
+    t.ui.asked(Ask { id: String::new(), display: false, computer: "un".into(), from: "portable".into(), told: None });
     t.wait(100.0);
     t.key(Key::Enter);
     assert!(t.orders().is_empty());
     t.wait(700.0);
     t.key(Key::Enter);
-    assert_eq!(t.orders()[0], Order::Answer(crate::near::Reply::Once));
+    assert_eq!(t.orders()[0], Order::Answer(String::new(), crate::near::Reply::Once));
     let mut t = Try::new(Place::Desk);
-    t.ui.asked(Ask { display: false, computer: "un".into(), from: "portable".into(), told: None });
+    t.ui.asked(Ask { id: String::new(), display: false, computer: "un".into(), from: "portable".into(), told: None });
     t.wait(61_000.0);
-    assert_eq!(t.orders(), [Order::Answer(crate::near::Reply::No)]);
+    assert_eq!(t.orders(), [Order::Answer(String::new(), crate::near::Reply::No)]);
 }
 
 #[test]
@@ -899,7 +899,7 @@ fn une_surface_garde_toutes_les_touches() {
                 assert_eq!(t.focus(), from, "{place:?}");
                 t.orders();
                 match what {
-                    "demande" => t.ui.asked(Ask { display: false, computer: "un".into(), from: "portable".into(), told: None }),
+                    "demande" => t.ui.asked(Ask { id: String::new(), display: false, computer: "un".into(), from: "portable".into(), told: None }),
                     "avis" => { let mut w = t.ui.world.clone(); w.notice = Some(crate::vues::avis::Notice::Away { name: "PC du grenier".into() }); t.ui.set_world(w) }
                     _ => t.key(Key::Enter),
                 }
@@ -1121,6 +1121,15 @@ fn cet_appareil_devient_un_ecran() {
         t.ui.stage(Step::FirstImages);
         t.wait(400.0);
         t.ui.first_image();
+        // « Arrêter » prend le foyer à l'arrivée : un OK déjà parti ne l'arrête pas.
+        for _ in 0..400 { if t.ui.mode != Mode::Display { t.wait(10.0) } }
+        t.wait(100.0);
+        t.key(Key::Enter);
+        if t.there("[data-a=stop]") { t.click("[data-a=stop]") }
+        assert!(t.ui.mode == Mode::Display && !t.orders().contains(&Order::StopDisplay), "{place:?}");
+        t.wait(500.0);
+        t.key(Key::Enter);
+        assert_eq!(t.orders(), [Order::StopDisplay], "{place:?}");
         t.wait(3000.0);
         assert!(t.ui.mode == Mode::Display && t.ui.in_session() && !t.ui.holds_input() && t.there("[data-a=stop]"), "{place:?}");
         // Sans geste, l'image reste seule ; la première touche montre ; Retour cache, OK arrête.
@@ -1157,7 +1166,7 @@ fn cet_appareil_devient_un_ecran() {
 /// Une vraie demande dit sa place et qui la fait, et ne s'accepte pas par un appui déjà parti.
 #[test]
 fn une_vraie_demande_d_ecran() {
-    let ask = || Ask { display: true, computer: "un".into(), from: String::new(), told: Some((false, ["Atelier veut utiliser cet écran".into(), "à gauche des siens".into(), "Demande faite sur l’ordinateur.".into()], 42)) };
+    let ask = || Ask { id: "q".into(), display: true, computer: "un".into(), from: String::new(), told: Some((false, ["Atelier veut utiliser cet écran".into(), "à gauche des siens".into(), "Demande faite sur l’ordinateur.".into()], 42)) };
     let mut t = Try::new(Place::Desk);
     t.ui.asked(ask());
     t.wait(100.0);
@@ -1166,11 +1175,11 @@ fn une_vraie_demande_d_ecran() {
     assert!(t.orders().is_empty());
     t.wait(700.0);
     t.click("[data-a=demUne]");
-    assert_eq!(t.orders(), [Order::Answer(crate::near::Reply::Once)]);
+    assert_eq!(t.orders(), [Order::Answer("q".into(), crate::near::Reply::Once)]);
     assert!(t.ui.mode == Mode::Connecting && t.ui.display_of() == Some(&("un".into(), false)));
     let mut t = Try::new(Place::Desk);
     t.ui.asked(ask());
     t.wait(700.0);
     t.click("[data-a=demJamais]");
-    assert_eq!(t.orders(), [Order::Answer(crate::near::Reply::Never)]);
+    assert_eq!(t.orders(), [Order::Answer("q".into(), crate::near::Reply::Never)]);
 }

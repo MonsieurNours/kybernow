@@ -3,6 +3,7 @@
 //! arrivent dans ses mots (`near::News`), et ce qu'il faut lui demander part en [`Ask`] (`near_core`).
 
 use std::collections::{BTreeMap, HashSet};
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -25,6 +26,13 @@ pub fn word(key: &str, values: &[(&str, &str)]) -> String {
 }
 
 impl Request {
+    /// « Toujours accepter » vaut pour cet ordinateur et pour celui qui demande : les deux se disent.
+    pub fn kept(&self) -> String {
+        let Some(who) = self.from.as_ref().map(Who::label).filter(|w| !w.is_empty()) else { return crate::textes::owned("link.titles.request.acquis", &self.computer_name) };
+        let t = tr("Les prochaines demandes de {a} pour {n} seront acceptées", "Future requests from {a} for {n} will be accepted");
+        let t = if !crate::i18n::english() && crate::textes::elides(&who) { t.replace("de {a}", "d’{a}") } else { t.to_string() };
+        crate::textes::fill(&t, &[("a", &who), ("n", &self.computer_name)])
+    }
     /// Ses mots : la question, ce que cela fait, qui le demande.
     pub fn words(&self) -> [String; 3] {
         let who = self.from.as_ref().map(Who::label).unwrap_or_default();
@@ -151,13 +159,13 @@ pub enum Ask {
 /// Ce que l'on attendait de cet appel.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Then {
-    /// Une réponse à une demande ; `yes` : elle peut rendre un jeton.
-    Answered { yes: bool },
-    /// Cet appareil se propose.
-    Offered { right: bool },
+    /// Une réponse à une demande ; `yes` : elle peut rendre un jeton ; `kept` : ce qu'un accord gardé fera dire.
+    Answered { yes: bool, turn: u32, kept: Option<String> },
+    /// Cet appareil se propose. `turn` : la préparation qui l'attend ([`Center::turn`]).
+    Offered { right: bool, turn: u32 },
     /// Un autre appareil a été demandé.
     Asked,
-    Opened { right: bool },
+    Opened { right: bool, turn: u32 },
     Agreements,
     Nothing,
 }
@@ -172,6 +180,8 @@ pub enum Do {
     Open { computer: String, right: bool, opened: Value },
     /// L'ouverture a commencé sans geste d'ici (accord gardé).
     Begin { computer: String, right: bool },
+    /// Un mot bref : l'ordinateur a gardé l'accord.
+    Say(String),
     /// Rien ne s'est ouvert, et pourquoi.
     Problem(String),
     /// Une session commence là-bas : le dire, puis se refermer.
@@ -202,15 +212,31 @@ pub struct Center {
     pub left: bool,
     pub agreements: BTreeMap<String, Vec<Agreement>>,
     given: Vec<(Given, Value)>,
+    /// Retirés ici pendant que l'ordinateur était éteint : à lui dire quand il revient.
+    dropped: Vec<Given>,
+    /// Ceux à qui on l'a déjà dit, tant qu'ils sont là.
+    settled: HashSet<String>,
+    /// On ne sait pas si cet appareil est verrouillé : un accord gardé ne suffit plus, la question se montre.
+    pub asks: bool,
     receiving: BTreeMap<String, Vec<String>>,
     /// Chaque demande a sa réponse une fois, même si l'ordinateur la redit.
     answered: HashSet<String>,
     warned: HashSet<String>,
     /// Les fins déjà dites.
     told: HashSet<String>,
-    /// La proposition en cours a été annulée : ce qui arrive se referme.
-    dropped: bool,
+    /// Chaque préparation a son numéro : la réponse d'une autre, annulée ou remplacée, n'ouvre rien et se referme.
+    turn: u32,
+    since: Option<Instant>,
+    /// Le nom de l'ordinateur attendu, même quand on ne le suit plus.
+    waits: String,
+    /// Les demandes d'avant cette préparation.
+    old: HashSet<String>,
+    /// Les ordinateurs qui se taisent, depuis quand, et leur nom.
+    silent: BTreeMap<String, (Instant, String)>,
 }
+
+/// On n'attend pas plus longtemps un ordinateur qui ne répond plus.
+const PATIENCE: Duration = Duration::from_secs(60);
 
 const MAX_GIVEN: usize = 64;
 
@@ -218,16 +244,34 @@ impl Center {
     /// Les accords gardés par l'app.
     pub fn with_given(kept: &Value) -> Center {
         let given = kept["given"].as_array().into_iter().flatten().filter_map(|c| Some(((c["computer"].as_str()?.into(), text(&c["from"], "id").into(), text(c, "use").into()), c.clone()))).collect();
-        Center { given, ..Center::default() }
+        let dropped = kept["dropped"].as_array().into_iter().flatten().filter_map(|d| serde_json::from_value(d.clone()).ok()).collect();
+        Center { given, dropped, ..Center::default() }
     }
     pub fn given(&self) -> Value {
-        json!({ "given": self.given.iter().map(|g| &g.1).collect::<Vec<_>>() })
+        json!({ "given": self.given.iter().map(|g| &g.1).collect::<Vec<_>>(), "dropped": self.dropped })
+    }
+    /// Les ordinateurs de l'app, par leur empreinte : ceux que l'on a retirés perdent leurs accords.
+    pub fn known(&mut self, prints: &HashSet<&str>) -> Vec<Do> {
+        let before = self.given.len() + self.dropped.len();
+        self.given.retain(|g| prints.contains(g.0.0.as_str()));
+        self.dropped.retain(|d| prints.contains(d.0.as_str()));
+        if self.given.len() + self.dropped.len() == before { Vec::new() } else { vec![Do::Keep] }
+    }
+    /// Un ordinateur revenu : lui dire les accords retirés pendant qu'il était éteint.
+    pub fn owed(&mut self) -> Vec<Do> {
+        self.settled.retain(|id| self.computers.contains_key(id));
+        let l: Vec<String> = self.computers.iter().filter(|c| !self.settled.contains(c.0) && self.dropped.iter().any(|d| d.0 == c.1.1)).map(|c| c.0.clone()).collect();
+        l.into_iter().map(|id| {
+            self.settled.insert(id.clone());
+            self.call(&id, json!({ "call": "agreements" }), Then::Agreements)
+        }).collect()
     }
 
     /// Les ordinateurs à suivre : identifiant, nom, empreinte.
     pub fn follow(&mut self, l: impl IntoIterator<Item = (String, String, String)>) {
-        self.computers = l.into_iter().map(|(id, n, f)| (id, (n, f))).collect();
+        let before = std::mem::replace(&mut self.computers, l.into_iter().map(|(id, n, f)| (id, (n, f))).collect());
         let keep = &self.computers;
+        for (id, c) in before.into_iter().filter(|c| !keep.contains_key(&c.0)) { self.silent.entry(id).or_insert((Instant::now(), c.0)); }
         self.devices.retain(|k, _| keep.contains_key(k));
         self.agreements.retain(|k, _| keep.contains_key(k));
         if self.request.as_ref().is_some_and(|r| !keep.contains_key(&r.computer)) { self.request = None }
@@ -245,9 +289,11 @@ impl Center {
         let Some((name, print)) = self.computers.get(id).cloned() else { return out };
         let Some(news) = news else {
             self.devices.remove(id);
+            self.silent.entry(id.into()).or_insert((Instant::now(), name));
             if self.request.as_ref().is_some_and(|r| r.computer == id) { self.request = None }
             return out;
         };
+        self.silent.remove(id);
         let strings = |k: &str| -> Vec<String> { news[k].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(String::from)).collect() };
         if let Some(l) = news["devices"].as_array() {
             self.devices.insert(id.into(), l.iter().filter(|d| d["can"].as_array().is_some_and(|c| c.iter().any(|w| w == "screen"))).filter_map(|d| {
@@ -277,7 +323,7 @@ impl Center {
         // Ce que l'app ne sait pas encore faire ne se montre pas : la demande s'éteint seule.
         if !key.is_empty() && text(ask, "what") == "screen" && !self.answered.contains(&key) {
             let r = Request { id: key.clone(), computer: id.into(), computer_name: name, from: Who::of(&ask["from"]), right: text(ask, "place") != "left", adds: ask["adds"].as_bool().unwrap_or(false), seconds: ask["expires_in"].as_u64().unwrap_or(60).clamp(1, 60) as u32 };
-            let covered = ask["known"].as_bool().unwrap_or(false) && !print.is_empty() && self.given.iter().any(|g| g.0 == self.paper(&print, &r));
+            let covered = !self.asks && ask["known"].as_bool().unwrap_or(false) && !print.is_empty() && self.given.iter().any(|g| g.0 == self.paper(&print, &r));
             if covered {
                 self.answered.insert(key);
                 if !r.adds { out.push(Do::Begin { computer: id.into(), right: r.right }); self.start(id); self.begin = Some((id.into(), r.right)) }
@@ -292,11 +338,41 @@ impl Center {
     }
 
     fn start(&mut self, id: &str) {
-        (self.opening, self.begin, self.dropped) = (Some(id.into()), None, false);
+        (self.opening, self.begin, self.since) = (Some(id.into()), None, Some(Instant::now()));
+        self.turn += 1;
+        self.waits = self.name(id);
+        self.old = self.asked.get(id).into_iter().flatten().map(|m| m.id.clone()).collect();
     }
     /// La session de l'écran a pris la suite.
     pub fn opened(&mut self) {
-        (self.opening, self.begin) = (None, None);
+        (self.opening, self.begin, self.since) = (None, None, None);
+    }
+    /// Le numéro de la préparation en cours.
+    pub fn turn(&self) -> u32 {
+        self.turn
+    }
+    /// Cette réponse est celle de la préparation en cours.
+    fn awaits(&self, computer: &str, turn: u32) -> bool {
+        self.turn == turn && self.opening.as_deref() == Some(computer)
+    }
+
+    /// Avec le temps : un ordinateur disparu pendant l'attente ne la retient pas au-delà de [`PATIENCE`].
+    pub fn tick(&mut self, now: Instant) -> Vec<Do> {
+        let past = |t: Instant| now.saturating_duration_since(t) >= PATIENCE;
+        let gone = |n: &str| Do::Problem(crate::textes::fill(tr("{n} ne répond plus.", "{n} isn't responding anymore."), &[("n", n)]));
+        let mut out = Vec::new();
+        if let Some(c) = self.opening.clone() && self.silent.contains_key(&c) && self.since.is_some_and(past) {
+            self.turn += 1;
+            self.opened();
+            out.push(gone(&self.waits));
+        }
+        let lost: Vec<(String, String)> = self.silent.iter().filter(|s| past(s.1.0)).map(|s| (s.0.clone(), s.1.1.clone())).collect();
+        for (c, name) in lost {
+            self.silent.remove(&c);
+            if self.current(&c).is_some_and(|m| m.state == "waiting") { out.push(gone(&name)) }
+            self.asked.remove(&c);
+        }
+        out
     }
     fn paper(&self, print: &str, r: &Request) -> Given {
         (print.into(), r.from.as_ref().map_or(String::new(), |f| f.id.clone()), if r.adds { "adds" } else { "display" }.into())
@@ -306,31 +382,34 @@ impl Center {
     }
     fn reply(&self, r: &Request, a: Reply) -> Do {
         let word = match a { Reply::Once => "once", Reply::Always => "always", Reply::No => "no", Reply::Never => "never" };
-        self.call(&r.computer, json!({ "call": "answer", "ask": r.id, "reply": word }), Then::Answered { yes: !r.adds && matches!(a, Reply::Once | Reply::Always) })
+        self.call(&r.computer, json!({ "call": "answer", "ask": r.id, "reply": word }), Then::Answered { yes: !r.adds && matches!(a, Reply::Once | Reply::Always), turn: self.turn, kept: None })
     }
 
-    /// La personne répond à la demande montrée.
-    pub fn answer(&mut self, a: Reply) -> Vec<Do> {
-        let Some(r) = self.request.take() else { return Vec::new() };
+    /// La personne répond à la demande `id`, celle qu'elle a lue : une autre arrivée à cet instant reste à montrer.
+    pub fn answer(&mut self, id: &str, a: Reply) -> Vec<Do> {
+        let Some(r) = self.request.take_if(|r| r.id == id) else { return Vec::new() };
         self.answered.insert(r.id.clone());
         let mut out = Vec::new();
         if a == Reply::Always && let Some((name, print)) = self.computers.get(&r.computer).filter(|c| !c.1.is_empty()).cloned() {
             let p = self.paper(&print, &r);
             self.given.retain(|g| g.0 != p);
+            self.dropped.retain(|d| *d != p);
             if self.given.len() >= MAX_GIVEN { self.given.remove(0); }
             let from = r.from.as_ref().map_or(Value::Null, |f| json!({ "id": f.id, "name": f.name }));
             self.given.push((p.clone(), json!({ "computer": print, "computer_name": name, "from": from, "use": p.2 })));
             out.push(Do::Keep);
         }
         if !r.adds && matches!(a, Reply::Once | Reply::Always) { self.start(&r.computer) }
-        out.push(self.reply(&r, a));
+        let mut d = self.reply(&r, a);
+        if let Do::Ask(Ask::Call { then: Then::Answered { kept, .. }, .. }) = &mut d && a == Reply::Always { *kept = Some(r.kept()) }
+        out.push(d);
         out
     }
 
     /// « Utiliser cet appareil comme écran ».
     pub fn offer(&mut self, computer: &str, right: bool) -> Vec<Do> {
         self.start(computer);
-        vec![self.call(computer, json!({ "call": "ask", "what": "screen", "place": side(right) }), Then::Offered { right })]
+        vec![self.call(computer, json!({ "call": "ask", "what": "screen", "place": side(right) }), Then::Offered { right, turn: self.turn })]
     }
     /// « Ajouter un écran », depuis une session.
     pub fn ask(&mut self, computer: &str, device: &str, right: bool) -> Vec<Do> {
@@ -348,9 +427,10 @@ impl Center {
     /// La personne n'attend plus l'ouverture.
     pub fn drop_opening(&mut self) -> Vec<Do> {
         let Some(c) = self.opening.take() else { return Vec::new() };
-        (self.begin, self.dropped) = (None, true);
+        (self.begin, self.since) = (None, None);
+        self.turn += 1;
         // Déjà connue de l'ordinateur, la demande s'y arrête ; sinon, à sa réponse.
-        let id = self.asked.get(&c).and_then(|l| l.iter().rev().find(|m| m.to.is_empty() && m.state != "ended")).map(|m| m.id.clone());
+        let id = self.asked.get(&c).and_then(|l| l.iter().rev().find(|m| m.to.is_empty() && m.state != "ended" && !self.old.contains(&m.id))).map(|m| m.id.clone());
         id.map(|id| self.call(&c, json!({ "call": "stop", "ask": id }), Then::Nothing)).into_iter().collect()
     }
 
@@ -358,26 +438,29 @@ impl Center {
     pub fn answered(&mut self, computer: &str, then: Then, reply: &Value) -> Vec<Do> {
         let value = &reply["value"];
         if reply["code"] != 0 {
-            let waited = matches!(then, Then::Answered { yes: true } | Then::Offered { .. } | Then::Opened { .. });
-            if waited { self.opened() }
-            let silent = self.dropped && waited || matches!(then, Then::Nothing | Then::Agreements | Then::Answered { yes: false });
+            let turn = match then { Then::Answered { yes: true, turn, .. } | Then::Offered { turn, .. } | Then::Opened { turn, .. } => Some(turn), _ => None };
+            let lost = turn.is_some_and(|t| !self.awaits(computer, t));
+            if turn.is_some() && !lost { self.opened() }
+            let silent = lost || matches!(then, Then::Nothing | Then::Agreements | Then::Answered { yes: false, .. });
             if silent { return Vec::new() }
             let said = if text(reply, "kind") == "locked" { word("locked", &[("computer", &self.name(computer))]) } else { text(reply, "error").to_string() };
             return vec![Do::Problem(said)];
         }
         match then {
-            Then::Answered { yes: true } | Then::Offered { .. } => {
+            Then::Answered { yes: true, turn, .. } | Then::Offered { turn, .. } => {
                 let m = Mine::of(value).unwrap_or_default();
-                let right = match then { Then::Offered { right } => right, _ => m.right };
-                if self.dropped { return if m.id.is_empty() { Vec::new() } else { vec![self.call(computer, json!({ "call": "stop", "ask": m.id }), Then::Nothing)] } }
-                if !m.ticket.is_empty() { return vec![self.open(computer, &m, right)] }
+                let (right, kept) = match then { Then::Offered { right, .. } => (right, None), Then::Answered { kept, .. } => (m.right, kept), _ => (m.right, None) };
+                let mut out: Vec<Do> = kept.map(Do::Say).into_iter().collect();
+                if !self.awaits(computer, turn) { return if m.id.is_empty() { Vec::new() } else { vec![self.call(computer, json!({ "call": "stop", "ask": m.id }), Then::Nothing)] } }
+                if !m.ticket.is_empty() { out.push(self.open(computer, &m, right)); return out }
                 // Quelqu'un d'autre est en session : il répond d'abord, et le jeton arrive avec les nouvelles.
-                if m.state == "waiting" { return Vec::new() }
+                if m.state == "waiting" { return out }
                 self.opened();
-                m.ending().map(Do::Problem).into_iter().collect()
+                out.extend(m.ending().map(Do::Problem));
+                out
             }
-            Then::Opened { right } => {
-                if self.dropped { return vec![self.call(computer, json!({ "call": "stop", "ask": text(value, "near") }), Then::Nothing)] }
+            Then::Opened { right, turn } => {
+                if !self.awaits(computer, turn) { return vec![self.call(computer, json!({ "call": "stop", "ask": text(value, "near") }), Then::Nothing)] }
                 vec![Do::Open { computer: computer.into(), right, opened: value.clone() }]
             }
             Then::Asked => {
@@ -389,21 +472,29 @@ impl Center {
             }
             Then::Agreements => {
                 let name = self.name(computer);
-                let l = value.as_array().into_iter().flatten().filter(|a| a["given"].as_bool().unwrap_or(false) && matches!(text(a, "use"), "display" | "adds")).map(|a| Agreement { id: text(a, "id").into(), computer: computer.into(), computer_name: name.clone(), from: Who::of(&a["other"]), usage: text(a, "use").into(), never: a["never"].as_bool().unwrap_or(false) }).collect();
+                let l: Vec<Agreement> = value.as_array().into_iter().flatten().filter(|a| a["given"].as_bool().unwrap_or(false) && matches!(text(a, "use"), "display" | "adds")).map(|a| Agreement { id: text(a, "id").into(), computer: computer.into(), computer_name: name.clone(), from: Who::of(&a["other"]), usage: text(a, "use").into(), never: a["never"].as_bool().unwrap_or(false) }).collect();
+                let print = self.computers.get(computer).map(|c| c.1.clone()).unwrap_or_default();
+                let (owed, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.dropped).into_iter().partition(|d| d.0 == print);
+                self.dropped = rest;
+                let (gone, l): (Vec<Agreement>, Vec<Agreement>) = l.into_iter().partition(|a| !a.never && owed.contains(&a.paper(&print)));
                 self.agreements.insert(computer.into(), l);
-                Vec::new()
+                if owed.is_empty() { return Vec::new() }
+                let mut out: Vec<Do> = gone.iter().map(|a| self.call(computer, json!({ "call": "drop", "agreement": a.id }), Then::Nothing)).collect();
+                out.push(Do::Keep);
+                out
             }
-            Then::Answered { yes: false } | Then::Nothing => Vec::new(),
+            Then::Answered { kept, .. } => kept.map(Do::Say).into_iter().collect(),
+            Then::Nothing => Vec::new(),
         }
     }
     fn open(&mut self, computer: &str, m: &Mine, right: bool) -> Do {
         self.answered.insert(format!("jeton:{}", m.id));
-        self.call(computer, json!({ "call": "open", "ticket": m.ticket }), Then::Opened { right })
+        self.call(computer, json!({ "call": "open", "ticket": m.ticket }), Then::Opened { right, turn: self.turn })
     }
     /// L'appareil en session a accepté : le jeton est dans les nouvelles.
     pub fn granted(&mut self) -> Vec<Do> {
         let Some(c) = self.opening.clone() else { return Vec::new() };
-        let Some(m) = self.asked.get(&c).and_then(|l| l.iter().rev().find(|m| m.to.is_empty())).cloned() else { return Vec::new() };
+        let Some(m) = self.asked.get(&c).and_then(|l| l.iter().rev().find(|m| m.to.is_empty() && !self.old.contains(&m.id))).cloned() else { return Vec::new() };
         if m.state == "ended" {
             if !self.told.insert(m.id.clone()) { return Vec::new() }
             self.opened();
@@ -417,36 +508,61 @@ impl Center {
     pub fn read_agreements(&self) -> Vec<Do> {
         self.computers.keys().map(|c| self.call(c, json!({ "call": "agreements" }), Then::Agreements)).collect()
     }
-    /// « Retirer » un accord, chez la Station et ici.
+    /// « Retirer » un accord, chez la Station et ici. Éteinte, elle l'apprend à son retour.
     pub fn revoke(&mut self, id: &str) -> Vec<Do> {
+        if let Some(i) = self.given.iter().position(|g| here(&g.0) == id) {
+            self.dropped.push(self.given.remove(i).0);
+            self.settled.clear();
+            return vec![Do::Keep];
+        }
         let Some(a) = self.agreements.values().flatten().find(|a| a.id == id).cloned() else { return Vec::new() };
         if let Some(l) = self.agreements.get_mut(&a.computer) { l.retain(|x| x.id != id) }
         let print = self.computers.get(&a.computer).map(|c| c.1.clone()).unwrap_or_default();
-        let from = a.from.as_ref().map_or("", |f| &f.id);
-        self.given.retain(|g| !(g.0.0 == print && g.0.1 == from && g.0.2 == a.usage));
+        let p = a.paper(&print);
+        self.given.retain(|g| g.0 != p);
         vec![Do::Keep, self.call(&a.computer, json!({ "call": "drop", "agreement": a.id }), Then::Nothing)]
     }
     /// Les lignes des réglages : identifiant, nom, détail.
     pub fn accepted(&self) -> Vec<(String, String, String)> {
-        self.agreements.values().flatten().map(|a| {
+        let mut l: Vec<(String, String, String)> = self.agreements.values().flatten().map(|a| {
             let detail = if a.never { word("accepted_never", &[("computer", &a.computer_name)]) } else if a.from.is_none() { word("accepted_here", &[]) } else { word("accepted_from", &[("computer", &a.computer_name)]) };
             (a.id.clone(), a.from.as_ref().map_or_else(|| a.computer_name.clone(), Who::label), detail)
-        }).collect()
+        }).collect();
+        // Ceux d'un ordinateur éteint, ou qui n'a pas encore répondu : ce que l'app en garde.
+        for (g, v) in &self.given {
+            if self.computers.iter().any(|c| c.1.1 == g.0 && self.agreements.contains_key(c.0)) { continue }
+            let (computer, who) = (text(v, "computer_name"), text(&v["from"], "name"));
+            l.push((here(g), if who.is_empty() { computer } else { who }.to_string(), if who.is_empty() { word("accepted_here", &[]) } else { word("accepted_from", &[("computer", computer)]) }));
+        }
+        l
+    }
+}
+
+/// Le nom d'un accord que seule l'app garde encore.
+fn here(g: &Given) -> String {
+    format!("ici:{}:{}:{}", g.0, g.1, g.2)
+}
+
+impl Agreement {
+    fn paper(&self, print: &str) -> Given {
+        (print.into(), self.from.as_ref().map_or(String::new(), |f| f.id.clone()), self.usage.clone())
     }
 }
 
 /// « Appareils acceptés », une ligne chacun, dans les réglages de l'app. Aucun : rien ne se montre.
 pub fn rows(c: &Center) -> Vec<crate::vues::reglages::Row> {
-    c.accepted().into_iter().enumerate().map(|(i, (_, name, detail))| crate::vues::reglages::Row::action(line(i)).values(vec![word("accepted_drop", &[])]).named(name, detail)).collect()
+    c.accepted().into_iter().map(|(id, name, detail)| crate::vues::reglages::Row::action(line(&id)).values(vec![word("accepted_drop", &[])]).named(name, detail)).collect()
 }
-fn line(i: usize) -> &'static str {
-    const KEYS: [&str; 16] = ["accord:0", "accord:1", "accord:2", "accord:3", "accord:4", "accord:5", "accord:6", "accord:7", "accord:8", "accord:9", "accord:10", "accord:11", "accord:12", "accord:13", "accord:14", "accord:15"];
-    KEYS[i.min(KEYS.len() - 1)]
+/// La clé de la ligne porte l'accord lui-même : une liste qui change entre-temps n'en retire pas un autre. Chaque clé ne se
+/// garde qu'une fois.
+fn line(id: &str) -> &'static str {
+    static KEYS: std::sync::Mutex<BTreeMap<String, &'static str>> = std::sync::Mutex::new(BTreeMap::new());
+    KEYS.lock().unwrap_or_else(|e| e.into_inner()).entry(id.into()).or_insert_with(|| Box::leak(format!("accord:{id}").into_boxed_str()))
 }
 /// L'accord de cette ligne.
 pub fn of_row(c: &Center, key: &str) -> Option<String> {
-    let i: usize = key.strip_prefix("accord:")?.parse().ok()?;
-    c.accepted().into_iter().nth(i).map(|a| a.0)
+    let id = key.strip_prefix("accord:")?;
+    c.accepted().into_iter().find(|a| a.0 == id).map(|a| a.0)
 }
 
 /// Ce que le panneau de l'ordinateur montre : ses écrans, l'appareil ajouté ou demandé, ceux que l'on peut choisir.
@@ -504,12 +620,12 @@ mod tests {
         assert!(c.heard("a", Some(&ask(false, "left"))).is_empty(), "redite, elle ne frappe plus");
         let r = c.request.clone().unwrap();
         assert_eq!((r.right, r.seconds, r.from.unwrap().label()), (false, 42, "iPad (Max, KQ7M-4XPA)".into()));
-        let out = c.answer(Reply::Once);
+        let out = c.answer("q1", Reply::Once);
         assert_eq!((called(&out[0]).0["reply"].as_str(), out.len(), c.opening.as_deref()), (Some("once"), 1, Some("a")));
         // Le jeton est échangé une fois, puis l'écran s'ouvre du côté demandé.
-        let out = c.answered("a", Then::Answered { yes: true }, &json!({ "code": 0, "value": { "id": "q1", "what": "screen", "place": "left", "state": "accepted", "ticket": "t" } }));
-        assert_eq!(called(&out[0]), (&json!({ "call": "open", "ticket": "t" }), &Then::Opened { right: false }));
-        let out = c.answered("a", Then::Opened { right: false }, &json!({ "code": 0, "value": { "near": "n" } }));
+        let out = c.answered("a", Then::Answered { yes: true, turn: c.turn, kept: None }, &json!({ "code": 0, "value": { "id": "q1", "what": "screen", "place": "left", "state": "accepted", "ticket": "t" } }));
+        assert_eq!(called(&out[0]), (&json!({ "call": "open", "ticket": "t" }), &Then::Opened { right: false, turn: c.turn }));
+        let out = c.answered("a", Then::Opened { right: false, turn: c.turn }, &json!({ "code": 0, "value": { "near": "n" } }));
         assert!(matches!(&out[0], Do::Open { right: false, .. }) && c.opening.is_some());
         c.opened();
         assert!(c.opening.is_none());
@@ -520,7 +636,7 @@ mod tests {
     fn un_accord_garde_ne_sert_que_si_la_station_le_garde_aussi() {
         let mut c = center();
         c.heard("a", Some(&ask(false, "right")));
-        assert_eq!(c.answer(Reply::Always)[0], Do::Keep);
+        assert_eq!(c.answer("q1", Reply::Always)[0], Do::Keep);
         let mut again = Center::with_given(&c.given());
         again.follow([("a".into(), "Atelier".into(), "sha".into())]);
         assert_eq!(again.heard("a", Some(&ask(false, "right"))), [Do::Knock], "la Station ne l'a plus");
@@ -537,26 +653,141 @@ mod tests {
     #[test]
     fn annuler_pendant_l_ouverture_n_ouvre_rien() {
         let mut c = center();
-        assert_eq!(called(&c.offer("a", true)[0]).0, &json!({ "call": "ask", "what": "screen", "place": "right" }));
+        let out = c.offer("a", true);
+        let (ask, then) = (called(&out[0]).0.clone(), called(&out[0]).1.clone());
+        assert_eq!(ask, json!({ "call": "ask", "what": "screen", "place": "right" }));
         assert!(c.drop_opening().is_empty());
-        let out = c.answered("a", Then::Offered { right: true }, &json!({ "code": 0, "value": { "id": "q", "what": "screen", "state": "accepted", "ticket": "t" } }));
-        assert_eq!(called(&out[0]).0, &json!({ "call": "stop", "ask": "q" }));
+        let yes = json!({ "code": 0, "value": { "id": "q", "what": "screen", "state": "accepted", "ticket": "t" } });
+        assert_eq!(called(&c.answered("a", then, &yes)[0]).0, &json!({ "call": "stop", "ask": "q" }));
         // Trop tard pour la demande : l'écran tout juste fait se retire.
         c.offer("a", true);
+        let then = Then::Opened { right: true, turn: c.turn };
         c.drop_opening();
-        let out = c.answered("a", Then::Opened { right: true }, &json!({ "code": 0, "value": { "near": "n" } }));
-        assert_eq!(called(&out[0]).0, &json!({ "call": "stop", "ask": "n" }));
+        assert_eq!(called(&c.answered("a", then, &json!({ "code": 0, "value": { "near": "n" } }))[0]).0, &json!({ "call": "stop", "ask": "n" }));
+    }
+
+    /// Abandonné pour un autre : sa réponse, bonne ou mauvaise, ne change rien à celui que l'on attend.
+    #[test]
+    fn la_reponse_tardive_d_un_ordinateur_abandonne() {
+        let mut c = center();
+        c.follow([("a".into(), "Atelier".into(), "sha".into()), ("b".into(), "Bureau".into(), "autre".into())]);
+        let first = called(&c.offer("a", true)[0]).1.clone();
+        c.drop_opening();
+        let second = called(&c.offer("b", false)[0]).1.clone();
+        let yes = json!({ "code": 0, "value": { "id": "q", "what": "screen", "state": "accepted", "ticket": "t" } });
+        assert_eq!(called(&c.answered("a", first.clone(), &yes)[0]).0, &json!({ "call": "stop", "ask": "q" }));
+        assert!(c.answered("a", first, &json!({ "code": 1, "error": "x" })).is_empty() && c.opening.as_deref() == Some("b"));
+        assert_eq!(called(&c.answered("b", second, &yes)[0]).0["call"], "open");
+    }
+
+    /// L'ordinateur disparaît pendant l'attente : soixante secondes, pas plus.
+    #[test]
+    fn un_ordinateur_disparu_ne_retient_pas() {
+        for unfollowed in [false, true] {
+            let mut c = center();
+            c.offer("a", true);
+            let at = |s: u64| Instant::now() + Duration::from_secs(s);
+            assert!(c.tick(at(70)).is_empty(), "il parle encore : c'est lui qui dit la fin");
+            if unfollowed { c.follow([]) } else { c.heard("a", None); }
+            assert!(c.tick(at(50)).is_empty() && c.opening.is_some());
+            assert!(matches!(&c.tick(at(61))[0], Do::Problem(t) if t.contains("Atelier")) && c.opening.is_none());
+            assert!(c.tick(at(200)).is_empty());
+        }
+        // Un appareil demandé pendant une session : pareil.
+        let mut c = center();
+        c.answered("a", Then::Asked, &json!({ "code": 0, "value": { "id": "q", "what": "screen", "to": "k", "to_name": "iPad", "state": "waiting" } }));
+        c.heard("a", None);
+        assert!(matches!(&c.tick(Instant::now() + Duration::from_secs(61))[0], Do::Problem(_)) && c.current("a").is_none());
+    }
+
+    /// La réponse vaut pour la demande lue : une autre, arrivée à cet instant, attend la sienne.
+    #[test]
+    fn la_reponse_ne_vaut_que_pour_sa_demande() {
+        let mut c = center();
+        c.heard("a", Some(&ask(false, "left")));
+        let mut other = ask(false, "left");
+        other["ask"]["id"] = json!("q2");
+        c.heard("a", Some(&other));
+        assert!(c.answer("q1", Reply::Always).is_empty() && c.opening.is_none() && c.request.as_ref().unwrap().id == "q2");
+        assert!(!c.answer("q2", Reply::Once).is_empty());
+    }
+
+    /// Sans savoir si l'appareil est verrouillé, un accord gardé ne répond pas à la place de la personne.
+    #[test]
+    fn dans_le_doute_la_question_se_montre() {
+        let mut c = center();
+        c.heard("a", Some(&ask(false, "right")));
+        c.answer("q1", Reply::Always);
+        let mut again = Center::with_given(&c.given());
+        again.follow([("a".into(), "Atelier".into(), "sha".into())]);
+        again.asks = true;
+        assert!(again.heard("a", Some(&ask(true, "right"))) == [Do::Knock] && again.opening.is_none());
+    }
+
+    /// Éteint, ses accords se voient et se retirent ; il l'apprend à son retour. Retiré de l'app, il n'en reste rien.
+    #[test]
+    fn les_accords_d_un_ordinateur_eteint_ou_retire() {
+        let mut c = center();
+        c.heard("a", Some(&ask(false, "right")));
+        c.answer("q1", Reply::Always);
+        let kept = c.given();
+        c.follow([]);
+        let l = c.accepted();
+        assert!(l.len() == 1 && l[0].1 == "iPad" && l[0].2.contains("Atelier"), "{l:?}");
+        assert_eq!(c.revoke(&l[0].0), [Do::Keep]);
+        assert!(c.accepted().is_empty() && c.owed().is_empty());
+        let mut c = Center::with_given(&c.given());
+        c.follow([("a".into(), "Atelier".into(), "sha".into())]);
+        assert_eq!((called(&c.owed()[0]).0, c.owed().len()), (&json!({ "call": "agreements" }), 0));
+        let listed = json!({ "code": 0, "value": [{ "id": "g", "use": "display", "given": true, "other": { "id": "k", "name": "iPad" } }] });
+        let out = c.answered("a", Then::Agreements, &listed);
+        assert!(called(&out[0]).0 == &json!({ "call": "drop", "agreement": "g" }) && out[1] == Do::Keep && c.accepted().is_empty());
+        assert!(c.given()["dropped"].as_array().unwrap().is_empty());
+        // Retiré de l'app.
+        let mut c = Center::with_given(&kept);
+        assert!(c.known(&HashSet::from(["sha"])).is_empty());
+        assert!(c.known(&HashSet::new()) == [Do::Keep] && c.accepted().is_empty());
+    }
+
+    /// « Les prochaines demandes… » : une fois la réponse arrivée, avec les deux noms.
+    #[test]
+    fn un_accord_se_dit_une_fois_garde() {
+        for (who, said) in [(true, "d’iPad (Max, KQ7M-4XPA) pour Atelier"), (false, "d’Atelier seront")] {
+            for ok in [true, false] {
+                let mut c = center();
+                let mut a = ask(false, "right");
+                if !who { a["ask"]["from"] = Value::Null }
+                c.heard("a", Some(&a));
+                let out = c.answer("q1", Reply::Always);
+                assert!(!out.iter().any(|d| matches!(d, Do::Say(_))));
+                let then = called(out.last().unwrap()).1.clone();
+                let reply = if ok { json!({ "code": 0, "value": { "id": "q1", "what": "screen", "state": "accepted", "ticket": "t" } }) } else { json!({ "code": 1, "error": "x" }) };
+                let out = c.answered("a", then, &reply);
+                assert_eq!(out.iter().any(|d| matches!(d, Do::Say(t) if t.contains(said))), ok, "{out:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn chaque_accord_a_sa_ligne() {
+        let mut c = center();
+        let l: Vec<Value> = (0..40).map(|i| json!({ "id": format!("g{i}"), "use": "display", "given": true, "other": { "id": format!("k{i}"), "name": format!("Appareil {i}") } })).collect();
+        c.answered("a", Then::Agreements, &json!({ "code": 0, "value": l }));
+        let keys: HashSet<&str> = rows(&c).iter().map(|r| r.key).collect();
+        assert!(keys.len() == 40 && of_row(&c, "accord:g31").as_deref() == Some("g31"));
+        c.revoke("g3");
+        assert!(of_row(&c, "accord:g3").is_none() && of_row(&c, "accord:g31").as_deref() == Some("g31"));
     }
 
     #[test]
     fn quelqu_un_d_autre_en_session_repond_d_abord() {
         let mut c = center();
         c.offer("a", false);
-        assert!(c.answered("a", Then::Offered { right: false }, &json!({ "code": 0, "value": { "id": "q", "what": "screen", "state": "waiting" } })).is_empty());
+        assert!(c.answered("a", Then::Offered { right: false, turn: c.turn }, &json!({ "code": 0, "value": { "id": "q", "what": "screen", "state": "waiting" } })).is_empty());
         assert!(c.opening.is_some() && c.granted().is_empty());
         let news = |state: &str, more: Value| { let mut a = json!({ "id": "q", "what": "screen", "place": "left", "state": state }); a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone()); json!({ "asked": [a] }) };
         c.heard("a", Some(&news("accepted", json!({ "ticket": "t" }))));
-        assert_eq!(called(&c.granted()[0]).1, &Then::Opened { right: false });
+        assert_eq!(called(&c.granted()[0]).1, &Then::Opened { right: false, turn: c.turn });
         assert!(c.granted().is_empty(), "une seule fois");
         // Refusée, elle le dit.
         let mut c = center();
@@ -587,7 +818,7 @@ mod tests {
     fn verrouille_se_dit_avec_le_nom() {
         let mut c = center();
         c.offer("a", true);
-        let out = c.answered("a", Then::Offered { right: true }, &json!({ "code": 1, "kind": "locked", "error": "…" }));
+        let out = c.answered("a", Then::Offered { right: true, turn: c.turn }, &json!({ "code": 1, "kind": "locked", "error": "…" }));
         assert!(matches!(&out[0], Do::Problem(t) if t.contains("Atelier")) && c.opening.is_none());
     }
 
@@ -595,7 +826,7 @@ mod tests {
     fn un_accord_se_retire_des_deux_cotes() {
         let mut c = center();
         c.heard("a", Some(&ask(false, "right")));
-        c.answer(Reply::Always);
+        c.answer("q1", Reply::Always);
         c.answered("a", Then::Agreements, &json!({ "code": 0, "value": [{ "id": "g", "use": "display", "given": true, "other": { "id": "k", "name": "iPad" } }, { "id": "h", "use": "display", "given": false }] }));
         assert_eq!(c.accepted().iter().map(|a| a.1.as_str()).collect::<Vec<_>>(), ["iPad"]);
         let out = c.revoke("g");

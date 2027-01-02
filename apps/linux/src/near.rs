@@ -17,7 +17,21 @@ impl App {
     }
     /// Aucune session : l'appareil peut devenir un écran.
     pub fn near_free(&self) -> bool {
-        self.sessions.is_empty()
+        !self.near_hidden && self.sessions.is_empty()
+    }
+    /// L'app n'est plus à l'écran (cachée, réduite, en arrière-plan, en veille), ou y revient. Elle ne se présente plus ; l'écran
+    /// qui se préparait s'annule, et un écran en plus que personne ne voit n'en est plus un.
+    pub fn near_hide(&mut self, hidden: bool) -> Vec<Action> {
+        if std::mem::replace(&mut self.near_hidden, hidden) == hidden || !hidden { return Vec::new() }
+        self.near.request = None;
+        let l = self.near.drop_opening();
+        let mut acts = self.near_do(l);
+        acts.extend(self.near_session(None).map(Action::Disconnect));
+        acts
+    }
+    /// Les gestes de cette session vont à l'ordinateur. Un écran en plus : de sa première image à son départ.
+    pub fn near_lets(&self, s: &crate::app::SessionUi) -> bool {
+        s.near.is_none() || s.phase == crate::app::Phase::Streaming && s.opened_at.is_some() && self.near_leaves.is_none()
     }
     /// À chaque tour : qui l'on écoute, et l'écran qui devait se retirer.
     pub fn near_turn(&mut self) -> Vec<Action> {
@@ -33,13 +47,19 @@ impl App {
             self.near_leaves = None;
             return self.near_session(None).into_iter().map(Action::Disconnect).collect();
         }
-        Vec::new()
+        // Retiré de l'app, un ordinateur perd ses accords.
+        let mut l = self.near.known(&self.store.hosts.iter().filter_map(|h| h.fingerprint.as_deref()).collect());
+        l.extend(self.near.owed());
+        l.extend(self.near.tick(Instant::now()));
+        self.near_do(l)
     }
     fn near_session(&self, computer: Option<&str>) -> Option<crate::app::SessionId> {
         self.sessions.iter().find(|s| s.near.is_some() && computer.is_none_or(|c| s.host == c)).map(|s| s.id)
     }
 
     pub fn near_heard(&mut self, computer: &str, news: Option<&serde_json::Value>) -> Vec<Action> {
+        // Cachée : ce qui était déjà en route ne montre rien et n'ouvre rien.
+        if self.near_hidden { return Vec::new() }
         let mut l = self.near.heard(computer, news);
         l.extend(self.near.granted());
         self.near_do(l)
@@ -52,8 +72,11 @@ impl App {
                 // Ce qui couvre l'accueil s'en va, sauf ce que l'on tape.
                 Do::Knock | Do::Begin { .. } => if self.near_free() && matches!(self.screen, Screen::Settings | Screen::Gamepads) { self.go(Screen::Home) },
                 Do::Open { computer, right, opened } => acts.push(Action::OpenDisplay { computer, right, opened }),
-                Do::Problem(t) => self.toast(t),
-                Do::Leaving(c) => if self.near_session(Some(&c)).is_some() { self.near_leaves = Some(Instant::now()) },
+                Do::Problem(t) | Do::Say(t) => self.toast(t),
+                Do::Leaving(c) => if self.near_session(Some(&c)).is_some() { {
+                    self.near_leaves = Some(Instant::now());
+                    acts.push(Action::NearRelease);
+                } },
                 Do::End(c) => acts.extend(self.near_session(Some(&c)).map(Action::Disconnect)),
                 Do::Keep => {
                     self.store.app.near = self.near.given();
@@ -63,8 +86,8 @@ impl App {
         }
         acts
     }
-    pub fn near_answer(&mut self, r: Reply) -> Vec<Action> {
-        let l = self.near.answer(r);
+    pub fn near_answer(&mut self, id: &str, r: Reply) -> Vec<Action> {
+        let l = self.near.answer(id, r);
         self.near_do(l)
     }
     /// « {appareil} veut ajouter un écran » : la demande qui arrive pendant la session ouverte sur cet ordinateur.
@@ -161,7 +184,7 @@ mod tests {
         t.app.near_do(acts);
         t.c.ui.start_display("a".into(), true);
         t.run(400.0);
-        let l = t.app.near.answered("a", Then::Offered { right: true }, &json!({ "code": 1, "kind": "locked", "error": "x" }));
+        let l = t.app.near.answered("a", Then::Offered { right: true, turn: t.app.near.turn() }, &json!({ "code": 1, "kind": "locked", "error": "x" }));
         t.app.near_do(l);
         t.run(400.0);
         assert!(t.c.ui.mode == Mode::Home && t.text().contains("Déverrouillez"), "{}", t.text());
@@ -202,6 +225,40 @@ mod tests {
         assert_eq!(t.app.near_turn(), [Action::Disconnect(id)]);
     }
 
+    /// Cachée près de l'horloge, réduite ou en veille : plus d'écran que personne ne regarde.
+    #[test]
+    fn cachee_l_app_se_retire() {
+        let mut t = ready(Layout::Desktop);
+        assert!(t.app.near_free() && t.app.near_hide(false).is_empty());
+        let l = t.app.near.offer("a", true);
+        t.app.near_do(l);
+        t.app.near_hide(true);
+        assert!(t.app.near.opening.is_none() && !t.app.near_free());
+        // « Toujours accepter » ne fait rien naître derrière.
+        let known = json!({ "ask": { "id": "q", "what": "screen", "known": true } });
+        assert!(t.app.near_heard("a", Some(&known)).is_empty() && t.app.near.opening.is_none() && t.app.near.request.is_none());
+        t.app.near_hide(false);
+        t.c.ui.start_display("a".into(), true);
+        let id = open(&mut t, true);
+        assert_eq!(t.app.near_hide(true), [Action::Disconnect(id)]);
+        assert!(t.app.near_hide(true).is_empty(), "une fois");
+    }
+
+    #[test]
+    fn rien_ne_part_avant_l_image_ni_pendant_le_depart() {
+        let mut t = ready(Layout::Desktop);
+        t.c.ui.start_display("a".into(), true);
+        let id = open(&mut t, true);
+        let lets = |t: &Test| t.app.near_lets(t.app.session_by(id).unwrap());
+        assert!(lets(&t));
+        let at = t.app.session_by_mut(id).unwrap().opened_at.take();
+        assert!(!lets(&t));
+        t.app.session_by_mut(id).unwrap().opened_at = at;
+        t.app.near_heard("a", Some(&json!({ "receiving": ["n"] })));
+        let acts = t.app.near_heard("a", Some(&json!({ "receiving": ["n"], "leaving": ["n"] })));
+        assert!(!lets(&t) && acts.contains(&Action::NearRelease), "{acts:?}");
+    }
+
     #[test]
     fn en_session_un_autre_appareil_s_ajoute_et_se_retire() {
         for l in [Layout::Desktop, Layout::Tv] {
@@ -231,9 +288,11 @@ mod tests {
             assert_eq!(call(&t.choose("[data-a=annuleEcran]")), [&json!({ "call": "stop", "ask": "q" })]);
             // Une demande qui arrive pendant la session : elle dit qui, et attend la réponse.
             t.app.near_heard("a", Some(&json!({ "ask": { "id": "z", "what": "screen", "adds": true, "from": { "id": "x", "name": "iPhone", "code": "AB12-CD34" } } })));
+            t.run(100.0);
+            assert!(t.choose("[data-a=app][data-v=\"ecranoui:z\"]").is_empty(), "un appui déjà parti");
             t.run(900.0);
             assert!(t.text().contains("iPhone (AB12-CD34) veut ajouter un écran"), "{l:?} : {}", t.text());
-            let acts = t.choose("[data-a=app][data-v=ecranoui]");
+            let acts = t.choose("[data-a=app][data-v=\"ecranoui:z\"]");
             assert_eq!((call(&acts)[0]["ask"].as_str(), call(&acts)[0]["reply"].as_str()), (Some("z"), Some("once")), "{l:?}");
         }
     }

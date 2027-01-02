@@ -370,7 +370,7 @@ impl Show<'_> {
                 // Les phrases des maquettes nomment ces deux appareils dans le texte ; une app écrit le nom que l'appareil se donne.
                 let from = match (self.place == Place::Desk, crate::i18n::english()) { (true, false) => "l’iPhone de Camille", (true, true) => "Camille’s iPhone", (false, false) => "le portable de Camille", (false, true) => "Camille’s laptop" }.to_string();
                 let computer = self.ui.world.machines[0].name.clone();
-                self.ui.asked(Ask { display, computer, from, told: None });
+                self.ui.asked(Ask { id: String::new(), display, computer, from, told: None });
             }
         }
     }
@@ -395,7 +395,7 @@ impl Show<'_> {
         let t = self.now;
         match o {
             // Acceptée dans la vitrine, la demande ouvre l'écran comme celui que l'on propose.
-            Order::Answer(a) if matches!(a, crate::near::Reply::Once | crate::near::Reply::Always) && self.ui.display_of().is_some() => self.obey(Order::BecomeDisplay { machine: String::new(), right: true }),
+            Order::Answer(_, a) if matches!(a, crate::near::Reply::Once | crate::near::Reply::Always) && self.ui.display_of().is_some() => self.obey(Order::BecomeDisplay { machine: String::new(), right: true }),
             Order::Connect { .. } | Order::BecomeDisplay { .. } => {
                 self.titled = matches!(&o, Order::Connect { title: Some(_), .. });
                 // Le second écran d'un ordinateur : une autre image que la sienne.

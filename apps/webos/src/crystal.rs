@@ -530,7 +530,7 @@ impl Crystal {
         self.told = None;
         if std::mem::take(&mut self.session) {
             self.leave();
-        } else if self.ui.mode == Mode::Connecting && !self.asked && app.near.opening.is_none() && !self.ui.orders.iter().any(|o| matches!(o, Order::BecomeDisplay { .. } | Order::Answer(_))) {
+        } else if self.ui.mode == Mode::Connecting && !self.asked && app.near.opening.is_none() && !self.ui.orders.iter().any(|o| matches!(o, Order::BecomeDisplay { .. } | Order::Answer(..))) {
             self.ui.go_home();
         }
         if let Some(id) = app.store.selected.as_deref() {
@@ -610,7 +610,7 @@ impl Crystal {
                 self.ui.orders.push(o);
                 continue;
             }
-            self.asked |= matches!(o, Order::Connect { .. } | Order::BecomeDisplay { .. } | Order::Answer(_) | Order::Console(ConsoleAsk::Play { .. }));
+            self.asked |= matches!(o, Order::Connect { .. } | Order::BecomeDisplay { .. } | Order::Answer(..) | Order::Console(ConsoleAsk::Play { .. }));
             // L'app garde peut-être autre chose que ce que l'écran vient de changer : il le relit.
             if let Some(a) = crate::crystal_session::obey(&mut self.ui, app, &o, &mut self.live) {
                 acts.extend(a);
@@ -728,7 +728,7 @@ fn obey(app: &mut App, o: Order) -> Vec<Action> {
             app.near_do(l)
         }
         Order::StopDisplay => vec![Action::Disconnect],
-        Order::Answer(a) => app.near_answer(a),
+        Order::Answer(id, a) => app.near_answer(&id, a),
         Order::Wake { machine } => {
             select(app, &machine);
             app.activate(Target::Connect)
@@ -904,7 +904,8 @@ pub(crate) mod tests {
             app.store.hosts.push(serde_json::from_value(serde_json::json!({ "id": "a", "name": "PC du salon", "address": "192.0.2.20", "port": 9443, "user": "u", "settings": {} })).unwrap());
             app.screen = Screen::Home;
             app.live.insert("a".into(), crate::app::HostLive { online: Online::Online, ..Default::default() });
-            let win = Window::new(kybernow_ui::vues::SHEET, Surface { w: 1920.0, h: 1080.0, k: 1.0, reduced: false });
+            let mut win = Window::new(kybernow_ui::vues::SHEET, Surface { w: 1920.0, h: 1080.0, k: 1.0, reduced: false });
+            win.lagging(0.0);
             let c = Crystal::new(&app, (1920.0, 1080.0), 0.0);
             let mut t = Test { app, c, win, now: 0.0 };
             t.run(50.0);

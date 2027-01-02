@@ -77,7 +77,8 @@ fn add(app: &App, mut f: Form) -> Option<(View, Form)> {
         }
         AddStep::Code => {
             f.name = a.name.clone();
-            f.pair_code = if a.code.len() == 6 { format!("{} {}", &a.code[..3], &a.code[3..]) } else { a.code.clone() };
+            f.searching = a.away.reads();
+            f.pair_code = if f.searching { String::new() } else if a.code.len() == 6 { format!("{} {}", &a.code[..3], &a.code[3..]) } else { a.code.clone() };
             View::A2
         }
         AddStep::Link => {

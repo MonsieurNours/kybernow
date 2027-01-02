@@ -518,7 +518,6 @@ final class PlayStationSession: ObservableObject {
         case let .ended(e):
             guard !finished else { return }
             end = e
-            cantDisplay = false
             closeKeyboard()
             setBar(false)
             closeShortcuts()
@@ -531,13 +530,16 @@ final class PlayStationSession: ObservableObject {
             if text == nil { return close() }
             phase = .ended(text)
             stopPlay()
+            // Après `stopPlay` : d'un contenu protégé, rien n'est gardé.
+            cantDisplay = false
             stage?.trouble()
         }
     }
 
     /// La dernière image d'une partie : elle sera derrière la stèle, à l'accueil.
     private func keepPicture() {
-        guard let app = AppModel.shared, app.playstation.keepsPicture(console.id), let last = play?.snapshot() else { return }
+        // Un contenu protégé n'est que du noir : la dernière image d'avant reste.
+        guard !cantDisplay, let app = AppModel.shared, app.playstation.keepsPicture(console.id), let last = play?.snapshot() else { return }
         app.store.imagery.saveLast(last, for: .console(console.id))
     }
 
@@ -573,7 +575,7 @@ final class PlayStationSession: ObservableObject {
         observers = []
         Orientation.lockLandscape(false)
         steps.stop()
-        let entered = revealed && phase == .streaming, last = entered ? play?.snapshot() : nil, area = videoArea
+        let entered = revealed && phase == .streaming, last = entered && !cantDisplay ? play?.snapshot() : nil, area = videoArea
         barOpen = false
         shortcuts = nil
         if entered { phase = .ended(nil) }

@@ -314,7 +314,8 @@ pub enum Order {
     /// Retour à l'accueil d'une télé ou d'une console portable, plus rien à remonter : quitter l'app.
     Leave,
     /// Répondre à une demande.
-    Answer(crate::near::Reply),
+    /// Une demande lue, par son numéro, et sa réponse.
+    Answer(String, crate::near::Reply),
     /// Une page d'une autre partie de l'app : `reglages`, `ordinateur`, `ajouter`, `rejoindre`, `compte`, `console`…
     Page { name: &'static str, value: String },
     /// Se déconnecter du compte à ce rang.
@@ -377,6 +378,8 @@ struct Toast {
 /// Une demande d'un autre appareil.
 #[derive(Clone, Debug)]
 pub struct Ask {
+    /// Le numéro de la demande : la réponse ne vaut que pour elle.
+    pub id: String,
     pub display: bool,
     pub computer: String,
     pub from: String,
@@ -483,6 +486,8 @@ pub struct Ui {
     /// L'écran de quel ordinateur, et de quel côté.
     screen_of: Option<(String, bool)>,
     screen_since: f64,
+    /// L'image est là depuis.
+    screen_from: f64,
     /// Le pointeur est sur les mots ; un doigt tire depuis le bord haut ; l'écran se retire, et pourquoi.
     screen_over: bool,
     screen_pull: Option<f32>,
@@ -611,6 +616,7 @@ impl Ui {
             display: (String::new(), true),
             screen_of: None,
             screen_since: 0.0,
+            screen_from: 0.0,
             screen_over: false,
             screen_pull: None,
             screen_leaves: None,
@@ -1326,7 +1332,7 @@ impl Ui {
         let (accept, always) = (matches!(reply, Reply::Once | Reply::Always), reply == Reply::Always);
         // Un appui déjà parti quand la demande arrive n'y répond pas.
         if a.told.is_some() && self.now < self.ask_since + parcours::GUARD { return }
-        self.orders.push(Order::Answer(reply));
+        self.orders.push(Order::Answer(a.id.clone(), reply));
         self.close(Kind::Request);
         if !accept {
             self.say("non", tx("link.titles.request.refus").into());
@@ -1335,7 +1341,8 @@ impl Ui {
         let i = self.world.machines.iter().position(|m| m.id == a.computer || m.name == a.computer).unwrap_or(0);
         self.at = i;
         self.settle();
-        if always {
+        // Une vraie demande le dit quand l'ordinateur a gardé l'accord (`near::Do::Say`).
+        if always && a.told.is_none() {
             self.later(1500.0, Later::Say("ok", txv("link.titles.request.acquis", &[("n", &self.machine().name.clone())])));
         }
         if a.display { self.start_display(self.machine().id.clone(), a.told.as_ref().is_none_or(|t| t.0)) } else { self.connect(None) }
@@ -1425,7 +1432,7 @@ impl Ui {
             "demToujours" => self.answer(crate::near::Reply::Always),
             "demNon" => self.answer(crate::near::Reply::No),
             "demJamais" => self.answer(crate::near::Reply::Never),
-            "stop" => self.orders.push(Order::StopDisplay),
+            "stop" => self.stop_display(),
             "source" => if value != self.source { self.source = value.into(); self.sound("notch") },
             "efface" => { (self.query, self.source) = (String::new(), "tout".into()); self.want = Some(".tout input".into()) }
             "profil" => {
@@ -1546,7 +1553,7 @@ impl Ui {
                 if let Some((a, false)) = c { self.act(a, "", win, on) }
             }
             "connect" => if matches!(self.machine().state, State::Lent(_)) { self.act("reprendre", "", win, on) } else if self.off() { self.wake_up(None) } else { self.connect(None) },
-            "stop" if self.mode == Mode::Display => self.orders.push(Order::StopDisplay),
+            "stop" if self.mode == Mode::Display => self.stop_display(),
             "stop" => self.stop_waking(),
             "tout" => self.open_all(),
             "ecran" => self.open_display(),
@@ -2117,7 +2124,7 @@ impl Ui {
                     self.ask_left = self.ask_left.saturating_sub(1);
                     if self.ask_left == 0 {
                         // Une vraie demande s'éteint chez l'ordinateur : rien à lui dire.
-                        if self.ask.as_ref().is_none_or(|a| a.told.is_none()) { self.orders.push(Order::Answer(crate::near::Reply::No)) }
+                        if self.ask.as_ref().is_none_or(|a| a.told.is_none()) { self.orders.push(Order::Answer(String::new(), crate::near::Reply::No)) }
                         self.close(Kind::Request);
                         self.say("horloge", tx("link.titles.request.expire").into());
                     } else {
@@ -2150,7 +2157,7 @@ impl Ui {
         }
         if self.mode == Mode::Connecting && matches!(self.block.phase(), Phase::Inside | Phase::Handing | Phase::Gone) {
             self.mode = if self.screen_of.is_some() { Mode::Display } else { Mode::Session };
-            if self.mode == Mode::Display { self.stir_display() } else { self.want = None }
+            if self.mode == Mode::Display { self.screen_from = now; self.stir_display() } else { self.want = None }
         }
         self.landing.is_some() || !self.timers.is_empty() || self.held.is_some() || !self.layers.iter().all(|l| l.closing.is_none()) || self.mode == Mode::Connecting
     }
@@ -2275,7 +2282,7 @@ impl Ui {
             }
             Kind::Keys => self.keys_layer(),
             Kind::Request => {
-                let a = self.ask.clone().or_else(|| self.last_ask.clone()).unwrap_or(Ask { display: false, computer: String::new(), from: String::new(), told: None });
+                let a = self.ask.clone().or_else(|| self.last_ask.clone()).unwrap_or(Ask { id: String::new(), display: false, computer: String::new(), from: String::new(), told: None });
                 vue::request(&vue::Request { display: a.display, computer: &a.computer, from: &a.from, seconds: self.ask_left, told: a.told.as_ref().map(|t| (t.0, &t.1)) }, p, f)
             }
         }

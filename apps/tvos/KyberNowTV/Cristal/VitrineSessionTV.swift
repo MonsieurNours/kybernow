@@ -14,6 +14,8 @@ struct TVVitrineSession {
     var tint = KN.Tint.spectre
     var facts: SessionBarFacts?
     var giveBack: String?
+    /// « Mettre en veille » d'une console.
+    var sleep: String?
     var part: TVBarPart?
     var panel: AnyView?
     /// La commande de la barre qui a le focus ; dans un panneau, `wanted` le prend vraiment.
@@ -190,6 +192,32 @@ struct TVVitrineSession {
 }
 
 /// La même mise en place que `TVSessionBoard`.
+extension TVVitrineSession {
+    /// Une partie sur une console : ses vrais panneaux, sur des mesures posées là.
+    @MainActor static func console(_ what: String, _ c: PlayStationConsole, _ store: PlayStationStore, _ picture: CGImage?) -> TVVitrineSession? {
+        let p = PlayStationSession(console: c, address: c.address, registered: "{}", settings: PlayStation.defaultSettings, layout: "{}", fullScreen: true, onFullScreen: { _ in }) { _, _ in }
+        p.demoFacts(.init(width: 1920, height: 1080, hevc: true, hdr: true, targetKbps: 15_000, fps: 59, mbps: 12.4, lost: 0, recovered: 0), rates: (0 ..< 31).map { $0 == 30 ? 11 : 12 + sin(Double($0) * 0.7) }, lost: 2, repaired: 14)
+        var s = TVVitrineSession(picture: picture, tint: .rubis)
+        let high: CGFloat = 1080 - 292
+        func open(_ part: TVBarPart? = nil, _ wanted: String? = nil, _ v: (some View)?) {
+            (s.facts, s.sleep, s.part, s.panel) = (p.barFacts(custom: false), t("playstation.restMode"), part, v.map { AnyView($0) })
+            if part != nil { (s.focus, s.wanted) = ("", wanted) }
+        }
+        switch what {
+        case "partie", "partieC", "commandes": if what != "partie" { open(.controls, gm("settings.rumble") + " −", ConsoleControls(session: p, store: store, maxHeight: high) {}) }
+        case "telepartie": s.notice = .arrival(t("arrival.backOrMenuAndShortcuts"), combo: "L1 + R1 + Options + Create")
+        case "partieM": s.dialog = AnyView(TVConsoleWall())
+        case "partieF": (s.cut, s.dialog) = (true, AnyView(TVConsoleStopped.dialog(PSText.end(.inUse) ?? "", close: {}, again: {})))
+        case "ouvert": open(nil, nil, EmptyView?.none)
+        case "image": open(.picture, t("common.upscaleThePictureToThe"), ConsolePicture(session: p, store: store, maxHeight: high) {})
+        case "son": open(.sound, t("common.muteHere"), TVConsoleSound(session: p, maxHeight: high) {})
+        case "stats": open(.state, t("statistics.keepOnScreen"), ConsoleFigures(session: p, maxHeight: high) {})
+        default: return nil
+        }
+        return s
+    }
+}
+
 struct TVVitrineBoard: View {
     let s: TVVitrineSession
     @State private var frames: [TVBarPart: CGRect] = [:]
@@ -205,8 +233,8 @@ struct TVVitrineBoard: View {
             if s.cut == false { SessionCut(split: false, still: true) }
             if let f = s.facts {
                 VStack(spacing: 19.1) {
-                    TVSessionBar(facts: f, giveBack: s.giveBack, open: s.part, focus: $focus) { _ in }
-                    TVBarHelp(deep: s.part != nil, combo: SessionController.combo)
+                    TVSessionBar(facts: f, computerOpens: s.sleep == nil, sleep: s.sleep, giveBack: s.giveBack, open: s.part, focus: $focus) { _ in }
+                    TVBarHelp(deep: s.part != nil, combo: s.sleep == nil ? SessionController.combo : "L1 + R1 + Options + Create")
                 }
                 .frame(width: 1920, height: 1080 - 26, alignment: .bottom)
                 .environment(\.knUnit, 1)

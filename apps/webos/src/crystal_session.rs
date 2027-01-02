@@ -700,8 +700,10 @@ fn command(ui: &mut Ui, app: &mut App, c: Command, flow: &mut Flow) -> Vec<Actio
             session!(|s| s.show_stats = on);
             Vec::new()
         }
-        C::Answer(a) if a == "ecranoui" => app.near_answer(kybernow_ui::near::Reply::Once),
-        C::Answer(a) if a == "ecrannon" => app.near_answer(kybernow_ui::near::Reply::No),
+        C::Answer(a) if a.starts_with("ecran") => {
+            let (yes, id) = a.split_once(':').unwrap_or_default();
+            app.near_answer(id, if yes == "ecranoui" { kybernow_ui::near::Reply::Once } else { kybernow_ui::near::Reply::No })
+        }
         // Un autre appareil devient un écran de cet ordinateur
         C::AddDisplay(d) if !visitor => {
             let left = app.near.left;

@@ -17,6 +17,13 @@ pub struct Away {
     attempt: u32,
 }
 
+impl Away {
+    /// L'empreinte se lit : le code ne sert plus, et ne se montre plus.
+    pub fn reads(&self) -> bool {
+        self.probing.is_some()
+    }
+}
+
 // Le mot de passe ne s'écrit nulle part, un journal compris.
 impl std::fmt::Debug for Away {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -49,9 +56,14 @@ impl App {
             self.go(Screen::Add);
             return vec![Action::StopPairing];
         }
-        let Some(f) = self.add.only.as_ref().and_then(|a| self.found.iter().find(|f| f.address == *a)) else { return Vec::new() };
+        let Some(f) = self.add.only.as_ref().and_then(|a| self.found.iter().find(|f| f.address == *a)) else {
+            // Il vient de quitter le réseau.
+            self.away_gone();
+            return vec![Action::StopPairing];
+        };
         let (address, port) = (f.address.clone(), f.port);
         self.add.away.probing = Some((address.clone(), port));
+        self.add.code.clear();
         vec![Action::StopPairing, Action::AwayProbe { address, port }]
     }
 
@@ -59,15 +71,18 @@ impl App {
     pub fn away_probed(&mut self, address: String, port: u16, fingerprint: Option<String>) {
         if self.screen != Screen::Add || self.add.step != AddStep::Code || self.add.away.probing != Some((address.clone(), port)) { return }
         self.add.away.probing = None;
-        let Some(fingerprint) = fingerprint else {
-            self.add.step = AddStep::List;
-            self.go(Screen::Add);
-            return self.toast(tx("link.start.address.nothingAnswersAtThisAddress").to_string());
-        };
+        let Some(fingerprint) = fingerprint else { return self.away_gone() };
         let said = self.found.iter().find(|f| f.address == address && f.port == port).and_then(|f| f.fingerprint.clone());
         self.add.differs = said.is_some() && !kybernow_rules::fingerprint::same_opt(said.as_deref(), Some(&fingerprint));
         (self.add.step, self.add.message) = (AddStep::AwayVerify { address, port, fingerprint }, None);
         self.go(Screen::Add);
+    }
+
+    /// L'ordinateur n'est plus là : on le dit, et la liste revient.
+    fn away_gone(&mut self) {
+        self.add.step = AddStep::List;
+        self.go(Screen::Add);
+        self.toast(tx("link.start.address.nothingAnswersAtThisAddress").to_string());
     }
 
     /// Les quatre groupes sont les mêmes : l'identifiant et le mot de passe se demandent.
@@ -173,6 +188,11 @@ mod tests {
         app.away_start();
         app.away_probed("192.0.2.40".into(), 9443, None);
         assert!(app.add.step == AddStep::List && app.toast.is_some());
+        // Il a quitté le réseau entre-temps : pareil, sans rien lui demander.
+        let mut app = asking();
+        app.found.clear();
+        assert_eq!(app.away_start(), vec![Action::StopPairing]);
+        assert!(app.add.step == AddStep::List && app.toast.is_some());
     }
 
     #[test]
@@ -210,7 +230,13 @@ mod tests {
         t.app.activate(Target::Found(0));
         t.app.pair_asked("192.0.2.40", "482913".into());
         t.run(900.0);
+        assert!(t.text().replace([' ', '\n'], "").contains("482913"));
         assert!(t.choose("[data-v=a6]").contains(&probe()));
+        t.run(300.0);
+        // Une réponse à la demande de code, partie juste avant, ne le remet pas.
+        t.app.pair_asked("192.0.2.40", "482913".into());
+        t.run(100.0);
+        assert!(!t.text().replace([' ', '\n'], "").contains("482913") && t.text().contains("Recherche de l’ordinateur") && t.has("[data-v=a6][disabled]"), "{}", t.text());
         t.app.away_probed("192.0.2.40".into(), 9443, Some(format!("sha256:{}", ["ab"; 32].join(":"))));
         t.run(900.0);
         assert_eq!(t.c.ui.step(), Some(View::A7), "une autre que celle annoncée");

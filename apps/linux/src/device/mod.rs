@@ -29,6 +29,7 @@ mod link;
 mod log_file;
 mod media;
 mod mic;
+mod lock;
 mod near;
 mod offer;
 mod os;
@@ -1142,6 +1143,7 @@ pub fn run(args: &[String]) {
     }
     jobs::discover(tx.clone());
     near::start(tx.clone());
+    lock::start(os::is_os());
     // Comptes KyberNow : l'accueil d'après la liste gardée, puis les listes à jour du relais.
     accounts::sync(&mut app);
     app.sync_baseline();
@@ -1388,7 +1390,7 @@ pub fn run(args: &[String]) {
         raise_active(&app, &wins, &mut raised);
         sync_keyboard_grab(&app, &lives, &mut wins);
         // Les appareils proches : ce que l'app présente, et l'écran en plus de chaque ordinateur en session.
-        actions.extend(near::turn(&mut app, device_info));
+        actions.extend(near::turn(&mut app, unseen(&wins), device_info));
         for l in lives.iter() {
             l.handle.session.set_extra_display(if l.guest { 0 } else { app.near.extras.get(&l.host).map_or(0, |x| x.display) });
         }
@@ -1792,6 +1794,11 @@ fn sync_background(lives: &mut Lives, wins: &Wins, id: SessionId) {
         log::info!("session {} : image {}", l.host, if hidden { "plus regardée (fenêtre réduite ou cachée)" } else { "de nouveau regardée" });
         l.handle.session.set_background(hidden, kybernow_core::rules::limits::Device::Computer);
     }
+}
+
+/// Plus aucune fenêtre de l'app à l'écran : cachée près de l'horloge, ou réduite. KyberNow Link OS n'a que la sienne.
+fn unseen(wins: &Wins) -> bool {
+    !os::is_os() && wins.list.iter().all(|w| unsafe { sdl::SDL_GetWindowFlags(w.window) } & (sdl::SDL_WINDOW_HIDDEN | sdl::SDL_WINDOW_MINIMIZED) != 0)
 }
 
 fn stop_all(lives: &Lives, wins: &Wins) {
@@ -2660,6 +2667,7 @@ fn handle_pen(app: &App, lives: &Lives, wins: &Wins) {
             && let Some(s) = app.session_by(id)
             && app.screen == Screen::Session
             && !s.ui_owns_input()
+            && app.near_lets(s)
             && !s.relative
             && matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. })
             && let Some(l) = lives.get(id)
@@ -2748,7 +2756,9 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
     // La souris, elle, reste sur le chemin de l'image pendant un menu déroulant de la barre (`panel_open`).
     let pointer_in_game = routed.and_then(|id| app.session_by(id)).is_some_and(|s| at_image(s) && !s.panel_open());
     let at_watch = in_game && routed.and_then(|id| app.session_by(id)).is_some_and(|s| s.role().is_some_and(|r| !r.plays()));
-    let input = routed.and_then(|id| lives.get(id)).and_then(|l| l.handle.shared.current_input());
+    // Un écran en plus ne reçoit rien avant sa première image, ni pendant qu'il se retire.
+    let lets = routed.and_then(|id| app.session_by(id)).is_none_or(|s| app.near_lets(s));
+    let input = routed.filter(|_| lets).and_then(|id| lives.get(id)).and_then(|l| l.handle.shared.current_input());
     if kind == sdl::SDL_MOUSEMOTION {
         wins.hover = Some(wins.list[wi].id);
     }
@@ -4565,6 +4575,9 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         Action::FriendProbe { address, port } => jobs::friend_probe(address, port, tx.clone()),
         Action::Near(a) => near::ask(a),
         Action::NearLook(on) => near::look(on),
+        Action::NearRelease => for s in app.sessions.iter().filter(|s| s.near.is_some()) {
+            if let Some(p) = lives.get(s.id).and_then(|l| l.handle.shared.current_input()) { p.release_all() }
+        },
         Action::OpenDisplay { computer, right, opened } => {
             app.near.opened();
             match kybernow_ui::near_core::opened(&opened) {

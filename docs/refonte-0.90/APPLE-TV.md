@@ -118,6 +118,27 @@ Une liste à gauche, l'aperçu et l'explication à droite. OK ou droite avance, 
 
 Le clavier de tvOS fermé, le focus revient au champ où l'on écrivait. Sous une fenêtre, la page ne réclame plus le focus. La liste d'ajout défile avec lui. Retour remonte toujours d'un niveau, même quand la page ne le montre pas. Ce qui arrive tout seul (une empreinte, un ordinateur, le dernier chiffre d'un code) ne prend aucun appui pendant une demi-seconde.
 
+## Une partie sur une console
+
+| Avant | Maintenant |
+|---|---|
+| Le passage et sa carte d'étapes | la stèle et ses deux étapes, comme un ordinateur |
+| Menu en tuiles | la barre : Statistiques, Reprendre, Image, Son, Commandes, Mettre en veille, Se déconnecter |
+| Statistiques en haut du menu | le panneau Statistiques, avec « Garder à l'écran » |
+| « Couper le son » | Son |
+| « Manettes », « Raccourcis », « Réglages de {nom} » | dans Commandes, où vibrations et gâchettes se règlent aussi |
+| Réglages de la console | la même page que ceux d'un ordinateur : Image, Manette, Console |
+| Partie arrêtée : la raison et « Fermer » | l'image se fend : « Fermer » ou « Réessayer » |
+| Contenu protégé : une capsule | la phrase, seule au milieu |
+
+Pendant une partie, les réglages ne montrent pas ce qui la quitterait : associer, envoyer, retirer. Un lien ouvert d'ailleurs n'y change rien. Une console qui ne reconnaît plus l'appareil propose « Associer » au lieu de « Réessayer », et celle qui ne se réveille pas en une minute le dit à l'accueil.
+
+## Le départ
+
+L'image fixe est celle du système (`LaunchBlock`). L'app la reprend au même endroit : 640 ms jusqu'à l'accueil, 560 ms sans ordinateur, rien avec « Réduire les animations ». Demandée depuis une carte du Top Shelf, la connexion garde le bloc au centre, ses étapes dessous ; « Annuler » reste à l'écran, en haut à gauche, pour que le focus se voie. Un ordinateur prêté ne se connecte pas : l'accueil s'ouvre sur lui et dit à qui. Pas d'écran de démarrage lent : les ordinateurs se lisent avant la première image.
+
+**Textes agrandis.** Une page grandit tout ensemble. Le bloc rétrécit pour laisser sa place au texte, et une page trop haute rend juste ce qu'il faut pour tenir. « Rejoindre avec un code » et la page du compte de la bienvenue, déjà pleines, gardent leur taille.
+
 **Pas sur l'Apple TV.** Les sons de l'interface n'y sont pas encore. L'agrandissement attend une mesure : le téléviseur agrandit déjà l'image.
 
 ## Étapes
@@ -127,5 +148,3 @@ Le clavier de tvOS fermé, le focus revient au champ où l'on écrivait. Sous un
 3. Réglages, recherche, test Auto, manettes, journal.
 4. Premiers pas, ajout, compte, rejoindre, regarder, emprunter, consoles.
 5. Démarrage, icône en couches, Top Shelf.
-
-La partie sur une console et ses réglages gardent leur dessin d'avant : ils suivent, avant l'étape 5.
