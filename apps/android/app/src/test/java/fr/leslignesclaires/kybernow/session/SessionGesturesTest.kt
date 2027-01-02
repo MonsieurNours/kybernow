@@ -40,6 +40,7 @@ import org.robolectric.annotation.GraphicsMode
 class SessionGesturesTest {
     @get:Rule val rule = createComposeRule()
     private val context get() = ApplicationProvider.getApplicationContext<Application>()
+    private var recorded: fr.leslignesclaires.kybernow.core.RecordingState? = null
     private val asked = mutableListOf<String>()
 
     @Before fun fakeCore() = FakeCore.install()
@@ -56,12 +57,13 @@ class SessionGesturesTest {
             override fun wakeOther(id: String) { asked += "réveiller $id" }
         }, guest = guest, computerName = "Atelier").apply { passageDone = true; settings = inner.settings; vibrates = true }
         ui.state.share.value = null
+        recorded = ui.state.recording.value
         ui.state.recording.value = null
         return ui
     }
 
     private fun show(ui: SessionUi) { rule.setContent { KnTheme(FormFactor.PHONE, motion = false) { SessionOverlay(ui) } }; rule.waitForIdle(); afterHold() }
-    private fun open(ui: SessionUi, p: Panel) { rule.runOnIdle { ui.barOpen = true; ui.open(p) }; rule.waitForIdle(); afterHold() }
+    private fun open(ui: SessionUi, p: Panel) { rule.runOnIdle { ui.barOpen = true; ui.panel = p }; rule.waitForIdle(); afterHold() }
     private fun flip(name: String) { rule.onAllNodes(hasContentDescription(name) or SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription, listOf(name))).onFirst().performScrollTo().performClick(); rule.waitForIdle() }
 
     @Test fun le_son_se_coupe_ici_et_la_barre_le_dit() {
@@ -133,7 +135,7 @@ class SessionGesturesTest {
 
     @Test fun rester_oublie_l_ordinateur_qui_devait_suivre() {
         val ui = session().also(::others)
-        ui.state.recording.value = FullSession(context, true, false).state.recording.value
+        ui.state.recording.value = recorded?.copy(active = true)
         show(ui)
         rule.runOnIdle { ui.goTo("s") }
         rule.waitForIdle(); afterHold()
