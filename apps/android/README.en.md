@@ -73,6 +73,12 @@ A setting the session cannot change (sound, frames per second, clipboard) is kep
 
 Drawn in the showcase, not in the app yet (`Available.kt`): "Continue on…", shortcuts B and O.
 
+Missing compared with the iPhone: frames per second changed during a session (they wait for the next connection), and the external display (the picture on the connected screen, the device as a touchpad).
+
+**Mobile data** (`model/MobileData.kt`, `ui/MobileQuestion.kt`), as on iPhone: "Sessions on mobile data", app settings, General, off by default. When off, connecting or watching over the mobile network, or over metered Wi-Fi (tethering), asks first. A VPN only makes it ask over the mobile network. On the mobile network, "Bitrate" says what an hour uses. A TV never asks.
+
+**Titles found** (`ui/settings/FoundTitles.kt`, [titres.en.md](../../docs/titres.en.md)): the computer's settings, Applications; every title, its origin, favourites and what the home screen shows. Not on TV, as on Apple TV.
+
 Where the former settings went (`ui/settings/`, one description for the phone, the tablet, the TV and the search: `Setting.kt`):
 
 | Before | Now |

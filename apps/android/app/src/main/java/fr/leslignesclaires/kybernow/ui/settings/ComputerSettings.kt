@@ -1,5 +1,8 @@
 package fr.leslignesclaires.kybernow.ui.settings
 
+import fr.leslignesclaires.kybernow.core.TitlesSettings
+import fr.leslignesclaires.kybernow.core.Reply
+import fr.leslignesclaires.kybernow.core.HomeTitle
 import fr.leslignesclaires.kybernow.ui.cristal.followsFocus
 import fr.leslignesclaires.kybernow.model.ReceivedVideo
 import android.content.ContentValues
@@ -69,7 +72,7 @@ class Video(val name: String, val at: Long, val seconds: Long, val bytes: Long)
  * et la réponse fait foi. Un refus s'affiche tel que l'ordinateur l'a écrit.
  */
 @Stable
-class ComputerModel(private val scope: CoroutineScope, private val refusal: () -> Unit = {}, private val asleep: () -> Boolean = { false }, private val open: () -> ComputerLink?) {
+class ComputerModel(private val scope: CoroutineScope, private val refusal: () -> Unit = {}, private val asleep: () -> Boolean = { false }, private val titlesChanged: () -> Unit = {}, private val open: () -> ComputerLink?) {
     private var read by mutableStateOf<JSONObject?>(null)
     /** Les changements partis dont la réponse n'est pas encore là : montrés tout de suite, retirés un à un. */
     private var sent by mutableStateOf<List<Sent>>(emptyList())
@@ -82,6 +85,8 @@ class ComputerModel(private val scope: CoroutineScope, private val refusal: () -
         get() = devicesRead?.let { a -> if (sent.none { it.device != null }) a else JSONArray(a.toString()).also { n -> sent.forEach { it.onDevice(n) } } }
         set(v) { devicesRead = v }
     var apps by mutableStateOf<JSONArray?>(null)
+    /** « Titres trouvés », cachés compris ; nul : pas encore lus, ou une Station d'avant. */
+    var titles by mutableStateOf<TitlesSettings?>(null)
     var free by mutableStateOf(0L)
     var videos by mutableStateOf<List<Video>?>(null)
     var error by mutableStateOf<String?>(null)
@@ -105,7 +110,29 @@ class ComputerModel(private val scope: CoroutineScope, private val refusal: () -
             if (read == null) return@use
             ((it.computer(path = "apps/devices") as? ComputerReply.Ok)?.value as? JSONObject)?.let { o -> devices = o.optJSONArray("devices") }
             ((it.computer(path = "apps") as? ComputerReply.Ok)?.value as? JSONObject)?.let { o -> apps = o.optJSONArray("suggestions") }
+            if (read?.has("titles") == true) (it.foundTitles() as? Reply.Ok)?.let { r -> titles = r.value }
             readVideos(it)
+        } }
+    }
+
+    /** Montrer un titre à l'accueil ou non, ou ses favoris : se voit tout de suite, et la réponse fait foi. */
+    fun showTitle(id: String, on: Boolean) = title(id, { it.copy(shown = on) }) { it.foundTitles(id, on) }
+    fun starTitle(computer: String, id: String, on: Boolean) = title(id, { it.copy(favourite = on) }) { it.starTitle(computer, id, on) }
+
+    private fun title(id: String, now: (HomeTitle) -> HomeTitle, send: suspend (ComputerLink) -> Reply<TitlesSettings>) {
+        error = null
+        fun change(f: (HomeTitle) -> HomeTitle) { titles = titles?.let { l -> l.copy(titles = l.titles.map { if (it.id == id) f(it) else it }) } }
+        val before = titles?.titles?.firstOrNull { it.id == id } ?: return
+        change(now)
+        scope.launch { turn.withLock {
+            val c = open() ?: return@withLock change { before }
+            c.use {
+                when (val r = send(it)) {
+                    is Reply.Ok -> { titles = r.value; titlesChanged() }
+                    // Refusé : la liste telle que l'ordinateur la donne. Muet : ce titre redevient ce qu'il était.
+                    is Reply.Failed -> { error = r.message.ifBlank { null }; (it.foundTitles() as? Reply.Ok)?.let { l -> titles = l.value } ?: change { before } }
+                }
+            }
         } }
     }
 
@@ -295,6 +322,8 @@ internal fun computerSections(state: HostSettingsState, actions: HostSettingsAct
         SettingGroup(null, buildList {
             titles?.let { s ->
                 add(switch("titres", s.optBoolean("show")) { model.put("titles", of("show" to it)) })
+                // La liste ne se montre pas à la télé, comme sur l'Apple TV : elle se règle d'un téléphone ou d'un ordinateur.
+                if (!tv) model.titles?.takeIf { it.titles.isNotEmpty() }?.let { l -> add(Setting("catalogue", t.settings("setting.catalogue.label"), t.settings("setting.catalogue.help"), Control.Own("${l.titles.size}") { FoundTitles(l, able && s.optBoolean("show"), { id, on -> model.starTitle(state.host.id, id, on) }, model::showTitle) })) }
                 add(choice("titresinv", listOf("none", "favourites", "home"), s.text("guests")) { model.put("titles", of("guests" to it)) })
                 // Ce qu'un ami voit se règle dans Prêt.
                 val lent = o.optJSONObject("lend")?.optJSONArray("apps")?.let { a -> List(a.length()) { a.getJSONObject(it).optString("name") } }.orEmpty()

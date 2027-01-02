@@ -108,7 +108,10 @@ private fun picture(t: Texts, state: HostSettingsState, actions: HostSettingsAct
             now.mbps.coerceAtLeast(5), 5, most, 5, "Mbit/s", log = true, who = if (set.mbps > 0) t.settings("debit.main") else t.settings("debit.choisi", "p" to profile),
             back = if (set.mbps > 0) t.settings("debit.reprendre", "x" to "${planned(state, set.copy(mbps = 0)).mbps}") to { actions.update { it.copy(mbps = 0) } } else null,
         ) { m -> actions.update { it.copy(mbps = m) } },
-        said = if (set.mbps > 300 && now.codec != "pyrowave" && pw.link != PyroWaveLink.CABLE) t.settings("debit.exces") else "", warn = true,
+        said = listOfNotNull(
+            if (set.mbps > 300 && now.codec != "pyrowave" && pw.link != PyroWaveLink.CABLE) t.settings("debit.exces") else null,
+            if (state.cellular) fr.leslignesclaires.kybernow.model.MobileData.cost(androidx.compose.ui.platform.LocalContext.current, now.mbps) else null,
+        ).joinToString(" "), warn = true,
     )
     val test = Setting(
         "testreseau", if (tv) t.settings("test.titre") else "", chosenBy ?: t.settings(if (tested == null) "debit.jamais" else "profils.phrases.3"),

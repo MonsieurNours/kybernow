@@ -198,6 +198,8 @@ data class HostSettingsState(
     val directForAll: Boolean = false,
     /** Ouverts par-dessus la session de cet ordinateur : le retour est « Reprendre ». */
     val inSession: Boolean = false,
+    /** L'appareil est en données mobiles : le débit dit ce qu'il coûte. */
+    val cellular: Boolean = false,
 )
 
 /** Ce que les réglages d'un ordinateur demandent à l'app. */
@@ -295,7 +297,7 @@ fun HostSettingsScreen(model: AppModel, hostId: String, onBack: () -> Unit, onRe
     val computer = remember(hostId) {
         lateinit var own: ComputerModel
         // Un refus : ses droits ont pu changer depuis. Le verrou tombe dès que l'ordinateur se laisse relire.
-        own = ComputerModel(model.viewModelScope, { model.viewModelScope.launch { model.look(hostId); own.load() } }, { app.sessions.value > 0 }) { model.console(hostId) }
+        own = ComputerModel(model.viewModelScope, { model.viewModelScope.launch { model.look(hostId); own.load() } }, { app.sessions.value > 0 }, { model.titlesChanged(hostId) }) { model.console(hostId) }
         own
     }
     val away = computer.all?.optJSONObject("away")
@@ -306,7 +308,7 @@ fun HostSettingsScreen(model: AppModel, hostId: String, onBack: () -> Unit, onRe
         HostSettingsState(host, st, screen, app.decoders, adminUrl, tasks[hostId], check, vibrator = vibrator, vibrates = app.gamepads.vibrates.collectAsState().value, mac = mac, hdr = hdr, pyrowave = pyrowave, microphone = app.hasMicrophone, picture = images[hostId], test = test?.takeIf { it.hostId == hostId },
             directAllowed = st.known?.directAllowed?.let { it || away?.optBoolean("direct") == true },
             allowDirect = if (rights?.open == true && away?.optBoolean("remote_access") == true) ({ computer.put("away", org.json.JSONObject().put("direct", true)) }) else null,
-            directForAll = st.known?.directAllowed == false && rights?.open == true && away?.optBoolean("remote_access") == true, inSession = testLater != null),
+            directForAll = st.known?.directAllowed == false && rights?.open == true && away?.optBoolean("remote_access") == true, inSession = testLater != null, cellular = fr.leslignesclaires.kybernow.model.MobileData.cellular() && app.form != fr.leslignesclaires.kybernow.core.FormFactor.TV),
         actions, start, computer, rights,
     )
 }
@@ -388,6 +390,8 @@ data class AppSettingsState(
     val pyrowave: Boolean = false,
     /** « Sons de l'interface » (docs/sons.md) : allumés d'office. */
     val sounds: Boolean = true,
+    /** « Sessions en données mobiles » ; nul à la télé, qui ne demande rien. */
+    val mobile: Boolean? = null,
 )
 
 class AppSettingsActions(
@@ -421,6 +425,7 @@ class AppSettingsActions(
     val setVoiceProcessing: (Boolean) -> Unit = {},
     /** « Sons de l'interface ». */
     val setSounds: (Boolean) -> Unit = {},
+    val setMobile: (Boolean) -> Unit = {},
     /** « Envoyer le journal » (À propos) : le fichier texte du journal, à la feuille de partage d'Android ; au téléviseur, par QR code. */
     val sendJournal: () -> Unit = {},
     /** « Voir les raccourcis » : la liste (toute celle de l'app), et sa fermeture. */
@@ -443,6 +448,7 @@ fun AppSettingsScreen(onBack: () -> Unit, onGamepads: () -> Unit, onSignIn: () -
     val deviceCode = remember { fr.leslignesclaires.kybernow.core.Accounts.deviceCode() }
     val appearance by app.appearance.current.collectAsState()
     val sounds by app.sounds.on.collectAsState()
+    val mobile by app.mobile.allowed.collectAsState()
     val screen = remember { Screen.of(context) }
     val audio = remember { AudioOutput.current(context) }
     val update by app.updates.state.collectAsState()
@@ -492,11 +498,12 @@ fun AppSettingsScreen(onBack: () -> Unit, onGamepads: () -> Unit, onSignIn: () -
             syncSettings = syncSettings, syncTexts = syncTexts, mics = mics, micDevice = micDevice, voiceProcessing = voice,
             journalPreparing = journalPreparing, deviceCode = deviceCode,
             shortcuts = shortcutTexts, shortcutsReminder = shortcutsReminder, shortcutSheet = shortcutSheet, shortcutKeys = shortcutKeys,
-            appearance = appearance, pyrowave = PyroWave.decodes, sounds = sounds, accepted = accepted,
+            appearance = appearance, pyrowave = PyroWave.decodes, sounds = sounds, accepted = accepted, mobile = mobile.takeIf { app.form != fr.leslignesclaires.kybernow.core.FormFactor.TV },
         ),
         AppSettingsActions(
             setLanguage = { v -> app.setLanguage(v); language = v },
             setSounds = app.sounds::set,
+            setMobile = app.mobile::set,
             gamepads = onGamepads,
             updateAct = { app.updates.act() },
             setBeta = { app.updates.setBeta(it) },

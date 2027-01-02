@@ -16,8 +16,4 @@ object Available {
     val handoff get() = everything
     /** Connexion directe hors de chez soi (fonction 4). */
     val directPath get() = true
-    /** Fin des sessions inactives (fonction 12). */
-    val idleEnd get() = everything
-    /** Vraie DualSense (fonction 5). */
-    val realDualSense get() = everything
 }

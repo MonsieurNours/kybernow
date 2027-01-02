@@ -483,6 +483,13 @@ S = [
 ("keys_delete", "Suppr", "Del"),
 ("this_phone", "Ce téléphone", "This phone"),
 ("this_tablet", "Cette tablette", "This tablet"),
+("mobile_ask", "Se connecter en données mobiles ?", "Connect on mobile data?"),
+("mobile_cost", "Une session peut consommer plusieurs gigaoctets par heure sur votre forfait.", "A session can use several gigabytes of your data plan per hour."),
+("mobile_always", "Toujours autoriser", "Always allow"),
+("mobile_setting", "Sessions en données mobiles", "Sessions on mobile data"),
+("mobile_setting_help", "En données mobiles, KyberNow Link demande avant de se connecter.", "On mobile data, KyberNow Link asks before connecting."),
+("mobile_rate", "En données mobiles : environ %1$s Go par heure à ce débit.", "On mobile data: about %1$s GB per hour at this bitrate."),
+("mobile_rate_high", "Gros débit en données mobiles : environ %1$s Go par heure, et des images perdues si le réseau faiblit.", "High bitrate on mobile data: about %1$s GB per hour, and dropped frames if the network weakens."),
 ("settings_no_sharp_here", "Cet appareil ne décode pas le texte net en matériel.", "This device can't decode sharp text in hardware."),
 ]
 
