@@ -82,7 +82,7 @@ final class NearDesk: ObservableObject {
     func refresh() {
         guard !away else { return }
         let list = store.ordered.filter { h in NearWhat.offered.contains { able(h, $0) } }.compactMap { h -> NearComputer? in
-            guard let fp = h.consoleFingerprint, let console = console(h) else { return nil }
+            guard let fp = h.consoleFingerprint, !store.demo || h.id == store.trialHost, let console = console(h) else { return nil }
             return NearComputer(id: h.id.uuidString, name: h.name, fingerprint: fp, console: console)
         }
         consoles = consoles.filter { id, _ in list.contains { $0.id == id.uuidString } }

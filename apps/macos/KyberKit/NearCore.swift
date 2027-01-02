@@ -365,7 +365,8 @@ public final class NearCenter: ObservableObject {
 
     /// À chaque retour au premier plan, et quand les ordinateurs ou l'appareil changent.
     public func start(_ list: [NearComputer], _ hello: NearHello) {
-        guard RealNetwork.allowed else { return }
+        // En démonstration, seulement pour la Station d'essai déclarée (`NearDesk` ne donne qu'elle).
+        guard RealNetwork.allowed || RealNetwork.trial != nil else { return }
         let known = computers
         computers = Dictionary(list.map { ($0.id, $0) }) { a, _ in a }
         guard let watch else {

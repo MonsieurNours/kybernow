@@ -886,12 +886,14 @@ final class HostStore: ObservableObject {
     #if DEBUG
     /// Une vraie Station d'essai dans la démonstration : l'adresse, le compte et
     /// le mot de passe viennent de l'environnement et restent en mémoire, sans
-    /// trousseau. `KN_ESSAI_STATION=hôte:port`, `KN_ESSAI_COMPTE`, `KN_ESSAI_MDP`.
+    /// trousseau. `KN_ESSAI_STATION=hôte:port`, `KN_ESSAI_COMPTE`, `KN_ESSAI_MDP` ;
+    /// `KN_ESSAI_EMPREINTE`, celle d'Admin, pour les appareils proches.
     func joinTrialStation() {
         let e = ProcessInfo.processInfo.environment
         guard let (address, port) = e["KN_ESSAI_STATION"].flatMap({ CoreAddress.parse($0, defaultPort: Int(Host.adminPort)) }), let user = e["KN_ESSAI_COMPTE"], let password = e["KN_ESSAI_MDP"] else { return }
         var host = Host(name: "Station d'essai", address: address, consolePort: UInt16(port), username: user)
         host.lastSession = Date()
+        host.consoleFingerprint = e["KN_ESSAI_EMPREINTE"]
         trialHost = host.id
         demoPasswords[host.id] = password
         hosts.insert(host, at: 0)

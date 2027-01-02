@@ -193,7 +193,7 @@ final class AppModel: ObservableObject {
         #if DEBUG
         // La vitrine ne parle ni n'écoute le réseau : aucun vrai ordinateur sur une photographie.
         if !TouchVitrine.on { listen() }
-        if !demo { near.attach(self) } else { near.demo = true }
+        if !demo || RealNetwork.trial != nil { near.attach(self) } else { near.demo = true }
         #else
         listen()
         near.attach(self)
@@ -254,6 +254,8 @@ final class AppModel: ObservableObject {
             return
         }
         store.loadDemo()
+        // La Station d'essai déclarée, la première de la liste (Model.swift).
+        store.joinTrialStation()
         // `-demoPlayStation YES` : deux comptes PSN, une console associée avec les deux, une autre sur le réseau.
         if UserDefaults.standard.bool(forKey: "demoPlayStation") { playstation.loadDemo() }
         let list = store.ordered
