@@ -4,7 +4,7 @@ import Foundation
 
 enum RealNetwork { static let allowed = true }
 enum Core {
-    static func take(_ p: UnsafeMutablePointer<CChar>?) -> String? { p.map { defer { free($0) }; return String(cString: $0) } }
+    static func take(_ p: UnsafeMutablePointer<CChar>?) -> String? { p.map { q in defer { free(q) }; return String(cString: q) } }
 }
 public enum SessionEngine { public struct Mode: Equatable, Sendable { public var width: Int, height: Int, refresh: Int } }
 
