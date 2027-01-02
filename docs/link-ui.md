@@ -1636,6 +1636,18 @@ Fait sur Mac le 29/12/2026 ; les autres apps suivent avec leur lot. Textes : `se
 - **Un lien de prêt** ajoute l'ordinateur sans demander le mot de passe : il viendra à « Emprunter ».
 - **Prêter demande ce droit** (`access.lend`, [droits.md](droits.md)) ; sans lui, la raison est écrite.
 
+### Un appareil comme écran de plus
+
+Le contrat est dans [ecran-en-plus.md](ecran-en-plus.md). Textes : `titles.useAsDisplay`, `titles.request` (domaine `link`) et `near.*`, dans les catalogues. Les mêmes règles dans toutes les apps :
+
+- **Une seule fenêtre à l'accueil** : se proposer (« Utiliser cet appareil comme écran »), répondre à un ordinateur, puis attendre. Une demande qui arrive pendant que l'on se propose attend son tour.
+- **L'attente se voit** : le nom de l'ordinateur, « Préparation de l'écran » et « Annuler », 60 s au plus. Annulée, rien ne s'ouvre, même si l'ordinateur répond ensuite.
+- **La réponse vaut pour la demande lue**, jamais pour celle qui l'aurait remplacée entre-temps.
+- **« Toujours accepter » se confirme** une fois arrivé à l'ordinateur : « Les prochaines demandes de {ordinateur} seront acceptées ». Demandé d'un autre appareil, son nom suit : « {ordinateur} ({appareil}) ».
+- **Un appui déjà parti ne compte pas** : la demande, l'« Annuler » de l'attente et « Arrêter » ne répondent pas pendant une demi-seconde, chaque fois qu'ils apparaissent.
+- **Rien ne part à l'ordinateur avant la première image**, ni pendant que l'écran se retire. Ce qui était enfoncé à ce moment-là se relâche.
+- **Un écran que personne ne regarde n'en est plus un.** Téléphone, tablette et télé : l'app en arrière-plan, l'appareil verrouillé. Mac : verrouillé, endormi, passé à un autre utilisateur, la fenêtre réduite ou l'app cachée ; une autre fenêtre par-dessus n'arrête rien. Verrouillé ou en arrière-plan, l'appareil ne se propose plus et aucune demande n'ouvre rien.
+
 ### Les consoles PlayStation (0.90)
 
 Fait sur Mac le 29/12/2026 ; les autres apps suivent avec leur lot. Textes : domaine `games` de `apps/core/src/i18n/ecrans`. Les règles plus haut (« Consoles PlayStation ») restent vraies ; ceci dit la forme.
