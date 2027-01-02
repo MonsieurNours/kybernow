@@ -16,6 +16,9 @@ import { loans } from '../../ui/src/cristal/loans.svelte'
 import Add from '../../ui/src/journey/Add.svelte'
 import Join from '../../ui/src/journey/Join.svelte'
 import LendAsk from '../../ui/src/journey/LendAsk.svelte'
+import NearAsk from '../../ui/src/journey/NearAsk.svelte'
+import UseAsDisplay from '../../ui/src/journey/UseAsDisplay.svelte'
+import AsDisplay from '../../ui/src/session/AsDisplay.svelte'
 import Pair from '../../ui/src/console/Pair.svelte'
 import Settings from '../../ui/src/console/Settings.svelte'
 import Shelf from '../../ui/src/console/Shelf.svelte'
@@ -26,7 +29,7 @@ import TitleRow from '../../ui/src/cristal/TitleRow.svelte'
 import Palette from '../../ui/src/settings/Palette.svelte'
 import { StationSettings } from '../../ui/src/settings/station.svelte'
 
-const all = { Add, Join, LendAsk, Pair, Settings, Shelf, LendCode, HomeScreen, TitleRow, Gamepads, Palette } as unknown as Record<string, Component>
+const all = { Add, Join, LendAsk, Pair, Settings, Shelf, LendCode, HomeScreen, TitleRow, Gamepads, NearAsk, UseAsDisplay, AsDisplay, Palette } as unknown as Record<string, Component>
 setAppearance('dark')
 await load(['link', 'settings', 'games', 'session'], 'fr')
 const target = document.getElementById('app')!
