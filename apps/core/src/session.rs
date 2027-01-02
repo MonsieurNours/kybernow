@@ -3905,9 +3905,7 @@ impl Worker {
         // Un format connu seulement à l'ouverture, et que cet appareil ne lit
         // pas : la Station le sait dès qu'elle est jointe, sans attendre dix secondes.
         if let Some(near) = unread {
-            if let Err(e) = console.near_unreadable(&near) {
-                warn!("passage : format refusé, pas dit ({})", e.text(Lang::Fr));
-            }
+            self.tell_unreadable(&console, near);
             return Err(self.passage_failed(t("near.take_format", &[])));
         }
         self.read_station_hdr(&console)?;
@@ -3952,6 +3950,21 @@ impl Worker {
         self.spawn_heartbeat(prepared.heartbeat_seconds);
         self.spawn_foreground();
         Ok(())
+    }
+
+    /// « Je ne lis pas ce format », sur un fil à part : la session finit sans
+    /// attendre une Station qui se tait.
+    fn tell_unreadable(&self, console: &Arc<Console>, near: String) {
+        let (console, label) = (console.clone(), self.focus.label().clone());
+        let spawned = std::thread::Builder::new().name("kybernow-end".into()).spawn(move || {
+            journal::enter(label);
+            if let Err(e) = console.near_unreadable(&near) {
+                warn!("passage : format refusé, pas dit ({})", e.text(Lang::Fr));
+            }
+        });
+        if let Err(e) = spawned {
+            warn!("passage : fil refusé ({e})");
+        }
     }
 
     /// Le format dans lequel regarder ce passage ; `None` : illisible ici.
@@ -4022,8 +4035,8 @@ impl Worker {
             let _ = self.tx.send(msg);
         }
         if let Some(text) = lost {
-            if unreadable && let Err(e) = console.near_unreadable(&o.near) {
-                warn!("passage : format refusé, pas dit ({})", e.text(Lang::Fr));
+            if unreadable {
+                self.tell_unreadable(console, o.near.clone());
             }
             return Err(self.passage_failed(text));
         }
@@ -9544,8 +9557,18 @@ mod tests {
         let (port, seen, print) = crate::console::tests::fake_admin_pinned(vec![(200, "", r#"{"challenge":"un"}"#), (200, "", "{}")]);
         (w.params.console_port, w.params.console_fingerprint, w.params.route) = (port, Some(print), Route::Direct);
         assert_eq!(w.open().unwrap_err().text, t("near.take_format", &[]));
-        let seen = seen.lock().unwrap();
-        assert!(seen.iter().any(|(call, _)| call.contains("/near/asks/") && call.contains("/stop") && call.contains("format")), "{seen:?}");
+        let said = || seen.lock().unwrap().iter().any(|(call, _)| call.contains("/near/asks/") && call.contains("/stop") && call.contains("format"));
+        let started = Instant::now();
+        while !said() && started.elapsed() < Duration::from_secs(8) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(said(), "{:?}", seen.lock().unwrap());
+        // Une Station qui se tait ne retient personne.
+        let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let (mut w, _) = heir("av1");
+        (w.params.console_port, w.params.route) = (silent.local_addr().unwrap().port(), Route::Direct);
+        let started = Instant::now();
+        assert!(w.open().is_err() && started.elapsed() < Duration::from_secs(1), "{:?}", started.elapsed());
         assert!(recorder.events.lock().unwrap().iter().any(|e| e.starts_with("passage Failed")));
     }
 
@@ -9571,9 +9594,15 @@ mod tests {
         kybernow_tunnel::device::set_local(&[3; 32], "essai");
         let mut all = vec![(200, "", r#"{"challenge":"un"}"#)];
         all.extend(answers);
+        let calls = all.len();
         let (port, seen, print) = crate::console::tests::fake_admin_pinned(all);
         let console = Arc::new(Console::new("127.0.0.1", port, "u", "p", Some(print)));
         let done = w.take_over(&console, &passage("hevc"));
+        // Un format refusé se dit à part, juste après.
+        let started = Instant::now();
+        while calls > 1 && seen.lock().unwrap().len() < calls && started.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
         let asked = seen.lock().unwrap().clone();
         (done, asked)
     }

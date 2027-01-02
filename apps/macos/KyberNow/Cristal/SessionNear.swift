@@ -196,7 +196,9 @@ extension SessionController {
         let center = desk?.center, id = computerID
         // Il ne reste que cette page : l'appareil peut de nouveau recevoir, et le dit avant d'être sollicité.
         DispatchQueue.main.async { [weak desk] in desk?.refresh() }
-        return .moved(host.name, to: to.name, gone: center?.sessions[id] == nil, back: {
+        // Passée ensuite à un troisième appareil : la page suit, s'il a un nom ici.
+        let there = center?.sessions[id]
+        return .moved(host.name, to: there?.device ?? to.name, gone: there == nil, back: {
             guard let center, center.sessions[id] != nil else { return again() }
             // La réponse vient de là-bas : l'accueil la montre.
             close()
