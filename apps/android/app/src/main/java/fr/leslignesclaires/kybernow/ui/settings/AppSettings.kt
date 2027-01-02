@@ -124,7 +124,7 @@ internal fun appSections(state: AppSettingsState, actions: AppSettingsActions, s
         mics?.let { Setting("echo", t.settings("setting.echo.label"), t.settings("setting.echo.help"), Control.Switch(state.voiceProcessing, actions.setVoiceProcessing)) },
         if (tv) pads else null,
         if (tv) journal else null,
-    ), *listOfNotNull(accepted(state, actions)).toTypedArray(), title = thisDevice(), lead = if (tv) null else ({ Decodes(state.deviceName to size, formats) }), card = { TvFacts(t.settings("tv.faits.whatThisTvCanDo"), tvFacts) })
+    ), *listOfNotNull(accepted(state, actions, tv)).toTypedArray(), title = thisDevice(), lead = if (tv) null else ({ Decodes(state.deviceName to size, formats) }), card = { TvFacts(t.settings("tv.faits.whatThisTvCanDo"), tvFacts) })
 
     // Manettes : sa page à elle, la même qu'à la télé.
     if (!tv) list += section("manettes", Icons.sticks, one(pads), open = actions.gamepads)
@@ -154,10 +154,11 @@ internal fun appSections(state: AppSettingsState, actions: AppSettingsActions, s
 }
 
 /** « Appareils acceptés » : absent tant qu'il n'y en a pas. Retirés, ils poseront de nouveau la question. */
-private fun accepted(state: AppSettingsState, actions: AppSettingsActions): SettingGroup? = state.accepted.takeIf { it.isNotEmpty() }?.let { list ->
+private fun accepted(state: AppSettingsState, actions: AppSettingsActions, tv: Boolean): SettingGroup? = state.accepted.takeIf { it.isNotEmpty() }?.let { list ->
     SettingGroup(Near.word("accepted"), list.map { c ->
         val about = if (c.never) Near.word("accepted_never", "computer" to c.computerName) else if (c.from == null) Near.word("accepted_here") else Near.word("accepted_from", "computer" to c.computerName)
-        Setting("accepte.${c.id}", c.from?.name ?: c.computerName, about, Control.Button(Near.word("accepted_drop")) { actions.dropAccepted(c) })
+        // Les lignes de la télé n'ont pas de titre de groupe : l'aide le dit.
+        Setting("accepte.${c.id}", c.from?.name ?: c.computerName, if (tv) Near.word("accepted") + ". " + about else about, Control.Button(Near.word("accepted_drop")) { actions.dropAccepted(c) })
     })
 }
 
