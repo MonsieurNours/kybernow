@@ -512,6 +512,12 @@ const essais = {
     assert.deepEqual([await trouve('gamma'), await trouve('cmd')], [false, true], 'un Mac')
     // Sa Station a répondu : ce qu'elle ne connaît pas ne se propose plus.
     assert.deepEqual([await trouve('inactif'), await trouve('canal'), await trouve('relance')], [true, true, true], 'pas encore lu')
+    // Éteint, il ne dit rien de ses droits : ce que l'on savait reste.
+    await p.js(`rep.computer_rights = { kind: '', text: '', restart: false, update: false, startup_off: '' }; void new essai.StationSettings('dort').read(); recherche.selected = liste[5]; recherche.open = false; 0`)
+    await pause(400)
+    await p.js(`recherche.open = true; 0`)
+    assert.ok(await attends(`document.querySelector('.palette [role=option]')`))
+    assert.ok(await trouve('relance'), 'éteint')
     await p.js(`rep.computer_rights = { kind: 'not_trusted', text: '', restart: false, update: false, startup_off: '' }; const s = new essai.StationSettings('dort'); s.keep({ awake: { session: true } }); void s.read(); recherche.selected = liste[5]; recherche.open = false; 0`)
     await pause(400)
     await p.js(`recherche.open = true; 0`)

@@ -103,7 +103,8 @@ export class StationSettings {
     const rights = await invoke<Rights>('computer_rights', { id: this.id }).catch(() => null)
     if (n !== this.reading) return
     this.rights = rights
-    if (rights) opened.set(this.id, rights)
+    // Éteint, l'ordinateur n'a rien répondu (`kind` vide) : ce que l'on savait de lui reste.
+    if (rights?.kind) opened.set(this.id, rights)
     if (!this.readable) return
     await this.queue
     const all = await this.call<Settings>('GET', '')
