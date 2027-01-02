@@ -383,10 +383,14 @@ public final class NearCenter: ObservableObject {
     private func resume() {
         guard opening == nil, let r = later else { return }
         later = nil
-        // L'écran attendu s'est ouvert : l'appareil est pris.
-        guard receiving.values.allSatisfy(\.isEmpty), r.until > Date(), let computer = computers[r.computerID] else { return }
+        // L'écran attendu s'est ouvert : l'autre n'aura pas l'appareil, même s'il redit sa demande.
+        if taken { answered.insert(r.id) }
+        guard !taken, r.until > Date(), let computer = computers[r.computerID] else { return }
         agrees(r, computer)
     }
+
+    /// L'appareil est déjà un écran.
+    private var taken: Bool { receiving.values.contains { !$0.isEmpty } }
 
     /// Un accord gardé répond pour la personne.
     private func agrees(_ r: NearRequest, _ computer: NearComputer) {
@@ -470,7 +474,7 @@ public final class NearCenter: ObservableObject {
             let r = NearRequest(id: key, what: what, place: (ask["place"] as? String).flatMap(NearPlace.init) ?? .right,
                                 from: NearWho(ask["from"]), adds: ask["adds"] as? Bool ?? false, computerID: id, computer: computer.name, until: Date().addingTimeInterval(left))
             if covers(computer, ask) {
-                if r.opens, opening != nil { later = r } else { agrees(r, computer) }
+                if r.opens, taken { answered.insert(key) } else if r.opens, opening != nil { later = r } else { agrees(r, computer) }
             } else if request == nil || request?.computerID == id {
                 request = r
                 expires(r)
