@@ -542,8 +542,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
-        kn.peers = null
-        if (kn.home === this) kn.home = null
+        // Un autre modèle a pu prendre la suite (Android avait fermé l'accueil) : c'est le sien qui sert.
+        if (kn.home === this) { kn.home = null; kn.peers = null }
         closeAutoTest()
         super.onCleared()
     }

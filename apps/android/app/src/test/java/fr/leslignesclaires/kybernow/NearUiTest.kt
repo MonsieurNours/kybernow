@@ -189,6 +189,31 @@ class NearUiTest {
         }
     }
 
+    /** À la télé, réglages ouverts en session : la demande se voit devant, la flèche du haut y mène, et la page reste. */
+    @Test @Config(qualifiers = "fr-w960dp-h540dp-land-television-xhdpi") fun a_la_tele_une_demande_s_atteint_depuis_les_reglages() {
+        FakeCore.install()
+        try {
+            val ui = FullSession(androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>(), true, true).plainHost().apply {
+                menuOpen = false; settingsOpen = true
+                settingsPage = { AppFrame(FormFactor.TV, Appearance.DARK, true) { fr.leslignesclaires.kybernow.ui.settings.HostSettingsContent(
+                    fr.leslignesclaires.kybernow.ui.settings.HostSettingsState(fr.leslignesclaires.kybernow.model.Host("a", "Atelier", "192.168.1.20", 41234, "sha256:ab", "m"), fr.leslignesclaires.kybernow.ui.HostStatus(true), fr.leslignesclaires.kybernow.model.ScreenMode(1, 1920, 1080, 60).let { fr.leslignesclaires.kybernow.model.Screen(it, listOf(it), false, false) }, fr.leslignesclaires.kybernow.model.Decoders(fr.leslignesclaires.kybernow.model.DecoderInfo("hevc", 4096, 2160, true), null, null, false), "https://192.168.1.20:41234/"),
+                    fr.leslignesclaires.kybernow.ui.settings.HostSettingsActions({}, { _, _ -> }, {}, {}, { _, _ -> }, {}, {}, {}, {})) } }
+            }
+            rule.setContent { LocalInputModeManager.current.requestInputMode(InputMode.Keyboard); KnTheme(FormFactor.TV) { fr.leslignesclaires.kybernow.session.SessionOverlay(ui) } }
+            rule.mainClock.advanceTimeBy(1200); rule.waitForIdle()
+            val row = at()
+            assertTrue("la page a le focus : " + row, row.isNotEmpty())
+            rule.runOnUiThread { ui.state.capsule.value = fr.leslignesclaires.kybernow.session.Capsule.Weak(49, 17) }
+            rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
+            shot("demande-sur-reglages-tele")
+            assertEquals("le focus ne bouge pas tout seul", row, at())
+            press(Key.DirectionUp)
+            assertEquals("Voir pourquoi", at().substringBefore(",").trim().ifEmpty { at() })
+            press(Key.DirectionDown)
+            assertTrue("retour à la page : " + at(), at().isNotEmpty() && at() != "Voir pourquoi")
+        } finally { FakeCore.reset() }
+    }
+
     /** À la télé, la commande visée disparaît à chaque étape : le focus reste dans le panneau. */
     @Test @Config(qualifiers = "fr-w960dp-h540dp-land-television-xhdpi") fun a_la_tele_le_focus_suit_la_demande() {
         FakeCore.install()

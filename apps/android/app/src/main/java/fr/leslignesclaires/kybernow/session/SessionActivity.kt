@@ -1507,6 +1507,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     override fun setSharp(on: Boolean) {
         val c = ui.colours ?: return
         val hdr = ui.hdrState.on(ui.hdrChoice)
+        // Dans cet ordre, l'image ne repart qu'une fois : tant que le HDR est là, le cœur reste en 4:2:0 et ne change que le débit ;
+        // le HDR éteint, il relance l'image, qui prend le texte net du même coup.
         if (on != c.sharp) change { it.withSharp(on, c.byProfile) }
         if (hdr) setHdr(false)
     }

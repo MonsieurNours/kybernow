@@ -259,15 +259,33 @@ class NearTest {
         assertEquals(2, heard.size)
     }
 
+    /** L'autre appareil refuse pendant que la demande part encore : l'attente finit quand même, et le dit. */
+    @Test fun un_refus_arrive_avant_le_numero_compte() {
+        answers["ask"] = Result.success(JSONObject("""{"id":"q1","what":"screen","to":"moi","state":"waiting"}"""))
+        answers["end"] = Result.success("La demande a été refusée sur Atelier.")
+        start()
+        during["ask"] = { news("""{"asked":[{"id":"q0","what":"screen","state":"ended","end":"expired"},{"id":"q1","what":"screen","state":"ended","end":"refused"}]}""") }
+        center.offer("a", NearPlace.LEFT)
+        assertNull(center.opening.value)
+        assertEquals("La demande a été refusée sur Atelier.", (events.single() as NearCenter.Event.Problem).text)
+        // Celle d'avant ne finit pas la suivante.
+        answers["ask"] = Result.success(JSONObject("""{"id":"q2","what":"screen","to":"moi","state":"waiting"}"""))
+        center.offer("a", NearPlace.LEFT)
+        assertTrue(center.opening.value != null)
+    }
+
     @Test fun une_lecture_ratee_ne_fait_pas_partir_l_ordinateur() {
         var now = 0L
         val trust = fr.leslignesclaires.kybernow.model.Trust<Pair<String, Boolean>>({ now })
         fun read(vararg l: Pair<String, Boolean>) = trust.keep(l.toList(), { it.first }, { !it.second })
         assertEquals(listOf("a" to false), read("a" to false))
         read("a" to true)
+        assertNull("personne ne manque", trust.left())
         now = 8_000; assertEquals(listOf("a" to true), read("a" to false))
+        assertEquals("se relit de lui-même", 12_000L, trust.left())
         now = 16_000; assertEquals(listOf("a" to true), read("a" to false))
         now = 24_000; assertEquals(listOf("a" to false), read("a" to false))
+        assertNull(trust.left())
         read("a" to true); read(); assertEquals("retiré, puis remis", listOf("a" to false), read("a" to false))
     }
 

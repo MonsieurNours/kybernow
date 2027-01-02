@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.session
 
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.focusGroup
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -528,9 +529,9 @@ fun SessionOverlay(ui: SessionUi, handle: () -> androidx.compose.ui.geometry.Rec
     networkWatch(ui)
     // Rien à montrer : rien de composé non plus. L'image a l'écran pour elle, aucune mesure ne fait travailler l'interface.
     if (!ui.overlaid) return
-    // Les réglages prennent tout l'écran : rien d'autre n'est composé dessous.
-    if (ui.settingsOpen) return ui.settingsPage?.invoke() ?: Unit
-    AppFrame(if (ui.tv) fr.leslignesclaires.kybernow.core.FormFactor.TV else fr.leslignesclaires.kybernow.core.FormFactor.PHONE, Appearance.DARK, alwaysDark = true) { fr.leslignesclaires.kybernow.ui.cristal.Tinted(fr.leslignesclaires.kybernow.ui.cristal.LocalCristal.current.copy(tint = ui.tint)) {
+    // Les réglages prennent tout l'écran : rien n'est composé dessous. Les avis passent devant : une demande a peu de temps pour être lue.
+    if (ui.settingsOpen) return Box(Modifier.fillMaxSize()) { Box(if (ui.tv) Modifier.toNotice(ui) else Modifier) { ui.settingsPage?.invoke() }; SessionFrame(ui) { Notices(ui, Modifier.align(Alignment.TopCenter)) } }
+    SessionFrame(ui) {
         Box(Modifier.fillMaxSize()) {
             // Sous la liste des raccourcis ouverte, rien ne s'atteint (lecteur d'écran compris) : elle garde la main.
             Box(Modifier.fillMaxSize().then(if (ui.shortcutsOpen) Modifier.clearAndSetSemantics { } else Modifier)) {
@@ -557,7 +558,24 @@ fun SessionOverlay(ui: SessionUi, handle: () -> androidx.compose.ui.geometry.Rec
             // La liste des raccourcis, par-dessus tout (le tiroir, le menu) : elle garde le clavier et la manette.
             ui.shortcuts?.takeIf { ended == null }?.let { ShortcutsSheet(it, { ui.shortcuts = null }) }
         }
-    } }
+    }
+}
+
+/** À la télé, réglages ouverts : arrivée en haut de la page, la flèche du haut passe à l'avis qui attend une réponse. */
+@Composable
+private fun Modifier.toNotice(ui: SessionUi): Modifier {
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    return onKeyEvent { e ->
+        if (!ui.noticeAsks || e.key != Key.DirectionUp || e.type != KeyEventType.KeyDown) return@onKeyEvent false
+        if (!focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Up)) runCatching { ui.notice.requestFocus() }
+        true
+    }
+}
+
+/** Le cadre de ce qui se pose sur l'image : toujours sombre, à la teinte de l'ordinateur. */
+@Composable
+private fun SessionFrame(ui: SessionUi, content: @Composable () -> Unit) = AppFrame(if (ui.tv) fr.leslignesclaires.kybernow.core.FormFactor.TV else fr.leslignesclaires.kybernow.core.FormFactor.PHONE, Appearance.DARK, alwaysDark = true) {
+    fr.leslignesclaires.kybernow.ui.cristal.Tinted(fr.leslignesclaires.kybernow.ui.cristal.LocalCristal.current.copy(tint = ui.tint), content)
 }
 
 @Composable

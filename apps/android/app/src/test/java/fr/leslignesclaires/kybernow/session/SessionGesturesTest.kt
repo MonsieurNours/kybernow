@@ -151,6 +151,29 @@ class SessionGesturesTest {
         rule.onNodeWithText("La page").assertDoesNotExist()
     }
 
+    /** La liaison tombe alors que le son vient de changer : la question reste, l'avis attend le retour de l'image. */
+    @Test fun un_avis_ne_prend_pas_la_place_de_la_coupure() {
+        val s = session().state
+        fun main() = org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        fun status(p: Phase) { s.onStatus(p.ordinal, 1, 5, null, false, false, false, null); main() }
+        status(Phase.RECONNECTING)
+        s.show(Capsule.NextTime); main()
+        assertEquals(Capsule.Reconnecting(1, 5), s.capsule.value)
+        status(Phase.STREAMING)
+        assertTrue("${s.capsule.value}", s.capsule.value is Capsule.Back)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(5, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(Capsule.NextTime, s.capsule.value)
+    }
+
+    /** Une demande se lit, et se répond, par-dessus les réglages ouverts. */
+    @Test fun une_demande_se_voit_par_dessus_les_reglages() {
+        val ui = session(); ui.settingsPage = { androidx.compose.foundation.text.BasicText("La page") }
+        show(ui); rule.runOnIdle { ui.barOpen = false; ui.settingsOpen = true; ui.state.capsule.value = Capsule.ShareRequest("Camille") }
+        rule.waitForIdle()
+        rule.onNodeWithText("La page").assertExists()
+        rule.onNodeWithText("Camille", substring = true).assertExists()
+    }
+
     /** Un invité ou un ami n'a pas les réglages de l'ordinateur. */
     @Test fun sans_ordinateur_a_soi_pas_de_reglages() {
         val ui = session(); show(ui); open(ui, Panel.PICTURE)

@@ -50,6 +50,7 @@ class NearDesk(private val app: KyberNowApp) {
 
     private var seen = emptyList<Seen>()
     private val trust = Trust<Seen>(SystemClock::elapsedRealtime)
+    private var again: Job? = null
     private var screen: JSONObject? = null
     private var front = false
     private var refreshing: Job? = null
@@ -71,6 +72,9 @@ class NearDesk(private val app: KyberNowApp) {
         seen = trust.keep(list, { it.host.id }, { it.info == null && !it.watchOnly && (!it.online || it.away) })
         _able.value = list.filter { able(it) }.map { it.host.id }.toSet()
         soon()
+        // Deux lectures ratées de suite sont identiques, et l'accueil ne les redit pas : la fin du délai se relit d'elle-même.
+        again?.cancel()
+        again = trust.left()?.let { scope.launch { delay(it); seen(list) } }
     }
 
     private fun able(s: Seen, what: NearWhat = NearWhat.SCREEN) = s.online && !s.watchOnly && Near.can(s.info, what)
@@ -149,12 +153,17 @@ class NearDesk(private val app: KyberNowApp) {
  */
 internal class Trust<T>(private val now: () -> Long, private val patience: Long = 20_000) {
     private val last = HashMap<String, Pair<T, Long>>()
+    private var until: Long? = null
+
+    /** Dans combien de temps le premier de ceux qui manquent aura fini d'attendre ; nul : personne ne manque. */
+    fun left(): Long? = until?.let { (it - now()).coerceAtLeast(0) }
 
     fun keep(list: List<T>, id: (T) -> String, missed: (T) -> Boolean): List<T> {
         last.keys.retainAll(list.map(id).toSet())
+        until = null
         return list.map { s ->
             if (!missed(s)) s.also { last[id(s)] = s to now() }
-            else last[id(s)]?.takeIf { now() - it.second < patience }?.first ?: s
+            else last[id(s)]?.takeIf { now() - it.second < patience }?.let { (known, at) -> until = minOf(until ?: Long.MAX_VALUE, at + patience); known } ?: s
         }
     }
 }

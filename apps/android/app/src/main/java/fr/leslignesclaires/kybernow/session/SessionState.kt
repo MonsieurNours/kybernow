@@ -374,6 +374,9 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         // « Alléger l'image » a déjà dit la nouvelle taille.
         if (now == Capsule.PictureLightened && (c is Capsule.Adapting || c is Capsule.ModeChanged)) return@post
         when {
+            // La liaison est coupée : sa question, « Se déconnecter » et la manette restent. L'avis passe une fois l'image revenue ;
+            // sauf l'ordinateur qui refait son écran : il répond de nouveau.
+            now is Capsule.Reconnecting && c !is Capsule.Reconnecting && c !is Capsule.Back && c !is Capsule.Adapting -> { if (asks(c) || !asks(waiting?.first)) waiting = c to ms; return@post }
             !asks(now) -> {}
             c is Capsule.Reconnecting -> waiting = now!! to if (now is Capsule.LendRequest) lendLeft(now.id) else SHARE_ASK_MS
             else -> { if (!asks(waiting?.first)) waiting = c to ms; return@post }
