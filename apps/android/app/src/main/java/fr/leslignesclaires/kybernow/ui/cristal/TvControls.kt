@@ -41,6 +41,18 @@ import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
  * givre et encre, ou l'aplat de la teinte pour le bouton principal. Rien d'autre ne brille.
  */
 
+/** Ce qu'il faut faire quand la commande visée disparaît avec le focus ; nul : rien. */
+internal val LocalGone = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/** Placé après ce qui tient le focus : il part avant lui, et le voit encore. */
+private class Going(val focused: () -> Boolean, val gone: () -> Unit) : androidx.compose.ui.node.ModifierNodeElement<Going.Node>() {
+    class Node(var focused: () -> Boolean, var gone: () -> Unit) : Modifier.Node() { override fun onDetach() { if (focused()) gone() } }
+    override fun create() = Node(focused, gone)
+    override fun update(node: Node) { node.focused = focused; node.gone = gone }
+    override fun equals(other: Any?) = other is Going && other.gone === gone
+    override fun hashCode() = gone.hashCode()
+}
+
 /** Une commande qui prend le focus de la télécommande. Grisée ([enabled] faux), elle le garde si elle l'a (« Connexion… »), sans rien faire ; sinon il ne s'y pose pas. [grow] : ce qu'elle grandit ; appui long : [onLong]. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -49,13 +61,15 @@ fun TvPressable(onClick: () -> Unit, modifier: Modifier = Modifier, grow: Float 
     // Pas la source d'interactions : un focus demandé dès la première image lui échappe.
     var focused by remember { mutableStateOf(false) }
     val still = LocalReduced.current || LocalFrozen.current != null
+    val gone = LocalGone.current
     val s by animateFloatAsState(if (focused) grow else 1f, if (still) snap() else tween(320, easing = KnTokens.Curves.out), label = "foyer")
     if (onFocus != null) androidx.compose.runtime.LaunchedEffect(focused) { onFocus(focused) }
     val under = covered()
     Box(
         modifier.graphicsLayer { scaleX = s; scaleY = s }.remembered().onFocusChanged { focused = it.isFocused }.focusProperties { if (!enabled && !focused) canFocus = false }
             .combinedClickable(i, null, role = Role.Button, onLongClick = onLong?.let { { if (enabled && !under()) it() } }, onClick = { if (enabled && !under()) onClick() })
-            .semantics { if (label != null) contentDescription = label; if (selected != null) this.selected = selected; if (inert || !enabled) disabled() },
+            .semantics { if (label != null) contentDescription = label; if (selected != null) this.selected = selected; if (inert || !enabled) disabled() }
+            .then(if (gone != null) Going({ focused }, gone) else Modifier),
         propagateMinConstraints = true,
     ) { content(focused) }
 }

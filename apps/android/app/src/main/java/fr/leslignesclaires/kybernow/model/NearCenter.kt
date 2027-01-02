@@ -100,6 +100,8 @@ class NearCenter(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     /** Une attente ne dure pas plus, même si l'ordinateur disparaît. */
     private val patience: Long = 60_000,
+    /** « Atelier ne répond plus. », dans la langue de l'app. */
+    private val silent: (String) -> String = { "" },
 ) {
     enum class Answer(val id: String) { ALWAYS("always"), ONCE("once"), NO("no"), NEVER("never") }
 
@@ -156,6 +158,7 @@ class NearCenter(
     /** À chaque retour au premier plan, et quand les ordinateurs ou l'appareil changent. */
     fun start(list: List<NearComputer>, hello: String) {
         val known = computers
+        leaveGone(list.map { it.id }.toSet())
         computers = list.associateBy { it.id }
         if (watch == 0L) {
             val mine = ++turn
@@ -170,6 +173,18 @@ class NearCenter(
         if (known.mapValues { it.value.link } != computers.mapValues { it.value.link }) waiting.computers(watch, list)
         waiting.present(watch, hello)
     }
+
+    /** Ce qui attendait un ordinateur qui n'est plus là n'aura pas de réponse : la question s'efface, et l'attente dit pourquoi elle finit. */
+    private fun leaveGone(here: Set<String>) {
+        if (_request.value?.let { it.computerId !in here } == true) _request.value = null
+        _devices.value = _devices.value.filterKeys { it in here }
+        val o = _opening.value?.takeIf { it.computer !in here } ?: return
+        cancel()
+        silent(o.name).takeIf { it.isNotEmpty() }?.let { _events.tryEmit(Event.Problem(it)) }
+    }
+
+    /** Plus aucun ordinateur ne répond, l'app toujours devant. */
+    fun alone() { leaveGone(emptySet()); stop() }
 
     /** L'app n'est plus au premier plan, ou l'appareil est verrouillé : plus rien ne s'annonce, et rien ne s'ouvrira. */
     fun stop() {

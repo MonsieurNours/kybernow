@@ -556,8 +556,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun remove(id: String) {
-        // Ses accords partent avec lui : réinstallé ou remis, il redemandera.
-        hosts.value.firstOrNull { it.id == id }?.fingerprint?.let(kn.near.center::forget)
         store.remove(id)
         _selected.value = store.selectedId
         _images.value = _images.value - id
