@@ -231,6 +231,46 @@ class NearTest {
         assertTrue(calls.any { it.first == "stop" })
     }
 
+    /** Deux ordinateurs, et celui qui demandait s'en va : la question restait à « 0 s » sans rien répondre. */
+    @Test fun la_demande_d_un_ordinateur_parti_s_efface() {
+        val salon = NearComputer("s", "Salon", "fs", null)
+        center.start(listOf(atelier, salon), "{}"); news(ask())
+        assertEquals("q1", center.request.value!!.id)
+        center.start(listOf(atelier), "{}")
+        assertEquals("celui qui reste garde la sienne", "q1", center.request.value!!.id)
+        center.start(listOf(salon), "{}")
+        assertNull(center.request.value)
+        assertTrue("rien à dire d'une question", events.isEmpty())
+    }
+
+    /** L'ordinateur ne répond plus pendant l'attente : elle finit, et le dit, seul ou non. */
+    @Test fun l_attente_d_un_ordinateur_parti_finit_et_le_dit() {
+        val heard = mutableListOf<String>()
+        val c = NearCenter(scope, { "" }, {}, { 0 }, { _, n, _ -> Result.success(if (n == "ask") JSONObject("""{"id":"q9","what":"screen","state":"waiting"}""") else null) }, waiting, Dispatchers.Unconfined, silent = { "$it ne répond plus." })
+        scope.launch { c.events.collect { heard += (it as NearCenter.Event.Problem).text } }
+        val salon = NearComputer("s", "Salon", "fs", null)
+        c.start(listOf(atelier, salon), "{}"); c.offer("a", NearPlace.LEFT); c.start(listOf(salon), "{}")
+        assertNull(c.opening.value)
+        c.start(listOf(atelier), "{}"); c.offer("a", NearPlace.LEFT); c.alone()
+        assertNull(c.opening.value)
+        assertEquals(listOf("Atelier ne répond plus.", "Atelier ne répond plus."), heard)
+        // Partir de soi-même ne se commente pas.
+        c.start(listOf(atelier), "{}"); c.offer("a", NearPlace.LEFT); c.stop()
+        assertEquals(2, heard.size)
+    }
+
+    @Test fun une_lecture_ratee_ne_fait_pas_partir_l_ordinateur() {
+        var now = 0L
+        val trust = fr.leslignesclaires.kybernow.model.Trust<Pair<String, Boolean>>({ now })
+        fun read(vararg l: Pair<String, Boolean>) = trust.keep(l.toList(), { it.first }, { !it.second })
+        assertEquals(listOf("a" to false), read("a" to false))
+        read("a" to true)
+        now = 8_000; assertEquals(listOf("a" to true), read("a" to false))
+        now = 16_000; assertEquals(listOf("a" to true), read("a" to false))
+        now = 24_000; assertEquals(listOf("a" to false), read("a" to false))
+        read("a" to true); read(); assertEquals("retiré, puis remis", listOf("a" to false), read("a" to false))
+    }
+
     @Test fun retirer_un_ordinateur_efface_ses_accords_meme_lus() {
         start()
         answers["agreements"] = Result.success(JSONArray("""[{"id":"n1","use":"display","given":true,"other":{"id":"i","name":"iPad","person":"Max","code":"KQ7M-4XPA"}}]"""))
