@@ -436,7 +436,7 @@ fun TvBoard(ui: SessionUi, covered: Boolean = false) = CompositionLocalProvider(
         if (under) { under = false; withFrameNanos { }; if (ui.menuOpen) { ui.panel = kept.first; ui.inside = kept.second } }
         if (ui.menuOpen && ui.inside) runCatching { inside.requestFocus() } else if (ui.menuOpen) runCatching { (ui.panel?.let { groups.getValue(it) } ?: resume).requestFocus() } }
     // La commande visée s'en est allée (une demande partie, annulée, un écran retiré) et le focus avec elle, vers la barre ou vers
-    // l'image, où plus aucune touche ne répondrait : il revient dans le panneau. Seuls la flèche du bas et Retour en sortent.
+    // l'image, où plus aucune touche ne répondrait : il revient dans le panneau.
     var lost by remember { mutableIntStateOf(0) }
     val asks by androidx.compose.runtime.rememberUpdatedState(covered)
     LaunchedEffect(lost) {
@@ -574,28 +574,22 @@ private val LocalSlim = androidx.compose.runtime.compositionLocalOf { false }
 
 /** Le panneau suit le groupe qui a le focus, au-dessus de lui, jamais hors de l'image. */
 @Composable
-private fun BoxScope.TvPanel(ui: SessionUi, at: Map<Panel, Pair<Float, Float>>, inside: FocusRequester, groups: Map<Panel, FocusRequester>, left: () -> Unit) {
+private fun BoxScope.TvPanel(ui: SessionUi, at: Map<Panel, Pair<Float, Float>>, inside: FocusRequester, groups: Map<Panel, FocusRequester>, gone: () -> Unit) {
     val p = ui.panel.takeIf { ui.menuOpen && it != null } ?: return
-    val out = remember { booleanArrayOf(false) }
-    val back = remember { intArrayOf(0) }
     val shape = CutShape(14.dp, 34.dp, top = true)
     val w = when (p) { Panel.STATS, Panel.CONTROLS -> if (ui.console != null) 858f else 1638f; Panel.PICTURE -> 832f; else -> 858f }
     val c = at[p]?.let { (a, b) -> (a + b) / 2 } ?: 960f
     val x = if (p == Panel.PICTURE || p == Panel.SHARE) 1856 - w else (c - w / 2).coerceIn(64f, 1856 - w)
     Box(Modifier.align(Alignment.BottomStart).offset(x = x.dp).padding(bottom = 250.dp).width(w.dp).heightIn(max = 788.dp).ground(Glass.pane, shape, Glass.line).edge(34.dp)
-        .onFocusChanged {
-            if (it.hasFocus && !ui.inPanel) { out[0] = false; back[0] = ui.recenter }
-            if (ui.inPanel && !it.hasFocus && !out[0] && back[0] == ui.recenter) left()
-            ui.inPanel = it.hasFocus
-        }.focusRequester(inside)
+        .onFocusChanged { ui.inPanel = it.hasFocus }.focusRequester(inside)
         // On en sort par le bas, vers son groupe ; à gauche et à droite, on y reste.
-        .focusProperties { onExit = { when (requestedFocusDirection) { FocusDirection.Down -> { out[0] = true; groups.getValue(p).requestFocus() }; FocusDirection.Left, FocusDirection.Right, FocusDirection.Up -> cancelFocusChange() } } }.focusGroup()) {
+        .focusProperties { onExit = { when (requestedFocusDirection) { FocusDirection.Down -> groups.getValue(p).requestFocus(); FocusDirection.Left, FocusDirection.Right, FocusDirection.Up -> cancelFocusChange() } } }.focusGroup()) {
         Column {
             Column(Modifier.fillMaxWidth().heightIn(min = 84.dp).padding(horizontal = 1.5f.em), Arrangement.Center) {
                 KText(title(ui, p), KnStyle(false, 640, 112f, 31.2f, 1.06f, -0.02f), color = Glass.text, maxLines = 2, title = true, shaded = false, fit = true)
                 if (p == Panel.PICTURE) KText(receivedLine(ui), KnStyle(false, 450, 84f, 20.8f, 1.3f), Modifier.padding(top = 0.15f.em), Glass.text, maxLines = 1, shaded = false, fit = true)
             }
-            Scrolled(ui.bottom, Modifier.weight(1f, fill = false)) { Box(Modifier.padding(start = 1.5f.em, end = 1.5f.em, bottom = 1.3f.em)) { PanelBody(ui, p) } }
+            Scrolled(ui.bottom, Modifier.weight(1f, fill = false)) { Box(Modifier.padding(start = 1.5f.em, end = 1.5f.em, bottom = 1.3f.em)) { CompositionLocalProvider(fr.leslignesclaires.kybernow.ui.cristal.LocalGone provides gone) { PanelBody(ui, p) } } }
         }
     }
 }
