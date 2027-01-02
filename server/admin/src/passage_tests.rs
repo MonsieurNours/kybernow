@@ -396,6 +396,64 @@ async fn dix_allers_et_retours() {
     assert!(!s.audio.status()["session"].is_null());
 }
 
+/// Par le relais, rien : ni la demande, ni l'échange du jeton, ni la suite.
+#[tokio::test]
+async fn regarder_ne_passe_jamais_par_le_relais() {
+    let t = two().await;
+    let s = &t.st.s;
+    let eye = r#","eye":true"#;
+    t.ipad.hello(s, "").await;
+    let (_, b) = t.ipad.ask(s, json!({ "what": "bring" })).await;
+    t.mac.call(s, Method::POST, &format!("{ASKS}/{}/accept", b["id"].as_str().unwrap()), r#"{"keep":true}"#).await;
+    t.ipad.call(s, Method::POST, &format!("{ASKS}/{}/stop", b["id"].as_str().unwrap()), "{}").await;
+    t.mac.hello(s, eye).await;
+    let there = t.ipad.hello(s, "").await["session"]["id"].clone();
+    let far = async |path: &str, body: String| {
+        let h = t.ipad.signed(s, Way::Tunnel, Method::POST, path, &body).await;
+        call(s, Way::Tunnel, &Method::POST, path, &h, &body).await
+    };
+    let live = json!({ "what": "live", "to": there }).to_string();
+    let (_, a) = t.ipad.call(s, Method::POST, ASKS, &live).await;
+    t.mac.call(s, Method::POST, &format!("{ASKS}/{}/accept", a["id"].as_str().unwrap()), "{}").await;
+    let news = t.mac.hello(s, eye).await;
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(1), t.mac.hello(s, &format!(r#"{eye},"tag":{}"#, news["tag"]))).await;
+    let ready = mine(&t.ipad.hello(s, "").await, &a["id"]);
+    let (code, v) = far("/api/stream/near/open", json!({ "ticket": ready["ticket"] }).to_string()).await;
+    assert_eq!((code, v["code"].as_str()), (StatusCode::CONFLICT, Some("unable")), "{v}");
+    assert!(s.near.serving.lock().unwrap().is_empty());
+    // Ouvert chez soi, puis continué de loin : il finit au premier signe de vie.
+    let (_, a) = t.ipad.call(s, Method::POST, ASKS, &live).await;
+    t.mac.call(s, Method::POST, &format!("{ASKS}/{}/accept", a["id"].as_str().unwrap()), "{}").await;
+    let news = t.mac.hello(s, eye).await;
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(1), t.mac.hello(s, &format!(r#"{eye},"tag":{}"#, news["tag"]))).await;
+    let ready = mine(&t.ipad.hello(s, "").await, &a["id"]);
+    let (code, v) = t.ipad.call(s, Method::POST, "/api/stream/near/open", &json!({ "ticket": ready["ticket"] }).to_string()).await;
+    assert_eq!(code, StatusCode::OK, "{v}");
+    let (_, beat) = far("/api/stream/near/beat", json!({ "near": v["near"], "secret": v["secret"] }).to_string()).await;
+    assert!(beat["end"] == "stopped" && beat["token"].is_null(), "{beat}");
+    // Et la demande elle-même, faite de loin.
+    let hello = r#"{"device":{"id":"x","name":"x"},"can":["session","live"]}"#.to_string();
+    far(NEAR, hello).await;
+    assert_eq!(far(ASKS, live).await.1["code"], "unable");
+}
+
+/// Une session en HDR ne se regarde pas.
+#[tokio::test]
+async fn regarder_ne_se_propose_pas_en_hdr() {
+    let t = two().await;
+    let s = &t.st.s;
+    t.ipad.hello(s, "").await;
+    let (_, b) = t.ipad.ask(s, json!({ "what": "bring" })).await;
+    t.mac.call(s, Method::POST, &format!("{ASKS}/{}/accept", b["id"].as_str().unwrap()), r#"{"keep":true}"#).await;
+    t.ipad.call(s, Method::POST, &format!("{ASKS}/{}/stop", b["id"].as_str().unwrap()), "{}").await;
+    t.mac.hello(s, r#","eye":true"#).await;
+    let there = t.ipad.hello(s, "").await["session"]["id"].clone();
+    let id = s.display.primary_screen().map(|(n, _)| crate::display::kyber_display_id(&n)).unwrap();
+    t.kyber.shows(id.into(), "hevc", true);
+    assert_eq!(t.ipad.ask(s, json!({ "what": "live", "to": there })).await.1["code"], "unable");
+    assert_eq!(t.ipad.hello(s, "").await["session"]["sees"], false);
+}
+
 /// L'image en direct, face à une Station entière : rien ne part avant que le
 /// Mac ait lu qu'on le regarde, et l'œil attend que Kyber ait fermé.
 #[tokio::test]

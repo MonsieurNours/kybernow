@@ -252,9 +252,9 @@ pub fn take(s: &AppState, near: &str, secret: &str, me: (&Party, &str), wanted: 
     let before = s.passage.kept.lock().unwrap().clone();
     let current = Current { kyber_name, device_id: id.clone(), user: party.user.clone() };
     let passes = |a: &Ask| {
-        let Some(session) = a.session() else { return false };
+        let session = a.session()?;
         if s.preparing.load(Ordering::SeqCst) > 0 || s.lend.borrower().is_some() || !a.parties().iter().all(&allowed) {
-            return false;
+            return None;
         }
         old = s.activity.hand_over(session, host, |was| {
             s.display.give(&was.device_id, &id);
@@ -263,7 +263,7 @@ pub fn take(s: &AppState, near: &str, secret: &str, me: (&Party, &str), wanted: 
                 s.share.given(&was.device_id, origin);
             }
         });
-        let Some(old) = &old else { return false };
+        let Some(old) = &old else { return None };
         // Noté avant la fin du geste : l'ancien qui redemande aussitôt apprend qu'elle est passée.
         let mut k = s.passage.kept.lock().unwrap();
         k.moved.retain(|g| !(g.device_id == old.device_id && g.user == old.user));
@@ -273,7 +273,7 @@ pub fn take(s: &AppState, near: &str, secret: &str, me: (&Party, &str), wanted: 
         k.apart.extend(apart);
         let more = k.apart.len().saturating_sub(MAX_APART);
         k.apart.drain(..more);
-        true
+        s.activity.live().map(|l| l.secret)
     };
     if !s.near.take(near, &party.id, secret, Instant::now(), passes)? {
         return Ok(None);
