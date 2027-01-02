@@ -773,5 +773,6 @@ struct PanelStep: View {
                 .overlay { if !s.lit { RoundedRectangle(cornerRadius: 7).strokeBorder(SessionInk.line, lineWidth: 1) } }
         }
         .accessibilityLabel(Text(verbatim: label))
+        .knNamed(label)
     }
 }

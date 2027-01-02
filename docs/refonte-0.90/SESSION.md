@@ -85,7 +85,7 @@ Aucune n'ajoute d'entrée au premier niveau.
 | 4 | Connexion directe | Sous le nom, et Statistiques (hors de chez soi) | « Connexion directe » ou « Par le relais » ; un court avis au changement ; interrupteur avec la phrase sur l'adresse IP |
 | 5 | Manette vue par les jeux | Commandes › Manettes, une ligne qui se déplie | Auto, DualSense, Xbox, et ce qui marche avec ce choix |
 | 6 | Ajouter un écran | Ordinateur, à côté des écrans | Choisir l'appareil, attendre l'accord, le placer à gauche ou à droite, le retirer |
-| 7 | Continuer sur… | Ordinateur | Toute la session ou une fenêtre, attente d'accord, puis « Reprendre ici » |
+| 7 | Continuer sur… | Ordinateur | Toute la session (la fenêtre seule de la maquette est abandonnée), attente d'accord, puis « Reprendre ici » |
 | 8 | L'écran suit la fenêtre | Image › Définition : « Comme la fenêtre » | Dernière image étirée pendant le geste, puis nette. En jeu, la question est posée. Échec : la taille d'avant, et on le dit |
 | 10 | Agrandissement | Image | Se coupe seul si l'appareil ne suit pas, et le dit |
 | 12 | Session inactive | Au centre de l'image | « Vous êtes toujours là ? », deux minutes (dix fois plus vite ici), « Rester ». Invité : il quitte le partage. Enregistrement : pas de décompte, la session attend sa fin |

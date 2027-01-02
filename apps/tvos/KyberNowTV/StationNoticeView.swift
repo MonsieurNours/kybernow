@@ -1,162 +1,80 @@
 // Après une mise à jour de l'app : les Stations à mettre à jour aussi (docs/link-ui.md,
-// « Mise à jour des Stations »). L'habillage de la 0.90 vient avec l'étape 4.
+// « Mise à jour des Stations »). Une fenêtre sur l'accueil, jamais en session : elle
+// attend le retour. Retour vaut « Plus tard ».
 
 import KyberKit
 import SwiftUI
 
-// MARK: - Avis après une mise à jour de l'app
-
-/// L'avis (maquette « MajStationAvis ») en plein écran, depuis l'accueil
-/// seulement (jamais en session : il attend le retour à l'accueil) ; le
-/// bouton Menu vaut « Plus tard ».
 struct StationNoticePresenter: ViewModifier {
     @ObservedObject var store: HostStore
     let free: Bool
+    @Environment(\.dynamicTypeSize) private var type
 
     func body(content: Content) -> some View {
         content.fullScreenCover(isPresented: Binding(get: { free && store.stationNotice != nil },
                                                      set: { if !$0, store.stationNotice != nil { store.noticeDismiss() } })) {
-            StationNoticeView(store: store)
+            StationNoticeView(store: store).environment(\.knUnit, type.tvScale).knTheme(.spectre, alwaysDark: true).presentationBackground(.clear)
         }
     }
 }
 
-/// Une Station : son nom, le texte, « Mettre à jour la Station » et « Plus
-/// tard » ; plusieurs : une ligne par ordinateur, « Tout mettre à jour ». Le
-/// focus sur le bouton principal.
+/// Un ordinateur : la phrase et « Mettre à jour la Station » ; plusieurs : une ligne
+/// chacun, et « Tout mettre à jour ».
 struct StationNoticeView: View {
     @ObservedObject var store: HostStore
-
-    enum Focus: Hashable { case primary, dismiss, line(UUID) }
-    @FocusState private var focus: Focus?
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
 
     var body: some View {
-        ZStack {
-            Theme.background.ignoresSafeArea()
-            Signature(seed: "KyberNow").opacity(0.5).ignoresSafeArea()
-            if let notice = store.stationNotice {
-                VStack(alignment: .leading, spacing: 30) {
-                    Icon("arrow-up", size: 48, bold: true).foregroundStyle(Theme.accent)
-                    Text(notice.title)
-                        .font(Theme.display(64, 680))
-                        .tracking(-64 * 0.03)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.7)
-                        .foregroundStyle(Theme.text)
-                    Text(notice.text)
-                        .font(Theme.sans(26))
-                        .foregroundStyle(Theme.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if notice.single, let line = notice.lines.first {
-                        if let status = line.status { lineStatus(line, status) }
-                    } else {
-                        VStack(spacing: 0) {
-                            ForEach(notice.lines.prefix(5)) { line in
-                                row(line, busy: notice.busy)
-                                if line.id != notice.lines.prefix(5).last?.id { Divider().overlay(Theme.line) }
-                            }
-                        }
-                        .glass(22)
-                        .focusSection()
-                    }
-                    HStack(spacing: 24) {
-                        if !notice.allDone {
-                            primary(notice)
-                        }
-                        Button { store.noticeDismiss() } label: {
-                            Text(notice.dismissLabel).font(Theme.sans(26, .medium))
-                                .padding(.horizontal, 32)
-                                .frame(height: 80)
-                        }
-                        .buttonStyle(GlassButton(radius: 18))
-                        .focused($focus, equals: .dismiss)
-                    }
-                    .padding(.top, 10)
-                    // Sur toute la largeur : on y descend depuis les boutons des lignes, à droite.
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .focusSection()
+        if let n = store.stationNotice {
+            TVDialog(first: n.allDone || n.busy ? "plustard" : "maj", look: .wide, cancel: store.noticeDismiss) { focus in
+                KNIcon(.update, side: 52 * u, color: kn.accent).padding(.bottom, 22 * u)
+                KNText(n.title, .title(52, leading: 1.06, tracking: -0.02), wrap: .balance).accessibilityAddTraits(.isHeader)
+                KNText(n.text, .body(28.5), color: kn.textSecond).padding(.top, 18 * u)
+                if n.single { if let line = n.lines.first, let said = line.status { status(line, said).padding(.top, 24 * u) } }
+                else { VStack(spacing: 0) { ForEach(n.lines.prefix(5)) { row($0, busy: n.busy, focus: focus) } }.padding(.top, 24 * u) }
+                HStack(spacing: 18 * u) {
+                    if !n.allDone { main(n, focus) }
+                    TVItem(title: n.dismissLabel, id: "plustard", focus: focus) { store.noticeDismiss() }
                 }
-                .frame(width: 1240, alignment: .leading)
+                .padding(.top, 39 * u)
+                // Sur toute la largeur : on y descend depuis les boutons des lignes, à droite.
+                .frame(maxWidth: .infinity, alignment: .leading).focusSection()
             }
         }
-        .defaultFocus($focus, first)
-        .tvKeepsFocus($focus, first)
     }
 
-    /// Pendant les mises à jour, le bouton principal attend : il reste « Plus tard ».
-    private var first: Focus { store.stationNotice.map { $0.allDone || $0.busy } == true ? .dismiss : .primary }
+    private func again(_ line: StationNotice.Line) -> String { StationConfirm(hostID: line.hostID, kind: .update, device: "").confirmLabel }
 
-    @ViewBuilder private func primary(_ notice: StationNotice) -> some View {
-        if notice.single, let line = notice.lines.first {
-            if case .inSession = line.state {
-                Button { Task { await store.noticeUpdate(line.hostID, force: true) } } label: {
-                    Text(StationConfirm(hostID: line.hostID, kind: .update, device: "").confirmLabel)
-                }
-                .buttonStyle(PrimaryButton(height: 80, fontSize: 28))
-                .focused($focus, equals: .primary)
-            } else {
-                Button { Task { await store.noticeUpdate(line.hostID) } } label: { Text(StationText.update) }
-                    .buttonStyle(PrimaryButton(height: 80, fontSize: 28))
-                    .focused($focus, equals: .primary)
-                    .disabled(notice.busy)
-            }
+    @ViewBuilder private func main(_ n: StationNotice, _ focus: FocusState<String?>.Binding) -> some View {
+        if n.single, let line = n.lines.first {
+            let force = if case .inSession = line.state { true } else { false }
+            TVItem(title: force ? again(line) : StationText.update, id: "maj", focus: focus, look: .primary, enabled: force || !n.busy) { Task { await store.noticeUpdate(line.hostID, force: force) } }
         } else {
-            Button { store.noticeUpdateAll() } label: { Text(StationOfferText.updateAll) }
-                .buttonStyle(PrimaryButton(height: 80, fontSize: 28))
-                .focused($focus, equals: .primary)
-                .disabled(notice.busy)
+            TVItem(title: StationOfferText.updateAll, id: "maj", focus: focus, look: .primary, enabled: !n.busy) { store.noticeUpdateAll() }
         }
     }
 
-    private func lineStatus(_ line: StationNotice.Line, _ status: String) -> some View {
-        HStack(spacing: 12) {
-            if line.state == .updating { ProgressView() }
-            if line.state == .done { Icon("check", size: 24, bold: true).foregroundStyle(Theme.ok) }
-            Text(status).font(Theme.sans(22)).foregroundStyle(lineColor(line)).lineLimit(2)
-        }
+    private func status(_ line: StationNotice.Line, _ said: String) -> some View {
+        let (dot, ink): (KNDot.State, Color) = switch line.state { case .failed, .inSession: (.warning, kn.warn); case .done: (.on, kn.text); default: (.waiting, kn.textSecond) }
+        return HStack(spacing: 14 * u) { KNDot(state: dot, text: 26 * u); KNText(said, .body(26), color: ink, maxLines: 2) }.accessibilityElement(children: .combine)
     }
 
-    private func lineColor(_ line: StationNotice.Line) -> Color {
-        switch line.state {
-        case .failed, .inSession: return Theme.warnText
-        case .done: return Theme.ok
-        default: return Theme.muted
-        }
-    }
-
-    private func row(_ line: StationNotice.Line, busy: Bool) -> some View {
-        HStack(spacing: 20) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(line.name).font(Theme.sans(26, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
-                if let status = line.status {
-                    lineStatus(line, status)
-                } else {
-                    Text(StationOfferText.version(line.version)).font(Theme.sans(22)).foregroundStyle(Theme.muted)
-                }
+    private func row(_ line: StationNotice.Line, busy: Bool, focus: FocusState<String?>.Binding) -> some View {
+        HStack(spacing: 20 * u) {
+            VStack(alignment: .leading, spacing: 4 * u) {
+                KNText(line.name, .body(28, weight: 620), maxLines: 1)
+                if let s = line.status { status(line, s) } else { KNText(StationOfferText.version(line.version), .body(25), color: kn.muted, maxLines: 1) }
             }
-            Spacer(minLength: 20)
+            .frame(maxWidth: .infinity, alignment: .leading)
             switch line.state {
-            case .pending, .failed:
-                lineButton(StationOfferText.update, line) { Task { await store.noticeUpdate(line.hostID) } }
-                    .disabled(busy)
-            case .inSession:
-                lineButton(StationConfirm(hostID: line.hostID, kind: .update, device: "").confirmLabel, line) {
-                    Task { await store.noticeUpdate(line.hostID, force: true) }
-                }
-            case .updating, .done:
-                EmptyView()
+            case .pending, .failed: TVItem(title: StationOfferText.update, id: "ligne-\(line.hostID)", focus: focus, look: .boxed, enabled: !busy) { Task { await store.noticeUpdate(line.hostID) } }
+            case .inSession: TVItem(title: again(line), id: "ligne-\(line.hostID)", focus: focus, look: .boxed) { Task { await store.noticeUpdate(line.hostID, force: true) } }
+            case .updating, .done: EmptyView()
             }
         }
-        .padding(.horizontal, 28).padding(.vertical, 18)
-    }
-
-    private func lineButton(_ title: String, _ line: StationNotice.Line, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(Theme.sans(22, .medium))
-                .padding(.horizontal, 24)
-                .frame(height: 60)
-        }
-        .buttonStyle(GlassButton(radius: 16))
-        .focused($focus, equals: .line(line.hostID))
+        .padding(.vertical, 14 * u).frame(minHeight: 92 * u)
+        .overlay(alignment: .top) { kn.line.frame(height: 1) }
+        .frame(maxWidth: .infinity).focusSection()
     }
 }

@@ -42,23 +42,52 @@ struct TVHome: View {
 
     private var shelf: TitleStore.Shelf? { board.shelf }
     private var withTitles: Bool { shelf != nil }
+    private var onConsole: Bool { switch board.current { case .console?, .nearbyConsole?: true; default: false } }
+    /// Celui d'un ami est choisi.
+    private var friend: Bool { if case .borrowed? = board.current { true } else { false } }
+    /// Un ordinateur prêté, le sien ou celui d'un ami : où en est le prêt. Un bouton toujours : le focus a sa
+    /// place, et l'ordinateur d'un ami se retire d'ici (ailleurs, c'est un appui long sur sa vignette).
+    private var lent: LendFacts? {
+        // Avec ses titres dessous, l'ordinateur prêté garde l'en-tête ordinaire, qui dit aussi où en est le prêt.
+        guard !withTitles, var f = board.lent else { return nil }
+        if case let .borrowed(c)? = board.current {
+            if f.actions.isEmpty { f.actions = [HomeAction(id: "retry", title: Ecran.link("home.retry"), icon: .update) { Task { await app.borrowed.refresh(c) } }] }
+            #if DEBUG
+            if TVVitrine.on { return f }
+            #endif
+            if !f.actions.contains(where: { $0.id == "remove" }) { f.actions.append(HomeAction(id: "remove", title: LendText.removeComputer, kind: .bare) { app.removing = .borrowed(c) }) }
+        } else if let h = board.host {
+            // Prêté, il se règle encore.
+            f.actions.append(HomeAction(id: "settings", title: LinkText.settingsTitle(h.name), kind: .bare) { app.openSettings(h) })
+        }
+        return f
+    }
+    private var place: CrystalBlock.Place { layout.block(lent != nil ? .lend : onConsole ? .console : .home(titles: withTitles)) }
+    private var hero: HomeHero? {
+        guard var h = board.hero else { return nil }
+        if let f = lent { h.actions = f.actions }
+        return h
+    }
     /// Une fenêtre ou une question est ouverte devant : l'accueil ne réclame rien.
     private var covered: Bool { app.homeCovered }
 
     var body: some View {
-        if let hero = board.hero {
-            let place = layout.block(.home(titles: withTitles))
+        if let hero {
+            let place = place
             // Posé ici et non dans un modificateur : SwiftUI n'évalue pas le corps d'un modificateur qui rend son contenu tel quel.
             let _ = tv.changed = { id, on in focused(id, on, hero: hero, place: place) }
             ZStack(alignment: .topLeading) {
                 ZStack(alignment: .topLeading) {
-                    TVHeader(app: app, accounts: accounts, focus: $focus)
+                    TVHeader(app: app, accounts: accounts, console: onConsole, focus: $focus)
                         .padding(.trailing, 86 * u).padding(.top, 46 * u)
                         .frame(width: 1920, alignment: .trailing)
                         .focusSection()
                         .modifier(TVGoesUp())
-                    TVHero(hero: hero, board: board, welcome: welcome, app: app, wide: !withTitles, focus: $focus)
-                        .padding(.leading, (withTitles ? 706 : 830) * u)
+                    Group {
+                        if let f = lent { TVLendColumn(facts: f, focus: $focus, home: true) }
+                        else { TVHero(hero: hero, board: board, welcome: welcome, app: app, wide: !withTitles, console: onConsole, focus: $focus) }
+                    }
+                        .padding(.leading, lent != nil ? TVLayout.lendColumn(u) : (onConsole ? 760 : withTitles ? 706 : 830) * u)
                         .frame(width: 1920 - 84 * u, alignment: .leading)
                         // Sur toute la largeur : haut, depuis les titres ou les ordinateurs, y mène avant le bandeau du haut.
                         .focusSection()
@@ -126,6 +155,8 @@ struct TVHome: View {
                 settle(place, facing: (tv.shown ?? main(hero)) == main(hero) && hero.actions.first?.kind == .primary, moving: false)
                 // Un appui parti de la page d'avant ne choisit rien ici.
                 tv.settles()
+                // Une fenêtre finit de se fermer au-dessus : tvOS donnerait le focus au premier bouton du haut.
+                if !covered { state.back = main(hero); Task { await giveBack(false) } }
                 welcome.showIfNeeded()
             }
             #if DEBUG
@@ -156,6 +187,8 @@ struct TVHome: View {
     }
 
     private func top(_ hero: HomeHero) -> CGFloat {
+        if lent != nil { return 253.5 }
+        if onConsole { return 261.3 }
         if case .silent = hero.detail { return withTitles ? 112 : 220 }
         return withTitles ? 136 : 300
     }
@@ -200,24 +233,26 @@ struct TVHome: View {
     /// Une fenêtre se ferme : le focus revient d'où l'on venait, même si tvOS
     /// l'a posé ailleurs entre-temps ; l'élément parti, au bouton principal.
     private func giveBack(_ covered: Bool) async {
-        if covered { state.back = state.last ?? board.hero.map(main); return }
+        if covered { state.back = state.last ?? hero.map(main); return }
         guard let wanted = state.back else { return }
         var held = 0
         // L'élément est parti pendant la fenêtre (un titre de moins, un ordinateur retiré).
-        if wanted.hasPrefix("ti-") || wanted == "tout", !holds(wanted), let hero = board.hero { state.back = main(hero) }
+        if wanted.hasPrefix("ti-") || wanted == "tout", !holds(wanted), let hero { state.back = main(hero) }
         // La fenêtre s'en va en une demi-seconde ou plus : tvOS ne rend rien avant.
         for i in 0 ..< 45 where held < 3 {
-            if i == 30, held == 0, let hero = board.hero { state.back = main(hero) }
+            if i == 30, held == 0, let hero { state.back = main(hero) }
             let id = state.back ?? wanted
             if focus == id { held += 1 } else { held = 0; focus = id }
             // Une autre fenêtre s'est ouverte : c'est elle qui rendra le focus.
             do { try await Task.sleep(for: .milliseconds(60)) } catch { return }
         }
         state.back = nil
-        if let hero = board.hero, let id = focus { focused(id, true, hero: hero, place: layout.block(.home(titles: withTitles))) }
+        if let hero, let id = focus { focused(id, true, hero: hero, place: place) }
     }
 
     private func settle(_ p: CrystalBlock.Place, facing: Bool, moving: Bool) {
+        // À côté d'un prêt, le bloc reste de face.
+        let facing = facing && lent == nil
         let lift = TVLevel.lift(state.level, layout)
         stage.homePlace(.init(x: p.x, y: p.y - lift - (facing ? 4 * u : 0), side: p.side * (facing ? 1.04 : 1)), facing: facing, moving: moving)
     }
@@ -236,7 +271,7 @@ struct TVHome: View {
         let items = tiles
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 14 * u) {
-                KNText(Ecran.link("tv.home.others"), .custom(28, weight: 600, leading: 1.06), color: kn.textSecond, maxLines: 1)
+                KNText(friend ? lend("yourComputers") : Ecran.link("tv.home.others"), .custom(28, weight: 600, leading: 1.06), color: kn.textSecond, maxLines: 1)
                     .accessibilityAddTraits(.isHeader)
                     .padding(.leading, 110 * u)
                 ScrollView(.horizontal) {
@@ -253,7 +288,7 @@ struct TVHome: View {
                 .onMoveCommand { way in
                     guard way == .up else { return }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                        if state.level == 2, let up = state.kept ?? board.hero.map(main) { focus = up }
+                        if state.level == 2, let up = state.kept ?? hero.map(main) { focus = up }
                     }
                 }
             }
@@ -287,7 +322,7 @@ extension EnvironmentValues {
     }
 }
 
-private struct TVGoesUp: ViewModifier {
+struct TVGoesUp: ViewModifier {
     @Environment(\.tvUp) private var up
     func body(content: Content) -> some View { content.onExitCommand(perform: up) }
 }
@@ -328,14 +363,16 @@ private struct TVHomeLegend: View {
 private struct TVHeader: View {
     let app: AppModel
     @ObservedObject var accounts: AccountStore
+    /// Une console est choisie : ses comptes arrivent d'ici, à la place de ce qui ne vaut que pour un ordinateur.
+    var console = false
     let focus: FocusState<String?>.Binding
     @Environment(\.knUnit) private var u
 
     var body: some View {
         HStack(spacing: 6 * u) {
             TVItem(title: Ecran.link("tv.home.add"), id: "add", focus: focus, icon: .plus, look: .bar) { app.add() }
-            if shows("join") { TVItem(title: Ecran.link("tv.home.join"), id: "join", focus: focus, icon: .code, look: .bar) { app.join() } }
-            if Available.extraDisplay, shows("ecran") {
+            if shows("join"), !console { TVItem(title: Ecran.link("tv.home.join"), id: "join", focus: focus, icon: .code, look: .bar) { app.join() } }
+            if Available.extraDisplay, shows("ecran"), !console {
                 TVItem(title: Ecran.link("titles.useAsDisplay.court"), id: "ecran", focus: focus, icon: .ecranplus, look: .bar, label: Ecran.link("titles.useAsDisplay.menu")) {}
             }
             TVItem(title: Ecran.link("tv.home.settings"), id: "settings-app", focus: focus, icon: .reglages, look: .bar) { app.screen = .appSettings }
@@ -344,6 +381,7 @@ private struct TVHeader: View {
                     accounts.accounts.isEmpty ? app.showMainAccountCode(from: .home) : (app.accountMenu = true)
                 }
             }
+            if console { TVItem(title: gm("receive.receiveFromAnotherDevice"), id: "recevoir", focus: focus, icon: .telecharger, look: .bar) { app.consoles.openAccounts(.receive) } }
         }
     }
 
@@ -366,6 +404,8 @@ private struct TVHero: View {
     @ObservedObject var welcome: WelcomeStore
     let app: AppModel
     let wide: Bool
+    /// Une console : son nom plus grand, à côté de sa stèle.
+    var console = false
     let focus: FocusState<String?>.Binding
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
@@ -379,15 +419,15 @@ private struct TVHero: View {
             }
             .frame(height: 46.4 * u)
             .accessibilityElement(children: .combine)
-            ComputerName(hero.name, size: 84, width: wide ? 994 : 1118, leading: 1, tracking: -0.032)
-                .padding(.top, 14 * u)
+            ComputerName(hero.name, size: console ? 92 : 84, width: console ? 1066 : wide ? 994 : 1118, leading: console ? 1.06 : 1, tracking: -0.032)
+                .padding(.top, (console ? 16.5 : 14) * u)
             detail
-            HStack(spacing: 18 * u) {
+            Flow(spacing: 18 * u, line: 18 * u) {
                 ForEach(Array(actions.enumerated()), id: \.element.id) { i, a in
                     if i == 0 { TVActionItem(item: a, focus: focus) } else { TVActionItem(item: a, focus: focus).modifier(TVGoesUp()) }
                 }
             }
-            .padding(.top, (silent ? 20 : 34) * u)
+            .padding(.top, (silent ? 20 : console ? 40 : 34) * u)
             // Chaque ligne va jusqu'au bord : haut et bas passent de l'une à l'autre sans en sauter.
             .frame(maxWidth: .infinity, alignment: .leading)
             .focusSection()
@@ -410,7 +450,7 @@ private struct TVHero: View {
         switch hero.detail {
         case .none: EmptyView()
         // L'écran demandé est dans « Votre ordinateur » ; ici, seulement ce qui n'est nulle part ailleurs.
-        case let .line(text): if board.host == nil { KNText(text, .body(28), color: kn.muted, maxLines: 1).padding(.top, 20 * u) }
+        case let .line(text): if board.host == nil { KNText(text, .body(console ? 30 : 28), color: kn.muted, maxLines: 1).padding(.top, (console ? 14 : 20) * u) }
         // Son bouton, plus à droite que ceux d'en dessous, s'atteint aussi par le haut.
         case let .problem(text): problem(text).padding(.top, 20 * u).frame(maxWidth: .infinity, alignment: .leading).focusSection().modifier(TVGoesUp())
         case let .asked(who, wait):
@@ -478,7 +518,7 @@ struct TVActionItem: View {
     let item: HomeAction
     let focus: FocusState<String?>.Binding
     var body: some View {
-        let look: TVItem.Look = item.kind == .primary ? .primary : .plain
+        let look: TVItem.Look = switch item.kind { case .primary: .primary; case .plain: .plain; case .bare: .bar }
         TVItem(title: item.title, id: item.id, focus: focus, icon: item.icon, look: look, enabled: item.enabled, action: item.run)
     }
 }

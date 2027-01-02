@@ -104,7 +104,8 @@ like the Linux one), and from the pictures' numbers (HEVC, H.264). It then
 asks for a keyframe, and again every second until it arrives. For losses that
 follow one another, it waits 300 ms, then 600 ms, then a second between two
 requests, so as not to load a line that is already tight; a guest, at least
-2 s, as in the apps. It goes on decoding meanwhile: the picture is damaged for
+2 s, as in the apps. A decoder stopped by an error never waits: it gives up
+after 3 s. Without an error, it goes on decoding meanwhile: the picture is damaged for
 a moment, never frozen.
 
 Limit: on a still screen, a loss only shows with the next picture. With the

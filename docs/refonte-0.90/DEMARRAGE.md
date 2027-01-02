@@ -26,7 +26,7 @@ Le système montre d'abord une image fixe, sans texte ni animation. L'app repren
 | Système | Aujourd'hui | Image fixe | À produire | Limites |
 |---|---|---|---|---|
 | iPhone, iPad | `UILaunchScreen` : encre et symbole de 96 pt | au centre de la zone sûre | bloc de 150 pt (iPhone, 2x et 3x) et 200 pt (iPad, 2x), clair et sombre | fixe ; suit le thème du système, pas celui de l'app |
-| Apple TV | `UILaunchScreen` vide | au centre | bloc de 440 px, 1x et 2x | fixe ; clés de l'image centrée à essayer sur tvOS |
+| Apple TV | l'image centrée, reprise par l'app | au centre | bloc de 440 px, 1x et 2x | fixe ; vue au simulateur, à voir sur un vrai boîtier |
 | Android 12 et après | fond d'encre, icône du système | icône centrée sur fond uni | icône de 288 dp, bloc de 132 dp dans le cercle visible de 192 dp, clair et sombre | la documentation demande un dessin vectoriel ; lancée d'ailleurs que de l'accueil, l'icône peut manquer (Android 13 : `icon_preferred`) |
 | Android 10 et 11 | fond d'encre seul | même icône, en fond de fenêtre | la même | bibliothèque `core-splashscreen` |
 | Android TV | comme Android | icône centrée, toujours sombre | la même | à voir sur un vrai boîtier |

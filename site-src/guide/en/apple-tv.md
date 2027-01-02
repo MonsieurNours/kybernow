@@ -34,8 +34,8 @@ If you already use KyberNow Link on a Mac with the same iCloud account, your com
 
 Otherwise, choose “Add a computer”:
 
-- **On this network**: your computer shows up by itself. Choose “Add”, then accept in Admin the six-digit code the Apple TV shows. This code only travels over the local network.
-- **With the Station's account**: “I’m not at the computer”. A notification appears on your iPhone: type with its keyboard, or fill it in with one gesture from your Keychain.
+- **On this network**: your computer shows up by itself. Choose it, then accept in Admin the request with the same six-digit code as the Apple TV.
+- **With the Station's account**: “I’m not at the computer”. First compare the four groups of the fingerprint with those in Admin, then enter the username and password. A notification appears on your iPhone: type with its keyboard, or fill it in with one gesture from your Keychain.
 - **Enter an address**: the computer's IP address or name and Admin's port, then the account. This is the one to choose over a VPN. Compare the fingerprint shown with the one in Admin.
 
 “Connect an account” and “Join with a code” are on the same screen. “With a friend account” is for [borrowing a computer](/guide/preter/), “Add a PlayStation console” for [playing your console](/guide/playstation/).
@@ -71,6 +71,7 @@ The details are in [Keyboard, mouse and shortcuts](/guide/clavier-et-raccourcis/
 - **Picture**: the “Match this screen” resolution, up to 4K at 60 Hz, the Apple TV's limit. Leave “Match the TV to the session” on, so that the TV follows the picture's refresh rate.
 - **HDR**: on an HDR TV, turn on “Match Dynamic Range” in the Apple TV's video settings.
 - **Sound**: Auto follows the Apple TV's output, in stereo, 5.1 or 7.1 to an HDMI amplifier. In AirPods, the sound switches to spatial audio. The app warns you when an output adds delay (AirPods, HomePod, AirPlay).
+- **Controllers**: the “Controllers” page shows who is playing and in which order, tests every button and [fixes a stick that moves by itself](/guide/clavier-et-raccourcis/).
 - **Network**: an Ethernet cable on the Apple TV, or 5 GHz or 6 GHz Wi-Fi close to the router. PyroWave needs an Apple TV 4K from 2022 and a cable.
 
 ## If something goes wrong

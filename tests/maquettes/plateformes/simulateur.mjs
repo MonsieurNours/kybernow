@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {BANC,Souci,ecris} from '../moteur/outils.mjs';
 import {IMAGES} from '../moteur/vitrine.mjs';
-import {coupe,ecrisPng,lisPng,redresse} from '../moteur/png.mjs';
+import {coupe,ecrisPng,lisPng,redresse,reduit} from '../moteur/png.mjs';
 const lance=promisify(execFile),simctl=(...a)=>lance('xcrun',['simctl',...a],{maxBuffer:1<<26});
 // tailles d'écran, en points logiques (portrait), des simulateurs utiles
 const POINTS={'iPhone-14':[390,844],'iPhone-15':[393,852],'iPhone-16':[393,852],'iPhone-16e':[390,844],'iPhone-17e':[390,844],'iPhone-16-Pro':[402,874],'iPhone-17':[402,874],'iPhone-17-Pro':[402,874],'iPhone-18-Pro':[402,874],'iPhone-18-Pro-Max':[440,956],'iPad-10th-generation':[820,1180],'iPad-A16':[820,1180],'iPad-Air-11-inch-M2':[820,1180],'iPad-Air-11-inch-M3':[820,1180],'iPad-Air-11-inch-M4':[820,1180],'Apple-TV-1080p':[1920,1080],'Apple-TV-4K-3rd-generation-1080p':[1920,1080]};
@@ -31,5 +31,6 @@ export const simulateur=({os,points,conseil,app})=>async(L,o)=>{const l=await si
    // L'écran peut finir de tourner après la page : on le reprend, puis on refuse une image dans le mauvais sens.
    for(let k=0;k<6;k++){await simctl('io',d.udid,'screenshot','--type=png',x);im=lisPng(x);if(readFileSync(pret,'utf8').startsWith('tournee'))im=redresse(im);if((im.l>im.h)===(l2>h2))break;await new Promise(r=>setTimeout(r,500))}
    if((im.l>im.h)!==(l2>h2)){rmSync(f,{force:true});soucis.push({cle:q.cle,erreur:`écran dans le mauvais sens : ${im.l} × ${im.h} au lieu de ${l2} × ${h2}`});o.dit(++n,L.length,q.cle);continue}
-   ecris(f,ecrisPng(im.l===l2&&im.h===h2?im:coupe(im,0,0,l2,h2)));o.dit(++n,L.length,q.cle)}
+   // Une maquette de télé dessinée en 1280 × 720 : l'écran entier, réduit d'autant.
+   ecris(f,ecrisPng(im.l===l2&&im.h===h2?im:os==='tvOS'&&im.l*h2===im.h*l2?reduit(im,l2,h2):coupe(im,0,0,l2,h2)));o.dit(++n,L.length,q.cle)}
  }finally{if(os==='iOS')await simctl('status_bar',d.udid,'clear').catch(()=>{});await simctl('terminate',d.udid,app).catch(()=>{});if(eteint)await simctl('shutdown',d.udid).catch(()=>{});rmSync(t,{recursive:true,force:true})}return soucis};

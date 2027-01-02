@@ -628,6 +628,7 @@ struct JourneyWait: View {
     }
 }
 
+#if !os(tvOS)
 struct JourneyCode: View {
     let label: String
     let code: String
@@ -647,6 +648,7 @@ struct JourneyCode: View {
         .accessibilityElement(children: .combine)
     }
 }
+#endif
 
 struct JourneyLink: View {
     let title: String

@@ -5,6 +5,7 @@
 import KyberKit
 import SwiftUI
 
+#if !os(tvOS)
 @MainActor
 enum VitrineConsoles {
     static func scene(_ id: String, _ app: AppModel, _ d: VitrineData) -> VitrineScene? {
@@ -61,6 +62,7 @@ enum VitrineConsoles {
         return nil
     }
 }
+#endif
 
 extension PlayStationStore {
     /// Deux consoles et deux comptes, en mémoire seulement. Rend leurs identifiants.
