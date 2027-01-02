@@ -245,6 +245,7 @@ private fun controls(t: Texts, state: HostSettingsState, actions: HostSettingsAc
         add(Setting("menucombo", t.settings("tv.setting.menucombo.label"), t.settings("tv.setting.menucombo.help"), Control.Switch(set.combo) { on -> actions.update { it.copy(combo = on) } }))
         val guides = listOf("game" to t.settings("tv.value.guide.0"), "long" to t.settings("tv.value.guide.1"), "system" to stringResource(R.string.settings_guide_system))
         add(Setting("guide", t.settings("tv.setting.guide.label"), t.settings("tv.setting.guide.help"), Control.Choice(guides.map { Option(it.second) }, guides.indexOfFirst { it.first == set.guide }.coerceAtLeast(0)) { i -> actions.update { it.copy(guide = guides[i].first) } }))
+        add(Setting("vibrations", t.settings("tv.setting.vibrations.label"), t.settings("tv.setting.vibrations.help"), Control.Switch(state.vibrates) { on -> actions.setVibrates(on) }))
         // Le presse-papiers ne passe pas à la télé (SessionActivity.start).
         if (!tv) add(Setting("presse", t.settings("setting.presse.label"), t.settings("setting.presse.help"), Control.Switch(set.clipboard) { on -> actions.update { it.copy(clipboard = on) } }))
     }

@@ -2,6 +2,7 @@ package fr.leslignesclaires.kybernow.session
 
 import android.os.SystemClock
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import fr.leslignesclaires.kybernow.model.HostStore
@@ -57,6 +58,10 @@ import fr.leslignesclaires.kybernow.core.Loan
 import fr.leslignesclaires.kybernow.core.FormFactor
 import fr.leslignesclaires.kybernow.core.HostInfo
 import fr.leslignesclaires.kybernow.core.Native
+import fr.leslignesclaires.kybernow.core.Near
+import fr.leslignesclaires.kybernow.core.NearNative
+import fr.leslignesclaires.kybernow.core.NearWhat
+import fr.leslignesclaires.kybernow.model.NearCenter
 import fr.leslignesclaires.kybernow.core.Relays
 import fr.leslignesclaires.kybernow.core.Reply
 import fr.leslignesclaires.kybernow.core.Share
@@ -248,6 +253,34 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         android.util.Log.i("KyberNow", "manette : essai $t (vibrations ${if (t.rumble) "permises" else "coupées"}, Wi-Fi faible latence ${if (t.wifiLock) "permis" else "coupé"})")
     }
 
+    override fun setSilent(on: Boolean) {
+        ui.silent = on
+        if (handle != 0L) Native.sessionSetSilent(handle, on)
+    }
+
+    override fun lighten() {
+        state.dismiss()
+        if (!ui.canLighten() || handle == 0L) return
+        ui.lightened = true
+        // Un réglage changé ensuite se calcule pour cette image-là.
+        sessionMode = Triple(1920, 1080, 60)
+        Native.sessionSetMode(handle, 1920, 1080, 60)
+        state.show(Capsule.PictureLightened, 5000)
+        // À la télé, l'avis choisi s'en va : on revient à l'image, pas à une barre sans rien de choisi.
+        if (tv) resume()
+    }
+
+    override fun setVibrates(on: Boolean) = app.gamepads.setVibrates(on)
+
+    override fun wakeOther(id: String) { app.peers?.wake?.invoke(id) }
+
+    /** Les autres ordinateurs, tels que l'accueil les connaît ; relus à l'ouverture de leur panneau. */
+    private suspend fun followPeers() = coroutineScope {
+        val peers = app.peers ?: return@coroutineScope
+        launch { peers.list.collect { l -> ui.others = l.filter { it.id != host.id }.map { Other(it.name, it.online, it.tint, it.id, it.waking, it.wakes) } } }
+        launch { snapshotFlow { ui.panel == Panel.COMPUTER }.collect { if (it) peers.refresh(host.id) } }
+    }
+
     override fun nextTrial() {
         trial?.let { applyTrial(it.next()) }
     }
@@ -332,6 +365,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             borrower = loan != null, lender = loan?.host ?: "", lendUntil = loan?.until, mac = mac, lendWarningText = Core.lendWarning(host.os), watch = watchUi,
         ).apply {
             lendWarning = !app.lendWarned
+            if (hostSession) near = fr.leslignesclaires.kybernow.session.bar.SessionNear(app.near.center, host.id)
             profile = host.settings.profile
             // PyroWave choisi à la main hors câble : le bandeau du début et la puce de la barre (docs/link-ui.md).
             pyroChosen = hostSession && host.settings.codec == "pyrowave"
@@ -377,7 +411,9 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             // La manette à l'écran prend les doigts au-dessus (vue d'interface) : l'image ne sert plus de souris.
             // Un invité sans le clavier et la souris : l'image ne sert pas de souris (rien ne partirait).
             // Le stylet passe avant le doigt : il écrit là où il touche, quel que soit le mode du toucher (link-ui, « Stylet »).
-            setOnTouchListener { _, e ->
+            setOnTouchListener { v, e ->
+                // Compté depuis l'image ; le calcul ([viewToHost]) le veut depuis la fenêtre, comme la souris. Entre deux bandes noires, le doigt visait à côté.
+                e.offsetLocation(v.left.toFloat(), v.top.toFloat())
                 if (stylus.claims(e)) {
                     if (ui.keyboardMouseAllowed()) stylus.onTouch(e) else true
                 } else if (!e.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)) false
@@ -755,6 +791,9 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                     }
                 }
                 if (!tv) launch { grip.follow(ui) }
+                ui.near?.let { near -> launch { followNear(near) } }
+                if (hostSession) launch { followPeers() }
+                launch { app.gamepads.vibrates.collect { ui.vibrates = it } }
                 if (ui.micShown) launch { state.mic.collect { onMic(it) } }
                 launch { state.mic.collect { app.sounds.microphone(state, it.lit) } }
                 // Avant que la sortie ne s'ouvre, ce qui est demandé.
@@ -917,6 +956,13 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         main.postDelayed({ if (state.capsule.value == null && state.ended.value == null && !ui.barOpen) state.show(Capsule.WhereMenu, 5000) }, if (relay) 6200L else 0L)
     }
 
+    /** Les appareils proches : la demande d'un autre appareil en avis, et le pointeur qui passe sur l'écran ajouté. */
+    private suspend fun followNear(near: fr.leslignesclaires.kybernow.session.bar.SessionNear) = coroutineScope {
+        launch { near.center.request.collect { ui.nearAsks = near.request(it) != null } }
+        launch { near.center.events.collect { if (it is NearCenter.Event.Problem) near.problem = it.text } }
+        launch { near.center.extras.map { it[host.id]?.display ?: 0 }.distinctUntilChanged().collect { if (handle != 0L) NearNative.sessionExtra(handle, it) } }
+    }
+
     /** L'image garde son format, centrée (bandes d'encre). */
     private fun fitSurface(vw: Int, vh: Int) {
         SessionSurface.fit(surfaceView, vw, vh)?.let { r ->
@@ -924,6 +970,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             val (w, h) = Upscaling.pixels(r.width(), r.height(), screenDisplay)
             if (handle != 0L) Native.sessionSetPicture(handle, w, h)
         }
+        // L'image a bougé (rotation, fenêtre) : le pointeur la suit sans attendre un geste.
+        surfaceView.post { if (!left) placePointer(state.pointer.value) }
     }
 
     // MARK: - Agrandir l'image (docs/agrandissement.md)
@@ -1101,6 +1149,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             return
         }
         quitting = true
+        going = ui.next
         ui.menuOpen = false
         ui.barOpen = false
         ui.shortcuts = null
@@ -1140,10 +1189,12 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (isFinishing || left) return
         left = true
         overlay.visibility = View.GONE
-        Handovers.back(Handovers.Return(host.id, picture.takeIf { keepsPicture }, then, intent.getStringExtra(EXTRA_TITLE).takeIf { !ui.passageDone }))
+        Handovers.back(Handovers.Return(host.id, picture.takeIf { keepsPicture }, if (going != null) Handovers.Then.OPEN else then, intent.getStringExtra(EXTRA_TITLE).takeIf { !ui.passageDone }, next = going))
         stage.leave(picture) { finishSession() }
     }
     private var left = false
+    /** « Ouvrir » un autre ordinateur : il suit cette session. */
+    private var going: String? = null
 
     private val problems = ProblemState()
 
@@ -1791,6 +1842,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             ui.shareAvailability = a
             ui.shareUnavailable = Share.availabilityText(a)
             ui.lendAvailable = info.lend
+            ui.near?.canAdd = Near.can(info, NearWhat.SCREEN, during = true)
             hdrInfo = info
             updateHdrState()
             // Le prêt possible : sa vue (les demandes, le code), que le signe de vie tient ensuite à jour.

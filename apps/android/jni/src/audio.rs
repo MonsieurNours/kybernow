@@ -103,6 +103,11 @@ impl AudioSink {
 }
 
 impl PacketHandler for AudioSink {
+    /// Le cœur coupe et rend le son de la session par là (« Couper le son ici »).
+    fn audio_engine(self: Arc<Self>) -> Option<Arc<AudioEngine>> {
+        Some(self.engine.clone())
+    }
+
     fn packet(&self, packet: Packet<'_>) {
         match packet {
             Packet::Codec { .. } => {}

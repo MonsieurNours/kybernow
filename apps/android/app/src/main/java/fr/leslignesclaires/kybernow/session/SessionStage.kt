@@ -29,6 +29,7 @@ import fr.leslignesclaires.kybernow.block.BlockPlace
 import fr.leslignesclaires.kybernow.block.CrystalBlockView
 import fr.leslignesclaires.kybernow.block.CrystalSteps
 import fr.leslignesclaires.kybernow.core.FormFactor
+import fr.leslignesclaires.kybernow.core.NearPlace
 import fr.leslignesclaires.kybernow.ui.AppFrame
 import fr.leslignesclaires.kybernow.ui.KnTokens
 import fr.leslignesclaires.kybernow.ui.connection.Connecting
@@ -67,9 +68,10 @@ object Handovers {
         private set
 
     /** Ce que l'accueil doit faire en plus : le mot de passe à redonner, l'empreinte à comparer, l'ordinateur à réveiller, un code à taper, recommencer, ou le journal à envoyer (à la télé, son QR code). */
-    enum class Then { NOTHING, ACCOUNT, PASSWORD, REINSTALLED, WAKE, JOIN, AGAIN, JOURNAL }
+    enum class Then { NOTHING, ACCOUNT, PASSWORD, REINSTALLED, WAKE, JOIN, AGAIN, JOURNAL, OPEN }
     /** [title] : le titre choisi, quand l'image n'est jamais venue : « Réessayer » le veut encore. */
-    class Return(val host: String, val picture: Bitmap?, val then: Then = Then.NOTHING, val title: String? = null)
+    /** [display] : l'appareil était un écran de cet ordinateur ; l'accueil dit que ses fenêtres y sont revenues. */
+    class Return(val host: String, val picture: Bitmap?, val then: Then = Then.NOTHING, val title: String? = null, val display: Boolean = false, /** L'ordinateur à ouvrir ensuite ([Then.OPEN]). */ val next: String? = null)
 
     fun leave(h: Handover?) { toSession = h }
     fun take() = toSession.also { toSession = null }
@@ -84,7 +86,7 @@ object Handovers {
  * L'activité naît transparente au-dessus de l'accueil et y dessine le même bloc au même endroit ; elle ne se montre
  * qu'une fois ce bloc dessiné, puis devient opaque, et l'accueil s'arrête.
  */
-class SessionStage(private val activity: Activity, private val root: FrameLayout, private val name: String, private val detail: String, private val first: String, route: CrystalSteps.Route, private val cancel: () -> Unit, private val journal: () -> Unit) {
+class SessionStage(private val activity: Activity, private val root: FrameLayout, private val name: String, private val detail: String, private val first: String, route: CrystalSteps.Route, private val cancel: () -> Unit, private val journal: () -> Unit, private val edge: NearPlace? = null) {
     private sealed interface Page {
         data object Steps : Page
         class Failed(val problem: @Composable () -> Problem) : Page
@@ -118,11 +120,15 @@ class SessionStage(private val activity: Activity, private val root: FrameLayout
         return form().blockPlace(JourneyBlock.Large, w / metrics.density / k, h / metrics.density / k).let { BlockPlace(it.x * k, it.y * k, it.side * k) }
     }
 
-    private val inPlace = from != null && form().let { it == Form.Phone || it == Form.Tv }
+    /** Écran en plus (docs/ecran-en-plus.md) : le bloc se tient au bord qui touche l'ordinateur, et l'image entre par là. */
+    private fun edgePlace(): BlockPlace? = edge?.let { val (w, h) = size(); BlockPlace.edge(it == NearPlace.LEFT, (w / metrics.density).toDouble(), (h / metrics.density).toDouble()) }
+
+    private val inPlace = edge == null && from != null && form().let { it == Form.Phone || it == Form.Tv }
     private val block: CrystalBlockView = liveBlock(activity, from?.place ?: journeyPlace(), dark, from?.tint ?: KnTokens.Tint.Spectre).apply {
         if (from?.console == true) setLook(CrystalBlockView.Shape.Stele, CrystalBlockView.Tint.Rubis) else from?.let { setLook(CrystalBlockView.Shape.Block, it.tint.block()) }
         setPicture(from?.picture)
-        if (!inPlace) setPlace(journeyPlace(), if (from == null) 0.0 else 320.0)
+        if (edge != null) setPlace(edgePlace()!!, if (from == null || reduced) 0.0 else BlockPlace.edgeMove)
+        else if (!inPlace) setPlace(journeyPlace(), if (from == null) 0.0 else 320.0)
         onPhase = ::phase
         // Dessiné mais pas montré : la surface n'existe que si la vue se dessine.
         if (from != null) alpha = 0.01f
@@ -138,7 +144,7 @@ class SessionStage(private val activity: Activity, private val root: FrameLayout
     private var placed = false
     /** Rotation, pliage, fenêtre redimensionnée : le bloc suit la page. */
     private val follows = android.view.View.OnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
-        if (placed && page !is Page.Empty && !(inside && page is Page.Steps) && (or - ol to ob - ot) != (0 to 0) && (r - l to b - t) != (or - ol to ob - ot)) { moved = true; block.setPlace(journeyPlace()) }
+        if (placed && page !is Page.Empty && !(inside && page is Page.Steps) && (or - ol to ob - ot) != (0 to 0) && (r - l to b - t) != (or - ol to ob - ot)) { moved = true; block.setPlace(if (page is Page.Steps) edgePlace() ?: journeyPlace() else journeyPlace()) }
     }
 
     /** L'image est à l'écran et le bloc parti : la session commence vraiment. */
@@ -224,7 +230,7 @@ class SessionStage(private val activity: Activity, private val root: FrameLayout
         when (p) {
             CrystalBlockView.Phase.Gone -> { take(); root.setBackgroundColor(Color.BLACK); steps.release(); gone?.also { gone = null }?.invoke() }
             // Le bloc est refermé : l'accueil reprend la main et éteint le trait.
-            CrystalBlockView.Phase.Dimming, CrystalBlockView.Phase.Rest -> left?.also { left = null }?.invoke()
+            CrystalBlockView.Phase.Dimming, CrystalBlockView.Phase.Rest -> if (left != null) goHome()
             else -> {}
         }
     }
@@ -266,9 +272,20 @@ class SessionStage(private val activity: Activity, private val root: FrameLayout
         put()
         // L'accueil se redessine derrière, pour être là quand l'activité s'en va.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) activity.setTranslucent(true)
-        block.close(from?.place)
+        block.close(edgePlace() ?: from?.place)
         // Jamais entré dans l'image : le bloc reprend sa place, rien ne se referme. Sinon, le dessin ne retient jamais personne.
-        root.postDelayed({ left?.also { left = null }?.invoke() }, if (was) 1500L else 330L)
+        root.postDelayed({ left?.also { left = null }?.invoke() }, (if (was) 1500L else 330L) + if (edge != null && !reduced) 400L else 0L)
+    }
+
+    /** Refermé au bord, le bloc rejoint sa place de l'accueil avant de lui laisser la main. */
+    private var homing = false
+    private fun goHome() {
+        if (homing) return
+        val home = from?.place
+        if (edge == null || home == null || reduced) { left?.also { left = null }?.invoke(); return }
+        homing = true
+        block.setPlace(home, BlockPlace.edgeMove)
+        root.postDelayed({ left?.also { left = null }?.invoke() }, BlockPlace.edgeMove.toLong())
     }
 
     fun release() {

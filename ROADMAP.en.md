@@ -82,7 +82,7 @@ Written for the Mac and Linux Stations, and on Windows' virtual DualShock 4: gyr
 
 - **Tests**: the page's “Still to try” list.
 - **Windows**: a real DualSense needs a driver; way to be chosen.
-- **HD haptics and speaker**: with that driver; the format is ready.
+- **HD haptics and speaker**: the way to the controller is written, in the Mac, Windows and Linux apps; the Linux and Mac Stations have a sound card for the virtual controller, never tried for real; Windows still lacks its own, and the Linux Station its button in Admin.
 - **Browser**: WebHID in Chrome and Edge.
 - **“Controller seen by games” setting** in each app, instead of “Xbox 360” and “Faithful”.
 

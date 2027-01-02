@@ -27,7 +27,7 @@ pub fn allowed(uid: u32, owner: Option<&str>) -> Result<(), String> {
     match owner.map(|o| o.trim().parse::<u32>()) {
         None => Ok(()),
         Some(Ok(o)) if o == uid => Ok(()),
-        Some(Ok(o)) => Err(format!("seul le compte de KyberNow Station sur cet ordinateur (uid {o}) peut prendre l'entrée")),
+        Some(Ok(o)) => Err(format!("seul le compte de KyberNow Station sur cet ordinateur (uid {o}) peut prendre l'entrée ou brancher une manette")),
         Some(Err(_)) => Err("propriétaire de la Station illisible".into()),
     }
 }
@@ -148,6 +148,40 @@ pub fn serve() -> anyhow::Result<()> {
     };
     drop(grabber);
     eprintln!("entrée de l'ordinateur rendue ({end})");
+    Ok(())
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn serve_gamepad() -> anyhow::Result<()> {
+    anyhow::bail!("Station Linux seulement")
+}
+
+/// `kyber-admin gamepad serve` : une DualSense USB pour kynput, qui n'est pas
+/// root. Mêmes règles que la prise de l'entrée : le compte de la Station,
+/// personne d'autre.
+#[cfg(target_os = "linux")]
+pub fn serve_gamepad() -> anyhow::Result<()> {
+    use std::os::fd::FromRawFd;
+
+    use kybernow_gamepad_usb::helper;
+
+    let stream = unsafe { std::os::unix::net::UnixStream::from_raw_fd(0) };
+    let uid = peer_uid(&stream)?;
+    let owner_file = std::path::Path::new(crate::update::linux::STATE_DIR).join(crate::update::linux::OWNER_FILE);
+    if let Err(why) = allowed(uid, std::fs::read_to_string(&owner_file).ok().as_deref()) {
+        eprintln!("manette : demande refusée (uid {uid}) : {why}");
+        anyhow::bail!(why);
+    }
+    let attach = |pipe| {
+        let attached = helper::attach(pipe);
+        match &attached {
+            Ok(()) => eprintln!("manette USB branchée pour l'uid {uid}"),
+            Err(e) => eprintln!("manette USB impossible : {e}"),
+        }
+        attached
+    };
+    helper::serve(stream, attach)?;
+    eprintln!("manette USB débranchée");
     Ok(())
 }
 

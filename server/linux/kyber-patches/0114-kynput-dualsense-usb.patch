@@ -1,0 +1,162 @@
+diff --git a/kynput/src/dualsense.rs b/kynput/src/dualsense.rs
+index 5e2a43f..d48996f 100644
+--- a/kynput/src/dualsense.rs
++++ b/kynput/src/dualsense.rs
+@@ -54,11 +54,15 @@ const DUALSHOCK4_TOUCHPAD: (u32, u32) = (1920, 942);
+ /// own patches, which also change this.
+ pub(crate) fn host_announcement() -> Option<GamepadExtra> {
+     #[cfg(target_os = "linux")]
+-    return std::fs::OpenOptions::new()
+-        .write(true)
+-        .open("/dev/uhid")
+-        .is_ok()
+-        .then_some(GamepadExtra::Host { model: crate::types::gamepad_extra::PadModel::DualSense, features: DUALSENSE_FEATURES });
++    {
++        use crate::dualsense_driver::{driver, features};
++        let model = crate::types::gamepad_extra::PadModel::DualSense;
++        if let Some(helper) = driver() {
++            return Some(GamepadExtra::Host { model, features: features(&helper) });
++        }
++        let uhid = std::fs::OpenOptions::new().write(true).open("/dev/uhid").is_ok();
++        return uhid.then_some(GamepadExtra::Host { model, features: DUALSENSE_FEATURES });
++    }
+     #[cfg(target_os = "windows")]
+     return crate::windows::host_gamepad::announcement();
+     #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+diff --git a/kynput/src/linux/host_gamepad.rs b/kynput/src/linux/host_gamepad.rs
+index d6b2564..da55921 100644
+--- a/kynput/src/linux/host_gamepad.rs
++++ b/kynput/src/linux/host_gamepad.rs
+@@ -35,6 +35,7 @@ use mio::unix::SourceFd;
+ use mio::{Events, Interest, Poll, Token};
+ 
+ use crate::dualsense::DUALSENSE_FEATURES;
++use crate::dualsense_driver::{self, DUALSENSE_WITH_SOUND};
+ use crate::linux::uhid_gamepad::DualSense;
+ use crate::types::gamepad_extra::{GamepadExtra, PadModel};
+ use crate::linux::uinput_generated::gamepad::DESC;
+@@ -321,6 +322,11 @@ struct Backend {
+     devices: HashMap<u32, Device>,
+     /// KyberNow : manettes PlayStation, en DualSense par uhid.
+     dualsenses: HashMap<u32, DualSense>,
++    /// Les mêmes, entières en USB, par l'aide de la Station (0114) ; avec ce
++    /// que l'appareil a dit de la sienne, à redire si l'aide s'arrête.
++    usb: HashMap<u32, (dualsense_driver::Device, Option<GamepadExtra>)>,
++    /// L'aide a échoué à ce moment : uhid, sans réessayer avant `UHID_RETRY`.
++    usb_failed: Option<std::time::Instant>,
+     /// « Toutes les manettes en Xbox 360 » (réglage d'Admin).
+     force_xbox: bool,
+     /// uhid a refusé à ce moment : les manettes PlayStation passent en Xbox
+@@ -349,6 +355,8 @@ impl Backend {
+             consumer,
+             devices: HashMap::new(),
+             dualsenses: HashMap::new(),
++            usb: HashMap::new(),
++            usb_failed: None,
+             force_xbox,
+             uhid_failed: None,
+         })
+@@ -424,6 +432,16 @@ impl Backend {
+     /// Ce qu'une manette de l'appareil a de plus que ses touches.
+     fn handle_extra(&mut self, extra: &GamepadExtra) -> Result<()> {
+         let Some(id) = extra.id() else { return Ok(()) };
++        if let Some((_, caps)) = self.usb.get_mut(&id)
++            && matches!(extra, GamepadExtra::Caps { .. })
++        {
++            *caps = Some(extra.clone());
++            let features = DUALSENSE_WITH_SOUND;
++            self.send_extra(GamepadExtra::Model { id, model: PadModel::DualSense, features });
++        }
++        if let Some(done) = self.on_usb(id, |pad| pad.extra(extra)) {
++            return done;
++        }
+         let dualsense = self.dualsenses.get_mut(&id);
+         if matches!(extra, GamepadExtra::Caps { .. }) {
+             let (model, features, effect) = match dualsense {
+@@ -442,6 +460,39 @@ impl Backend {
+         Ok(())
+     }
+ 
++    /// Ce qui va à une manette entière en USB ; `None` : elle ne l'est pas. Si
++    /// l'aide s'est arrêtée, la manette renaît par uhid, et l'appareil
++    /// l'apprend.
++    fn on_usb(&mut self, id: u32, to: impl FnOnce(&mut dualsense_driver::Device) -> Result<()>) -> Option<Result<()>> {
++        let (pad, _) = self.usb.get_mut(&id)?;
++        let Err(err) = to(pad) else { return Some(Ok(())) };
++        warn!("DualSense {id} on USB lost ({err:?}); uhid instead");
++        let caps = self.usb.remove(&id).and_then(|(_, caps)| caps);
++        self.usb_failed = Some(std::time::Instant::now());
++        if !self.plug_dualsense(id) {
++            return Some(Err(err));
++        }
++        caps.map(|caps| self.handle_extra(&caps)).or(Some(Ok(())))
++    }
++
++    fn plug_usb(&mut self, id: u32) -> bool {
++        if self.usb_failed.is_some_and(|at| at.elapsed() < UHID_RETRY) {
++            return false;
++        }
++        let Some(helper) = dualsense_driver::driver() else { return false };
++        match dualsense_driver::Device::plug(&helper, id, self.consumer.clone()) {
++            Ok(pad) => {
++                self.usb.insert(id, (pad, None));
++                true
++            }
++            Err(err) => {
++                warn!("DualSense {id} not plugged on USB ({err:?}); uhid instead");
++                self.usb_failed = Some(std::time::Instant::now());
++                false
++            }
++        }
++    }
++
+     /// KyberNow : une manette PlayStation de l'appareil devient une DualSense
+     /// (uhid), sauf avec « Toutes les manettes en Xbox 360 » ; si uhid n'est
+     /// pas là (module absent, droits), une manette Xbox.
+@@ -472,12 +523,12 @@ impl Backend {
+     }
+ 
+     fn handle_plug(&mut self, id: u32, vendor_id: Option<u16>, product_id: Option<u16>) -> Result<()> {
+-        if self.devices.contains_key(&id) || self.dualsenses.contains_key(&id) {
++        if self.devices.contains_key(&id) || self.dualsenses.contains_key(&id) || self.usb.contains_key(&id) {
+             warn!("Trying to plug an already plugged gamepad (id: {})", id);
+             return Err(Error::Rejected);
+         }
+ 
+-        if !self.force_xbox && is_playstation(vendor_id, product_id) && self.plug_dualsense(id) {
++        if !self.force_xbox && is_playstation(vendor_id, product_id) && (self.plug_usb(id) || self.plug_dualsense(id)) {
+             return Ok(());
+         }
+ 
+@@ -509,7 +560,12 @@ impl Backend {
+     fn handle_unplug(&mut self, id: u32) -> Result<()> {
+         info!("Unplug gamepad {}", id);
+ 
+-        let ret = self.devices.remove(&id).map(|_| ()).or(self.dualsenses.remove(&id).map(|_| ()));
++        let ret = self
++            .devices
++            .remove(&id)
++            .map(|_| ())
++            .or(self.dualsenses.remove(&id).map(|_| ()))
++            .or(self.usb.remove(&id).map(|_| ()));
+         if ret.is_none() {
+             warn!("Tried to remove unknown gamepad {}", id);
+         }
+@@ -537,6 +593,8 @@ impl Backend {
+                     device.inject_button(type_, pressed)?;
+                 } else if let Some(pad) = self.dualsenses.get_mut(id) {
+                     pad.set_button(*type_, *pressed)?;
++                } else if let Some(done) = self.on_usb(*id, |pad| pad.set_button(*type_, *pressed)) {
++                    done?;
+                 } else {
+                     warn!("Got Button for unknown gamepad {}", id);
+                     return Err(Error::Rejected);
+@@ -547,6 +605,8 @@ impl Backend {
+                     device.inject_axis(type_, value)?;
+                 } else if let Some(pad) = self.dualsenses.get_mut(id) {
+                     pad.set_axis(*type_, *value)?;
++                } else if let Some(done) = self.on_usb(*id, |pad| pad.set_axis(*type_, *value)) {
++                    done?;
+                 } else {
+                     warn!("Got Axis for unknown gamepad {}", id);
+                     return Err(Error::Rejected);

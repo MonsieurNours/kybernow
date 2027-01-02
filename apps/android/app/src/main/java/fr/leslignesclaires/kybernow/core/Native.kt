@@ -506,6 +506,10 @@ object Native {
     // HDR (docs/hdr.md).
     /** Le choix « HDR » changé en session (barre, menu) : l'image est relancée, [SessionListener.onHdr] suit. */
     @JvmStatic external fun sessionSetHdr(handle: Long, hdr: Boolean)
+    /** « Couper le son ici » : l'appareil se tait, l'ordinateur continue de jouer. */
+    @JvmStatic external fun sessionSetSilent(handle: Long, on: Boolean)
+    /** « Alléger l'image » : l'écran de la session refait à ce mode, pour cette session. */
+    @JvmStatic external fun sessionSetMode(handle: Long, width: Int, height: Int, refresh: Int)
     /** « Connexion directe » allumée ou éteinte pendant la session, sans arrêter l'image ; [SessionListener.onDirect] suit. */
     @JvmStatic external fun sessionSetDirect(handle: Long, on: Boolean)
     /** L'écran de l'appareil gagne ou perd le HDR, ou ses valeurs changent (`luminanceJson` : `{max, full_frame, min, sdr_white}`, nul : par défaut). */
@@ -733,6 +737,8 @@ interface SessionListener {
     fun onIdle(json: String?) {}
     /** La session se ferme faute d'activité, juste avant [onShareEnd] ou [onLendEnd] et la fin ([IdleEnd]). */
     fun onIdleEnd(json: String) {}
+    /** Écran en plus : l'ordinateur y a mis fin (`session`, `stopped`…), juste avant le dernier état. L'image se referme, sans échec. */
+    fun onNearEnd(end: String) {}
     /**
      * Par le relais, la session finit faute de joindre l'ordinateur, juste avant la fin : `code` 32 accès coupé dans
      * Admin, 31 éteint ou en veille, 30 relais muet ; `text` : la raison de la fin (link-ui). Choisir l'état de

@@ -6,8 +6,11 @@
 //! seulement la sortie : WASAPI en mode partagé sur la carte son de la
 //! manette, dont le fil tire les échantillons (`HdHaptics::fill`).
 //!
+//! Une session d'ordinateur s'en sert aussi, avec le haut-parleur de la
+//! manette sur les voies 1 et 2 (docs/dualsense.md, « Son de la manette »).
+//!
 //! Une seule sortie pour l'app (le cœur n'a qu'un anneau) : prise par chaque
-//! partie ([`retain`]), rendue à sa fin ([`release`]). La carte son est
+//! partie ou session ([`retain`]), rendue à sa fin ([`release`]). La carte son est
 //! cherchée toutes les 2 s tant qu'une partie tourne : manette branchée
 //! pendant la partie (sa carte son apparaît un instant après elle),
 //! débranchée ou passée en Bluetooth (le cœur revient aux vibrations
@@ -89,13 +92,13 @@ pub fn retain() {
         while !stop.load(Ordering::Relaxed) {
             match unsafe { find_controller() } {
                 Some((name, device)) => {
-                    log::info!("PlayStation : vibrations HD par « {name} »");
+                    log::info!("DualSense : son de la manette par « {name} »");
                     match unsafe { play(&device, &stop, generation) } {
                         Ok(()) => last.clear(),
                         Err(e) => {
                             let msg = e.to_string();
                             if msg != last {
-                                log::warn!("PlayStation : sortie des vibrations HD fermée ({msg})");
+                                log::warn!("DualSense : son de la manette fermé ({msg})");
                                 last = msg;
                             }
                             // Carte son prise par une autre app, format refusé : on réessaie plus tard.
@@ -111,7 +114,7 @@ pub fn retain() {
         set_output(generation, false);
     });
     if let Err(e) = spawned {
-        log::warn!("PlayStation : fil des vibrations HD refusé ({e})");
+        log::warn!("DualSense : fil du son de la manette refusé ({e})");
     }
 }
 

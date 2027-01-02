@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.model
 
+import fr.leslignesclaires.kybernow.core.Core
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -517,6 +518,11 @@ class HostStore(private val context: Context) {
      */
     var onSettingsChanged: ((Host, Host) -> Unit)? = null
 
+    /** Un ordinateur n'est plus dans l'app, sous aucune forme (le même peut venir d'un compte et y être ajouté). */
+    var onGone: ((Host) -> Unit)? = null
+
+    private fun tellGone(before: List<Host>) = before.filter { b -> _hosts.value.none { it.id == b.id || it.fingerprint != null && Core.sameFingerprint(it.fingerprint, b.fingerprint) } }.forEach { onGone?.invoke(it) }
+
     fun update(id: String, f: (Host) -> Host) {
         val before = get(id)
         save(_hosts.value.map { if (it.id == id) f(it) else it })
@@ -532,7 +538,9 @@ class HostStore(private val context: Context) {
     }
 
     fun remove(id: String) {
-        save(_hosts.value.filterNot { it.id == id })
+        val before = _hosts.value
+        save(before.filterNot { it.id == id })
+        tellGone(before)
         forgetPassword(id)
         imageFile(id).delete()
         forgetStationMemory(id)
@@ -551,6 +559,7 @@ class HostStore(private val context: Context) {
         save(after)
         val gone = before.filter { b -> after.none { it.id == b.id } }
         gone.forEach { imageFile(it.id).delete(); forgetStationMemory(it.id) }
+        tellGone(before)
         if (gone.any { it.id == selectedId }) selectedId = after.firstOrNull()?.id ?: _borrowed.value.firstOrNull()?.id
     }
 

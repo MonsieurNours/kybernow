@@ -29,6 +29,12 @@ internal fun spokenHere(system: LocaleList): String = if (system.getFirstMatch(a
 internal fun android.content.Context.spokenIn(locales: LocaleList): android.content.res.Resources =
     createConfigurationContext(Configuration(resources.configuration).apply { setLocales(locales) }).resources
 
+/** Un ordinateur de la personne, vu d'une session ouverte sur un autre. [wakes] : on sait le réveiller. */
+data class Peer(val id: String, val name: String, val tint: fr.leslignesclaires.kybernow.ui.KnTokens.Tint, val online: Boolean, val waking: Boolean, val wakes: Boolean)
+
+/** [refresh] relit leur état, sauf celui de la session. */
+class Peers(val list: kotlinx.coroutines.flow.Flow<List<Peer>>, val wake: (String) -> Unit, val refresh: (String) -> Unit)
+
 /** Ce que toute l'app partage : ordinateurs, manettes, découverte, décodeurs. */
 open class KyberNowApp : Application() {
     lateinit var hosts: HostStore
@@ -58,6 +64,20 @@ open class KyberNowApp : Application() {
     /** Consoles PlayStation : comptes, associations, recherche (docs/playstation.md). */
     lateinit var ps: fr.leslignesclaires.kybernow.playstation.PlayStations
         private set
+
+    /** Les ordinateurs tels que l'accueil les connaît, pour passer de l'un à l'autre en session ; nul sans accueil (essais). */
+    @Volatile var peers: Peers? = null
+
+    /** Les appareils proches : demandes, accords, « Utiliser cet appareil comme écran » (docs/ecran-en-plus.md). */
+    lateinit var near: fr.leslignesclaires.kybernow.model.NearDesk
+        private set
+
+    /** L'écran que la Station vient de faire pour cet appareil, remis à `DisplayActivity`. Porte un secret : en mémoire seulement. */
+    @Volatile private var pendingDisplay: fr.leslignesclaires.kybernow.core.NearOpened? = null
+
+    fun handOverDisplay(opened: fr.leslignesclaires.kybernow.core.NearOpened) { pendingDisplay = opened }
+
+    fun takeDisplay(): fr.leslignesclaires.kybernow.core.NearOpened? = pendingDisplay.also { pendingDisplay = null }
 
     /** Les sessions ouvertes (ordinateur, PlayStation) : ce qui peut attendre leur fin leur laisse le réseau. */
     val sessions = kotlinx.coroutines.flow.MutableStateFlow(0)
@@ -173,6 +193,7 @@ open class KyberNowApp : Application() {
         welcome = fr.leslignesclaires.kybernow.model.WelcomeStore(this)
         ps = fr.leslignesclaires.kybernow.playstation.PlayStations(this, fr.leslignesclaires.kybernow.playstation.PsStore(this).apply { onPictureGone = { hosts.imageFile(it).delete() } }, hosts)
         restTitles()
+        near = fr.leslignesclaires.kybernow.model.NearDesk(this)
         updates = fr.leslignesclaires.kybernow.update.Updates(this).also { it.start() }
         // PyroWave : la sonde du lancement (device Vulkan, image de test), hors du fil principal.
         Thread({ fr.leslignesclaires.kybernow.model.PyroWave.probe() }, "kybernow-pyrowave").start()

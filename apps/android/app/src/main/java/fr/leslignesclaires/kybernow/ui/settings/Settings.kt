@@ -176,6 +176,8 @@ data class HostSettingsState(
     val now: Long = System.currentTimeMillis(),
     /** L'appareil a un vibreur (retour haptique de la manette à l'écran). */
     val vibrator: Boolean = true,
+    /** « Vibrations » des manettes : pour tous les ordinateurs, gardé sur l'appareil. */
+    val vibrates: Boolean = true,
     /** L'ordinateur est une Station Mac (`keymap::station_is_mac` du cœur) : « Ctrl agit comme ⌘ » dans Commandes. */
     val mac: Boolean = false,
     /** L'interrupteur « HDR » de Réglages › Image (absent sur un écran SDR). */
@@ -214,6 +216,7 @@ class HostSettingsActions(
     val pickProfile: ((Profile) -> Unit)? = null,
     /** « Refaire le test » du profil Auto (carte « Débit »). */
     val retest: () -> Unit = {},
+    val setVibrates: (Boolean) -> Unit = {},
     /** À la télé : garder ce que le test propose, ou l'arrêter. */
     val applyTest: () -> Unit = {},
     val cancelTest: () -> Unit = {},
@@ -268,6 +271,7 @@ fun HostSettingsScreen(model: AppModel, hostId: String, onBack: () -> Unit, onRe
         back = onBack,
         pickProfile = { p -> model.pickProfile(hostId, p) },
         retest = { model.openAutoTest(hostId) },
+        setVibrates = app.gamepads::setVibrates,
         applyTest = model::applyAutoTest,
         cancelTest = model::closeAutoTest,
         wake = if (st.online == false && host.wakeTargets.isNotEmpty()) ({ model.wake(hostId) }) else null,
@@ -292,7 +296,7 @@ fun HostSettingsScreen(model: AppModel, hostId: String, onBack: () -> Unit, onRe
     val away = computer.all?.optJSONObject("away")
     KeepRead(hostId, st, computer, app.sessions, { model.status.value[hostId] }) { model.look(hostId) }
     HostSettingsContent(
-        HostSettingsState(host, st, screen, app.decoders, adminUrl, tasks[hostId], check, vibrator = vibrator, mac = mac, hdr = hdr, pyrowave = pyrowave, microphone = app.hasMicrophone, picture = images[hostId], test = test?.takeIf { it.hostId == hostId },
+        HostSettingsState(host, st, screen, app.decoders, adminUrl, tasks[hostId], check, vibrator = vibrator, vibrates = app.gamepads.vibrates.collectAsState().value, mac = mac, hdr = hdr, pyrowave = pyrowave, microphone = app.hasMicrophone, picture = images[hostId], test = test?.takeIf { it.hostId == hostId },
             directAllowed = st.known?.directAllowed?.let { it || away?.optBoolean("direct") == true },
             allowDirect = if (rights?.open == true && away?.optBoolean("remote_access") == true) ({ computer.put("away", org.json.JSONObject().put("direct", true)) }) else null,
             directForAll = st.known?.directAllowed == false && rights?.open == true && away?.optBoolean("remote_access") == true),
@@ -349,6 +353,8 @@ data class AppSettingsState(
     val syncSettings: Boolean = true,
     /** Son titre et son aide, du cœur ; nuls : ceux de l'app. */
     val syncTexts: Pair<String, String>? = null,
+    /** « Appareils acceptés » : ceux dont les demandes passent sans question (docs/ecran-en-plus.md). */
+    val accepted: List<fr.leslignesclaires.kybernow.core.NearConsent> = emptyList(),
     /**
      * Micro (docs/link-ui.md, « Micro ») : les micros de l'appareil (`clé` → nom), nul sans micro (téléviseur) ; le
      * choisi ([micDevice], nul : celui du système ; débranché, celui du système s'affiche, le choix reste) ; « Réduire
@@ -401,6 +407,8 @@ class AppSettingsActions(
     val setSyncSettings: (Boolean) -> Unit = {},
     /** « Revoir l'accueil » : les trois écrans du premier lancement (docs/link-ui.md, « Accueil et compte KyberNow »). */
     val replayWelcome: () -> Unit = {},
+    /** « Retirer » un appareil accepté : il redemandera. */
+    val dropAccepted: (fr.leslignesclaires.kybernow.core.NearConsent) -> Unit = {},
     /** Le micro choisi (nul : celui du système). */
     val setMic: (String?) -> Unit = {},
     val setVoiceProcessing: (Boolean) -> Unit = {},
@@ -468,6 +476,8 @@ fun AppSettingsScreen(onBack: () -> Unit, onGamepads: () -> Unit, onSignIn: () -
         JournalQrScreen(stored.firstOrNull()?.relay ?: Core.values().defaultRelay) { journalQr = false }
         return
     }
+    val accepted by app.near.center.accepted.collectAsState()
+    LaunchedEffect(Unit) { app.near.center.loadAgreements() }
     // « Gérer le compte » au téléviseur : le QR code de la page du compte (docs/link-ui.md, « Comptes KyberNow »).
     AppSettingsContent(
         AppSettingsState(
@@ -475,7 +485,7 @@ fun AppSettingsScreen(onBack: () -> Unit, onGamepads: () -> Unit, onSignIn: () -
             syncSettings = syncSettings, syncTexts = syncTexts, mics = mics, micDevice = micDevice, voiceProcessing = voice,
             journalPreparing = journalPreparing, deviceCode = deviceCode,
             shortcuts = shortcutTexts, shortcutsReminder = shortcutsReminder, shortcutSheet = shortcutSheet, shortcutKeys = shortcutKeys,
-            appearance = appearance, pyrowave = PyroWave.decodes, sounds = sounds,
+            appearance = appearance, pyrowave = PyroWave.decodes, sounds = sounds, accepted = accepted,
         ),
         AppSettingsActions(
             setLanguage = { v -> app.setLanguage(v); language = v },
@@ -492,6 +502,7 @@ fun AppSettingsScreen(onBack: () -> Unit, onGamepads: () -> Unit, onSignIn: () -
             addAccount = onAddAccount,
             otherRelay = onOtherRelay,
             replayWelcome = onReplayWelcome,
+            dropAccepted = app.near.center::revoke,
             setMic = { k -> MicPrefs.setDevice(context, k); micDevice = k },
             setVoiceProcessing = { on -> MicPrefs.setVoiceProcessing(context, on); voice = on },
             sendJournal = {

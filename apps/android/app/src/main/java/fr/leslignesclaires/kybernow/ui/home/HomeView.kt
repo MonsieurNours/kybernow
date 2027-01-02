@@ -80,7 +80,7 @@ fun HomeView(state: HomeState, actions: HomeActions, block: HomeBlock?, modifier
                 StageActions(
                     go = { i -> stage.items.getOrNull(i)?.let { actions.select(it.id) } },
                     profile = { i -> state.hosts.firstOrNull { it.id == item.id }?.let { h -> if (i == CUSTOM) actions.hostSettings(h) else actions.setProfile(h.id, HOME_PROFILES[i]) } },
-                    account = { if (state.accounts.isEmpty()) actions.signIn() else menu = if (state.accounts.size > 1) "comptes" else "compte" }, settings = actions.appSettings, add = actions.add, join = actions.join, scan = actions.scan, more = { menu = "ordinateur" },
+                    account = { if (state.accounts.isEmpty()) actions.signIn() else menu = if (state.accounts.size > 1) "comptes" else "compte" }, settings = actions.appSettings, add = actions.add, join = actions.join, scan = actions.scan, display = actions.display.takeIf { state.display }, more = { menu = "ordinateur" },
                     shelf = shelfActions(state, actions, item, { menu = "titres" }) { b -> password = b },
                 )
             }
@@ -95,8 +95,8 @@ fun HomeView(state: HomeState, actions: HomeActions, block: HomeBlock?, modifier
             }
         }
         // Au-dessus de « Tout voir » : un favori refusé se dit devant la liste.
-        val notice = @Composable { val said = when (val x = state.said) { is TitleSaid.Star -> t.link(if (x.on) "titles.mis" else "titles.enleve", "t" to x.name); is TitleSaid.Refused -> x.why; null -> null }
-        HomeNotice(state.woken?.let { t.link("titles.wake.done", "n" to it) } ?: said, form, bars.top, if (state.woken != null) Icons.ok else if (state.said is TitleSaid.Refused) Icons.non else Icons.etoile) }
+        val notice = @Composable { val said = when (val x = state.said) { is TitleSaid.Star -> t.link(if (x.on) "titles.mis" else "titles.enleve", "t" to x.name); is TitleSaid.Refused -> x.why; is TitleSaid.DisplayEnded -> t.link("titles.useAsDisplay.fin", "n" to x.name); null -> null }
+        HomeNotice(state.woken?.let { t.link("titles.wake.done", "n" to it) } ?: said, form, bars.top, if (state.woken != null) Icons.ok else if (state.said is TitleSaid.Refused) Icons.non else if (state.said is TitleSaid.DisplayEnded) Icons.ecran else Icons.etoile) }
         if (item != null) {
             Tinted(LocalCristal.current.copy(tint = item.tint)) { AllTitles(menu == "titres", item, shelfActions(state, actions, item, {}) { b -> password = b }, form, { menu = "" }, bars) }
             // La carte d'un ami : ses apps se demandent une fois, à l'ouverture (chaque demande porte son mot de passe).
@@ -152,7 +152,7 @@ private fun androidx.compose.foundation.layout.BoxScope.Over(
     )
     ActionMenu(
         menu == "plus", t.link("titles.plus"), "plus",
-        listOf(MenuEntry(t.link("home.add"), Icons.plus, go = a.add), MenuEntry(t.link("home.join"), Icons.code, go = a.join)), form, { setMenu("") }, width = 326.dp, bottom = bars.bottom,
+        listOf(MenuEntry(t.link("home.add"), Icons.plus, go = a.add), MenuEntry(t.link("home.join"), Icons.code, go = a.join)) + listOfNotNull(MenuEntry(t.link("titles.useAsDisplay.menu"), Icons.ecranplus, go = a.display).takeIf { state.display }), form, { setMenu("") }, width = 326.dp, bottom = bars.bottom,
     )
     ActionMenu(menu == "ordinateur" && item != null, item?.name.orEmpty(), "ordinateur", listOfNotNull(item?.second).plus(item?.more.orEmpty()).map { MenuEntry(it.title, it.icon, go = it.go) }, form, { setMenu("") }, bottom = bars.bottom)
     Dialog(

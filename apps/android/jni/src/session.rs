@@ -537,6 +537,10 @@ impl Platform for AndroidPlatform {
         });
     }
 
+    fn on_near_end(&self, end: kybernow_core::near::End) {
+        crate::near::tell_end(&self.0.listener, end);
+    }
+
     fn window_handle(&self) -> WindowHandle {
         // L'image et le son vont à l'app : Kyber ne crée pas de lecteur VLC.
         WindowHandle::Android(0)

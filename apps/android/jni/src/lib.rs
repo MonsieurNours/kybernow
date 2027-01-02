@@ -49,6 +49,9 @@ mod journal;
 mod lend;
 #[cfg(target_os = "android")]
 mod media;
+/// Les appareils proches (docs/ecran-en-plus.md).
+#[cfg(target_os = "android")]
+mod near;
 #[cfg(target_os = "android")]
 mod playstation;
 /// Les images à écarter jusqu'à Android 11, essayées hors d'Android.

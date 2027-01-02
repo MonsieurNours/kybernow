@@ -1,0 +1,22 @@
+# KyberNow Station pour Linux : la DualSense entière, son compris
+# (docs/dualsense.md, « Son de la manette »). kynput, avec le compte de
+# l'utilisateur, s'y connecte pour chaque manette PlayStation ; systemd lance
+# pour chaque connexion le service root kybernow-station-gamepad@.service, qui
+# tient la manette USB et la débranche dès que la connexion se ferme. Socket
+# local seulement : rien n'est ouvert sur le réseau.
+#
+# Réservé au propriétaire de la Station et au groupe kybernow-station, comme
+# la prise de l'entrée (kybernow-station-input.socket).
+[Unit]
+Description=KyberNow Station (manette USB)
+
+[Socket]
+ListenStream=/run/kybernow-station/gamepad.sock
+SocketMode=0660
+SocketGroup=kybernow-station
+DirectoryMode=0755
+Accept=yes
+MaxConnections=8
+
+[Install]
+WantedBy=sockets.target
