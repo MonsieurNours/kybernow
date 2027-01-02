@@ -11,11 +11,13 @@
 
 use std::ffi::{c_char, c_int};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use kybernow_core::enlarge::{new_screen, Cuts};
+use jni::objects::JValue;
+use kybernow_core::enlarge::{new_screen, Cuts, Enlarge};
 use kybernow_core::upscale::Draw;
 use ndk::hardware_buffer::HardwareBufferUsage;
 use ndk::media::image_reader::{AcquireResult, Image, ImageFormat, ImageReader};
@@ -23,6 +25,7 @@ use ndk::media::media_codec::{MediaCodec, OutputBuffer};
 use std::os::fd::OwnedFd;
 
 use crate::enlarge_gl::Engine;
+use crate::jvm::Listener;
 use crate::media::MediaHost;
 
 /// Une image confiée à la file met moins que cela à en sortir.
@@ -276,6 +279,57 @@ pub fn tries_hdr() -> bool {
         // SAFETY : `value` a la taille que demande le système, et le nom finit par zéro.
         unsafe { __system_property_get(c"debug.kybernow.agrandir_hdr".as_ptr(), value.as_mut_ptr()) == 1 && value[0] == b'1' as c_char }
     })
+}
+
+/// Ce qu'une session, ou une partie sur une console, garde de l'agrandissement :
+/// la règle, et la taille de l'image à l'écran (largeur puis hauteur, 32 bits
+/// chacune ; 0 : pas encore connue).
+pub struct Enlarged {
+    pub rule: Enlarge,
+    size: AtomicU64,
+}
+
+impl Enlarged {
+    pub fn new(rule: Enlarge) -> Self {
+        if let Some(c) = cuts() {
+            rule.remember(c);
+        }
+        Self { rule, size: AtomicU64::new(0) }
+    }
+
+    /// L'image occupe tant de pixels de l'écran, sans les bandes noires.
+    pub fn set_size(&self, w: u32, h: u32) {
+        self.size.store(u64::from(w) << 32 | u64::from(h), Ordering::Relaxed);
+    }
+
+    /// `hdr` : l'image l'est. Rien à agrandir alors, tant qu'aucun appareil ne
+    /// l'a montré : elle va droit à l'écran, et le réglage ne se montre pas.
+    pub fn size(&self, hdr: bool) -> (u32, u32) {
+        if hdr && !tries_hdr() {
+            return (0, 0);
+        }
+        let s = self.size.load(Ordering::Relaxed);
+        ((s >> 32) as u32, s as u32)
+    }
+
+    /// Ce que l'app en montre (`enlarge::View`), et s'il y a de quoi agrandir
+    /// l'image de `from` pixels (`worth`) ; `None` : ne pas proposer le réglage.
+    pub fn view(&self, hdr: bool, from: (u32, u32)) -> Option<serde_json::Value> {
+        if hdr && !tries_hdr() {
+            return None;
+        }
+        let mut v = serde_json::to_value(self.rule.view(kybernow_core::i18n::current(), false)?).ok()?;
+        v["worth"] = kybernow_core::rules::upscale::worth(from, self.size(hdr)).into();
+        Some(v)
+    }
+}
+
+/// Coupé tout seul : l'avis de la session (`onUpscaleCut`).
+pub fn announce(listener: &Listener) {
+    listener.with(|env, obj| {
+        let text = env.new_string(kybernow_core::upscale::State::cut_notice(kybernow_core::i18n::current()))?;
+        env.call_method(obj, "onUpscaleCut", "(Ljava/lang/String;)V", &[JValue::Object(&text)]).map(|_| ())
+    });
 }
 
 static CUTS: Mutex<Option<Arc<Cuts>>> = Mutex::new(None);

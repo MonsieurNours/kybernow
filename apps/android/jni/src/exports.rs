@@ -1556,7 +1556,7 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_pyrowaveLow
 // MARK: Agrandir l'image (docs/agrandissement.md)
 
 /// Le choix de la personne : -1, rien ; 0, éteint ; 1, allumé.
-fn upscale_choice(c: jint) -> Option<bool> {
+pub fn upscale_choice(c: jint) -> Option<bool> {
     (c >= 0).then_some(c == 1)
 }
 
@@ -1626,9 +1626,10 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionSetU
     kybernow_core::ffi_guard!({
         let Some(h) = handle(h) else { return };
         let profile = string(&mut env, &profile);
-        h.shared.enlarge.set(upscale_choice(choice), &profile, sharpness.clamp(0, 100) as u8, battery != 0);
+        let rule = &h.shared.enlarged.rule;
+        rule.set(upscale_choice(choice), &profile, sharpness.clamp(0, 100) as u8, battery != 0);
         if again != 0 {
-            h.shared.enlarge.again();
+            rule.again();
         }
     })
 }
@@ -1638,7 +1639,7 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionSetU
 pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionSetPicture(_: Env, _: JClass, h: jlong, w: jint, height: jint) {
     kybernow_core::ffi_guard!({
         let Some(h) = handle(h) else { return };
-        h.shared.set_picture(w.max(0) as u32, height.max(0) as u32);
+        h.shared.enlarged.set_size(w.max(0) as u32, height.max(0) as u32);
     })
 }
 

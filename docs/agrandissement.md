@@ -86,7 +86,8 @@ La super-résolution de VideoToolbox a été écartée : sa version « à faible
 - **Une puce qui ne sait pas** (OpenGL ES 3 sans ce qu'il faut, rendu par le processeur) : le réglage ne se montre ni en session, ni dans les réglages.
 - Sur batterie : Android le dit, et un boîtier n'y est jamais.
 - **Vérifié** dans l'émulateur (Android 17, puce du Mac), par `apps/android/tests/agrandir/run.sh` : éteint, le décodeur ne quitte jamais l'écran ; allumer, éteindre et la coupure automatique en pleine session gardent le même décodeur, en H.264 et en HEVC ; un bureau immobile suit le réglage ; une page de texte ressemble plus à l'original agrandie qu'étirée, et garde ses couleurs, en OpenGL ES comme en Vulkan.
-- **Pas essayé** : un vrai appareil (coût, coupure), une vraie session, PyroWave en session, le HDR, la sortie 4K d'une Shield.
+- **Une console** suit le même chemin et sa propre règle (`Upscale::console()`). Son réglage est dans sa page, rubrique Image.
+- **Pas essayé** : une vraie console, un vrai appareil (coût, coupure), une vraie session, PyroWave en session, le HDR, la sortie 4K d'une Shield.
 
 ## Mesuré
 
@@ -146,7 +147,7 @@ Après `Wait`, redessiner la dernière image au bout du délai : un bureau immob
 ## Pas encore là
 
 - Téléviseurs LG et client web n'ont pas d'agrandisseur : ils étirent l'image, et le réglage ne s'y montre pas.
-- Android : pour un ordinateur seulement, et en SDR. Une partie sur une console y est étirée, et le réglage ne s'y montre pas.
+- Android : pour un ordinateur et pour une console, en SDR.
 - Linux : pour un ordinateur et pour une console, en SDR. Une image HDR a sa propre surface, que rien n'agrandit encore. Sur un Raspberry Pi, jamais : sa puce graphique n'en a pas la force.
 - Windows : pour un ordinateur seulement. Une partie sur une console y est étirée, et le réglage ne s'y montre pas.
 - Apple TV : pour une console seulement. Pour un ordinateur, le réglage reste caché : le téléviseur agrandit déjà l'image lui-même, et il faudrait d'abord mesurer.

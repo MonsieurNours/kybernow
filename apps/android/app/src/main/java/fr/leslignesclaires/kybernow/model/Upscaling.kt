@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.model
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -38,12 +39,33 @@ object Upscaling {
     /** Le choix de la personne, pour le cœur : −1, rien. */
     fun choice(c: Boolean?) = when (c) { null -> -1; true -> 1; false -> 0 }
 
-    /** Hors session, pour cet ordinateur. */
-    fun setting(set: HostSettings, battery: Boolean): View? =
-        View.parse(Core.upscaleSetting(choice(set.upscale), set.profile.id, battery))
+    /** Hors session, pour cet ordinateur ou cette console. */
+    fun setting(chosen: Boolean?, profile: String, battery: Boolean): View? =
+        View.parse(Core.upscaleSetting(choice(chosen), profile, battery))
+
+    /** Le « profil » d'une console pour la règle. */
+    const val CONSOLE = "console"
 
     fun onBattery(context: Context): Boolean =
         onBattery(context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)))
+
+    /** Branché ou débranché pendant une session, jusqu'à [close]. */
+    class Power(private val context: Context, private val changed: () -> Unit) : BroadcastReceiver() {
+        var onBattery: Boolean = Upscaling.onBattery(context)
+            private set
+
+        init {
+            context.registerReceiver(this, IntentFilter(Intent.ACTION_POWER_CONNECTED).apply { addAction(Intent.ACTION_POWER_DISCONNECTED) })
+        }
+
+        // L'avis lui-même le dit : relue à cet instant, la batterie peut encore se croire branchée.
+        override fun onReceive(context: Context, intent: Intent) {
+            onBattery = unplugged(intent)
+            changed()
+        }
+
+        fun close() { runCatching { context.unregisterReceiver(this) } }
+    }
 
     /** L'avis de branchement ou de débranchement, pris au mot. */
     internal fun unplugged(i: Intent): Boolean = i.action == Intent.ACTION_POWER_DISCONNECTED

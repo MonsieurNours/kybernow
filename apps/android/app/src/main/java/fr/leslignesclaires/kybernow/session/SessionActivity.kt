@@ -990,14 +990,13 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     /** Un invité, un ami, ou un téléviseur, qui agrandit lui-même : éteint, et rien ne s'en montre. */
     private val upscales by lazy { hostSession && !Upscaling.television(this, screenDisplay) }
-    private var powerWatch: android.content.BroadcastReceiver? = null
-    private var onBattery = false
+    private var power: Upscaling.Power? = null
 
     /** Le réglage de l'ordinateur, au départ et à chaque changement ; [again] : la personne vient de l'allumer. */
     private fun applyUpscale(again: Boolean = false) {
         if (handle == 0L || !upscales) return
         val set = host.settings
-        Native.sessionSetUpscale(handle, Upscaling.choice(set.upscale), ui.profile.id, set.sharpness, onBattery, again)
+        Native.sessionSetUpscale(handle, Upscaling.choice(set.upscale), ui.profile.id, set.sharpness, power?.onBattery == true, again)
         state.upscale.value = state.readUpscale?.invoke()
     }
 
@@ -1005,16 +1004,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     private fun watchPower() {
         if (!upscales) return
         state.readUpscale = { handle.takeIf { it != 0L }?.let { Upscaling.View.parse(Native.sessionUpscale(it)) } }
-        val r = object : android.content.BroadcastReceiver() {
-            // L'avis lui-même le dit : relue à cet instant, la batterie peut encore se croire branchée.
-            override fun onReceive(context: android.content.Context, intent: Intent) {
-                onBattery = Upscaling.unplugged(intent)
-                applyUpscale()
-            }
-        }
-        registerReceiver(r, android.content.IntentFilter(Intent.ACTION_POWER_CONNECTED).apply { addAction(Intent.ACTION_POWER_DISCONNECTED) })
-        powerWatch = r
-        onBattery = Upscaling.onBattery(this)
+        power = Upscaling.Power(this) { applyUpscale() }
         applyUpscale()
         Upscaling.live = Upscaling.Live(host.id, state.upscale) { applyUpscale(again = true) }
     }
@@ -1135,11 +1125,11 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         displayWatch?.let { getSystemService(android.hardware.display.DisplayManager::class.java)?.unregisterDisplayListener(it) }
         displayWatch = null
         if (::ui.isInitialized && ui.micShown) micCapture.stop()
-        powerWatch?.let {
-            runCatching { unregisterReceiver(it) }
+        power?.let {
+            it.close()
             if (Upscaling.live?.view === state.upscale) Upscaling.live = null
         }
-        powerWatch = null
+        power = null
         linkWatch?.let { runCatching { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
         linkWatch = null
         // La manette à l'écran n'existe qu'en session : sa place se libère.

@@ -28,6 +28,8 @@ use jni::sys::{jboolean, jfloat, jint, jlong, jstring, JNI_FALSE};
 use ndk::native_window::NativeWindow;
 use serde_json::json;
 
+use crate::enlarge::Enlarged;
+use kybernow_core::enlarge::Enlarge;
 use kybernow_core::audio::AudioEngine;
 use kybernow_core::decoder::{Ability, Ladder, Stream};
 use kybernow_core::gamepads::{self, AppFeedback};
@@ -362,6 +364,8 @@ struct Host {
     engine: Mutex<Option<Arc<AudioEngine>>>,
     muted: std::sync::atomic::AtomicBool,
     ladder: Mutex<Ladder>,
+    /// L'agrandissement de l'image (docs/agrandissement.md).
+    enlarged: Enlarged,
 }
 
 impl Host {
@@ -405,6 +409,10 @@ impl MediaHost for Host {
 
     fn hdr(&self) -> bool {
         self.hdr
+    }
+
+    fn enlarge(&self) -> Option<(&Enlarge, (u32, u32))> {
+        Some((&self.enlarged.rule, self.enlarged.size(self.hdr)))
     }
 
     fn ladder(&self) -> &Mutex<Ladder> {
@@ -517,6 +525,13 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_PsNative_start(
             muted: std::sync::atomic::AtomicBool::new(false),
             // La console fixe le format et la définition au départ.
             ladder: Mutex::new(Ladder::new(Stream::default(), Ability::default(), crate::decoders::memory())),
+            enlarged: Enlarged::new(Enlarge::console()),
+        });
+        let weak = Arc::downgrade(&host);
+        host.enlarged.rule.on_cut(move || {
+            if let Some(h) = weak.upgrade() {
+                crate::enlarge::announce(&h.listener);
+            }
         });
         let video: Arc<dyn PacketHandler> = VideoSink::new(host.clone() as Arc<dyn MediaHost>);
         let audio: Arc<dyn PacketHandler> = AudioSink::new(host.clone() as Arc<dyn MediaHost>);
@@ -592,6 +607,41 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_PsNative_setSurfac
             h.host.refresh.store(refresh as u32, Ordering::Relaxed);
         }
         h.host.set_window(w);
+    })
+}
+
+/// L'agrandissement de la partie, au départ puis à chaque changement (voir
+/// `Native.sessionSetUpscale`) : une console a son propre choix, sans profil.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_PsNative_setUpscale(_: Env, _: JClass, h: jlong, choice: jint, sharpness: jint, battery: jboolean, again: jboolean) {
+    kybernow_core::ffi_guard!({
+        let Some(h) = handle(h) else { return };
+        let rule = &h.host.enlarged.rule;
+        rule.set(crate::exports::upscale_choice(choice), "console", sharpness.clamp(0, 100) as u8, battery != 0);
+        if again != 0 {
+            rule.again();
+        }
+    })
+}
+
+/// L'image occupe `w` × `height` pixels de l'écran, sans les bandes noires.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_PsNative_setPicture(_: Env, _: JClass, h: jlong, w: jint, height: jint) {
+    kybernow_core::ffi_guard!({
+        if let Some(h) = handle(h) {
+            h.host.enlarged.set_size(w.max(0) as u32, height.max(0) as u32);
+        }
+    })
+}
+
+/// Où en est l'agrandissement : `{on, help, cut, worth}`, ou nul.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_PsNative_upscale(mut env: Env, _: JClass, h: jlong) -> jstring {
+    kybernow_core::ffi_guard!(null => {
+        match handle(h).and_then(|h| h.host.enlarged.view(h.host.hdr, h.host.size)) {
+            Some(v) => give(&mut env, &v.to_string()),
+            None => std::ptr::null_mut(),
+        }
     })
 }
 
