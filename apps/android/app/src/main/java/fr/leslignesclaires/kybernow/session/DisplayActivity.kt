@@ -278,6 +278,8 @@ class DisplayActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
     private fun fitSurface(vw: Int, vh: Int) {
         SessionSurface.fit(surfaceView, vw, vh)?.let { r -> stage.video(r.left, r.top, r.width(), r.height()) }
+        // L'image a bougé (rotation, fenêtre) : le pointeur la suit sans attendre un geste.
+        surfaceView.post { if (!left) placePointer(state.pointer.value) }
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
