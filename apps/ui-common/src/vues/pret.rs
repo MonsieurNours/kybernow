@@ -4,7 +4,7 @@
 use super::accueil::{Title, cover};
 use super::manette::{Button, Pad, glyphs};
 use super::parcours::{qr, tiles};
-use super::dispo::{Fonction, has};
+
 use super::{Place, Tint, bt, choix, logo, petit, picto, symbol, symbol_halves, voyant, when, window_bar};
 use crate::cristal::Html;
 use crate::html;
@@ -309,7 +309,7 @@ fn request(l: &Loan, left: u32) -> Html {
     html!("<p class=\"h-etat\">{}<span class=\"d2\">{}</span></p><h2>{}</h2><p>{}</p>{}{}{}<div class=\"h-bts\">{}{}</div>", voyant("veille"), l.from, l.v("wantsToBorrowTheComputer"), t("ifYouAcceptYourSession"), l.told.as_ref().map(|t| html!("<p>{}</p>", t)), when(!l.said.is_empty(), || html!("<p class=\"p-err\" role=\"alert\">{}</p>", l.said)), time(left as f64 / 120.0, ""), main_bt(l, tx("system.request.accept"), "accepter"), super::bt_off(tx("system.request.decline"), "refuser", "gr", "", l.busy))
 }
 fn slot(l: &Loan, left: u32) -> Html {
-    html!("<p class=\"h-etat\">{}<b>{}</b></p><h2>{}</h2><p>{}</p>{}<div class=\"h-bts\">{}{}</div>", voyant("veille"), l.v("sTimeSlot"), l.at("theComputerIsLentTo", &clock(left)), if has(Fonction::PasCetteFois) { t("yourSessionWillCloseNot") } else { tr("Votre session se fermera.", "Your session will close.") }, time(left as f64 / 120.0, ""), big(t("gotIt"), "compris"), when(has(Fonction::PasCetteFois), || bt(t("notThisTime"), "pasfois", "gr", "")))
+    html!("<p class=\"h-etat\">{}<b>{}</b></p><h2>{}</h2><p>{}</p>{}{}<div class=\"h-bts\">{}{}</div>", voyant("veille"), l.v("sTimeSlot"), l.at("theComputerIsLentTo", &clock(left)), t("yourSessionWillCloseNot"), when(!l.said.is_empty(), || html!("<p class=\"p-err\" role=\"alert\">{}</p>", l.said)), time(left as f64 / 120.0, ""), main_bt(l, t("gotIt"), "compris"), super::bt_off(t("notThisTime"), "pasfois", "gr", "", l.busy))
 }
 /// « Sam est prévenu. Le créneau suivant reste : samedi, de 14 h à 18 h. »
 pub fn slot_cancelled(l: &Loan) -> String {
@@ -367,7 +367,7 @@ fn notice(v: View, l: &Loan, now: f64, since: f64) -> Html {
     let inner = match v {
         View::NoticeRequest => request(l, left),
         View::NoticeSlot => slot(l, left),
-        _ => html!("<h2>{}</h2><p>{}</p><div class=\"h-bts\">{}</div>", t("timeSlotCancelled"), l.said, bt(t("gotIt"), "compris", "gr", "")),
+        _ => html!("<h2>{}</h2>{}<div class=\"h-bts\">{}</div>", t("timeSlotCancelled"), when(!l.said.is_empty(), || html!("<p>{}</p>", l.said)), bt(t("gotIt"), "compris", "gr", "")),
     };
     html!("<section class=\"h-avis nuit\" role=\"alertdialog\" data-k=\"avis\" data-mouv=\"ouvre\" data-t=\"{}\" data-items=\".h-avis>*\">{}</section>", since, inner)
 }

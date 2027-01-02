@@ -318,10 +318,14 @@ pub struct Apparatus {
     pub id: String,
     pub name: String,
     pub kind: &'static str,
+    /// Déjà pris ailleurs : il se voit, sans se choisir.
+    pub busy: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Computer {
+    /// Sa Station prend un autre appareil comme écran pendant cette session.
+    pub adds: bool,
     /// Ses écrans : la taille de chacun ; celui que l'on voit.
     pub displays: Vec<(u32, u32)>,
     pub shown: usize,

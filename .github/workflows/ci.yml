@@ -176,6 +176,9 @@ jobs:
       # Jeux et apps à l'accueil : rangée, recherche, invité, titre gardé pendant le réveil.
       - name: Essai d'apps/macos/tests/titles
         run: apps/macos/tests/titles/run.sh
+      # Recherche ⌘K : ce qui répond, dans quel ordre, les derniers choix.
+      - name: Essai d'apps/macos/tests/recherche
+        run: apps/macos/tests/recherche/run.sh
       # Ajouter, rejoindre, connecter un compte : le vrai parcours, face à des ordinateurs simulés.
       - name: Essai d'apps/macos/tests/journey
         run: apps/macos/tests/journey/run.sh

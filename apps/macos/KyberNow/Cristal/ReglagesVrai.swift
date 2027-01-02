@@ -404,7 +404,7 @@ struct ComputerSettings: View {
         }
         // Un droit donné ou retiré dans Admin pendant qu'on est sur la page.
         .onChange(of: store.rights(host)) { _, r in if r != station.rights { Task { await read(host) } } }
-        .onAppear { section = app.section; app.sessions.session(for: host.id)?.readPads() }
+        .onAppear { section = app.section; aim = app.settingRow; app.settingRow = nil; app.sessions.session(for: host.id)?.readPads() }
         .onReceive(app.sessions.session(for: host.id)?.$padReading.eraseToAnyPublisher() ?? Just(nil).eraseToAnyPublisher()) { reading = $0 }
         .onChange(of: app.section) { _, s in section = s }
         .onChange(of: section) { _, s in if app.section != s { app.section = s } }
@@ -626,6 +626,12 @@ struct AppSettings: View {
         .frame(minWidth: HomeLayout.minimum.width, minHeight: HomeLayout.minimum.height)
         .overlay { if let sheet { ShortcutsOverlay(sheet: sheet, close: closeShortcuts) } }
         .overlay(alignment: .bottom) { if let t = app.toast { KNNotice(text: t, warning: app.toastWarning).padding(.bottom, 28).transition(.opacity) } }
+        .onAppear {
+            guard let row = app.settingRow else { return }
+            app.settingRow = nil
+            section = RgAppSection.allCases.first { $0.lines.contains(row) } ?? .comptes
+            aim = row
+        }
         .onAppear { login.refresh(); microphones = MicrophoneDevices.list(); app.near.center.loadAgreements() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in login.refresh(); microphones = MicrophoneDevices.list() }
         .onReceive(NotificationCenter.default.publisher(for: HDRCalibrationWindow.changed)) { _ in calibrated += 1 }
