@@ -182,6 +182,15 @@ public struct NearOpened: Sendable, CustomStringConvertible {
     }
 }
 
+#if DEBUG
+extension NearOpened {
+    /// Démonstration : un écran sans Station.
+    public init?(demo id: String, computer: String, name: String, place: NearPlace) {
+        self.init(["near": id, "place": place.rawValue, "display": ["width": 1920, "height": 1080, "refresh": 60]], computerID: computer, name: name)
+    }
+}
+#endif
+
 public struct NearError: Error, Equatable, Sendable {
     public let message: String
     public let kind: String
@@ -333,13 +342,13 @@ public final class NearCenter: ObservableObject {
     public func stop() {
         watch = nil
         request = nil
-        devices = [:]
+        devices = posed
     }
 
     public func look(_ on: Bool) {
         looking = on
         watch?.look(on)
-        if !on { devices = [:] }
+        if !on { devices = posed }
     }
 
     private func heard(_ id: String, _ news: [String: Any]?) {
@@ -381,6 +390,10 @@ public final class NearCenter: ObservableObject {
     // MARK: Répondre
 
     public func answer(_ answer: Answer) {
+        #if DEBUG
+        // Démonstration : la demande s'en va, rien ne part.
+        if !RealNetwork.allowed { return request = nil }
+        #endif
         guard let r = request, let computer = computers[r.computerID] else { return }
         request = nil
         answered.insert(r.id)
@@ -510,6 +523,10 @@ public final class NearCenter: ObservableObject {
     // MARK: Vitrine
 
     #if DEBUG
-    public func show(request: NearRequest? = nil, devices: [String: [NearDevice]] = [:]) { (self.request, self.devices) = (request, devices) }
+    public func show(request: NearRequest? = nil, devices: [String: [NearDevice]] = [:]) { (self.request, self.devices, posed) = (request, devices, devices) }
+    /// Les appareils d'une démonstration : aucun ordinateur ne les redit.
+    private var posed: [String: [NearDevice]] = [:]
+    #else
+    private let posed: [String: [NearDevice]] = [:]
     #endif
 }

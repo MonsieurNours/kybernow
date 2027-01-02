@@ -99,6 +99,7 @@ extension NearWhat {
     static let offered: [NearWhat] = [.screen]
 }
 
+#if !os(tvOS)
 extension NearCenter {
     /// « Appareils acceptés », dans les réglages de l'app.
     var lines: [AppDesk.Accepted] {
@@ -113,3 +114,4 @@ extension NearCenter {
         if let c = accepted.first(where: { $0.id == line }) { revoke(c) }
     }
 }
+#endif

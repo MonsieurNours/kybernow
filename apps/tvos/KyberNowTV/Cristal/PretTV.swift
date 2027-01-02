@@ -164,6 +164,8 @@ enum TVFriendSheet: Identifiable {
     case link(LendInvite), account, invitation(InviteAddModel), password(BorrowedComputer)
     /// Les comptes et les consoles d'un autre appareil (ConsolesTV.swift).
     case receive
+    /// « Utiliser cet appareil comme écran », et la demande d'un ordinateur (EcranEnPlusTV.swift).
+    case display, asked(NearRequest)
     var id: String {
         switch self {
         case let .link(i): "lien \(i.id)"
@@ -171,21 +173,32 @@ enum TVFriendSheet: Identifiable {
         case let .invitation(m): "invitation \(ObjectIdentifier(m).hashValue)"
         case let .password(c): "motdepasse \(c.id)"
         case .receive: "recevoir"
+        case .display: "ecran"
+        case let .asked(r): "demande \(r.computerID) \(r.id)"
         }
     }
 }
 
 extension AppModel {
+    /// Rien d'autre n'est ouvert devant l'accueil, et l'on n'écrit pas.
+    private var roomForRequest: Bool {
+        switch journey.page { case .address?, .credentials?, .join?, .relay?: return false; default: break }
+        return allTitles == nil && autoTest.panel == nil && !accountMenu && removing == nil && signingOut == nil && welcome.away == nil && store.stationConfirm == nil && store.stationNotice == nil
+    }
     var friendSheet: TVFriendSheet? {
         if let c = borrowPassword { return .password(c) }
         if consoles.accounts == .receive { return .receive }
         if let i = journey.lent { return .link(i) }
         if let m = journey.invite { return .invitation(m) }
-        return journey.lentAccount ? .account : nil
+        if journey.lentAccount { return .account }
+        if near.offering { return .display }
+        // La dernière : ce que l'on tape reste.
+        return roomForRequest ? near.center.request.map { .asked($0) } : nil
     }
     func closeFriendSheet() {
         if consoles.accounts == .receive { consoles.closeAccounts() }
         borrowPassword = nil
+        near.offering = false
         journey.lent = nil
         journey.lentAccount = false
         if journey.invite != nil { journey.dropInvite() }
@@ -208,13 +221,15 @@ struct TVFriendSheets: View {
         case let .invitation(m): InvitationSheet(app: app, invite: m)
         case let .password(c): PasswordSheet(app: app, computer: c)
         case .receive: TVReceiveSheet(model: app.consoles)
+        case .display: TVUseAsDisplay(app: app, near: app.near)
+        case let .asked(r): TVNearRequest(near: app.near, request: r)
         }
     }
 }
 
 /// Une fenêtre : l'accueil s'assombrit, le focus reste dedans, Retour annule.
 struct TVDialog<Content: View>: View {
-    enum Look { case normal, wide }
+    enum Look { case normal, wide, display }
     let first: String
     var look = Look.normal
     /// Ce que la fenêtre demande, quand cela change tout seul.
@@ -229,12 +244,12 @@ struct TVDialog<Content: View>: View {
     @Environment(\.knUnit) private var u
 
     var body: some View {
-        let r = RoundedRectangle(cornerRadius: 27 * u, style: .circular)
+        let r = RoundedRectangle(cornerRadius: (look == .display ? 28 : 27) * u, style: .circular)
         ZStack {
-            KN.color(0x05070A, 0.62)
+            KN.color(0x05070A, look == .display ? 0.64 : 0.62)
             VStack(alignment: .leading, spacing: 0) { content($focus) }
-                .frame(width: (look == .wide ? 880 : 798) * u, alignment: .leading)
-                .padding(look == .wide ? EdgeInsets(top: 76 * u, leading: 180 * u, bottom: 70 * u, trailing: 180 * u) : EdgeInsets(top: 48 * u, leading: 51 * u, bottom: 48 * u, trailing: 51 * u))
+                .frame(width: (look == .wide ? 880 : look == .display ? 980 : 798) * u, alignment: .leading)
+                .padding(look == .display ? EdgeInsets(top: 64 * u, leading: 70 * u, bottom: 50 * u, trailing: 70 * u) : look == .wide ? EdgeInsets(top: 76 * u, leading: 180 * u, bottom: 70 * u, trailing: 180 * u) : EdgeInsets(top: 48 * u, leading: 51 * u, bottom: 48 * u, trailing: 51 * u))
                 .background { r.fill(kn.surface).overlay { r.strokeBorder(kn.lineStrong, lineWidth: 1) }.shadow(color: .black.opacity(0.5), radius: 40 * u, y: 24 * u) }
         }
         .frame(width: 1920, height: 1080)
@@ -249,7 +264,7 @@ struct TVDialog<Content: View>: View {
         .onAppear {
             tv.settles()
             #if DEBUG
-            if TVVitrine.on { tv.shown = first }
+            if TVVitrine.on { tv.shown = TVVitrineState.focus ?? first }
             #endif
         }
         .accessibilityAddTraits(.isModal)

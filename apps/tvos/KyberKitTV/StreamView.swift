@@ -66,6 +66,8 @@ public final class StreamView: UIView {
     }
 
     private let keyboardMouse = KeyboardMouse()
+    /// Un écran de plus : la Station y refuse les déplacements bruts.
+    public var absoluteOnly = false { didSet { updateRelative() } }
     /// Une souris Bluetooth a bougé pendant cette session.
     private var mouseSeen = false
     private var input: InputPipeline?
@@ -206,7 +208,7 @@ public final class StreamView: UIView {
     /// Déplacements bruts seulement pour la souris Bluetooth dans un jeu en
     /// plein écran ; sinon, les positions absolues suffisent.
     private func updateRelative() {
-        let relative = Self.rules.wantsRelative(mode: .auto, gameFullscreen: pcGameFullscreen, remoteHidden: false, visibleFor: 0, relativeActive: false)
+        let relative = !absoluteOnly && Self.rules.wantsRelative(mode: .auto, gameFullscreen: pcGameFullscreen, remoteHidden: false, visibleFor: 0, relativeActive: false)
         input?.setRelative(relative)
     }
 

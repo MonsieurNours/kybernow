@@ -15,6 +15,7 @@ import SwiftUI
 struct SessionView: View {
     @ObservedObject var session: SessionController
     @EnvironmentObject private var pads: GamepadBridge
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         ZStack {
@@ -27,7 +28,9 @@ struct SessionView: View {
             // Pendant la reconnexion, la télécommande revient à l'app (question posée).
             SessionStage(view: session.streamView, gameOnly: SessionRules.gameOwnsRemote(session.phase.stage) && !session.ownsInputs, scale: 1, corner: 0)
                 .frame(width: 1920, height: 1080)
-            if showsBoard { TVSessionBoard(session: session, share: session.share, lend: session.lend) }
+            if showsStop, let near = session.near {
+                TVAsDisplay(name: session.host.name, place: near.place, shown: session.stopShown, leaving: session.withdrawing) { session.end() }.environment(\.knUnit, type.tvScale)
+            } else if showsBoard { TVSessionBoard(session: session, share: session.share, lend: session.lend) }
         }
         .frame(width: 1920, height: 1080)
         .ignoresSafeArea()
@@ -52,6 +55,9 @@ struct SessionView: View {
         session.sheet = nil
         if was == .settings { session.settingsReturned() }
     }
+
+    /// Un écran de plus : « Arrêter » seulement, le temps qu'il se montre et se retire.
+    private var showsStop: Bool { session.phase == .streaming && (session.stopShown || session.withdrawing || session.boardLingers) }
 
     /// Rien au-dessus de l'image quand il n'y a rien à dire.
     private var showsBoard: Bool {

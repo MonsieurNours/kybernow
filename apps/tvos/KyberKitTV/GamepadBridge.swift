@@ -119,6 +119,11 @@ public final class GamepadBridge: ObservableObject {
     /// son nom (`PadButton.name` : « b »…), sur le fil principal. La liste
     /// des raccourcis de l'iPhone et de l'iPad se ferme ainsi par B.
     public var onCapturedPress: ((String) -> Void)?
+    /// L'Apple TV est un écran de plus d'un ordinateur : rien ne part d'ici vers lui, et toute touche de la
+    /// télécommande ou d'une manette le dit (fil principal).
+    public var onDisplayPress: (() -> Void)? {
+        didSet { let v = onDisplayPress != nil; configure { $0.display = v } }
+    }
     /// La télécommande sert de souris (pavé = déplacement, clic = clic gauche).
     public var remoteMouse = false {
         didSet { let v = remoteMouse; configure { $0.remoteMouse = v } }
@@ -193,6 +198,7 @@ public final class GamepadBridge: ObservableObject {
         var macKeys = false
         var padMouseSpeed = 1.0
         var guideMode = GuideMode.game
+        var display = false
     }
     private var config = Config()
 
@@ -448,6 +454,8 @@ public final class GamepadBridge: ObservableObject {
 
     /// Une manette annoncée à l'ordinateur, avec ce qu'elle a au-delà de ses touches.
     private func announce(_ slot: Slot, to input: InputPipeline) {
+        // Un écran de plus n'a pas de manette.
+        guard !config.display else { return }
         guard let c = slot.controller else { return input.gamepadPlugOnScreen(id: slot.id) }
         let ids = Self.usbIDs(slot)
         input.gamepadPlug(id: slot.id, vendor: ids?.vendor, product: ids?.product)
@@ -979,6 +987,10 @@ public final class GamepadBridge: ObservableObject {
             liveDirty = true
         }
         noteKind(slot.controller.map(Self.kind) ?? .xbox)
+        if config.display {
+            if pressed { DispatchQueue.main.async { self.onDisplayPress?() } }
+            return
+        }
         if console {
             consoleButton(slot, button, pressed: pressed)
             return
@@ -1511,6 +1523,7 @@ public final class GamepadBridge: ObservableObject {
         micro.reportsAbsoluteDpadValues = true
         micro.allowsRotation = false
         micro.buttonMenu.pressedChangedHandler = { [weak self] _, _, pressed in
+            if let self, pressed, self.config.display { return DispatchQueue.main.async { self.onDisplayPress?() } }
             guard let self, pressed, self.config.menuFromRemote, self.input != nil || self.console, !self.captured else { return }
             self.requestMenu()
         }
@@ -1527,10 +1540,12 @@ public final class GamepadBridge: ObservableObject {
             self.remoteMoved(x: x, y: y, touched: surface?.isTouched, input: input)
         }
         micro.buttonA.pressedChangedHandler = { [weak self] _, _, pressed in
+            if let self, pressed, self.config.display { return DispatchQueue.main.async { self.onDisplayPress?() } }
             guard let self, self.config.remoteMouse, !self.captured, let input = self.input else { return }
             self.click(.left, pressed, input: input)
         }
         micro.buttonX.pressedChangedHandler = { [weak self] _, _, pressed in
+            if let self, pressed, self.config.display { return DispatchQueue.main.async { self.onDisplayPress?() } }
             guard let self, self.config.remoteMouse, !self.captured, let input = self.input else { return }
             self.click(.right, pressed, input: input)
         }

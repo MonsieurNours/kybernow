@@ -133,6 +133,21 @@ Le clavier de tvOS fermé, le focus revient au champ où l'on écrivait. Sous un
 
 Pendant une partie, les réglages ne montrent pas ce qui la quitterait : associer, envoyer, retirer. Un lien ouvert d'ailleurs n'y change rien. Une console qui ne reconnaît plus l'appareil propose « Associer » au lieu de « Réessayer », et celle qui ne se réveille pas en une minute le dit à l'accueil.
 
+## Un écran de plus
+
+| Moment | Où |
+|---|---|
+| Proposer cette télé | « Écran », en haut de l'accueil ; montré seulement si un ordinateur en ligne sait le faire |
+| Demande reçue | une fenêtre, sur l'accueil ou dans les réglages ; le focus sur « Accepter une fois », Retour refuse. Elle attend si l'on écrit ou si une autre fenêtre est ouverte |
+| Préparation | les trois étapes, le bloc au bord par où l'image entre ; « Annuler » |
+| Pendant | l'image seule. OK, Retour, lecture ou une touche de manette montre « Écran de droite de… » et « Arrêter » ; OK arrête, pas pendant la première demi-seconde ; Retour cache, comme quatre secondes sans geste |
+| Une session commence, l'ordinateur y met fin | un mot, le bloc se referme au bord, et l'accueil le dit |
+| Liaison perdue | la fenêtre de la session coupée, avec « Arrêter » |
+| En session | « Ajouter un écran » dans le panneau de l'ordinateur ; la demande d'un autre appareil, dans un avis |
+| Appareils acceptés | réglages de l'app, Cette télé |
+
+Ni son, ni manette, ni HDR sur cet écran. Une souris et un clavier branchés à l'Apple TV y servent. Les gestes sont ceux d'Android TV et des téléviseurs LG.
+
 ## Le départ
 
 L'image fixe est celle du système (`LaunchBlock`). L'app la reprend au même endroit : 640 ms jusqu'à l'accueil, 560 ms sans ordinateur, rien avec « Réduire les animations ». Demandée depuis une carte du Top Shelf, la connexion garde le bloc au centre, ses étapes dessous ; « Annuler » reste à l'écran, en haut à gauche, pour que le focus se voie. Un ordinateur prêté ne se connecte pas : l'accueil s'ouvre sur lui et dit à qui. Pas d'écran de démarrage lent : les ordinateurs se lisent avant la première image.

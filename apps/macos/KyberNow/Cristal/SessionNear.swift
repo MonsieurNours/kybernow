@@ -24,6 +24,8 @@ struct AddDisplayFacts {
 
 enum AddDisplayAction { case ask(String), place(NearPlace), cancel, back }
 
+// Celui de l'Apple TV, lu de loin, est dans Cristal/EcranEnPlusTV.swift.
+#if !os(tvOS)
 struct AddDisplayPanel: View {
     let facts: AddDisplayFacts
     var maxHeight: CGFloat = 722
@@ -84,6 +86,7 @@ struct AddDisplayPanel: View {
         .accessibilityElement(children: .contain)
     }
 }
+#endif
 
 /// Les mots que les catalogues d'écrans n'ont pas : ils viennent du cœur.
 enum NearText {

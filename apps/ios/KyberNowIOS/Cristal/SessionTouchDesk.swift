@@ -358,10 +358,8 @@ extension SessionController {
                          action: waking ? nil : off ? (store.canWake(h) ? t("displays.wake") : nil) : t("displays.open"))
         })
         if let o = modeRestoreOffer { facts.offers.append(("restore", o)) }
-        #if os(iOS)
         facts.canAdd = canAddDisplay && addedDisplay == nil
         if let a = addedDisplay, a.stage == .open { facts.added = (a.name, t(a.place == .left ? "side.left" : "side.right")) }
-        #endif
         return facts
     }
 
@@ -369,13 +367,8 @@ extension SessionController {
         switch a {
         case let .display(id): showScreen(id)
         case .offer: restoreMode()
-        #if os(iOS)
         case .addDisplay: setAddingDisplay(true)
         case .removeDisplay: removeAddedDisplay()
-        #else
-        // L'Apple TV n'ajoute pas d'écran.
-        case .addDisplay, .removeDisplay: break
-        #endif
         case .elsewhere: break
         case let .other(id):
             guard let h = store.host(id) else { return }

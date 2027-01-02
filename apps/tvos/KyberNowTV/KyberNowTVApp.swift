@@ -71,6 +71,8 @@ struct RootView: View {
             }
             .background { if !staged { Theme.background.ignoresSafeArea() } }
         }
+        // Un ordinateur demande cet écran pendant que l'on est dans les réglages.
+        .modifier(NearPresenter(app: app, away: !staged))
         // Le panneau du test du profil Auto (plein écran), de l'accueil ou des réglages.
         .modifier(AutoTestPresenter(model: app.autoTest))
         // Après une mise à jour de l'app : les Stations à mettre à jour aussi
