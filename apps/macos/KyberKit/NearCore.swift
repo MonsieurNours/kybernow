@@ -392,6 +392,8 @@ public final class NearCenter: ObservableObject {
     static var sleeps: (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     /// Chaque préparation a son numéro : la réponse d'une préparation abandonnée n'ouvre rien.
     private var turn = 0
+    /// Combien de fois l'app est partie : une session qui s'ouvrait pendant ce temps est rendue.
+    private var departures = 0
     /// La demande que cette préparation attend ; nul tant que l'ordinateur ne l'a pas nommée.
     private var own: String?
     private var limit: Task<Void, Never>?
@@ -465,11 +467,18 @@ public final class NearCenter: ObservableObject {
     /// « Annuler », l'app en arrière-plan : ce qui se préparait ne s'ouvrira pas, et l'ordinateur le sait.
     /// `all` : plus personne n'est là, l'ordinateur qui passait après attendra aussi.
     public func abandon(all: Bool = false) {
-        if all { later = nil }
+        if all { (later, departures) = (nil, departures + 1) }
         let (computer, ask) = (opening, own)
         settled()
         // Sans numéro encore, `send` la rend à sa réponse.
         if let computer, let ask { giveBack(computer, ask) }
+    }
+
+    /// L'app s'en va (arrière-plan, appareil verrouillé) : rien de ce qui arrive ensuite ne s'ouvre, une session non plus.
+    public func leave() {
+        departures += 1
+        abandon()
+        stop()
     }
 
     private func giveBack(_ computer: String, _ ask: String) {
@@ -661,7 +670,8 @@ public final class NearCenter: ObservableObject {
     private func send(_ id: String, _ fields: [String: String]) {
         guard let computer = computers[id] else { return }
         problem = nil
-        let offers = fields["to"] == nil
+        // « Reprendre ici » n'a pas de `to` non plus : ce n'est pas un écran que l'on prépare.
+        let offers = fields["to"] == nil && fields["what"] == NearWhat.screen.rawValue
         if offers { prepares(id, computer.name) }
         let mineTurn = turn
         Task {
@@ -716,12 +726,14 @@ public final class NearCenter: ObservableObject {
             onEnding?(id, Near.word("take_format"))
             return
         }
+        let here = departures
         Task {
             do {
                 let opened = try await computer.console.call { console -> NearOpened? in
                     (try Near.call(console, "open", ["ticket": ticket]) as? [String: Any]).flatMap { NearOpened($0, computerID: id, name: name) }
                 }
                 guard let opened else { return }
+                guard departures == here else { return end(id, opened.id) }
                 if opening != nil { abandon(all: true) }
                 // Il finit de lui-même, et la session reste : ce n'est pas un écran qui se retire.
                 passages.insert(opened.id)

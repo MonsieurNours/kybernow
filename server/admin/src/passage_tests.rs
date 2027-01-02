@@ -161,6 +161,31 @@ async fn take_redemande_rend_la_meme_reponse() {
     }
 }
 
+/// La même chose, sous chaque sorte de compte : d'un appareil, tapé à la main, KyberNow.
+#[tokio::test]
+async fn take_redemande_sous_chaque_sorte_de_compte() {
+    for kind in ["appareil", "à la main", "KyberNow"] {
+        let mut t = two().await;
+        if kind == "à la main" {
+            t.st.s.kyber.upsert_user("inconnu", crate::rights_tests::PASSWORD).unwrap();
+            t.ipad = Phone::new(1, "inconnu");
+        } else if kind == "KyberNow" {
+            let signer = crate::accounts::attach_for_tests(&t.st.s);
+            t.ipad = Phone::account(&t.st.s, &signer, 1);
+        }
+        let v = opens(&t, "bring").await;
+        let s = &t.st.s;
+        let (code, one) = takes(s, &t.ipad, &v).await;
+        assert_eq!(code, StatusCode::OK, "{kind} : {one}");
+        let live = s.activity.live().unwrap();
+        for _ in 0..2 {
+            let (code, two) = takes(s, &t.ipad, &v).await;
+            assert_eq!((code, two["kyber_token"]["user"].as_str()), (StatusCode::OK, Some(live.kyber_name.as_str())), "{kind} : {two}");
+        }
+        assert_eq!(s.activity.live().unwrap().device_id, live.device_id, "{kind}");
+    }
+}
+
 /// Le même compte personnel garde son partage ; un autre, non, et la question le dit.
 #[tokio::test]
 async fn le_partage_ne_passe_qu_a_la_meme_personne() {

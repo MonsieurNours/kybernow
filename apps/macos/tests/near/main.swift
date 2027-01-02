@@ -245,6 +245,38 @@ func count(_ call: String) -> Int { station.heard.filter { $0 == call }.count }
     check(b.opened == ["n1"] && count("stop s1") == 0, "« Reprendre ici » accepté là-bas s'ouvre seul")
     check(b.near.opening == nil, "et ne se fait pas passer pour un écran qui se prépare")
 
+    // La même, du bouton jusqu'à l'image : elle n'est pas un écran que l'on prépare, et rien ne l'arrête.
+    b = Bench()
+    var asked = mine("s1", "waiting", what: "bring")
+    (asked["to"], asked["to_name"]) = ("", "")
+    station.replies("ask", asked)
+    station.replies("open", ["near": "n1", "what": "bring", "display": ["width": 1920, "height": 1080, "refresh": 60]])
+    b.near.bring("a")
+    await b.rest()
+    check(b.near.opening == nil && count("ask") == 1, "« Reprendre ici » ne montre pas un écran qui se prépare")
+    await b.says(["asked": [asked]])
+    for _ in 0 ..< 2 { await b.says(["asked": [mine("s1", "accepted", ticket: "t1", what: "bring")]]) }
+    await b.sixty()
+    check(b.opened == ["n1"] && count("open t1") == 1 && !station.heard.contains { $0.hasPrefix("stop") }, "elle s'ouvre, et rien ne l'arrête : \(station.heard)")
+
+    // Déjà acceptée là-bas : le jeton vient avec la réponse.
+    b = Bench()
+    station.replies("ask", mine("s1", "accepted", ticket: "t1", what: "bring"))
+    b.near.bring("a")
+    await b.rest()
+    check(b.opened == ["n1"] && !station.heard.contains { $0.hasPrefix("stop") }, "accord gardé : elle s'ouvre tout de suite")
+
+    // L'app passe en arrière-plan pendant l'ouverture : rien ne s'ouvre, et l'ordinateur le sait.
+    b = Bench()
+    station.hold("open", true)
+    station.replies("ask", mine("s1", "accepted", ticket: "t1", what: "bring"))
+    b.near.bring("a")
+    await b.rest()
+    b.near.leave()
+    station.hold("open", false)
+    await b.rest()
+    check(b.opened.isEmpty && count("stop n1") == 1, "partie pendant l'ouverture : rien ne s'ouvre")
+
     // Une session qui arrive pendant qu'un écran se prépare : elle prend la place, et l'écran est rendu.
     b = Bench()
     await b.waits()

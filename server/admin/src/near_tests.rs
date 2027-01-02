@@ -649,6 +649,21 @@ fn seule_une_session_passee_efface_l_attente() {
     let (b, _) = opened(&n, now);
     n.stop(&b, Some("ipad"), false, now);
     assert_eq!(asks(What::Session, "mac", "ipad", after(now, 14)), Err(No::TooSoon), "la deuxième fois, quinze secondes");
+    // « Je ne lis pas ce format », une fois ouvert : il a vu l'image, cela compte.
+    let now = after(now, 15);
+    stay(&n, &[("ipad", "lea"), ("mac", "lea")], now);
+    let (f, _) = opened(&n, now);
+    n.stop(&f, Some("ipad"), true, now);
+    stay(&n, &[("ipad", "lea"), ("mac", "lea")], after(now, 59));
+    assert_eq!(asks(What::Session, "mac", "ipad", after(now, 59)), Err(No::TooSoon));
+    // Avant l'ouverture, non : il n'a rien vu.
+    let now = after(now, 60);
+    stay(&n, &[("ipad", "lea"), ("mac", "lea")], now);
+    let g = asks(What::Session, "mac", "ipad", now).unwrap();
+    n.answer(&g, "ipad", Reply::Once, 0, now).unwrap();
+    n.stop(&g, Some("ipad"), true, now);
+    let again = asks(What::Session, "mac", "ipad", now).unwrap();
+    n.end(&again, End::Stopped, now);
     // La session passe pour de bon : tout repart de zéro.
     let now = after(now, 15);
     stay(&n, &[("ipad", "lea"), ("mac", "lea")], now);
@@ -677,7 +692,8 @@ fn reprendre_ici_ne_dit_rien_avant_le_oui() {
     let a = n.ask(bring(), &held("mac"), now).unwrap();
     n.answer(&id(&a), "mac", Reply::Once, 0, now).unwrap();
     let seen = n.news(Some("max"), &ALL, false, now)["asked"].as_array().unwrap().iter().find(|v| v["id"] == a["id"]).unwrap().clone();
-    assert!(!hidden(&seen) && seen["ticket"].is_string(), "{seen}");
+    assert_eq!((seen["to"].as_str(), seen["to_name"].as_str()), (Some("mac"), Some("Nom de mac")), "l'autre appareil, pas lui-même : {seen}");
+    assert!(seen["ticket"].is_string() && seen["stops"].is_array(), "{seen}");
 }
 
 #[test]

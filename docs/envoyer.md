@@ -71,8 +71,8 @@ Celle de l'écran en plus : `what` vaut `session` (l'ancien envoie, le nouveau a
 | `ended`, autre `end` | rien n'a changé : la session est toujours à l'ancien | |
 
 - **Rien ne prolonge les 10 secondes**, pas même un signe de vie.
-- **Un passage ouvert puis abandonné, ou annulé de l'un ou l'autre côté, compte comme une demande sans réponse** : l'attente avant de redemander s'allonge, pour cet appareil et pour son compte. Un « oui » ne l'efface pas ; une session passée pour de bon, si.
-- **« Reprendre ici » ne dit rien de l'autre avant son accord** : dans la demande vue par celui qui l'a faite, `to` et `to_name` sont vides et `stops` manque. L'app attend sans nom, ou avec celui que l'accueil montre déjà (`News::session`).
+- **Un passage ouvert puis abandonné, ou annulé de l'un ou l'autre côté, compte comme une demande sans réponse** : l'attente avant de redemander s'allonge, pour cet appareil et pour son compte. Un « oui » ne l'efface pas ; une session passée pour de bon, si. Ouvert puis arrêté avec `format` compte aussi ; avant l'ouverture, non.
+- **« Reprendre ici » ne dit rien de l'autre avant son accord** : dans la demande vue par celui qui l'a faite, `to` et `to_name` sont vides et `stops` manque. Accepté, ils nomment l'appareil que la session quitte. L'app attend sans nom, ou avec celui que l'accueil montre déjà (`News::session`).
 - **Une session ne passe qu'à un appareil à la fois.** Le jeton ne vaut que pour la session en cours au moment de la demande.
 - **Le format se donne avant l'ouverture** : acceptée, la demande porte à côté de son jeton `"image": { "codec": "hevc", "yuv444": false, "hdr": false }`, avec l'en-tête de PyroWave s'il y a lieu. L'app n'ouvre rien qu'elle ne saurait lire : elle arrête la demande et propose « Reprendre la main » (`near.take_format`).
 - **La question dit ce qui s'arrêtera** (`stops` : `share`, `recording`), avant que la personne réponde.
@@ -214,7 +214,7 @@ Les apps n'ont **ni seconde session, ni second décodeur** à gérer. Le cœur t
 | dire que l'image est affichée | `frame_displayed`, comme aujourd'hui ; le cœur appelle `take` |
 | savoir où en est le passage | `Platform::on_passage(step)` : `Watching`, `Taken`, `Failed(texte)` |
 | dire ce qui s'arrêtera | `Asked::stops`, à montrer sous la question |
-| savoir si le format se lit | `Mine::readable(capabilities)`, **avant** `near_open` ; non : `near_unreadable(demande)`, et `near.take_format` à la personne |
+| savoir si le format se lit | `Mine::readable(capabilities)`, **avant** `near_open` ; non : `near_unreadable(demande)`, et `near.take_format` à la personne. C'est à l'app de le faire : le cœur ne joint pas encore la Station à ce moment-là |
 | ne pas reprendre la session tout seul | rien : le cœur marque lui-même ses `prepare` automatiques |
 | l'ancien apprend le départ | `Platform::on_moved(moved)`, puis `Status::Ended { error: None }` |
 | la carte de l'accueil | `News::session` ; `near_ask(Some(id), What::Bring, …)` |

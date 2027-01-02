@@ -71,8 +71,8 @@ The extra display's: `what` is `session` (the old one sends, the new one accepts
 | `ended`, any other `end` | nothing changed: the session still belongs to the old one | |
 
 - **Nothing extends the 10 seconds**, not even a heartbeat.
-- **A move opened then abandoned, or cancelled on either side, counts as an unanswered request**: the wait before asking again grows, for that device and for its account. A “yes” doesn't clear it; a session that really moved does.
-- **“Bring back here” says nothing about the other device before it agrees**: in the request as its author sees it, `to` and `to_name` are empty and `stops` is missing. The app waits without a name, or with the one its home already shows (`News::session`).
+- **A move opened then abandoned, or cancelled on either side, counts as an unanswered request**: the wait before asking again grows, for that device and for its account. A “yes” doesn't clear it; a session that really moved does. Opened then stopped with `format` counts too; before opening, it doesn't.
+- **“Bring back here” says nothing about the other device before it agrees**: in the request as its author sees it, `to` and `to_name` are empty and `stops` is missing. Once it has agreed, they name the device the session leaves. The app waits without a name, or with the one its home already shows (`News::session`).
 - **A session moves to one device at a time.** The ticket is only good for the session running when the request was made.
 - **The format comes before opening**: once accepted, the request carries, next to its ticket, `"image": { "codec": "hevc", "yuv444": false, "hdr": false }`, with PyroWave's header when needed. The app opens nothing it couldn't read: it stops the request and offers “Take back control” (`near.take_format`).
 - **The question says what will stop** (`stops`: `share`, `recording`), before the person answers.
@@ -214,7 +214,7 @@ Apps have **neither a second session nor a second decoder** to manage. The core 
 | say the picture is shown | `frame_displayed`, as today; the core calls `take` |
 | know how the move is going | `Platform::on_passage(step)`: `Watching`, `Taken`, `Failed(text)` |
 | say what will stop | `Asked::stops`, to show under the question |
-| know whether the format can be read | `Mine::readable(capabilities)`, **before** `near_open`; if not: `near_unreadable(request)`, and `near.take_format` to the person |
+| know whether the format can be read | `Mine::readable(capabilities)`, **before** `near_open`; if not: `near_unreadable(request)`, and `near.take_format` to the person. This is the app's job: the core hasn't reached the Station yet at that point |
 | not take the session back on its own | nothing: the core marks its automatic `prepare` calls itself |
 | the old one learns it has left | `Platform::on_moved(moved)`, then `Status::Ended { error: None }` |
 | the home card | `News::session`; `near_ask(Some(id), What::Bring, …)` |

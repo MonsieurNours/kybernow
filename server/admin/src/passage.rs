@@ -228,7 +228,9 @@ pub fn take(s: &AppState, near: &str, secret: &str, me: (&Party, &str), wanted: 
     let claimed = if wanted.device.id.trim().is_empty() { party.id.clone() } else { wanted.device.id.clone() };
     let mut id = crate::rights::device_key(s, &party.user, &claimed);
     let mut apart = None;
-    if s.activity.live().is_some_and(|l| l.device_id == id) {
+    // Redemandé après un premier succès, la session est déjà à cet appareil-là : sa clé le dit.
+    let mine = |l: &Live| l.user == party.user && l.key.as_deref() == Some(key);
+    if s.activity.live().is_some_and(|l| l.device_id == id && !mine(&l)) {
         if s.rights.device_of(&party.user).is_none() {
             // Un compte tapé à la main, et le même identifiant des deux côtés : la
             // Station ne saurait plus les distinguer. La session reste où elle est.

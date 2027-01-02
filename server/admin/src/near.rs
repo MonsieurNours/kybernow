@@ -426,7 +426,12 @@ impl Ask {
         let to = if self.receiver.id != self.asker() { Some(&self.receiver) } else { self.answers.first() }.unwrap_or(&self.receiver);
         // « Reprendre ici » : qui est en session, et ce qu'il y fait, ne se dit qu'une fois qu'il a dit oui.
         let hidden = self.what == What::Bring && me == self.asker() && !self.agreed();
-        let (to_id, to_name) = if hidden { ("", "") } else { (to.id.as_str(), to.name.as_str()) };
+        let (to_id, to_name) = match self.leaves() {
+            _ if hidden => ("", ""),
+            // Accepté, il n'y a plus personne à qui demander : c'est l'appareil que la session quitte.
+            Some(id) if self.what == What::Bring => (id, self.leaver_name()),
+            _ => (to.id.as_str(), to.name.as_str()),
+        };
         let mut v = json!({ "id": self.id, "what": self.what, "to": to_id, "to_name": to_name, "state": self.word() });
         if self.what == What::Screen {
             v["place"] = json!(self.place);
@@ -1351,7 +1356,8 @@ impl Near {
             // Retirée avant la réponse : on ne la remontre pas aussitôt.
             if was.state == State::Waiting {
                 i.rest(&was, was.answers.iter().map(|n| n.id.as_str()), &UNANSWERED_REST, now);
-            } else if was.moves() && was.state == State::Open && why != End::Format {
+            } else if was.moves() && was.state == State::Open {
+                // Ouvert, il a vu l'image : même « je ne lis pas ce format » compte.
                 i.abandoned(&was, now);
             }
             Some(was)

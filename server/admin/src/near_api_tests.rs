@@ -24,17 +24,25 @@ fn ready() -> Station {
 struct Phone {
     key: DeviceKey,
     user: &'static str,
+    /// Un compte KyberNow ; sinon, son compte de l'ordinateur.
+    login: Option<HeaderMap>,
 }
 
 impl Phone {
     fn new(seed: u8, user: &'static str) -> Phone {
-        Phone { key: DeviceKey::from_seed(&[seed; 32]).unwrap(), user }
+        Phone { key: DeviceKey::from_seed(&[seed; 32]).unwrap(), user, login: None }
+    }
+    /// Un appareil d'un compte KyberNow.
+    fn account(s: &AppState, signer: &kybernow_tunnel::access::Signer, seed: u8) -> Phone {
+        let p = Phone::new(seed, crate::accounts::kyber_user("acc_lea").leak());
+        let h = crate::accounts::token_headers(s, signer, "acc_lea", "dev-ipad", &[kybernow_tunnel::access::Right::Session]);
+        Phone { login: Some(crate::rights_tests::proven(h, &p.key)), ..p }
     }
     fn id(&self) -> String {
         party_id(self.user, &base64::engine::general_purpose::STANDARD.encode(self.key.public()))
     }
     async fn signed(&self, s: &AppState, way: Way, method: Method, path: &str, body: &str) -> HeaderMap {
-        let mut h = basic(self.user);
+        let mut h = self.login.clone().unwrap_or_else(|| basic(self.user));
         let ask = json!({ "key": base64::engine::general_purpose::STANDARD.encode(self.key.public()) }).to_string();
         let (code, v) = call(s, way, &Method::POST, "/api/device/challenge", &h, &ask).await;
         assert_eq!(code, StatusCode::OK, "{v}");
