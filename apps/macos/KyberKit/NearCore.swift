@@ -434,17 +434,15 @@ public final class NearCenter: ObservableObject {
     /// `id` : la demande à laquelle la personne répond ; une autre l'a remplacée, la réponse n'est pas pour elle.
     public func answer(_ answer: Answer, for id: String? = nil) {
         guard id == nil || id == request?.id else { return }
-        #if DEBUG
-        // Démonstration : la demande s'en va, rien ne part.
-        if !RealNetwork.allowed {
-            let r = request
-            request = nil
-            if answer == .always, let r { onKept?(r) }
+        guard let r = request else { return }
+        request = nil
+        // L'ordinateur n'est plus là, ou c'est une démonstration : la demande s'en va, rien ne part.
+        guard let computer = computers[r.computerID] else {
+            #if DEBUG
+            if answer == .always { onKept?(r) }
+            #endif
             return
         }
-        #endif
-        guard let r = request, let computer = computers[r.computerID] else { return }
-        request = nil
         answered.insert(r.id)
         if answer == .always { consents = (try? Near.call(nil, "give", subject(computer, r.json))) as? String ?? consents }
         // Oui : l'écran se prépare, et cela se voit.
