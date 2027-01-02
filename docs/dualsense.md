@@ -100,11 +100,19 @@ La Station reçoit ce qu'un jeu joue sur la carte son de sa DualSense (48 kHz, q
 
 uhid ne crée que la manette, pas sa carte son. Le noyau a un contrôleur USB virtuel, `vhci_hcd`, présent dans Debian, Ubuntu, Fedora et Arch : une DualSense entière s'y branche, ses quatre interfaces comprises, et Linux prend ses propres pilotes.
 
-**Écrit, essayé contre un faux noyau ; jamais avec le vrai module, ni dans un jeu.**
+**Essayée le 02/01/2027 avec le vrai noyau, dans une machine virtuelle (Ubuntu 24.04, noyau 6.8, WirePlumber 0.4, processeur ARM) ; jamais avec une vraie manette, ni dans un jeu.** Un programme d'essai tenait la place de l'app :
+
+- Linux prend ses propres pilotes (`hid-playstation`, `snd-usb-audio`). Un bouton arrive au jeu en 0,2 à 0,3 ms en médiane, environ 1 ms au pire une fois sur cent ; 500 sur 500.
+- La carte à quatre voies apparaît en une demi-seconde, et les niveaux y sont exacts par PipeWire comme par ALSA. Ni la sortie ni le micro par défaut ne bougent.
+- Les vibrations HD et le haut-parleur ressortent de kynput sans un paquet perdu, jusque-là : le réseau et l'app n'étaient pas de cet essai.
+- Dix minutes de son de suite (le plus long trou : 0,3 s, une fois), vingt branchements sur vingt, redémarrage avec la manette branchée.
+- L'aide arrêtée en pleine partie : la manette revient par uhid, avec les touches tenues, moins d'un dixième de seconde après que Linux l'a montrée.
+
+**Une limite du noyau** : retirée à l'instant même où elle arrive, la manette peut rester visible cinq secondes (une fois sur une trentaine de retraits rapides). La suivante se branche quand même.
 
 **Éteinte d'office.** Charger un module du noyau demande les droits d'administrateur. `sudo /usr/lib/kybernow-station/bin/kybernow-station-gamepad on` le charge, maintenant et aux démarrages suivants, et ouvre le socket de l'aide ; `off` rend tout ; `state` dit `on`, `off` ou `missing`. Depuis une fenêtre, la même commande passe par `pkexec`, qui montre la demande de mot de passe du système. Le bouton dans Admin n'est pas écrit.
 
-**Sans elle** (jamais allumée, module absent, aide en panne, système immuable) : uhid, comme avant, sans le son. Si l'aide s'arrête en pleine session, la manette renaît aussitôt par uhid. Une aide lente ne retient pas les autres manettes : au bout de 300 ms, le branchement continue à part ; sans réponse en 5 secondes, uhid.
+**Sans elle** (jamais allumée, module absent, aide en panne, système immuable) : uhid, comme avant, sans le son. Si l'aide s'arrête en pleine session, la manette renaît aussitôt par uhid, avec tout ce qui était tenu. Une aide lente ne retient pas les autres manettes : au bout de 300 ms, le branchement continue à part ; sans réponse en 5 secondes, uhid.
 
 **Qui fait quoi.**
 
@@ -112,9 +120,13 @@ uhid ne crée que la manette, pas sa carte son. Le noyau a un contrôleur USB vi
 2. systemd lance l'aide root, `kyber-admin gamepad serve`. Elle vérifie que le compte est celui de la Station, crée une paire de sockets et en donne un bout au noyau.
 3. Le noyau parle USB/IP sur ce bout ; l'aide répond comme la manette (`server/gamepad-usb`, sans dépendance). La connexion fermée, la manette se débranche.
 
+**Une manette qui se répète.** Linux jette les rapports tant que son pilote n'a pas fini d'accueillir la manette : une touche tenue dès le branchement, sans plus rien bouger, n'existait pas pour le jeu. L'aide redit donc l'état toutes les 50 ms quand rien ne change, comme une vraie manette le fait sans arrêt ; par uhid, la manette le redit pendant ses deux premières secondes.
+
+**Mise en veille.** Le contrôleur virtuel du noyau la refuse tant qu'une manette y est branchée. systemd arrête donc l'aide juste avant (`Conflicts=sleep.target`) ; une session qui survivrait à la veille retrouve sa manette par uhid. Vérifié en deux fois : la manette part avant la mise en veille, et le noyau accepte alors de s'endormir. Une vraie veille, réveil compris, reste à essayer.
+
 **Sécurité.** Rien n'écoute sur le réseau : une paire de sockets et un socket local, et l'aide n'a pas de réseau (`PrivateNetwork`). Brancher n'importe quel périphérique USB donnerait une clé ou une carte réseau à un programme sans droits : l'aide ne sait présenter qu'une DualSense, et ne reçoit que des rapports de 64 octets. Un message trop grand ou une demande USB hors bornes ferme la connexion.
 
-**Carte son.** Une règle de WirePlumber (`60-kybernow-gamepad.conf`) garde les quatre voies ensemble et met cette carte en dernier, pour que le son de l'ordinateur n'y parte jamais de lui-même. Elle ne vise qu'une DualSense du contrôleur virtuel : ni une vraie, ni un autre appareil passé par ce contrôleur. `on` la pose et relance WirePlumber (le son s'interrompt un instant) ; `off` la retire. **À vérifier** : que les deux règles prennent, et ce que Proton voit.
+**Carte son.** Une règle de WirePlumber (`60-kybernow-gamepad.conf`, et `.lua` pour la version 0.4 d'Ubuntu 24.04 et de Debian 12) garde les quatre voies ensemble et met cette carte en dernier, pour que le son de l'ordinateur n'y parte jamais de lui-même. Elle ne vise qu'une DualSense du contrôleur virtuel : ni une vraie, ni un autre appareil passé par ce contrôleur. `on` la pose et relance WirePlumber (le son s'interrompt un instant) ; `off` la retire. Vérifié avec WirePlumber 0.4. **À vérifier** : la même règle avec WirePlumber 0.5 (Fedora, Ubuntu récent), et ce que Proton voit. WirePlumber s'arrête, et tout le son avec lui, s'il ne peut pas lire une règle : `on` la pose toujours lisible par tous.
 
 ### Station Mac, la carte son à part
 
@@ -195,7 +207,7 @@ ViGEmBus reste dans tous les cas, et le choix « Xbox » ramène en arrière. Au
 
 **Son de la manette, Station Mac** : module son installé, une session avec une DualSense ; la carte apparaît dans Configuration audio et MIDI, la sortie du Mac ne change pas, elle disparaît à la fin. Puis un jeu qui s'en sert.
 
-**Son de la manette, Station Linux** : dans une machine virtuelle d'abord (`kybernow-station-gamepad on`), sans manette : la carte à quatre voies apparaît, la sortie par défaut ne bouge pas, un son joué sur les voies 3 et 4 arrive à l'app. Puis avec une vraie DualSense branchée en USB sur un Mac, un PC ou un Linux : vibrations fines et haut-parleur dans un jeu qui s'en sert, câble retiré en pleine partie, une heure de suite.
+**Son de la manette, Station Linux** (`kybernow-station-gamepad on`) : une distribution à WirePlumber 0.5 (Fedora), une vraie mise en veille et son réveil. Puis avec une vraie DualSense branchée en USB sur un Mac, un PC ou un Linux : vibrations fines et haut-parleur dans un jeu qui s'en sert, câble retiré en pleine partie, une heure de suite.
 
 
 Avec une vraie DualSense. Rien n'a été essayé ainsi, Steam compris. Commencer par la Station Linux ou Mac, en USB puis en Bluetooth ; ensuite la Station Windows, avec « DualSense » choisi (gyroscope, pavé et lumière, sans les gâchettes). Les gestes 1 à 5 se voient dans Steam, « Tester la manette ».

@@ -100,11 +100,19 @@ The Station takes what a game plays on its DualSense's sound card (48 kHz, four 
 
 uhid only creates the controller, not its sound card. The kernel has a virtual USB controller, `vhci_hcd`, found in Debian, Ubuntu, Fedora and Arch: a whole DualSense plugs in there, its four interfaces included, and Linux uses its own drivers.
 
-**Written, tried against a fake kernel; never with the real module, nor in a game.**
+**Tried on 2027-01-02 with the real kernel, in a virtual machine (Ubuntu 24.04, kernel 6.8, WirePlumber 0.4, ARM processor); never with a real controller, nor in a game.** A test program stood in for the app:
+
+- Linux uses its own drivers (`hid-playstation`, `snd-usb-audio`). A button reaches the game in 0.2 to 0.3 ms (median), about 1 ms at worst one time in a hundred; 500 out of 500.
+- The four-channel card appears within half a second, and its levels are exact through PipeWire and through ALSA. Neither the default output nor the default microphone moves.
+- HD haptics and the speaker come out of kynput without a lost packet, as far as that: the network and the app were not part of this test.
+- Ten minutes of sound in a row (longest gap: 0.3 s, once), twenty plugs out of twenty, a restart with the controller plugged in.
+- The helper stopped in the middle of a game: the controller comes back through uhid, with the buttons still held, less than a tenth of a second after Linux shows it.
+
+**A limit of the kernel**: removed the very moment it arrives, the controller may stay visible for five seconds (once in about thirty quick removals). The next one plugs in all the same.
 
 **Off by default.** Loading a kernel module takes administrator rights. `sudo /usr/lib/kybernow-station/bin/kybernow-station-gamepad on` loads it, now and at each start, and opens the helper's socket; `off` undoes everything; `state` says `on`, `off` or `missing`. From a window, the same command goes through `pkexec`, which shows the system's password prompt. The button in Admin is not written.
 
-**Without it** (never turned on, module missing, helper broken, immutable system): uhid, as before, without the sound. If the helper stops during a session, the controller comes back through uhid at once. A slow helper does not hold the other controllers: after 300 ms the plugging goes on apart; with no answer in 5 seconds, uhid.
+**Without it** (never turned on, module missing, helper broken, immutable system): uhid, as before, without the sound. If the helper stops during a session, the controller comes back through uhid at once, with everything that was held. A slow helper does not hold the other controllers: after 300 ms the plugging goes on apart; with no answer in 5 seconds, uhid.
 
 **Who does what.**
 
@@ -112,9 +120,13 @@ uhid only creates the controller, not its sound card. The kernel has a virtual U
 2. systemd starts the root helper, `kyber-admin gamepad serve`. It checks that the account is the Station's, makes a pair of sockets and hands one end to the kernel.
 3. The kernel speaks USB/IP on that end; the helper answers as the controller would (`server/gamepad-usb`, no dependency). When the connection closes, the controller unplugs.
 
+**A controller that repeats itself.** Linux drops the reports until its driver has finished welcoming the controller: a button held from the start, with nothing else moving, did not exist for the game. The helper therefore repeats the state every 50 ms when nothing changes, as a real controller does all the time; through uhid, the controller repeats it for its first two seconds.
+
+**Sleep.** The kernel's virtual controller refuses it while a gamepad is plugged in. systemd therefore stops the helper just before (`Conflicts=sleep.target`); a session that outlives the sleep gets its controller back through uhid. Checked in two steps: the controller leaves before the computer goes to sleep, and the kernel then agrees to sleep. A real sleep, wake-up included, is still to try.
+
 **Security.** Nothing listens on the network: a pair of sockets and a local socket, and the helper has no network (`PrivateNetwork`). Plugging in any USB device would give a drive or a network card to a program without rights: the helper can only present a DualSense, and only takes 64-byte reports. A message too large or a USB request out of bounds closes the connection.
 
-**Sound card.** A WirePlumber rule (`60-kybernow-gamepad.conf`) keeps the four channels together and puts this card last, so that the computer's sound never goes there by itself. It only targets a DualSense on the virtual controller: neither a real one, nor another device that went through that controller. `on` puts it in place and restarts WirePlumber (the sound stops for a moment); `off` removes it. **To check**: that both rules apply, and what Proton sees.
+**Sound card.** A WirePlumber rule (`60-kybernow-gamepad.conf`, and `.lua` for version 0.4, in Ubuntu 24.04 and Debian 12) keeps the four channels together and puts this card last, so that the computer's sound never goes there by itself. It only targets a DualSense on the virtual controller: neither a real one, nor another device that went through that controller. `on` puts it in place and restarts WirePlumber (the sound stops for a moment); `off` removes it. Checked with WirePlumber 0.4. **To check**: the same rule with WirePlumber 0.5 (Fedora, recent Ubuntu), and what Proton sees. WirePlumber stops, and all sound with it, if it cannot read a rule: `on` always makes it readable by everyone.
 
 ### Mac Station, the sound card apart
 
@@ -195,7 +207,7 @@ ViGEmBus stays in every case, and the “Xbox” choice goes back. No driver sho
 
 **The controller's sound, Mac Station**: sound module installed, a session with a DualSense; the card appears in Audio MIDI Setup, the Mac's output does not change, it goes away at the end. Then a game that uses it.
 
-**The controller's sound, Linux Station**: in a virtual machine first (`kybernow-station-gamepad on`), without a controller: the four-channel card appears, the default output does not move, a sound played on channels 3 and 4 reaches the app. Then with a real DualSense plugged in over USB on a Mac, a PC or a Linux computer: fine haptics and speaker in a game that uses them, cable removed in the middle of a game, one hour in a row.
+**The controller's sound, Linux Station** (`kybernow-station-gamepad on`): a distribution with WirePlumber 0.5 (Fedora), a real sleep and its wake-up. Then with a real DualSense plugged in over USB on a Mac, a PC or a Linux computer: fine haptics and speaker in a game that uses them, cable removed in the middle of a game, one hour in a row.
 
 
 With a real DualSense. Nothing was tried that way, Steam included. Start with the Linux or Mac Station, over USB then Bluetooth; then the Windows Station, with “DualSense” chosen (gyroscope, touchpad and light, without the triggers). Steps 1 to 5 show in Steam, “Test controller”.
