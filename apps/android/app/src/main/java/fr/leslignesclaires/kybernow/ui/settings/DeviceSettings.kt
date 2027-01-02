@@ -165,7 +165,8 @@ private fun picture(t: Texts, state: HostSettingsState, actions: HostSettingsAct
         // Ce que la session demandera, sur les pixels de cet écran. Un boîtier qui n'a rien à agrandir n'en parle pas.
         val (from, to) = (now.width to now.height) to (state.screen.current.width to state.screen.current.height)
         val small = Upscaling.worth(from, to)
-        up?.takeIf { small || !tv }?.let { u ->
+        // En HDR, l'image reste étirée.
+        up?.takeIf { (small || !tv) && !hdrOn }?.let { u ->
             fun said(s: Pair<Int, Int>) = "${s.first} × ${s.second}"
             add(Setting(
                 "agrandir", t.settings("setting.agrandir.label"), t.settings("setting.agrandir.help", "lemoi" to me),

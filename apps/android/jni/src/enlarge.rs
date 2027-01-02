@@ -280,8 +280,10 @@ pub fn tries_hdr() -> bool {
 
 static CUTS: Mutex<Option<Arc<Cuts>>> = Mutex::new(None);
 
-/// Les profils où cet appareil n'a pas suivi, retenus dans `path` (un par ligne). Au lancement.
+/// Les profils où cet appareil n'a pas suivi, retenus dans `path` (un par ligne). Au lancement :
+/// la puce graphique est interrogée à côté, pour que les réglages n'attendent pas sa réponse.
 pub fn install(path: PathBuf) {
+    let _ = std::thread::Builder::new().name("kybernow-puce".into()).spawn(Engine::able);
     let kept: Vec<String> = std::fs::read_to_string(&path).unwrap_or_default().lines().map(str::to_owned).collect();
     let save = move |list: Vec<String>| {
         if let Err(e) = std::fs::write(&path, list.join("\n")) {

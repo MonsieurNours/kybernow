@@ -17,6 +17,7 @@ import fr.leslignesclaires.kybernow.model.HostSettings
 import fr.leslignesclaires.kybernow.model.Profile
 import fr.leslignesclaires.kybernow.model.Screen
 import fr.leslignesclaires.kybernow.model.ScreenMode
+import fr.leslignesclaires.kybernow.model.HdrState
 import fr.leslignesclaires.kybernow.model.SyncedKeys
 import fr.leslignesclaires.kybernow.model.Upscaling
 import fr.leslignesclaires.kybernow.session.SessionUi
@@ -58,13 +59,13 @@ class UpscalingTest {
     private val agrandir = "Agrandir l’image à la taille de l’écran"
     private var set by mutableStateOf(HostSettings())
 
-    private fun settings(form: FormFactor, width: Int, height: Int) {
+    private fun settings(form: FormFactor, width: Int, height: Int, hdr: HdrState = HdrState.HIDDEN) {
         val mode = ScreenMode(1, width, height, 60)
         val hevc = DecoderInfo("hevc", 4096, 2160, true)
         rule.setContent {
             AppFrame(form, Appearance.DARK) {
                 HostSettingsContent(
-                    HostSettingsState(Host("a", "Atelier", "192.168.1.20", 41234, "sha256:ab", "m", settings = set), HostStatus(true), Screen(mode, listOf(mode), false, false), Decoders(hevc, null, null, false), "https://192.168.1.20:41234/"),
+                    HostSettingsState(Host("a", "Atelier", "192.168.1.20", 41234, "sha256:ab", "m", settings = set), HostStatus(true), Screen(mode, listOf(mode), false, false), Decoders(hevc, null, null, false), "https://192.168.1.20:41234/", hdr = hdr),
                     HostSettingsActions({ f -> set = f(set) }, { _, _ -> }, {}, {}, { _, _ -> }, {}, {}, {}, {}), "image",
                 )
             }
@@ -151,6 +152,17 @@ class UpscalingTest {
         rule.activity.sendStickyBroadcast(power(BatteryManager.BATTERY_PLUGGED_AC))
         settings(FormFactor.PHONE, 1920, 1080)
         rule.onNode(hasText("Déjà la taille.")).assertExists()
+    }
+
+    /** L'image y reste étirée : rien ne doit annoncer le contraire. */
+    @Test
+    fun en_hdr_les_reglages_n_en_parlent_pas() {
+        set = HostSettings(profile = Profile.DESKTOP, resolution = 720, hdr = true)
+        settings(FormFactor.PHONE, 2400, 1080, HdrState(shown = true, available = true))
+        rule.onNode(hasContentDescription(agrandir)).assertDoesNotExist()
+        set = set.copy(hdr = false)
+        rule.waitForIdle()
+        rule.onNode(hasContentDescription(agrandir)).assertExists()
     }
 
     @Test
