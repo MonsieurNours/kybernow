@@ -1588,6 +1588,7 @@ Le contrat est dans [envoyer.md](envoyer.md). Tous les textes sont dans les cata
 - **Le nouveau ne voit qu'une connexion ordinaire** : le bloc s'allume, l'image s'ouvre à la première image. Aucun écran de connexion ne revient ensuite, ni quand la définition change.
 - **Rien ne sonne comme une panne** : un départ et un passage manqué ont le son du retour, pas celui de l'échec.
 - **Un avis à trois réponses** donne toute sa largeur au texte ; les réponses se suivent dessous, la principale en dernier.
+- **En données mobiles, une session qui arrive se demande toujours**, même avec un accord gardé, tant que la personne n'a pas autorisé les « Sessions en données mobiles ». La question ajoute, en couleur d'avertissement, que le forfait paiera (`near.mobile`). « Toujours accepter » y garde l'accord pour les autres réseaux. « Reprendre ici » demande d'abord, comme toute session. Android et Android TV d'abord (une télé ne demande rien) ; iPhone et iPad suivent.
 - Une demande qui n'aboutit pas dit pourquoi, dans la session si elle est à l'écran, sinon à l'accueil. Une annulation ne dit rien.
 
 ### Les premiers pas

@@ -1,5 +1,8 @@
 package fr.leslignesclaires.kybernow.session.bar
 
+import fr.leslignesclaires.kybernow.core.Near
+import fr.leslignesclaires.kybernow.core.NearWhat
+import fr.leslignesclaires.kybernow.model.NearCenter.Answer
 import fr.leslignesclaires.kybernow.core.Lend
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -97,6 +100,8 @@ internal fun NoticeCard(text: String, modifier: Modifier = Modifier, icon: Strin
     if (page != null && offers.isNotEmpty()) androidx.compose.runtime.DisposableEffect(page) { onDispose { page.taken = 0 } }
     BoxWithConstraints(if (page != null && offers.isNotEmpty()) modifier.onGloballyPositioned { page.taken = it.boundsInRoot().bottom.roundToInt() } else modifier) {
         val narrow = maxWidth < 600.dp
+        // Trois réponses : le texte a toute la largeur, elles se suivent dessous.
+        val many = offers.size > 2
         val words = @Composable { m: Modifier ->
             Column(m) {
                 KText(text, KnStyle.body(e, if (detail.isEmpty()) 400 else 620, 1.3f), color = Glass.text, spoken = spoken, shaded = false)
@@ -112,9 +117,9 @@ internal fun NoticeCard(text: String, modifier: Modifier = Modifier, icon: Strin
             if (icon != null) Sign(icon, 1.47f, if (warn) p.warn else Glass.soft)
             Column(Modifier.weight(1f, fill = false)) {
                 words(Modifier)
-                if (narrow && offers.isNotEmpty()) FlowRow(Modifier.padding(top = 0.4f.em), Arrangement.spacedBy(0.5f.em), Arrangement.spacedBy(0.3f.em)) { acts() }
+                if ((narrow || many) && offers.isNotEmpty()) FlowRow(Modifier.padding(top = 0.4f.em).then(if (many && !narrow) Modifier.align(Alignment.End) else Modifier), Arrangement.spacedBy(0.5f.em), Arrangement.spacedBy(0.3f.em)) { acts() }
             }
-            if (!narrow) acts()
+            if (!narrow && !many) acts()
         }
     }
 }
@@ -124,6 +129,7 @@ private fun icon(c: Capsule): String? = when (c) {
     is Capsule.ShareRequest, is Capsule.LendRequest, is Capsule.ShareRights, is Capsule.LendNotice, is Capsule.LendHostNotice -> Icons.guests
     is Capsule.RecordingNotice -> Icons.recordings
     Capsule.ByRelay, is Capsule.PathNotice -> Signs.globe
+    is Capsule.NearNotice -> Icons.suite
     is Capsule.Back, Capsule.PictureLightened -> Icons.ok
     is Capsule.MicNotice, Capsule.MicNoAccess -> Icons.micro
     is Capsule.CameraNotice -> Signs.camera
@@ -148,15 +154,21 @@ fun Notices(ui: SessionUi, modifier: Modifier = Modifier) = CompositionLocalProv
         val network = otherNetwork(ui)
         val capsule = c?.takeUnless { it is Capsule.Reconnecting || it is Capsule.ResolutionLowered && pyro != null }
         val near = ui.near?.let { n -> n.request(n.center.request.collectAsState().value) }
-        val asks = capsule is Capsule.ShareRequest || capsule is Capsule.LendRequest || capsule is Capsule.Weak || capsule == null || near != null
-        val answers = asks && !quiet && (capsule != null || near != null || pyro != null || network != null)
+        // La session passe à un autre appareil : elle reste ici jusqu'à sa première image.
+        val next = ui.near?.let { n -> n.center.leaving.collectAsState().value[n.computer] }
+        val asks = next != null || capsule is Capsule.ShareRequest || capsule is Capsule.LendRequest || capsule is Capsule.Weak || capsule == null || near != null
+        val answers = asks && !quiet && (capsule != null || near != null || next != null || pyro != null || network != null)
         if (tv) SideEffect { ui.noticeAsks = answers }
         if (asks && quiet) return@BoxWithConstraints
         Box(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = if (tv) 44.dp else 14.dp).padding(end = if (asks) aside else 0.dp).then(if (tv && answers) Modifier.focusRequester(ui.notice).focusGroup() else Modifier), if (low && !asks) Alignment.BottomCenter else Alignment.TopCenter) { when {
+            next != null -> Held(next.id) { NoticeCard(Near.word("moves_title", "device" to next.name), icon = Icons.suite, detail = Near.word("moves_text"), offers = listOf(Offer(t.session("addDisplay.cancel")) { ui.near?.let { it.center.end(it.computer, next.id) } })) }
             // C'est à qui se sert de l'ordinateur d'y répondre, sans que l'image soit couverte.
             near != null -> Held(near.id) {
-                val say = { a: fr.leslignesclaires.kybernow.model.NearCenter.Answer -> ui.near?.center?.answer(near.id, a); Unit }
-                NoticeCard(near.title, icon = if (near.what == fr.leslignesclaires.kybernow.core.NearWhat.SCREEN) Icons.ecranplus else Icons.suite, detail = near.text, offers = listOf(Offer(t.session("common.decline")) { say(fr.leslignesclaires.kybernow.model.NearCenter.Answer.NO) }, Offer(t.session("common.accept"), true) { say(fr.leslignesclaires.kybernow.model.NearCenter.Answer.ONCE) }))
+                val say = { a: Answer -> ui.near?.center?.answer(near.id, a); Unit }
+                NoticeCard(near.title, icon = if (near.what == NearWhat.SCREEN) Icons.ecranplus else Icons.suite, detail = (listOf(near.text) + near.stops).joinToString(" "),
+                    // Rendre sa session se demande aussi pour la suite ; la réponse du moment reste la principale.
+                    offers = if (near.what == NearWhat.BRING) listOf(Offer(t.session("common.decline")) { say(Answer.NO) }, Offer(t.link("titles.request.toujours")) { say(Answer.ALWAYS) }, Offer(t.link("titles.request.une"), true) { say(Answer.ONCE) })
+                    else listOf(Offer(t.session("common.decline")) { say(Answer.NO) }, Offer(t.session("common.accept"), true) { say(Answer.ONCE) }))
             }
             capsule is Capsule.ShareRequest -> Held(capsule) { NoticeCard(capsuleText(capsule), icon = Icons.guests, offers = answers(t, ui.state.share.collectAsState().value?.requests?.firstOrNull { it.name == capsule.name }?.let { r -> { ok: Boolean -> if (ok) ui.actions.shareAccept(r) else ui.actions.shareRefuse(r); ui.state.dismiss() } }) { ui.shareOpen = true }) }
             capsule is Capsule.LendRequest -> Held(capsule) { LendAsk(ui, capsule) }

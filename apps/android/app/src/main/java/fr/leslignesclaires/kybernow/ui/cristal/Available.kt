@@ -13,7 +13,7 @@ object Available {
         set(v) { field = v && BuildConfig.DEBUG }
 
     /** Continuer sur un autre appareil (fonction 7). */
-    val handoff get() = everything
+    val handoff get() = true
     /** Connexion directe hors de chez soi (fonction 4). */
     val directPath get() = true
 }

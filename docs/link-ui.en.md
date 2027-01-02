@@ -1588,6 +1588,7 @@ The contract is in [envoyer.en.md](envoyer.en.md). Every text is in the catalogu
 - **The new one sees an ordinary connection**: the block lights up, the picture opens on its first frame. No connection screen comes back afterwards, not even when the resolution changes.
 - **Nothing sounds like a fault**: a departure and a missed move have the sound of going back, not the one of a failure.
 - **A notice with three answers** gives its whole width to the text; the answers follow below, the main one last.
+- **On mobile data, an incoming session always asks**, even with a kept agreement, as long as the person has not allowed “Sessions on mobile data”. The question adds, in the warning colour, that the data plan will pay (`near.mobile`). “Always accept” then keeps the agreement for other networks. “Bring back here” asks first, like any session. Android and Android TV first (a TV never asks); iPhone and iPad follow.
 - A request that comes to nothing says why, in the session if it is on screen, otherwise on the home screen. A cancellation says nothing.
 
 ### First steps

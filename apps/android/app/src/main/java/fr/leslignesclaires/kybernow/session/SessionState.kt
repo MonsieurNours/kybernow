@@ -174,6 +174,8 @@ sealed class Capsule {
     data class MicNotice(val text: String) : Capsule()
     /** Le chemin de l'image a changé (connexion directe), le texte du cœur tel quel. */
     data class PathNotice(val text: String) : Capsule()
+    /** Une session demandée à un autre appareil n'est pas passée, ou son accord est gardé. */
+    data class NearNotice(val text: String) : Capsule()
     /** « KyberNow Link n'a pas accès au micro. Autorisez-le dans les Réglages. » (autorisation refusée). */
     data object MicNoAccess : Capsule()
     /** Le raccourci Ctrl+Alt+Maj+P : « Stylet : souris » / « Stylet : pression », le texte du cœur tel quel. */
@@ -688,6 +690,29 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         private set
 
     override fun onNearEnd(end: String) { nearEnd = end }
+
+    // La session passe d'un appareil à l'autre (docs/envoyer.md).
+    /** Celle d'un autre appareil vient ici, et n'est pas encore à celui-ci. */
+    @Volatile var arriving = false
+    /** Elle n'est pas venue : pourquoi, à montrer. */
+    @Volatile var notPassed: String? = null
+        private set
+    /** Elle continue sur cet appareil ; dit avant la fin. */
+    @Volatile var moved: String? = null
+        private set
+
+    override fun onPassage(step: Int, text: String?) {
+        if (step == 0) return
+        arriving = false
+        if (step == 2) notPassed = text.orEmpty()
+    }
+
+    override fun onMoved(json: String) {
+        moved = runCatching { org.json.JSONObject(json).getJSONObject("to") }.getOrNull()?.let(fr.leslignesclaires.kybernow.core.NearWho::of)?.label.orEmpty()
+        main.post { onLeaving?.invoke() }
+    }
+    /** La session part ailleurs, et son image est encore là : à copier maintenant. Sur le fil principal. */
+    var onLeaving: (() -> Unit)? = null
 
     override fun onIdleEnd(json: String) {
         idleEnd = IdleEnd.parse(json)

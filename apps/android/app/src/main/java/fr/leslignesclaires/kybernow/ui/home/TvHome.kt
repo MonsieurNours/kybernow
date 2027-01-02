@@ -154,6 +154,7 @@ fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, 
                 TvWake(item)
                 Row(Modifier.padding(top = if (silent) 20.dp else 34.dp).focusGroup(), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
                     item.primary?.let { TvButton(it.title, it.go, Modifier.focusRequester(main).command("connecter"), if (it.plain) TvLook.Outline else TvLook.Primary, it.icon, enabled = it.enabled, onFocus = { f -> onMain = f && !it.plain; atStart = f }) }
+                    item.also?.let { TvButton(it.title, it.go, Modifier.command("main"), enabled = it.enabled) }
                     item.second?.let { TvButton(it.title, it.go, mark(TvFocus.Computer).focusRequester(second).command("ordinateur"), icon = it.icon, enabled = it.enabled, onFocus = { f -> if (!able) atStart = f }) }
                 }
                 if (item.wake == null && item.profile != null) Row(Modifier.padding(top = 20.dp).offset(x = (-4).dp).focusGroup().semantics { contentDescription = t.link("home.profileLabel") }, Arrangement.spacedBy(4.dp)) {

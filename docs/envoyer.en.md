@@ -232,6 +232,7 @@ Already in the catalogues, to be used as they are: `near.ask_session*`, `ask_bri
 |---|---|---|
 | `near.stops_share` | Le partage en cours s'arrêtera. | The current sharing will stop. |
 | `near.stops_recording` | L'enregistrement en cours s'arrêtera ; la vidéo est gardée. | The current recording will stop; the video is kept. |
+| `near.mobile` | En données mobiles, elle peut consommer plusieurs gigaoctets par heure sur votre forfait. | On mobile data, it can use several gigabytes of your plan per hour. |
 | `near.is_display` | {device} est déjà un écran de cet ordinateur. Retirez-le d'abord. | {device} is already a display of this computer. Remove it first. |
 | `near.take_failed` | La session reste ici : {device} n'a pas affiché l'image. | The session stays here: {device} didn't show the picture. |
 | `near.take_failed_here` | L'image de {computer} n'est pas arrivée. La session continue sur {from}. | {computer}'s picture didn't arrive. The session continues on {from}. |

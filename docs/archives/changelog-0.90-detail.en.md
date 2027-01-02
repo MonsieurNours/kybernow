@@ -119,4 +119,5 @@ What was written as changes were merged since 0.13.5. The published notes, short
 - **Android 10 to 12: the language chosen in the app is kept**, everywhere and after a restart.
 - **Android: the app asks before a session on mobile data**, as on iPhone, and the computer's settings show all its games and apps: favourites, and what the home screen displays.
 - **Android and Android TV: try again right away after a dropout**, and the resolution changes without leaving the session.
+- **Android and Android TV: your session continues on another device.** “Continue on…”, in the computer panel, moves it to another added device; “Bring back here” returns it. Nothing closes on the computer.
 - **Android and Android TV: all settings without leaving the session.** “All settings”, in the Picture panel, opens the computer's settings over the picture. Sharp text can be chosen with every profile, and a profile chosen during a session is kept.

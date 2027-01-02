@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import fr.leslignesclaires.kybernow.KyberNowApp
 import fr.leslignesclaires.kybernow.core.ConsoleClient
+import fr.leslignesclaires.kybernow.core.FormFactor
 import fr.leslignesclaires.kybernow.core.HostInfo
 import fr.leslignesclaires.kybernow.core.Near
 import fr.leslignesclaires.kybernow.core.NearPlace
@@ -29,7 +30,7 @@ import org.json.JSONObject
 
 /**
  * Les appareils proches, vus de l'app : quels ordinateurs savent le faire, et l'attente de leurs demandes tant que l'app
- * est au premier plan, session comprise (docs/ecran-en-plus.md).
+ * est au premier plan, session comprise (docs/ecran-en-plus.md, docs/envoyer.md).
  */
 class NearDesk(private val app: KyberNowApp) {
     /** Ce que l'app sait d'un ordinateur : [info] nul s'il n'a pas répondu ; [away] : par le relais. */
@@ -37,7 +38,9 @@ class NearDesk(private val app: KyberNowApp) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val prefs = app.getSharedPreferences("near", Context.MODE_PRIVATE)
-    val center = NearCenter(scope, { prefs.getString("consents", "").orEmpty() }, { prefs.edit().putString("consents", it).apply() }, SystemClock::elapsedRealtime, silent = { Texts.of(app).games("send.isntAnsweringAnyMore", "a" to it) })
+    val center = NearCenter(scope, { prefs.getString("consents", "").orEmpty() }, { prefs.edit().putString("consents", it).apply() }, SystemClock::elapsedRealtime, silent = { Texts.of(app).games("send.isntAnsweringAnyMore", "a" to it) },
+        decodes = { id -> app.hosts.get(id)?.let { Hdr.capabilities(it, app.decoders) } },
+        costs = { app.form != FormFactor.TV && app.mobile.asks() })
 
     private val _able = MutableStateFlow<Set<String>>(emptySet())
     /** Ceux à qui proposer cet appareil comme écran ; vide, la commande ne se montre pas. */
@@ -135,9 +138,9 @@ class NearDesk(private val app: KyberNowApp) {
             if (--started > 0 || a.isChangingConfigurations) return
             front = false
             refreshing?.cancel()
-            // L'écran était fait, mais Android n'ouvre plus rien à une app que l'on quitte : l'ordinateur le reprend tout de suite.
+            // L'écran était fait, ou la session arrivait, mais Android n'ouvre plus rien à une app que l'on quitte : l'ordinateur la reprend tout de suite.
             app.takeDisplay()?.let { center.end(it.computerId, it.id) }
-            center.stop()
+            center.leave()
         }
         override fun onActivityCreated(a: Activity, b: Bundle?) {}
         override fun onActivityResumed(a: Activity) {}

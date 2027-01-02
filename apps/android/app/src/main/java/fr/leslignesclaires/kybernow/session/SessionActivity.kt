@@ -63,6 +63,9 @@ import fr.leslignesclaires.kybernow.core.Near
 import fr.leslignesclaires.kybernow.core.NearNative
 import fr.leslignesclaires.kybernow.core.NearWhat
 import fr.leslignesclaires.kybernow.model.NearCenter
+import fr.leslignesclaires.kybernow.ui.near.NearPages
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import fr.leslignesclaires.kybernow.core.Relays
 import fr.leslignesclaires.kybernow.core.Reply
 import fr.leslignesclaires.kybernow.core.Share
@@ -132,6 +135,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         const val EXTRA_GUEST = "guest"
         /** Session d'emprunt (prêt de l'ordinateur) : le prêt et sa demande sont remis en mémoire par `KyberNowApp.handOverLoan`. */
         const val EXTRA_BORROW = "borrow"
+        /** La session d'un autre appareil vient ici (docs/envoyer.md) : ce que la Station a ouvert est remis par `KyberNowApp.handOverDisplay`. */
+        const val EXTRA_PASSAGE = "passage"
         /** « Caméra… » sans réponse de l'ordinateur : elle s'éteint au bout de ce temps (docs/link-ui.md, « Caméra de l'appareil »). */
         /** Les avis du cœur que l'app montre elle-même (`camera::DeviceNotice::code`). */
         const val CAMERA_START_REFUSED = 4
@@ -311,6 +316,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             )
         } else {
             host = intent.getStringExtra(EXTRA_HOST)?.let { app.hosts.get(it) } ?: run { finish(); return }
+            // La session d'un autre appareil vient ici. Remise perdue (activité recréée) : l'ordinateur la garde où elle est.
+            if (intent.getBooleanExtra(EXTRA_PASSAGE, false)) passage = app.takeDisplay() ?: run { finish(); return }
         }
         tv = app.form == FormFactor.TV
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -321,6 +328,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         }
 
         state = SessionState(this, app.gamepads)
+        state.arriving = passage != null
         state.onRequest = { id -> app.sounds.play(UiSound.KNOCK, id) }
         app.gamepads.onRumbleWritten = state.padTimes::rumbleWritten
         app.gamepads.onScreenRumble = { o -> if (ui.padShown) haptics.rumble(o) }
@@ -455,6 +463,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         // Affichée : elle prend sa place de joueur avant la première annonce des manettes.
         if (ui.padShown) app.gamepads.setOnScreen(true)
 
+        state.onLeaving = ::copyMoved
         state.onIdleNotice = { n -> main.post { idle(n) } }
         state.onCombo = { if (host.settings.combo) toggleMenu(fromPad = true) }
         pads.mouse.onCombo = { if (host.settings.combo) toggleMenu(fromPad = true) }
@@ -683,6 +692,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             .put("mic_shortcut", getString(R.string.mic_shortcut))
             // Le titre choisi à l'accueil s'ouvre à la place de l'app du début ; une reprise ne le rouvre pas (le cœur).
             .putOpt("title", intent.getStringExtra(EXTRA_TITLE))
+            // « Continuer sur… », « Reprendre ici » : la même session d'hôte, qui commence par l'image de l'autre appareil (le cœur).
+            .putOpt("near", passage?.json)
             .put("recovery", JSONObject().put("watch_image", true).put("fallback_bitrate", 150_000_000))
             .putHdr()
         // Hors de chez soi : « Auto », le réseau d'abord (Admin répond en 1,5 s), le relais de l'ordinateur sinon, Admin
@@ -816,6 +827,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                         }
                         when {
                             quitting -> leave()
+                            state.moved != null -> moved(e)
                             // Finie sans un mot, sans qu'on l'ait quittée d'ici : jamais un retour muet à l'accueil.
                             e.error == null && loan != null && state.firstImageAt.get() != 0L && state.lendEnd == null -> failed(e)
                             e.error == null && hostSession && state.firstImageAt.get() != 0L && state.idleEnd == null -> endedElsewhere(e)
@@ -869,7 +881,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                     }
                 }
                 launch {
-                    ui.followOverlay { visible -> overlay.visibility = if (visible && !left) View.VISIBLE else View.GONE }
+                    ui.followOverlay { visible -> overlay.visibility = if (visible && !left && !gone) View.VISIBLE else View.GONE }
                 }
                 if (ui.watch?.screens?.isNotEmpty() == true) launch {
                     // Qui regarde : l'écran regardé, relu chaque seconde (il suit aussi le choix d'un autre spectateur).
@@ -971,8 +983,20 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     /** Les appareils proches : la demande d'un autre appareil en avis, et le pointeur qui passe sur l'écran ajouté. */
     private suspend fun followNear(near: fr.leslignesclaires.kybernow.session.bar.SessionNear) = coroutineScope {
-        launch { near.center.request.collect { ui.nearAsks = near.request(it) != null } }
-        launch { near.center.events.collect { if (it is NearCenter.Event.Problem) near.problem = it.text } }
+        launch { near.center.request.collect { ui.nearAsks = near.request(it) != null || near.center.leaving.value[host.id] != null } }
+        launch { near.center.leaving.collect { ui.nearAsks = near.request(near.center.request.value) != null || it[host.id] != null } }
+        launch {
+            near.center.events.collect { e ->
+                when (e) {
+                    is NearCenter.Event.Problem -> { near.problem = e.text; if (gone && !left) toast(e.text) }
+                    is NearCenter.Event.Ending -> if (gone) { if (!left) toast(e.text) } else if (near.adding) near.problem = e.text else if (e.computer == host.id && ui.passageDone && state.ended.value == null) state.show(Capsule.NearNotice(e.text), 6000)
+                    is NearCenter.Event.Kept -> Texts.of(this@SessionActivity).link("titles.request.acquis", "n" to e.who).let { if (gone) toast(it) else if (ui.passageDone && state.ended.value == null) state.show(Capsule.NearNotice(it), 6000) }
+                    // Seule la page d'un départ reçoit encore (refermée, c'est à l'accueil) ; en session, l'ordinateur reprend tout de suite ce qui arrive trop tard.
+                    is NearCenter.Event.Open -> if (!(gone && left) && e.claim()) { if (gone) { app.handOverDisplay(e.opened); leave(then = Handovers.Then.NEAR) } else near.center.end(e.opened.computerId, e.opened.id) }
+                    else -> {}
+                }
+            }
+        }
         launch { near.center.extras.map { it[host.id]?.display ?: 0 }.distinctUntilChanged().collect { if (handle != 0L) NearNative.sessionExtra(handle, it) } }
     }
 
@@ -1111,10 +1135,18 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         }
     }
 
+    /** L'app cachée ou l'appareil verrouillé avant que la session ne soit ici : rien ne s'ouvre, et elle reste où elle est. */
+    override fun onStop() {
+        super.onStop()
+        if (::state.isInitialized && state.arriving && !isFinishing && !isChangingConfigurations) quit(atOnce = true)
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        // Rien n'a commencé : l'ordinateur reprend ce qu'il avait ouvert pour cet appareil.
+        if (handle == 0L) passage?.let { app.near.center.end(it.computerId, it.id) }
         if (::state.isInitialized) { app.sounds.microphone(state, false); app.sounds.wide(state, false) }
-        KyberNowApp.instance.sessions.update { it - 1 }
+        over()
         wifi.release()
         // `onCreate` s'arrête avant de construire quoi que ce soit quand la remise d'un invité est perdue (processus ou
         // activité recréés : les jetons ne se gardent pas) ou que l'ordinateur n'existe plus : `onDestroy` suit aussitôt.
@@ -1155,7 +1187,10 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     // MARK: - Fin
 
-    override fun quit() {
+    override fun quit() = quit(state.arriving)
+
+    /** [atOnce] : la session d'un autre appareil n'est pas encore ici ; lu une fois, avant tout le reste. */
+    private fun quit(atOnce: Boolean) {
         // « Fermer » sur la carte de l'ordinateur rendu (la session a déjà fini).
         if (quitting) {
             if (state.ended.value != null) leave()
@@ -1180,18 +1215,14 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             return
         }
         ui.leaving = true
-        // Jamais entré dans l'image : rien à garder ni à attendre.
-        if (state.firstImageAt.get() == 0L) {
-            Native.sessionStop(h)
-            leave()
-            return
-        }
-        saveLast()
+        // Jamais entré dans l'image, ou pas encore chez soi : rien à garder ni à attendre.
+        val now = atOnce || state.firstImageAt.get() == 0L
+        if (!now) saveLast()
         // Un invité (ou un emprunt) ne garde pas d'image : elle n'appartient à aucun ordinateur de l'appareil. Fermer un
         // emprunt ne rend pas l'ordinateur : l'ami peut y revenir pendant 15 min.
         // L'image se referme aussitôt dans le bloc ; l'ordinateur remet son écran et son son pendant ce temps, et la session
         // finit en arrière-plan (onDestroy).
-        captureLastImage { b -> Native.sessionStop(h); leave(b) }
+        endSession(now, { Native.sessionStop(h) }, ::captureLastImage) { b -> leave(b) }
     }
 
     /** Le retour à l'accueil : la dernière image se referme dans le bloc. [then] : ce que l'accueil fera ensuite. */
@@ -1206,6 +1237,53 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         stage.leave(picture) { finishSession() }
     }
     private var left = false
+
+    /** La session d'un autre appareil, qui vient ici (docs/envoyer.md) : puis c'est une session comme une autre. */
+    private var passage: fr.leslignesclaires.kybernow.core.NearOpened? = null
+    private var counted = true
+    /** Plus de session ici : l'appareil peut de nouveau recevoir. */
+    private fun over() { if (counted) { counted = false; KyberNowApp.instance.sessions.update { it - 1 } } }
+
+    /** Retour sur une page : ce qui se pose dessus d'abord (la demande d'un ordinateur : refusée), la page ensuite. */
+    private fun closePage() {
+        val center = app.near.center
+        val asked = center.request.value
+        if (gone && asked != null) center.answer(asked.id, NearCenter.Answer.NO) else if (gone && center.opening.value != null) center.cancel() else quit()
+    }
+
+    private fun toast(text: String) = android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show()
+
+    /** La session est partie : il ne reste que sa page. */
+    private var gone = false
+    /** Elle continue sur un autre appareil : l'image se referme dans le bloc, et se reprend d'ici. Une demande s'y voit comme à l'accueil. */
+    private fun moved(e: Ended) {
+        gone = true
+        letsSleep()
+        // Plus rien de la session ne se pose ici : ses avis diraient deux fois la même demande.
+        overlay.visibility = View.GONE
+        stage.over = {
+            val center = app.near.center
+            val request by center.request.collectAsState()
+            val opening by center.opening.collectAsState()
+            NearPages(request, false, emptyList(), null, app.near.place, answer = center::answer, go = { _, _ -> }, cancel = {}, opening = opening, stop = center::cancel)
+        }
+        // L'image que l'on quitte, pas celle d'une session d'avant.
+        copyMoved()
+        val show = { failed(e, movedPicture); over() }
+        if (copying) copied = show else show()
+    }
+    private var movedPicture: Bitmap? = null
+    private var copyAsked = false
+    private var copying = false
+    /** Ce qui attend la copie, huit dixièmes de seconde au plus. */
+    private var copied: (() -> Unit)? = null
+    /** Une fois : dès que le départ se sait, l'image encore là. */
+    private fun copyMoved() {
+        if (copyAsked || left) return
+        copyAsked = true
+        copying = true
+        captureLastImage { b -> copying = false; movedPicture = b; copied?.also { copied = null }?.invoke() }
+    }
     /** « Ouvrir » un autre ordinateur : il suit cette session. */
     private var going: String? = null
 
@@ -1259,23 +1337,23 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     private var loanWatch: Job? = null
 
     /** La session n'a pas abouti, ou s'est arrêtée : la page qui dit quoi faire, affinée par ce que répond l'ordinateur. */
-    private fun failed(e: Ended) {
+    private fun failed(e: Ended, picture: Bitmap? = null) {
         val a = ProblemActions(
             home = { leave() }, again = { leave(then = Handovers.Then.AGAIN) }, join = { leave(then = Handovers.Then.JOIN) }, password = { leave(then = Handovers.Then.PASSWORD) },
             compare = { leave(then = Handovers.Then.REINSTALLED) }, wake = { leave(then = Handovers.Then.WAKE) },
-            account = { leave(then = Handovers.Then.ACCOUNT) },
+            account = { leave(then = Handovers.Then.ACCOUNT) }, bring = { leave(then = Handovers.Then.BRING) },
         )
         ui.closeAll()
         pads.capture()
         if (left) return
-        val last = if (hostSession && state.firstImageAt.get() != 0L) runCatching { android.graphics.BitmapFactory.decodeFile(app.hosts.imageFile(host.id).path) }.getOrNull() else null
+        val last = picture ?: if (hostSession && state.firstImageAt.get() != 0L) runCatching { android.graphics.BitmapFactory.decodeFile(app.hosts.imageFile(host.id).path) }.getOrNull() else null
         if (loan != null && state.lendEnd == null && state.idleEnd == null && state.firstImageAt.get() != 0L) watchLoan()
         // Une fin voulue par quelqu'un n'est pas une panne : le bloc se referme, sans Accroc.
-        val calm = problems.elsewhere || state.idleEnd != null || state.shareEndText != null || state.lendEnd != null
+        val calm = problems.elsewhere || state.idleEnd != null || state.shareEndText != null || state.lendEnd != null || state.moved != null || state.notPassed != null
         val show = { stage.fail(last, calm) { sessionProblem(ui, e, problems, a) } }
         // Jamais eu d'image : l'ordinateur dit pourquoi avant que la page ne s'affiche (deux secondes et demie au plus, les
         // étapes restent) ; sa réponse, plus lente, change la page en place.
-        if (!hostSession || state.firstImageAt.get() != 0L || problems.restarted || state.awaitingImage && !e.error.isNullOrBlank()) return show()
+        if (!hostSession || state.notPassed != null || state.moved != null || state.firstImageAt.get() != 0L || problems.restarted || state.awaitingImage && !e.error.isNullOrBlank()) return show()
         val later = Runnable { show() }
         main.postDelayed(later, 2500)
         lifecycleScope.launch {
@@ -1987,6 +2065,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             ui.shareUnavailable = Share.availabilityText(a)
             ui.lendAvailable = info.lend
             ui.near?.canAdd = Near.can(info, NearWhat.SCREEN, during = true)
+            ui.near?.canContinue = Near.can(info, NearWhat.SESSION, during = true)
             hdrInfo = info
             updateHdrState()
             // Le prêt possible : sa vue (les demandes, le code), que le signe de vie tient ensuite à jour.
@@ -2396,7 +2475,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         // Une touche n'est pas un clic de souris (voir `share`).
         if (down) mouseClick = false
         // Avant l'image, après elle, sur une page d'échec : rien ne part à l'ordinateur, tout va à la page (les étapes, « Annuler »).
-        if (!stage.done && code !in SYSTEM_KEYS) return pageKey(event, uiKeys, ::quit) { super.dispatchKeyEvent(it) }
+        if (!stage.done && code !in SYSTEM_KEYS) return pageKey(event, uiKeys, ::closePage) { super.dispatchKeyEvent(it) }
         // Volume, alimentation : au système.
         if (down && (ui.anythingModal() || pads.captured || !ui.keyboardMouseAllowed())) stay()
         if (code in SYSTEM_KEYS) {

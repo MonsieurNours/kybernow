@@ -69,6 +69,8 @@ sealed interface WakeNote {
     val profile: Int? = 0,
     val primary: StageAct? = null,
     val second: StageAct? = null,
+    /** Une autre façon d'ouvrir, moins douce que [primary] : « Reprendre la main » à côté de « Reprendre ici ». */
+    val also: StageAct? = null,
     val shelf: Shelf? = null,
     /** L'ordinateur d'un ami, prêté ou partagé : ni favoris, ni « Tout voir ». */
     val friend: Boolean = false,

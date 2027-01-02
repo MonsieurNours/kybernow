@@ -132,12 +132,16 @@ fun WideHome(items: List<StageItem>, at: Int, a: StageActions, form: Form, bars:
                     if (land) KButton(b.title, b.go, Modifier.command("connecter"), if (b.plain) Kind.Outline else Kind.Primary, icon = b.icon, enabled = b.enabled, text = 16f, padding = 20.dp, height = 46.dp)
                     else KButton(b.title, b.go, Modifier.command("connecter"), if (b.plain) Kind.Outline else Kind.Primary, Scale.Large, b.icon, enabled = b.enabled)
                 }
+                item.also?.let { b ->
+                    if (land) KButton(b.title, b.go, Modifier.command("main"), enabled = b.enabled, text = 16f, padding = 20.dp, height = 46.dp)
+                    else KButton(b.title, b.go, Modifier.command("main"), scale = Scale.Large, enabled = b.enabled)
+                }
                 item.second?.let { b ->
                     if (land) KButton(b.title, b.go, Modifier.command("ordinateur"), onLong = a.more.takeIf { item.more.isNotEmpty() }, icon = b.icon, enabled = b.enabled, text = 16f, padding = 20.dp, height = 46.dp)
                     else KButton(b.title, b.go, Modifier.command("ordinateur"), onLong = a.more.takeIf { item.more.isNotEmpty() }, scale = Scale.Large, icon = b.icon, enabled = b.enabled)
                 }
             }
-            if (item.profile != null && item.wake == null && (!land || !titles)) ChoiceRow(
+            if (item.profile != null && item.wake == null && (!land || !titles && item.also == null)) ChoiceRow(
                 t.link("home.profileLabel"), profiles(item.profile), item.profile, a.profile,
                 Modifier.padding(top = if (land || banner != null && g.centered) 12.dp else if (banner != null) 14.dp else 18.dp).widthIn(max = if (item.profile == CUSTOM) 520.dp else 420.dp),
             )

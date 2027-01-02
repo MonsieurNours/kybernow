@@ -96,6 +96,7 @@ fun PhoneHome(items: List<StageItem>, at: Int, a: StageActions, bars: Bars, bloc
                     item.primary?.let { KButton(it.title, it.go, Modifier.command("connecter"), if (it.plain) Kind.Outline else Kind.Primary, Scale.Large, it.icon, enabled = it.enabled, text = if (it.plain) 16f else 17f, padding = 14.dp) }
                     item.second?.let { KButton(it.title, it.go, Modifier.command("ordinateur"), onLong = a.more.takeIf { item.more.isNotEmpty() }, scale = Scale.Large, icon = it.icon, enabled = it.enabled, text = 16f, padding = 14.dp) }
                 }
+                item.also?.let { KButton(it.title, it.go, Modifier.fillMaxWidth().command("main"), Kind.Outline, enabled = it.enabled, text = 16f) }
             }
             Bottom(a)
             Box { banner?.invoke() }
