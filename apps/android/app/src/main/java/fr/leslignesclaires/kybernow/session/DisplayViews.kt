@@ -48,6 +48,7 @@ import fr.leslignesclaires.kybernow.ui.cristal.LocalReduced
 import fr.leslignesclaires.kybernow.ui.cristal.StateDot
 import fr.leslignesclaires.kybernow.ui.cristal.TvButton
 import fr.leslignesclaires.kybernow.ui.cristal.ground
+import fr.leslignesclaires.kybernow.ui.cristal.take
 import fr.leslignesclaires.kybernow.ui.cristal.texts
 import kotlinx.coroutines.delay
 
@@ -76,7 +77,8 @@ fun AsDisplay(board: DisplayBoard, name: String, place: NearPlace, tv: Boolean, 
             return@BoxWithConstraints
         }
         val first = remember { FocusRequester() }
-        if (tv && !board.leaving) LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+        // À chaque venue : caché, le bouton a rendu le focus à l'image.
+        if (tv && !board.leaving) LaunchedEffect(board.came) { take(first) { false } }
         val text = if (board.leaving) Near.word("leaving") else t.link("titles.useAsDisplay.shown.${if (place == NearPlace.LEFT) 0 else 1}", "n" to name)
         val k = if (tv) 1.75f else 1f
         Row(

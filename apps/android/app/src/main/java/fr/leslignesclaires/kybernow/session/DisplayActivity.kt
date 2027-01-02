@@ -115,7 +115,7 @@ class DisplayActivity : AppCompatActivity(), SurfaceHolder.Callback {
         root.addView(pointerView, FrameLayout.LayoutParams(full, full))
         overlay = ComposeView(this).apply {
             visibility = View.GONE
-            setContent { KnTheme(app.form) { AppFrame(app.form, app.appearance.current.value) { AsDisplay(board, host.name, opened.place, tv, hidden = { board.frame = androidx.compose.ui.geometry.Rect.Zero; this@DisplayActivity.overlay.visibility = View.GONE }, stop = ::quit) } } }
+            setContent { KnTheme(app.form) { AppFrame(app.form, app.appearance.current.value) { AsDisplay(board, host.name, opened.place, tv, hidden = { board.frame = androidx.compose.ui.geometry.Rect.Zero; this@DisplayActivity.overlay.visibility = View.GONE; surfaceView.requestFocus() }, stop = ::quit) } } }
         }
         root.addView(overlay, FrameLayout.LayoutParams(full, full))
         setContentView(root)
@@ -229,7 +229,12 @@ class DisplayActivity : AppCompatActivity(), SurfaceHolder.Callback {
         showBoard()
     }
 
-    private fun showBoard() { if (!left && stage.done) overlay.visibility = View.VISIBLE }
+    private fun showBoard() {
+        if (left || !stage.done) return
+        overlay.visibility = View.VISIBLE
+        // Les touches vont à la vue qui a le focus d'Android : sans cela, OK allait à l'image et n'arrêtait rien.
+        if (tv || board.lost) overlay.requestFocus()
+    }
 
     private fun back() {
         if (!stage.done) quit()
