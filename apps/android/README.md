@@ -73,6 +73,12 @@ Un réglage que la session ne peut pas changer (son, images par seconde, presse-
 
 Dessinés dans la vitrine, pas encore dans l'app (`Available.kt`) : « Continuer sur… », raccourcis B et O.
 
+Manque par rapport à l'iPhone : les images par seconde changées en session (elles attendent la prochaine connexion), et l'écran externe (l'image sur l'écran branché, l'appareil en pavé tactile).
+
+**Données mobiles** (`model/MobileData.kt`, `ui/MobileQuestion.kt`), comme sur iPhone : « Sessions en données mobiles », réglages de l'app, Général, coupé d'office. Coupé, se connecter ou regarder par le réseau mobile, ou par un Wi-Fi compté (partage de connexion), demande d'abord. Un VPN ne fait demander que sur le réseau mobile. En réseau mobile, « Débit » dit ce qu'une heure consomme. Une télé ne demande rien.
+
+**Titres trouvés** (`ui/settings/FoundTitles.kt`, [titres.md](../../docs/titres.md)) : réglages de l'ordinateur, Applications ; tous les titres, leur origine, les favoris et ce que l'accueil montre. Pas à la télé, comme sur l'Apple TV.
+
 Où sont passés les anciens réglages (`ui/settings/`, une seule description pour le téléphone, la tablette, la télé et la recherche : `Setting.kt`) :
 
 | Avant | Maintenant |

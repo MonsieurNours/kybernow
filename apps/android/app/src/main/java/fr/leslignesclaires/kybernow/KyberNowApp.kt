@@ -82,6 +82,9 @@ open class KyberNowApp : Application() {
 
     fun takeDisplay(): fr.leslignesclaires.kybernow.core.NearOpened? = pendingDisplay.also { pendingDisplay = null }
 
+    /** « Sessions en données mobiles ». */
+    val mobile by lazy { fr.leslignesclaires.kybernow.model.MobileData(this) }
+
     /** Les sessions ouvertes (ordinateur, PlayStation) : ce qui peut attendre leur fin leur laisse le réseau. */
     val sessions = kotlinx.coroutines.flow.MutableStateFlow(0)
 
