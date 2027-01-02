@@ -181,7 +181,7 @@ class Gamepads(private val context: Context) : InputManager.InputDeviceListener 
 
     private val prefs = context.getSharedPreferences("manettes", Context.MODE_PRIVATE)
     private val _vibrates = MutableStateFlow(prefs.getBoolean("vibrations", true))
-    /** « Vibrations » : celles que renvoient les jeux, sur toutes les manettes ; gardé sur l'appareil. L'écran de test, lui, vibre toujours. */
+    /** « Vibrations » : celles des jeux de l'ordinateur, sur toutes les manettes ; gardé sur l'appareil. L'écran de test vibre toujours, et une console a sa propre force. */
     val vibrates: StateFlow<Boolean> = _vibrates
 
     fun setVibrates(on: Boolean) {
@@ -196,10 +196,10 @@ class Gamepads(private val context: Context) : InputManager.InputDeviceListener 
      * Vibration du jeu : intensités 0 à 65535 (gros moteur grave à gauche,
      * petit aigu à droite, comme XInput). Sans durée, 5 s au plus, comme
      * kynput sur Mac ; (0, 0) l'arrête. Rend la main aussitôt : l'ordre part
-     * du fil des vibrations ([RumbleWriter]).
+     * du fil des vibrations ([RumbleWriter]). [console] : une PlayStation, qui règle la force des siennes.
      */
-    fun rumble(deviceId: Int, large: Int, small: Int, durationMs: Int) {
-        if (_vibrates.value) send(deviceId, large, small, durationMs)
+    fun rumble(deviceId: Int, large: Int, small: Int, durationMs: Int, console: Boolean = false) {
+        if (console || _vibrates.value) send(deviceId, large, small, durationMs)
     }
 
     private fun send(deviceId: Int, large: Int, small: Int, durationMs: Int) {

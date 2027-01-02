@@ -458,7 +458,8 @@ internal fun ComputerPanel(ui: SessionUi) {
                 Row(Modifier.fillMaxWidth().heightIn(min = if (LocalTv.current) 96.dp else 60.dp).drawBehind { if (i > 0) drawRect(Glass.thin, size = Size(size.width, 1.dp.toPx())) }, Arrangement.spacedBy(0.9f.em), Alignment.CenterVertically) {
                     fr.leslignesclaires.kybernow.ui.cristal.MiniBlock(if (tv) 70.dp else 42.dp, tint = o.tint, alive = o.on)
                     Column(Modifier.weight(1f)) { KText(o.name, KnStyle.body(e, 600, 1.25f), color = Glass.text, maxLines = 1, shaded = false, fit = true); KText(t.session(if (o.waking) "displays.wakingTheComputer" else if (o.on) "displays.online" else "displays.offline"), KnStyle.body(e * 0.9f, leading = 1.35f), color = Glass.soft, maxLines = 1, shaded = false) }
-                    if (!o.waking && (o.on || o.wakes)) Act(t.session(if (o.on) "displays.open" else "displays.wake"), { if (o.on) ui.goTo(o.id) else ui.actions.wakeOther(o.id) }, spoken = t.session(if (o.on) "displays.open" else "displays.wake") + ", " + o.name)
+                    // Le temps du réveil, la commande reste, grisée : à la télé, le focus y est.
+                    if (o.on || o.wakes) Act(t.session(if (o.on) "displays.open" else "displays.wake"), { if (o.on) ui.goTo(o.id) else ui.actions.wakeOther(o.id) }, enabled = o.on || !o.waking, spoken = t.session(if (o.on) "displays.open" else "displays.wake") + ", " + o.name)
                 }
             }
         }
