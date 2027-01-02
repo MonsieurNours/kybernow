@@ -386,5 +386,7 @@ private struct TVPasswordAgain: View {
         .frame(width: 1920, height: 1080)
         .tvKeepsFocus($focus, "texte", once: true)
         .onExitCommand(perform: close)
+        .onAppear { TVBusy.shared.set("motdepasse", true) }
+        .onDisappear { TVBusy.shared.set("motdepasse", false) }
     }
 }

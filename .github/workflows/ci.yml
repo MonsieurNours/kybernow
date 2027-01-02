@@ -198,6 +198,9 @@ jobs:
         run: apps/macos/tests/manette/run.sh
       - name: Essai d'apps/macos/tests/clock
         run: apps/macos/tests/clock/run.sh
+      # Écran de plus : attente annulée, refusée ou acceptée en retard, accords.
+      - name: Essai d'apps/macos/tests/near
+        run: apps/macos/tests/near/run.sh
       # Consoles PlayStation : reprendre la partie, dernière image, réveil abandonné.
       - name: Essai d'apps/macos/tests/consoles
         run: apps/macos/tests/consoles/run.sh

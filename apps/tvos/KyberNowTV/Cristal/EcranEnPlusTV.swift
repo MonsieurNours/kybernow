@@ -55,8 +55,6 @@ extension NearDesk {
         begin([app.$session.map { _ in () }.eraseToAnyPublisher(), app.$consoleSession.map { _ in () }.eraseToAnyPublisher()])
     }
 
-    func name(_ id: String) -> String { computers.first { $0.id.uuidString == id }?.name ?? "" }
-
     /// « Écran », à l'accueil : un ordinateur en ligne sait en recevoir un.
     var usable: Bool { Available.extraDisplay && !computers.isEmpty }
 }
@@ -66,12 +64,14 @@ extension NearDesk {
 /// La demande d'un ordinateur, ailleurs que sur l'accueil (les réglages).
 struct NearPresenter: ViewModifier {
     @ObservedObject var app: AppModel
+    @ObservedObject var auto: AutoTestModel
+    @ObservedObject private var busy = TVBusy.shared
     /// Une page couvre l'accueil ; sur lui, la demande est une de ses fenêtres (`friendSheet`).
     let away: Bool
     @Environment(\.dynamicTypeSize) private var type
     func body(content: Content) -> some View {
         let shown = away && !app.inSession && app.screen != .hdrCalibration && app.screen != .gamepads
-        content.fullScreenCover(isPresented: Binding(get: { shown && (app.near.center.request != nil || app.near.center.opening != nil) }, set: { _ in })) {
+        content.fullScreenCover(isPresented: Binding(get: { shown && (app.near.center.opening != nil || app.near.center.request != nil && app.roomForRequest && busy.open.isEmpty) }, set: { _ in })) {
             TVNearSheet(app: app, near: app.near).environment(\.knUnit, type.tvScale).knTheme(.spectre, alwaysDark: true).presentationBackground(.clear)
         }
     }
@@ -86,7 +86,7 @@ struct TVNearSheet: View {
     @State private var last: Page?
 
     private var now: Page? {
-        if let id = near.center.opening { return .waits(near.name(id)) }
+        if near.center.opening != nil { return .waits(near.center.openingName) }
         if near.offering { return .offer }
         return near.center.request.map { .asked($0) }
     }

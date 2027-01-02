@@ -475,6 +475,7 @@ apps/macos/tests/settings/run.sh  # rules of the computer's settings: rights, le
 apps/macos/tests/titles/run.sh  # rules of the games and apps on the home screen: row, search, guest, title kept while the computer wakes up
 apps/macos/tests/titles/station.sh <Build/Products/Debug>  # from the chosen title to the request a fake Station receives, showing nothing: cover, favourite, click, lent, off then awake, guest
 apps/macos/tests/journey/run.sh  # first steps: the real flow against simulated computers (codes, refusals, links, computer already there, cancelled account, clicks right after a list change)
+apps/macos/tests/near/run.sh  # extra display (Mac, iPhone, iPad, Apple TV): the wait canceled, declined or accepted late, the ticket before the answer, the agreements of a computer that is off (fake Station)
 apps/macos/tests/lend/run.sh  # lending: the friend's fingerprint and password, the host's answer, end of the loan, inactivity notice (simulated Stations)
 ```
 

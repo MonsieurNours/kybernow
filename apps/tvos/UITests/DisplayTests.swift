@@ -132,7 +132,7 @@ final class DisplayTests: XCTestCase {
         XCTAssertTrue(app.buttons["Reprendre"].exists)
     }
 
-    // MARK: Les règles communes aux apps (docs/refonte-0.90/APPLE-TV.md, « Un écran de plus »)
+    // MARK: Les règles (docs/refonte-0.90/APPLE-TV.md, « Un écran de plus »)
 
     /// 1. « Arrêter » arrive sous le doigt de quelqu'un qui appuie déjà : rien ne s'arrête.
     func testRule1PressInFlightDoesNotStop() {
@@ -229,6 +229,40 @@ final class DisplayTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["entrées retenues"].waitForExistence(timeout: 4), "avant l'image")
         XCTAssertTrue(app.descendants(matching: .any)["entrées ouvertes"].waitForExistence(timeout: 8), "l'image est là")
         XCTAssertTrue(app.descendants(matching: .any)["entrées retenues"].waitForExistence(timeout: 12), "l'écran se retire")
+    }
+
+    /// 5. La première image arrive quand l'écran se retire déjà : les commandes restent retenues.
+    func testRule5LatePictureGivesNothingBack() {
+        let app = launch(["-screen", "display", "-demoDisplayThen", "leaving", "-demoSlowImage", "10"])
+        XCTAssertTrue(app.descendants(matching: .any)["entrées retenues"].waitForExistence(timeout: 4), "avant l'image")
+        XCTAssertFalse(app.descendants(matching: .any)["entrées ouvertes"].waitForExistence(timeout: 14), "l'image trop tardive a rendu les commandes")
+    }
+
+    /// Dans les réglages, la demande attend la fin d'une saisie et celle du test Auto.
+    func testRequestWaitsInSettings() {
+        func asked(_ app: XCUIApplication, _ wait: TimeInterval) -> Bool { text(app, "Cet appareil devient un écran de plus", wait) }
+        var app = launch(["-screen", "settings", "-demoProblem", "password", "-demoNearby", "YES", "-demoAskedTwice", "26"])
+        sleep(3)
+        // La dernière rubrique : ce que l'on sait de l'ordinateur.
+        for _ in 0 ..< 12 { remote.press(.down); usleep(200_000) }
+        press(.select)
+        sleep(1)
+        XCTAssertTrue(reach("Nouveau mot de passe", .down, app, 5), focused(app))
+        press(.select)
+        XCTAssertTrue(text(app, "Mot de passe refusé", 3))
+        XCTAssertFalse(asked(app, 30), "la demande a couvert le mot de passe")
+        press(.menu)
+        XCTAssertTrue(asked(app, 4), "puis elle se montre")
+        XCTAssertEqual(focused(app), "Accepter une fois")
+        press(.menu)
+        check(app, "réglages, après le mot de passe")
+
+        app = launch(["-screen", "app", "-demoAutoTest", "running", "-demoNearby", "YES", "-demoAskedTwice", "6"])
+        XCTAssertFalse(asked(app, 11), "la demande a couvert le test Auto")
+        press(.menu)
+        XCTAssertTrue(asked(app, 5), "puis elle se montre")
+        press(.menu)
+        check(app, "réglages, après le test")
     }
 
     /// 6. Une demande en remplace une autre : l'appui en cours ne répond pas à la nouvelle.
