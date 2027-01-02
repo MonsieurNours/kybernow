@@ -233,9 +233,14 @@ final class DisplayTests: XCTestCase {
 
     /// 5. La première image arrive quand l'écran se retire déjà : les commandes restent retenues.
     func testRule5LatePictureGivesNothingBack() {
-        let app = launch(["-screen", "display", "-demoDisplayThen", "leaving", "-demoSlowImage", "10"])
+        let app = launch(["-screen", "display", "-demoDisplayThen", "leaving", "-demoSlowImage", "9.2"])
         XCTAssertTrue(app.descendants(matching: .any)["entrées retenues"].waitForExistence(timeout: 4), "avant l'image")
-        XCTAssertFalse(app.descendants(matching: .any)["entrées ouvertes"].waitForExistence(timeout: 14), "l'image trop tardive a rendu les commandes")
+        // L'écran se retire à 9 s, l'image arrive juste après, et tout se ferme 1,1 s plus tard : on regarde sans pause.
+        let open = app.descendants(matching: .any)["entrées ouvertes"], limit = Date().addingTimeInterval(13)
+        var seen = false
+        while !seen, Date() < limit { seen = open.exists }
+        XCTAssertFalse(seen, "l'image trop tardive a rendu les commandes")
+        XCTAssertTrue(text(app, "Se connecter", 4))
     }
 
     /// Dans les réglages, la demande attend la fin d'une saisie et celle du test Auto.
