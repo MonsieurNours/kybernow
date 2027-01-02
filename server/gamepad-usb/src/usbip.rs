@@ -8,9 +8,10 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{self, Read, Write};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use crate::alarm::Alarm;
 use crate::descriptors::*;
 
 const CMD_SUBMIT: u32 = 1;
@@ -26,6 +27,8 @@ const ECONNRESET: i32 = -104;
 /// l'USB.
 const MOST_BYTES: usize = 1 << 20;
 const MOST_PACKETS: usize = 1024;
+/// Retard du son encore rattrapé.
+const CATCH_UP: Duration = Duration::from_millis(60);
 const MILLISECOND: Duration = Duration::from_millis(1);
 /// Une milliseconde du micro : deux voies, 16 bits, 48 kHz.
 const MICRO_BYTES: usize = 192;
@@ -77,7 +80,7 @@ impl State {
 
 struct Shared {
     state: Mutex<State>,
-    due: Condvar,
+    due: Alarm,
 }
 
 /// La manette branchée. Le tuyau se ferme à part ([`Pad::run`] rend alors la
@@ -129,7 +132,7 @@ impl Pad {
             mutes: [0; 2],
             over: false,
         };
-        let pad = Pad(Arc::new(Shared { state: Mutex::new(state), due: Condvar::new() }));
+        let pad = Pad(Arc::new(Shared { state: Mutex::new(state), due: Alarm::new() }));
         let timer = pad.clone();
         std::thread::spawn(move || timer.keep_time());
         pad
@@ -155,18 +158,21 @@ impl Pad {
 
     /// Les réponses du son, à leur heure.
     fn keep_time(&self) {
-        let mut s = self.0.state.lock().unwrap();
-        while !s.over {
-            let now = Instant::now();
-            match s.timed.keys().next().copied() {
-                None => s = self.0.due.wait(s).unwrap(),
-                Some(key) if key.0 <= now => {
+        Alarm::hurry();
+        loop {
+            let next = {
+                let mut s = self.0.state.lock().unwrap();
+                while let Some(key) = s.timed.keys().next().copied().filter(|key| key.0 <= Instant::now()) {
                     if let Some(packet) = s.timed.remove(&key) {
                         s.write(&packet);
                     }
                 }
-                Some((at, _)) => s = self.0.due.wait_timeout(s, at - now).unwrap().0,
-            }
+                if s.over {
+                    return;
+                }
+                s.timed.keys().next().map(|key| key.0)
+            };
+            self.0.due.wait(next);
         }
     }
 
@@ -176,7 +182,7 @@ impl Pad {
         let result = self.serve(&mut from, on_host);
         on_host(FromHost::SoundClosed);
         self.0.state.lock().unwrap().over = true;
-        self.0.due.notify_all();
+        self.0.due.ring();
         match result {
             Err(e) if matches!(e.kind(), io::ErrorKind::UnexpectedEof | io::ErrorKind::ConnectionReset | io::ErrorKind::BrokenPipe) => Ok(()),
             other => other,
@@ -287,12 +293,15 @@ impl Pad {
     fn later(&self, u: &Submit, direction: usize, reply: Vec<u8>) {
         let mut s = self.0.state.lock().unwrap();
         let now = Instant::now();
-        let from = s.until[direction].map_or(now, |at| at.max(now));
+        // Un retard (le nôtre ou celui de l'ordinateur) se rattrape : sinon
+        // chaque accroc ralentirait le son pour de bon. Après une vraie pause,
+        // l'horloge repart de maintenant.
+        let from = s.until[direction].filter(|at| *at + CATCH_UP > now).unwrap_or(now);
         let at = from + MILLISECOND * u.packets.max(1) as u32;
         s.until[direction] = Some(at);
         s.timed.insert((at, u.seq), reply);
         drop(s);
-        self.0.due.notify_all();
+        self.0.due.ring();
     }
 
     /// L'ordinateur reprend une demande : rendue si elle attend encore.
@@ -308,6 +317,39 @@ impl Pad {
         }
         s.write(&r);
     }
+}
+
+/// La poignée de main qui précède : l'ordinateur demande un périphérique par
+/// son nom (`OP_REQ_IMPORT`), nous le décrivons. Le pilote de Windows la fait
+/// lui-même ; sous Linux, le noyau reçoit un tuyau déjà prêt. `name` est tiré au
+/// sort à chaque branchement : qui ne le connaît pas n'a rien.
+pub fn introduce(pipe: &mut (impl Read + Write), name: &str) -> io::Result<()> {
+    const VERSION: u16 = 0x0111;
+    let mut ask = [0u8; 8 + 32];
+    pipe.read_exact(&mut ask)?;
+    let asked = ask[8..].split(|b| *b == 0).next().unwrap_or_default();
+    let known = ask[..4] == [0x01, 0x11, 0x80, 0x03] && asked == name.as_bytes();
+    let mut r = Vec::with_capacity(8 + 312);
+    r.extend(VERSION.to_be_bytes());
+    r.extend(0x0003u16.to_be_bytes());
+    r.extend(u32::from(!known).to_be_bytes());
+    if known {
+        let text = |t: &str, size: usize| t.bytes().chain(std::iter::repeat(0)).take(size).collect::<Vec<u8>>();
+        r.extend(text("/kybernow/dualsense", 256));
+        r.extend(text(name, 32));
+        // Bus, appareil, vitesse : 480 Mbit/s, comme une vraie.
+        for v in [1u32, 1, 3] {
+            r.extend(v.to_be_bytes());
+        }
+        let number = |at: usize| u16::from_le_bytes([DEVICE[at], DEVICE[at + 1]]).to_be_bytes();
+        for at in [8, 10, 12] {
+            r.extend(number(at));
+        }
+        r.extend([0, 0, 0, 0, 1, CONFIGURATION[4]]);
+    }
+    pipe.write_all(&r)?;
+    pipe.flush()?;
+    if known { Ok(()) } else { Err(io::ErrorKind::PermissionDenied.into()) }
 }
 
 fn string(index: u8) -> Option<Vec<u8>> {
@@ -592,6 +634,49 @@ mod tests {
         k.submit(0, false, 0, [1, 11, 0, 0, 1, 0, 0, 0], &[], &[]);
         k.header();
         assert_eq!(k.told.iter().find(|t| t.0 != 1).unwrap(), (2, vec![]));
+    }
+
+    #[test]
+    fn only_who_knows_its_name() {
+        for (asked, known) in [("kn-4f2a", true), ("1-1", false)] {
+            let (mut pipe, mut device) = UnixStream::pair().unwrap();
+            let answering = std::thread::spawn(move || introduce(&mut device, "kn-4f2a"));
+            let mut ask = vec![0x01, 0x11, 0x80, 0x03, 0, 0, 0, 0];
+            ask.extend(asked.bytes());
+            ask.resize(40, 0);
+            pipe.write_all(&ask).unwrap();
+            let mut r = vec![];
+            pipe.read_to_end(&mut r).unwrap();
+            assert_eq!(answering.join().unwrap().is_ok(), known);
+            assert_eq!(r.len(), if known { 320 } else { 8 });
+            assert_eq!(r[..8], [0x01, 0x11, 0, 3, 0, 0, 0, u8::from(!known)]);
+            if known {
+                assert_eq!(&r[8 + 256..8 + 263], b"kn-4f2a");
+                assert_eq!(r[8 + 296..8 + 306], [0, 0, 0, 3, 0x05, 0x4c, 0x0c, 0xe6, 0x01, 0x00]);
+                assert_eq!(r[319], 4, "interfaces");
+            }
+        }
+    }
+
+    /// Un accroc de 30 ms ne ralentit pas la suite.
+    #[test]
+    fn a_hiccup_is_made_up_for() {
+        let mut k = Kernel::new();
+        let begin = Instant::now();
+        let pcm = [0u8; 3_840];
+        k.submit(EP_SOUND, false, pcm.len(), [0; 8], &pcm, &[384; 10]);
+        for n in 0..20 {
+            k.header();
+            k.bytes(160);
+            if n == 5 {
+                std::thread::sleep(Duration::from_millis(30));
+            }
+            if n < 19 {
+                k.submit(EP_SOUND, false, pcm.len(), [0; 8], &pcm, &[384; 10]);
+            }
+        }
+        let took = begin.elapsed();
+        assert!(took >= Duration::from_millis(199) && took < Duration::from_millis(225), "{took:?} pour 200 ms");
     }
 
     #[test]
