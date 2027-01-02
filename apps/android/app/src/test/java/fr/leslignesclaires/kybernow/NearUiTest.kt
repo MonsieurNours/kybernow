@@ -211,7 +211,7 @@ class NearUiTest {
             press(Key.DirectionCenter); settle(); news("{$devices}")
             assertTrue("la liste : " + at(), ui.inPanel)
             repeat(6) { if (at() != "Tablette") press(Key.DirectionDown) }
-            assertEquals("Tablette", at())
+            assertEquals("Tablette", at()); shot("ajouter-tele")
             press(Key.DirectionCenter); news("""{$devices,"asked":[{"id":"q","what":"screen","to":"t","name":"Tablette","state":"waiting"}]}""")
             assertEquals("Annuler", at())
             press(Key.DirectionCenter); news("""{$devices,"asked":[{"id":"q","what":"screen","to":"t","name":"Tablette","state":"ended","end":"stopped"}]}""")

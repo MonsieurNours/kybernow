@@ -77,7 +77,7 @@ internal fun AddDisplay(near: SessionNear, name: String) {
     }
     Column(Modifier.fillMaxWidth()) {
         Note(t.session("addDisplay.anotherDeviceBecomesADisplay", "n" to name), Modifier.padding(bottom = 0.6f.em), 0.96f)
-        Line(t.session("common.itsPlace"), under = !LocalTv.current) {
+        Line(t.session("common.itsPlace"), under = true) {
             Segments(t.session("common.itsPlace"), listOf(NearPlace.LEFT to t.session("side.left"), NearPlace.RIGHT to t.session("side.right")), near.place) { near.place = it }
         }
         Heading(t.session("addDisplay.whichDevice"), Modifier.padding(top = 0.8f.em))
