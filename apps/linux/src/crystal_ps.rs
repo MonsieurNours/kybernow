@@ -57,6 +57,7 @@ fn prefs(app: &App, c: &PsConsole) -> Prefs {
         full: s.fullscreen,
         upscale,
         held,
+        stretched: app.ps_stretched(c),
         sharp: s.sharpness as u32,
         screen: format!("{} × {}", app.machine.display.0, app.machine.display.1),
         keys: BUTTONS.iter().map(|b| l.inputs(b.id).into_iter().map(|i| app.ps_input_name(i)).collect()).collect(),
@@ -364,7 +365,7 @@ fn choose(app: &mut App, id: &str) {
 /// Les réglages tels que l'écran les a laissés.
 fn set_prefs(app: &mut App, p: &Prefs) {
     let ps4 = app.selected_console().is_some_and(PsConsole::ps4);
-    let turned = app.selected_console().is_some_and(|c| prefs(app, c).upscale != p.upscale);
+    let turned = app.selected_console().is_some_and(|c| !app.ps_stretched(c) && prefs(app, c).upscale != p.upscale);
     if turned { app.ps_upscale(p.upscale) }
     app.ps_edit(|s| {
         s.resolution = DEFINITIONS[p.definition.min(4)].into();
@@ -642,6 +643,36 @@ mod tests {
         p.upscale = true;
         set_prefs(&mut t.app, &p);
         assert!(shown(&t) == (true, None, Some(true)) && t.app.session_by(id).unwrap().upscale_again, "la partie en cours aussi");
+    }
+
+    /// En HDR, l'image d'une console reste étirée : la ligne le dit, grisée, sans netteté ; le choix se garde.
+    #[test]
+    fn en_hdr_l_image_d_une_console_reste_etiree() {
+        let said = "En HDR, l’image reste étirée.";
+        let mut t = on_console(Layout::Desktop);
+        t.app.machine.upscales = true;
+        t.app.screen_hdr = Some(Default::default());
+        t.app.ps_upscale(true);
+        t.run(50.0);
+        t.choose("[data-a=reglages][data-v=image]");
+        t.run(700.0);
+        assert!(t.has("[data-a=bascule][data-v=agr][disabled]") && t.text().contains(said), "{}", t.text());
+        t.choose("[data-a=bascule][data-v=agr]");
+        t.choose("[data-a=bascule][data-v=plein]");
+        let settings = |t: &Test| t.app.store.console("AA").unwrap().settings.clone();
+        assert!(settings(&t).upscale_choice() == Some(true) && !settings(&t).fullscreen, "un autre réglage ne change pas ce choix");
+        // H.264 : sans HDR, elle s'agrandit de nouveau.
+        t.app.ps_edit(|s| s.codec = "h264".into());
+        t.run(100.0);
+        assert!(t.has("[data-a=bascule][data-v=agr]:not([disabled])") && !t.text().contains(said) && t.text().contains("Netteté"));
+        // Au salon, l'ancien dessin : pareil.
+        let mut t = on_console(Layout::Tv);
+        t.app.machine.upscales = true;
+        for (hdr, n) in [(None, 2), (Some(Default::default()), 1)] {
+            t.app.screen_hdr = hdr;
+            let l: Vec<_> = t.app.rows(crate::app::Section::PsPicture).into_iter().filter(|r| matches!(r.setting, crate::app::Setting::PsUpscale | crate::app::Setting::PsSharpness)).collect();
+            assert!(l.len() == n && l[0].enabled == (n == 2) && (l[0].hint == said) == (n == 1));
+        }
     }
 
     #[test]

@@ -243,7 +243,7 @@ impl View<'_> {
                 "transport" => wide(html!("{}<p class=\"rg-eff1\">{}</p>", segs(r), tx(&format!("settings.transportT.{}", r.at())))),
                 "adaptatif" if p.now.codec == Codec::PyroWave => Some(More { help: Some(format!("{} {}", r.told(), tx("settings.debit.pause"))), ..More::default() }),
                 "def" => Some(self.sizes(r)),
-                "agrandir" => Some(More { after: Some(self.upscale()), ..More::default() }),
+                "agrandir" => Some(More { after: (!r.off).then(|| self.upscale()), ..More::default() }),
                 "nettete" => {
                     let v = r.at() as u32;
                     Some(More { control: Some(html!("<div class=\"rg-cur sec\" style=\"--p:{}%;--l:100%\"><i class=\"rg-piste\"></i><input type=\"range\" min=\"0\" max=\"100\" data-a=\"curseur\" data-v=\"nettete\" value=\"{}\" aria-label=\"{}\"></div><output class=\"rg-pc\">{}</output>", v, v, r.label(), percent(v))), large: Some(true), off: self.at("agrandir") == 0, ..More::default() })
