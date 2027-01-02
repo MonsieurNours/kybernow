@@ -931,7 +931,7 @@ index 558a88e..a20f116 100644
  mod events;
  mod filters;
 diff --git a/kynput/src/windows/host_gamepad/mod.rs b/kynput/src/windows/host_gamepad/mod.rs
-index 1ff7b73..d21a2da 100644
+index 1ff7b73..3ff7909 100644
 --- a/kynput/src/windows/host_gamepad/mod.rs
 +++ b/kynput/src/windows/host_gamepad/mod.rs
 @@ -28,7 +28,7 @@ use std::time::Duration;
@@ -1029,40 +1029,45 @@ index 1ff7b73..d21a2da 100644
  
          if let Some(mut device) = self.devices.remove(&id) {
              device.unplug()?;
-@@ -230,7 +250,8 @@ impl Backend {
+@@ -230,7 +250,10 @@ impl Backend {
          match event {
              GamepadEvent::Button { id, type_, pressed } => {
                  if let Some(device) = self.devices.get_mut(id) {
 -                    device.inject_button(type_, pressed)?;
 +                    let done = device.inject_button(type_, pressed);
-+                    self.or_dualshock(*id, done)?;
++                    if self.or_dualshock(*id, done)? {
++                        return self.handle_event(event);
++                    }
                  } else {
                      warn!("Got Button for unknown gamepad {}", id);
                      return Err(Error::Rejected);
-@@ -238,7 +259,8 @@ impl Backend {
+@@ -238,7 +261,10 @@ impl Backend {
              }
              GamepadEvent::Axis { id, type_, value } => {
                  if let Some(device) = self.devices.get_mut(id) {
 -                    device.inject_axis(type_, value)?;
 +                    let done = device.inject_axis(type_, value);
-+                    self.or_dualshock(*id, done)?;
++                    if self.or_dualshock(*id, done)? {
++                        return self.handle_event(event);
++                    }
                  } else {
                      warn!("Got Axis for unknown gamepad {}", id);
                      return Err(Error::Rejected);
-@@ -262,8 +284,27 @@ impl Backend {
+@@ -262,8 +288,29 @@ impl Backend {
          if matches!(extra, GamepadExtra::Caps { .. }) {
              let (model, features) = device.seen();
              send_extra(&self.consumer, GamepadExtra::Model { id, model, features });
 +            self.caps.insert(id, extra.clone());
 +        }
 +        let done = device.extra(extra);
-+        self.or_dualshock(id, done)
++        if self.or_dualshock(id, done)? && !matches!(extra, GamepadExtra::Caps { .. }) { self.handle_extra(extra) } else { Ok(()) }
 +    }
 +
 +    /// A DualSense lost in the middle of a game comes back as a DualShock 4,
-+    /// and the client is told.
-+    fn or_dualshock(&mut self, id: u32, done: Result<()>) -> Result<()> {
-+        let Err(err) = done else { return Ok(()) };
++    /// and the client is told. `true`: what just failed is to be given to that
++    /// one.
++    fn or_dualshock(&mut self, id: u32, done: Result<()>) -> Result<bool> {
++        let Err(err) = done else { return Ok(false) };
 +        if !self.devices.get(&id).is_some_and(|device| device.can_be_lost()) {
 +            return Err(err);
 +        }
@@ -1071,10 +1076,11 @@ index 1ff7b73..d21a2da 100644
 +        self.devices.remove(&id);
 +        self.handle_plug(id, &Some(0x054c), &Some(0x0ce6))?;
 +        match self.caps.get(&id).cloned() {
-+            Some(caps) => self.handle_extra(&caps),
-+            None => Ok(()),
++            Some(caps) => self.handle_extra(&caps)?,
++            None => {}
          }
 -        device.extra(extra)
++        Ok(true)
      }
  }
  

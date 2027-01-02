@@ -149,7 +149,8 @@ fn instance_of(path: &str) -> String {
 
 /// Cette carte est celle de la manette virtuelle de la Station de ce PC, pour
 /// quelqu'un qui joue ici à distance : y jouer le renverrait à son appareil.
-unsafe fn from_our_station(device: &IMMDevice) -> bool {
+/// `None` : elle vient d'arriver, Windows ne dit pas encore à quoi elle tient.
+unsafe fn from_our_station(device: &IMMDevice) -> Option<bool> {
     unsafe {
         let behind = || -> windows::core::Result<String> {
             let topology: IDeviceTopology = device.Activate(CLSCTX_ALL, None)?;
@@ -159,19 +160,19 @@ unsafe fn from_our_station(device: &IMMDevice) -> bool {
             CoTaskMemFree(Some(raw.0 as *const _));
             Ok(instance_of(&path))
         };
-        let Ok(instance) = behind() else { return false };
+        let instance = behind().ok()?;
         let mut node = 0u32;
         let mut found = CM_Locate_DevNodeW(&mut node, &HSTRING::from(instance), CM_LOCATE_DEVNODE_NORMAL);
         while found == CR_SUCCESS {
             let mut id = [0u16; 260];
             if CM_Get_Device_IDW(node, &mut id, 0) == CR_SUCCESS && String::from_utf16_lossy(&id).to_uppercase().starts_with(STATION_CONTROLLER) {
-                return true;
+                return Some(true);
             }
             let mut parent = 0u32;
             found = CM_Get_Parent(&mut parent, node, 0);
             node = parent;
         }
-        false
+        Some(false)
     }
 }
 
@@ -184,7 +185,8 @@ unsafe fn find_controller() -> Option<(String, IMMDevice)> {
         for i in 0..count {
             let Ok(device) = list.Item(i) else { continue };
             let Some(name) = friendly_name(&device) else { continue };
-            if !is_controller_name(&name) || from_our_station(&device) {
+            // Dans le doute, au passage suivant.
+            if !is_controller_name(&name) || from_our_station(&device) != Some(false) {
                 continue;
             }
             // Quatre voies : la carte son de la manette en USB (en Bluetooth, il n'y en a pas).

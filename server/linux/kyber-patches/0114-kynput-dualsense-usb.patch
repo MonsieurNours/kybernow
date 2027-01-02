@@ -24,7 +24,7 @@ index 5e2a43f..d48996f 100644
      return crate::windows::host_gamepad::announcement();
      #[cfg(not(any(target_os = "windows", target_os = "linux")))]
 diff --git a/kynput/src/linux/host_gamepad.rs b/kynput/src/linux/host_gamepad.rs
-index d6b2564..da55921 100644
+index d6b2564..0214a43 100644
 --- a/kynput/src/linux/host_gamepad.rs
 +++ b/kynput/src/linux/host_gamepad.rs
 @@ -35,6 +35,7 @@ use mio::unix::SourceFd;
@@ -68,7 +68,7 @@ index d6b2564..da55921 100644
 +            self.send_extra(GamepadExtra::Model { id, model: PadModel::DualSense, features });
 +        }
 +        if let Some(done) = self.on_usb(id, |pad| pad.extra(extra)) {
-+            return done;
++            return if done? { self.handle_extra(extra) } else { Ok(()) };
 +        }
          let dualsense = self.dualsenses.get_mut(&id);
          if matches!(extra, GamepadExtra::Caps { .. }) {
@@ -79,17 +79,17 @@ index d6b2564..da55921 100644
  
 +    /// Ce qui va à une manette entière en USB ; `None` : elle ne l'est pas. Si
 +    /// l'aide s'est arrêtée, la manette renaît par uhid, et l'appareil
-+    /// l'apprend.
-+    fn on_usb(&mut self, id: u32, to: impl FnOnce(&mut dualsense_driver::Device) -> Result<()>) -> Option<Result<()>> {
++    /// l'apprend : `true`, ce qui vient d'échouer est à redonner à celle-là.
++    fn on_usb(&mut self, id: u32, to: impl FnOnce(&mut dualsense_driver::Device) -> Result<()>) -> Option<Result<bool>> {
 +        let (pad, _) = self.usb.get_mut(&id)?;
-+        let Err(err) = to(pad) else { return Some(Ok(())) };
++        let Err(err) = to(pad) else { return Some(Ok(false)) };
 +        warn!("DualSense {id} on USB lost ({err:?}); uhid instead");
 +        let caps = self.usb.remove(&id).and_then(|(_, caps)| caps);
 +        self.usb_failed = Some(std::time::Instant::now());
 +        if !self.plug_dualsense(id) {
 +            return Some(Err(err));
 +        }
-+        caps.map(|caps| self.handle_extra(&caps)).or(Some(Ok(())))
++        Some(caps.map_or(Ok(()), |caps| self.handle_extra(&caps)).map(|()| true))
 +    }
 +
 +    fn plug_usb(&mut self, id: u32) -> bool {
@@ -142,21 +142,25 @@ index d6b2564..da55921 100644
          if ret.is_none() {
              warn!("Tried to remove unknown gamepad {}", id);
          }
-@@ -537,6 +593,8 @@ impl Backend {
+@@ -537,6 +593,10 @@ impl Backend {
                      device.inject_button(type_, pressed)?;
                  } else if let Some(pad) = self.dualsenses.get_mut(id) {
                      pad.set_button(*type_, *pressed)?;
 +                } else if let Some(done) = self.on_usb(*id, |pad| pad.set_button(*type_, *pressed)) {
-+                    done?;
++                    if done? {
++                        return self.handle_data(event);
++                    }
                  } else {
                      warn!("Got Button for unknown gamepad {}", id);
                      return Err(Error::Rejected);
-@@ -547,6 +605,8 @@ impl Backend {
+@@ -547,6 +607,10 @@ impl Backend {
                      device.inject_axis(type_, value)?;
                  } else if let Some(pad) = self.dualsenses.get_mut(id) {
                      pad.set_axis(*type_, *value)?;
 +                } else if let Some(done) = self.on_usb(*id, |pad| pad.set_axis(*type_, *value)) {
-+                    done?;
++                    if done? {
++                        return self.handle_data(event);
++                    }
                  } else {
                      warn!("Got Axis for unknown gamepad {}", id);
                      return Err(Error::Rejected);
