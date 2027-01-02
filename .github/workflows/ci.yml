@@ -199,8 +199,8 @@ jobs:
       - name: Essai d'apps/macos/tests/clock
         run: apps/macos/tests/clock/run.sh
       # Un appareil comme écran de plus : Mac, iPhone et iPad.
-      - name: Essai d'apps/macos/tests/near
-        run: apps/macos/tests/near/run.sh
+      - name: Essai d'apps/macos/tests/near-regles
+        run: apps/macos/tests/near-regles/run.sh
       # Consoles PlayStation : reprendre la partie, dernière image, réveil abandonné.
       - name: Essai d'apps/macos/tests/consoles
         run: apps/macos/tests/consoles/run.sh

@@ -1,7 +1,7 @@
 // Les règles de l'écran en plus, sans interface (docs/ecran-en-plus.md) :
 // quelle fenêtre se montre, quand les commandes partent, et ce qui fait que plus
 // personne ne regarde l'écran. Mac, iPhone et iPad ; essayées par
-// apps/macos/tests/near, sans fenêtre ni Station.
+// apps/macos/tests/near-regles, sans fenêtre ni Station.
 
 import Combine
 import Foundation
