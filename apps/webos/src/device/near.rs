@@ -39,7 +39,7 @@ pub fn turn(app: &mut App, device: impl FnOnce(&App) -> DeviceInfo) -> Vec<Actio
             let (host, path) = (h.clone(), format!("{}:{}:{}:{:?}:{away}:{}", h.address, h.port, h.user, h.fingerprint, super::accounts::access(&h.id).is_some()));
             Followed { id: h.id.clone(), path, make: Box::new(move || if away { super::accounts::admin(&host, true) } else { super::accounts::console_of(&host) }) }
         }).collect();
-        desk.present(l, device(app), (app.tv.panel.0, app.tv.panel.1, app.tv.refresh.clamp(30, 120)), app.near_free() && app.tv.decoder);
+        desk.present(l, device(app), (app.tv.panel.0, app.tv.panel.1, app.tv.refresh.clamp(30, 120)), app.near_free() && app.tv.decoder, kybernow_core::profile::Capabilities { hdr: app.tv.hdr_decoder, ..super::session::guest_capabilities(app.tv.av1) });
     });
     acts
 }

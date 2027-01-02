@@ -160,7 +160,7 @@ pub enum Size {
 }
 
 /// Une fin ou un échec dits par l'app elle-même ([`View::E1`]).
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Told {
     pub title: String,
     pub lead: String,

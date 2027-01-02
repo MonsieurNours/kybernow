@@ -65,6 +65,8 @@ pub struct Shared {
     pub shown: AtomicBool,
     /// Le titre ouvert avec la session et l'ordinateur, pour dire où il en est.
     title: Option<(String, String)>,
+    /// La session d'un autre appareil est à celui-ci : su ici avant l'interface.
+    pub taken: AtomicBool,
 }
 
 /// Ce que l'image d'une partie sur une console dit à la partie (le fil de l'image de NDL est le même que pour un
@@ -175,6 +177,7 @@ impl Shared {
             local: Mutex::new(crate::journal::Local::default()),
             console: OnceLock::new(),
             shown: AtomicBool::new(false),
+            taken: AtomicBool::new(false),
             title: None,
         });
         let _ = s.console.set(hooks);
@@ -426,6 +429,17 @@ impl Platform for WebOsPlatform {
         self.0.send(Event::IdleEnd(crate::app::IdleEndUi { text: v["text"].as_str().unwrap_or_default().into(), come_back: v["come_back"].as_str().map(str::to_string) }));
     }
 
+    fn on_moved(&self, moved: &kybernow_core::near::Moved) {
+        self.0.send(Event::Moved(moved.to.label()));
+    }
+
+    fn on_passage(&self, step: &kybernow_core::passage::Step) {
+        use kybernow_core::passage::Step;
+        // La raison d'un passage manqué est celle de la fin, qui suit.
+        if *step == Step::Taken { self.0.taken.store(true, Ordering::Release) }
+        if *step != Step::Watching { self.0.send(Event::Passage { failed: matches!(step, Step::Failed(_)) }) }
+    }
+
     /// L'enregistrement de la session, hôte comme invité (`computer` : le nom de l'ordinateur, pour un invité), quand
     /// il change ; `notice` : l'avis bref de link-ui, montré tel quel.
     fn on_recording(&self, state: &kybernow_core::recording::RecordingState, notice: Option<&str>, computer: Option<&str>) {
@@ -672,7 +686,7 @@ pub fn settings(host: &Host, profile: Profile, codec: &str, mode: (u32, u32, u32
 /// téléviseur : l'écran et l'image sont ceux de l'hôte, jamais de réglage de l'ordinateur ; `host` n'est alors
 /// qu'une enveloppe (nom, adresse, réglages par défaut), absente du magasin.
 #[allow(clippy::too_many_arguments)]
-pub fn start(title: Option<kybernow_ui::titles::TitleRow>, host: &Host, profile: Profile, codec: &str, mode: (u32, u32, u32), refresh: u32, cap_mbps: u32, device: DeviceInfo, guest: Option<(&share::Found, Capabilities)>, loan: Option<&kybernow_core::lend::Loan>, display: Option<kybernow_core::near::Opened>, hdr: HdrAsk, tx: Sender<Event>) -> Handle {
+pub fn start(title: Option<kybernow_ui::titles::TitleRow>, host: &Host, profile: Profile, codec: &str, mode: (u32, u32, u32), refresh: u32, cap_mbps: u32, device: DeviceInfo, guest: Option<(&share::Found, Capabilities)>, loan: Option<&kybernow_core::lend::Loan>, display: Option<kybernow_core::near::Opened>, av1: bool, hdr: HdrAsk, tx: Sender<Event>) -> Handle {
     let (w, h, fps) = mode;
     let clock = Arc::new(MonotonicClock::new());
     let pointer = Arc::new(PointerLayer::new(clock.clone(), true));
@@ -682,7 +696,7 @@ pub fn start(title: Option<kybernow_ui::titles::TitleRow>, host: &Host, profile:
     let surround = (dolby || host.settings.audio == "surround") && ndl::available();
     let audio_channels = match host.settings.audio.as_str() {
         // Le son d'un écran en plus reste où il est.
-        _ if display.is_some() => 0,
+        _ if display.as_ref().is_some_and(|d| !d.moves()) => 0,
         "computer" => 0,
         _ if surround => 6,
         _ => 2,
@@ -694,14 +708,16 @@ pub fn start(title: Option<kybernow_ui::titles::TitleRow>, host: &Host, profile:
     // ne connaît pas le système de l'ordinateur : Ctrl reste Ctrl.
     let control_as_command = guest.is_none() && loan.is_none() && keymap::control_as_command(host.settings.ctrl_command, host.os.as_deref().unwrap_or(""));
     let stream = settings(host, profile, codec, mode, cap_mbps, hdr);
+    // Le décodeur s'ouvre à la taille de l'image qui arrive : celle de l'autre appareil, pour un passage.
+    let first = kybernow_ui::near_core::first_mode(display.as_ref(), mode);
     let shared = Arc::new(Shared {
         tx: Mutex::new(tx),
         session: OnceLock::new(),
         pointer: pointer.clone(),
         clock,
         input: Mutex::new(None),
-        display: Mutex::new((0, w, h)),
-        mode: Mutex::new(Mode { width: w, height: h, refresh: fps }),
+        display: Mutex::new((0, first.0, first.1)),
+        mode: Mutex::new(Mode { width: first.0, height: first.1, refresh: first.2 }),
         refresh: AtomicU32::new(refresh),
         has_audio: audio_channels > 0,
         surround,
@@ -716,6 +732,7 @@ pub fn start(title: Option<kybernow_ui::titles::TitleRow>, host: &Host, profile:
         local: Mutex::new(crate::journal::Local::default()),
         console: OnceLock::new(),
             shown: AtomicBool::new(false),
+            taken: AtomicBool::new(false),
         title: title.as_ref().map(|t| (t.name.clone(), host.name.clone())),
     });
     // Le pointeur de l'ordinateur, dessiné par l'app : position et forme.
@@ -796,8 +813,40 @@ pub fn start(title: Option<kybernow_ui::titles::TitleRow>, host: &Host, profile:
     };
     let params = SessionParams { title: title.map(|t| t.id), ..hdr_params(params, hdr) };
     // Ce téléviseur devient un écran de l'ordinateur : le même chemin vers sa Station, et l'écran qu'elle vient de faire.
-    let params = match display { Some(o) => SessionParams::near(params, o), None => params };
+    // La session d'un autre appareil : une session d'hôte ordinaire, qui commence par son image. Tout ce qu'il lit compte.
+    let params = match display {
+        Some(o) if o.moves() => SessionParams { capabilities: Some(hdr_capabilities(guest_capabilities(av1), hdr)), ..SessionParams::passage(params, o) },
+        Some(o) => SessionParams::near(params, o),
+        None => params,
+    };
     let session = Session::start(params, Arc::new(WebOsPlatform(shared.clone())));
     let _ = shared.session.set(Arc::downgrade(&session));
     Handle { shared, session }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Un passage ouvre le décodeur à la taille de l'image de l'autre appareil, pas à celle du téléviseur ; puis il suit.
+    #[test]
+    fn le_decodeur_prend_la_taille_de_l_image_qui_arrive() {
+        struct Nothing;
+        impl ConsoleHooks for Nothing {
+            fn keyframe(&self, _: bool) {}
+            fn frame_shown(&self) {}
+        }
+        let s = Shared::for_console(std::sync::mpsc::channel().0, 120, false, Arc::new(Nothing));
+        let o = kybernow_ui::near_core::opened(&serde_json::json!({
+            "near": "q", "secret": "s", "what": "session", "display": { "id": 101, "width": 2752, "height": 2064, "refresh": 60, "hdr": false },
+            "kyber": { "port": 8080, "fingerprint": "f", "token": "t", "expires": 120 }
+        })).unwrap();
+        for (opened, size) in [(Some(&o), (2752, 2064)), (None, (3840, 2160))] {
+            let (width, height, refresh) = kybernow_ui::near_core::first_mode(opened, (3840, 2160, 120));
+            *s.mode.lock().unwrap() = Mode { width, height, refresh };
+            assert_eq!(s.video_size(), size);
+        }
+        WebOsPlatform(s.clone()).on_mode(Mode { width: 1920, height: 1080, refresh: 60 }, true);
+        assert_eq!(s.video_size(), (1920, 1080));
+    }
 }

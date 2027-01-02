@@ -202,7 +202,7 @@ fn host(app: &App, h: &Host) -> Machine {
     let error = live.and_then(|l| l.problem);
     let lent = live.and_then(|l| l.lend_view.as_ref()).filter(|v| v.lent());
     let updating = app.home_banner(&h.id) == Some(HomeBanner::Busy);
-    let state = match (lent, online) {
+    let mut state = match (lent, online) {
         (Some(v), _) => {
             let line = v.lent_line().unwrap_or_default();
             State::Lent(v.taking_back(crate::model::now_secs()).map_or(line.clone(), |t| format!("{line} · {t}")))
@@ -233,15 +233,30 @@ fn host(app: &App, h: &Host) -> Machine {
         if commands.is_empty() { commands = vec![command("connecter", tx("link.home.connect"), true), computer()] }
         commands.insert(1, c);
     }
+    // Un autre appareil est en session : la reprendre ici sans rien fermer, ou prendre la main.
+    let mut display = app.screen_line(h);
+    let there = app.near.there(&h.id).filter(|_| lent.is_none() && matches!(online, Online::Online | Online::Away) && !app.host_watch_only(&h.id));
+    // À bout de bras aussi, la ligne sous le nom le dit.
+    if (there.is_some() || app.near.bringing(&h.id)) && matches!(state, State::Online | State::Away) { state = State::Known(state.text()) }
+    if app.near.bringing(&h.id) {
+        display = there.and_then(|t| t.name.as_deref()).map_or_else(|| kybernow_ui::near::word("bring_sent", &[]), |n| txv("session.addDisplay.requestSentTo", &[("n", n)]));
+        commands = vec![command("stopreprend", tx("session.addDisplay.cancel"), true), computer()];
+    } else if let Some(t) = there {
+        if let Some(n) = &t.name { display = kybernow_ui::near::word("on", &[("device", n)]) }
+        commands.retain(|c| !matches!(c.act, "connecter" | "reglages"));
+        commands.insert(0, command("connecter", tx("session.openElsewhere.takeBackControl"), false));
+        commands.insert(0, command("reprendreici", kybernow_ui::near::word("bring", &[]), true));
+        commands.push(computer());
+    }
     let keeps_profiles = commands.iter().any(|c| c.act == "connecter" || c.act == "afficher");
     let picture = app.images.contains_key(&h.id).then(|| picture_name(&h.id));
     let os = [h.os.as_deref(), app.origin(&h.id)].into_iter().flatten().collect::<Vec<_>>().join(" · ");
     Machine {
-        takes_display: app.near_free() && lent.is_none() && app.near.follows(&h.id),
+        takes_display: app.near_free() && lent.is_none() && app.near.follows(&h.id) && live.is_some_and(|l| l.near.screen),
         id: h.id.clone(),
         name: h.name.clone(),
         os,
-        display: app.screen_line(h),
+        display,
         state,
         profile: (!h.settings.is_custom()).then(|| profile_index(h.settings.profile)).flatten(),
         thumb: picture.clone(),
@@ -471,6 +486,14 @@ impl Crystal {
             if std::mem::take(&mut self.session) { self.leave() }
             return;
         }
+        // La session est passée ailleurs, ou n'est pas venue. La page se refait une fois ; ses mots changent sur place.
+        if s.passed() && let Phase::Ended { error: Some(e) } = &s.phase {
+            let (v, f) = failure(app, s, e);
+            let here = self.told.is_some() && self.session && self.ui.step() == Some(v);
+            (self.told, self.session) = (Some(e.clone()), true);
+            if !here { self.ui.failed(v, f, false) } else { self.ui.reword_step(f.told) }
+            return;
+        }
         if let Phase::Ended { error: Some(e) } = &s.phase {
             if self.told.as_ref() != Some(e) {
                 self.told = Some(e.clone());
@@ -674,6 +697,17 @@ fn failure(app: &App, s: &SessionUi, error: &str) -> (View, Form) {
         let close = if back.is_some() { home() } else { Command { main: true, ..home() } };
         return tell(f, e.text.clone(), String::new(), back.into_iter().chain([close]).collect(), false);
     }
+    // Partie ailleurs : elle se reprend d'un geste ; l'autre ne répond plus, il n'y a personne à qui demander.
+    if let Some(to) = &s.gone_to {
+        // Elle a pu passer depuis chez un troisième appareil.
+        let there = app.near.there(&s.host);
+        let to = there.and_then(|t| t.name.as_ref()).unwrap_or(to);
+        let back = if there.is_some() { kybernow_ui::near::word("bring", &[]) } else { tx("session.openElsewhere.takeBackControl").into() };
+        return tell(f, txv("session.continueOn.theSessionContinuesOn", &[("n", to)]), said, vec![command("reprendreici", back, true), home()], false);
+    }
+    if s.not_passed {
+        return tell(f, kybernow_ui::near::word("on_hold", &[]), said, vec![command("relier", tx("session.openElsewhere.takeBackControl"), true), home()], false);
+    }
     if s.elsewhere.is_some() {
         return tell(f, txv("session.openElsewhere.theSessionOnHasEnded", &[("n", &s.name)]), said, vec![command("relier", tx("session.openElsewhere.takeBackControl"), true), home()], false);
     }
@@ -771,6 +805,8 @@ fn ask(app: &mut App, machine: &str, act: &str) -> Vec<Action> {
     match act {
         "sonder" => app.activate(Target::Connect),
         "regarder" => app.activate(Target::Watch),
+        "reprendreici" => app.near_bring(machine),
+        "stopreprend" => app.near_stop_bring(machine),
         "majstation" => app.activate(Target::OfferUpdate),
         "plustard" => app.activate(Target::OfferLater),
         "comptebandeau" => app.activate(Target::WelcomePairedConnect),
@@ -849,6 +885,16 @@ fn step(app: &mut App, act: &str) -> Vec<Action> {
         // L'accueil sans ordinateur est une page du parcours : Retour n'a rien à y remonter.
         "retour" if app.session.is_none() && app.screen == Screen::Home => obey(app, Order::Leave),
         "accueil" => close(app),
+        // La réponse vient de l'autre appareil : l'accueil la montre. Plus personne : reprendre la main.
+        "reprendreici" => match host.filter(|h| app.near.there(h).is_some()) {
+            Some(h) => {
+                let mut acts = close(app);
+                select(app, &h);
+                acts.extend(app.near_bring(&h));
+                acts
+            }
+            None => step(app, "relier"),
+        },
         "relier" => {
             let mut acts = close(app);
             if let Some(h) = host.and_then(|id| app.store.host(&id)) {

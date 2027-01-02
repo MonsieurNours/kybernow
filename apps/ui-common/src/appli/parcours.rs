@@ -62,6 +62,18 @@ impl Ui {
     pub fn step(&self) -> Option<View> {
         self.journey.as_ref().filter(|_| self.mode == Mode::Journey).map(|j| j.view)
     }
+    /// Depuis quand cette page est à l'écran : refaite, elle repart de zéro.
+    pub fn step_since(&self) -> Option<f64> {
+        self.journey.as_ref().map(|j| j.since)
+    }
+    /// La même page dit autre chose, sur place. Son geste change de sens : ce qui était parti pour l'ancien attend.
+    pub fn reword_step(&mut self, told: Option<crate::vues::parcours::Told>) {
+        let now = self.now;
+        let Some(j) = self.journey.as_mut().filter(|j| j.form.told != told) else { return };
+        let acts = |t: &Option<crate::vues::parcours::Told>| t.iter().flat_map(|t| &t.acts).map(|a| (a.act, a.label.clone())).collect::<Vec<_>>();
+        if acts(&j.form.told) != acts(&told) { j.since = now }
+        j.form.told = told;
+    }
     /// Ce qui a été tapé ne convient pas : l'erreur se lit, et le champ reprend la main.
     pub fn step_failed(&mut self, error: String) {
         let Some(j) = &mut self.journey else { return };
@@ -98,7 +110,7 @@ impl Ui {
                 View::A6 => (name, value) == ("va", "a8"),
                 // Une session finie ou ratée : reprendre la main, ou recommencer, se choisit après l'avoir lu.
                 // Refusé ou expiré : un nouveau code se demande de même.
-                _ => matches!(name, "relier" | "revenir" | "redemande" | "joindre" | "nouveaucode") || (name, value) == ("va", "a2"),
+                _ => matches!(name, "relier" | "reprendreici" | "revenir" | "redemande" | "joindre" | "nouveaucode") || (name, value) == ("va", "a2"),
             };
             picks && self.now - j.since < GUARD
         })

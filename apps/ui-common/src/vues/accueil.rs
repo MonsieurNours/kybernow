@@ -729,6 +729,7 @@ pub struct Request<'a> {
     pub seconds: u32,
     /// Une vraie demande : la place qu'elle donne, et qui la fait, en toutes lettres.
     pub told: Option<(bool, &'a [String; 3])>,
+    pub stops: &'a [String],
 }
 
 /// Les écrans de l'ordinateur, et celui-ci à côté.
@@ -763,10 +764,11 @@ pub fn request(r: &Request, place: Place, focus: &str) -> Layer {
         class: "dia dem".into(),
         veil: true,
         body: html!(
-            "<div class=\"sf-t\">{}<h2>{}</h2><p>{}</p><p class=\"d2\">{}</p></div><div class=\"sf-bts trois\">{}</div>{}<p class=\"sf-pied\">{}{}<br><span class=\"sf-delai\">{}</span></p>",
+            "<div class=\"sf-t\">{}<h2>{}</h2><p>{}</p>{}<p class=\"d2\">{}</p></div><div class=\"sf-bts trois\">{}</div>{}<p class=\"sf-pied\">{}{}<br><span class=\"sf-delai\">{}</span></p>",
             art,
             r.told.map_or_else(|| txv(&q(k), &v), |t| t.1[0].clone()),
             r.told.map_or_else(|| txv(&q(&format!("{k}T")), &v), |t| t.1[1].clone()),
+            r.stops.iter().map(|s| html!("<p class=\"cesse\">{}</p>", s)).collect::<Vec<_>>(),
             r.told.map_or_else(|| txv(&q("par"), &v), |t| t.1[2].clone()),
             b,
             row,

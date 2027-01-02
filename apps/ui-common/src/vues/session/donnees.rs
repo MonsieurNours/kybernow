@@ -340,6 +340,9 @@ pub struct Computer {
     /// L'appareil devenu un écran ; vrai : sa réponse est attendue. À droite, ou à gauche.
     pub added: Option<(Apparatus, bool)>,
     pub added_left: bool,
+    /// Sa Station sait passer cette session à un autre appareil, et à ceux-ci.
+    pub passes: bool,
+    pub takers: Vec<Apparatus>,
     /// La session part vers cet appareil : sa réponse est attendue.
     pub going: Option<Apparatus>,
     /// Une fenêtre continue ailleurs : laquelle, où.

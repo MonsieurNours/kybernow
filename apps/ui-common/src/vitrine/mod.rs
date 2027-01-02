@@ -370,7 +370,7 @@ impl Show<'_> {
                 // Les phrases des maquettes nomment ces deux appareils dans le texte ; une app écrit le nom que l'appareil se donne.
                 let from = match (self.place == Place::Desk, crate::i18n::english()) { (true, false) => "l’iPhone de Camille", (true, true) => "Camille’s iPhone", (false, false) => "le portable de Camille", (false, true) => "Camille’s laptop" }.to_string();
                 let computer = self.ui.world.machines[0].name.clone();
-                self.ui.asked(Ask { id: String::new(), display, computer, from, told: None });
+                self.ui.asked(Ask { id: String::new(), display, computer, from, stops: Vec::new(), told: None });
             }
         }
     }

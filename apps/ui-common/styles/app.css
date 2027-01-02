@@ -117,3 +117,11 @@ input[type=checkbox]{margin:3px 3px 3px 4px}
 .t-it.eteint.vu,.t-it.vu[disabled]{color:var(--fa);background:none;box-shadow:inset 0 0 0 4px var(--g);border-radius:12px;transform:none}
 /* Repris à un ami : le message à la place du nom, sur une ligne, les titres dessous. */
 .l-ui.dit h1{font-size:48px}.t-ui.dit h1{font-size:72px}.dk-w .t-ui.dit h1{font-size:58px}
+
+/* Un avis à trois réponses : le texte a toute la largeur, les réponses se suivent dessous. */
+.ks-avis.trois{flex-wrap:wrap;width:min(34em,calc(100% - 28px))}
+.ks-avis.trois>div{flex:1 1 calc(100% - 3em);margin-right:0}
+/* Ce qui s'arrêtera si la session passe. */
+.dem .cesse{color:var(--av)}
+/* Un appareil déjà pris se voit, sans se choisir. */
+.ks-apps button[disabled]{opacity:.5}

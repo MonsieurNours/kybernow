@@ -504,7 +504,7 @@ fn told(ui: &mut Ui, app: &App, s: &SessionUi, flow: &mut Flow) {
         b.toast(toast("auto", crate::autotest::other_network(), crate::autotest::other_network_text(), Tone::Plain, vec![reply(crate::autotest::again(), "test")]), BANNER);
     }
     (flow.pyrowave, flow.network) = (s.pw_banner, s.auto_banner);
-    b.display_ask(app.near_adds(&s.host).filter(|_| !s.visitor()), &mut flow.near);
+    b.near_notice(kybernow_ui::near::notice(&app.near, &s.host).filter(|_| !s.visitor()), &mut flow.near);
     fit(b, s, flow);
     let Some(c) = &s.console else { return };
     // Le clavier de la console est ouvert : ce que l'on tape se lit en bas, jusqu'à ce qu'il se ferme.
@@ -612,7 +612,7 @@ pub fn put(ui: &mut Ui, app: &mut App, session: Option<SessionId>, flow: &mut Fl
         }
     }
     let here = ui.in_session() && ui.board.is_some() && live(s);
-    let looks = here && ui.board.as_ref().is_some_and(|b| b.view.open && b.view.sub == Some(kybernow_ui::vues::session::Sub::Display));
+    let looks = here && ui.board.as_ref().is_some_and(|b| b.view.open && b.view.sub.is_some());
     let held = here && ui.holds_input();
     let mut acts = Vec::new();
     if std::mem::replace(&mut flow.looks, looks) != looks { acts.push(Action::NearLook(looks)) }
@@ -943,8 +943,8 @@ fn command(ui: &mut Ui, app: &mut App, id: SessionId, c: Command, flow: &mut Flo
         C::FullScreen => vec![Action::ToggleFullscreen(Some(id))],
         C::Answer(a) if a == "hevc" => app.pyrowave_to_hevc(),
         C::Answer(a) if a.starts_with("ecran") => {
-            let (yes, id) = a.split_once(':').unwrap_or_default();
-            app.near_answer(id, if yes == "ecranoui" { kybernow_ui::near::Reply::Once } else { kybernow_ui::near::Reply::No })
+            let l = app.near.answer_notice(&host, &a);
+            app.near_do(l)
         }
         C::Answer(_) => app.activate(Target::AutoBannerRetest),
 
@@ -952,6 +952,15 @@ fn command(ui: &mut Ui, app: &mut App, id: SessionId, c: Command, flow: &mut Flo
         C::AddDisplay(d) if !visitor => {
             let left = app.near.left;
             let l = app.near.ask(&host, &d, !left);
+            app.near_do(l)
+        }
+        // La session continue sur un autre appareil
+        C::Continue { device, .. } if !visitor => {
+            let l = app.near.send(&host, &device);
+            app.near_do(l)
+        }
+        C::CancelContinue => {
+            let l = app.near.stop_going(&host);
             app.near_do(l)
         }
         C::CancelDisplay | C::RemoveDisplay => {
@@ -988,7 +997,7 @@ fn command(ui: &mut Ui, app: &mut App, id: SessionId, c: Command, flow: &mut Flo
             vec![Action::Save, Action::Ps(crate::ps::PsAction::Changed { host_id })]
         }
         // Leur moteur n'est pas encore là : rien ne les propose (`vues::dispo`).
-        C::RemoteMouse(_) | C::AddDisplay(_) | C::Continue { .. } | C::CancelContinue | C::BringBack => Vec::new(),
+        C::RemoteMouse(_) | C::AddDisplay(_) | C::Continue { .. } | C::BringBack => Vec::new(),
     }
 }
 

@@ -51,9 +51,10 @@ pub(super) fn toast(s: &Session, v: &View, t: &Toast) -> Html {
     let m = t.motion;
     let motion = if t.swap.is_some() && !m.closing { passing(&t.swap, ".ks-avis>*").unwrap() } else { html!(" data-mouv=\"{}\" data-t=\"{}\" data-co=\"12\"", if m.closing { "ferme" } else { "ouvre" }, m.since) };
     html!(
-        "<div class=\"ks-avis la {} {}\" role=\"status\"{}>{}{}{}</div>",
+        "<div class=\"ks-avis la {} {} {}\" role=\"status\"{}>{}{}{}</div>",
         match t.tone { Tone::Plain => "", Tone::Warning => "averti", Tone::Recording => "rouge" },
         t.place,
+        if t.replies.len() > 2 { "trois" } else { "" },
         motion,
         toast_body(s, v, t),
         ghost(&t.swap),

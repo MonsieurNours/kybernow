@@ -1641,6 +1641,11 @@ pub struct SessionUi {
     pub follows: bool,
     pub follow: Option<crate::window_follow::Shown>,
     pub idle_end: Option<IdleEndUi>,
+    /// La session d'un autre appareil vient ici (docs/envoyer.md) : elle est encore à lui, puis n'est pas venue.
+    pub passing: bool,
+    pub not_passed: bool,
+    /// Elle est partie chez cet appareil.
+    pub gone_to: Option<String>,
     /// On l'a quittée ici : sa fin est voulue.
     pub quit: bool,
     /// Un autre appareil a pris la main, ou Admin y a mis fin.
@@ -1856,6 +1861,9 @@ impl SessionUi {
             idle_end: None,
             quit: false,
             elsewhere: false,
+            passing: false,
+            not_passed: false,
+            gone_to: None,
             lend_wait: None,
             own: Own::default(),
             no_rumble: false,
@@ -1870,6 +1878,11 @@ impl SessionUi {
         let mut s = Self::new(id, key, &crate::model::borrowed_title(&b.host), Profile::Jeu, false, false, 1);
         s.borrow = Some(b);
         s
+    }
+
+    /// Il n'en reste qu'une page : partie ailleurs, ou jamais venue. L'appareil peut de nouveau recevoir.
+    pub fn passed(&self) -> bool {
+        (self.not_passed || self.gone_to.is_some()) && matches!(self.phase, Phase::Ended { .. })
     }
 
     /// Un état reçu ne change rien à l'écran. Après « Annuler » ou « Se déconnecter », seule la fin compte : des premières images
@@ -2826,10 +2839,14 @@ pub enum Action {
     Near(kybernow_ui::near::Ask),
     /// Cet appareil devient un écran de cet ordinateur : ce que le cœur a rendu, pour ouvrir sa session.
     OpenDisplay { computer: String, right: bool, opened: serde_json::Value },
+    /// La session d'un autre appareil vient ici.
+    OpenPassage { computer: String, opened: serde_json::Value },
     /// La liste des appareils prêts se regarde, ou non.
     NearLook(bool),
     /// L'écran en plus se retire : ce qui est appuyé se relâche.
     NearRelease,
+    /// L'app part pendant qu'une session vient ici : elle reste à l'autre appareil. Déjà prise, elle continue comme une autre.
+    NearGiveUp(SessionId),
     /// Invitations : le mot de passe pour le code d'invitation gardé par le pilote (`invite::redeem`), suivi sous ce
     /// numéro d'essai.
     RedeemInvite { attempt: u32, compared: String, password: String },

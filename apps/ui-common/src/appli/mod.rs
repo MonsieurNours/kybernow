@@ -385,6 +385,8 @@ pub struct Ask {
     pub from: String,
     /// Une vraie demande : sa place, ses mots, et ce qu'il lui reste ; `None` dans la vitrine.
     pub told: Option<(bool, [String; 3], u32)>,
+    /// Ce qui s'arrêtera si elle est acceptée.
+    pub stops: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1350,7 +1352,7 @@ impl Ui {
         if always && a.told.is_none() {
             self.later(1500.0, Later::Say("ok", txv("link.titles.request.acquis", &[("n", &self.machine().name.clone())])));
         }
-        if a.display { self.start_display(self.machine().id.clone(), a.told.as_ref().is_none_or(|t| t.0)) } else { self.connect(None) }
+        if a.display { self.start_display(self.machine().id.clone(), a.told.as_ref().is_none_or(|t| t.0)) } else if a.told.is_none() { self.connect(None) }
     }
 
     /// Les titres de « Tout voir » : l'origine choisie, puis ce qui est cherché.
@@ -2288,10 +2290,10 @@ impl Ui {
             }
             Kind::Keys => self.keys_layer(),
             Kind::Request => {
-                let a = self.ask.clone().or_else(|| self.last_ask.clone()).unwrap_or(Ask { id: String::new(), display: false, computer: String::new(), from: String::new(), told: None });
+                let a = self.ask.clone().or_else(|| self.last_ask.clone()).unwrap_or(Ask { id: String::new(), display: false, computer: String::new(), from: String::new(), stops: Vec::new(), told: None });
                 // La demande connaît l'ordinateur par son identifiant ; la personne, par son nom.
                 let n = self.world.machines.iter().find(|m| m.id == a.computer).map_or(a.computer.as_str(), |m| &m.name);
-                vue::request(&vue::Request { display: a.display, computer: n, from: &a.from, seconds: self.ask_left, told: a.told.as_ref().map(|t| (t.0, &t.1)) }, p, f)
+                vue::request(&vue::Request { display: a.display, computer: n, from: &a.from, seconds: self.ask_left, told: a.told.as_ref().map(|t| (t.0, &t.1)), stops: &a.stops }, p, f)
             }
         }
     }
@@ -2302,7 +2304,7 @@ impl Ui {
         let body = match self.mode {
             Mode::Home => {
                 let h = self.home();
-                if self.desk() { vue::desk(&h) } else { let hint = self.focus.starts_with("ti-") && h.role == Role::Host && h.looks.is_none(); vue::tv(&h, self.pad.map_or_else(|| vue::tv_hints(hint), |p| manette::home(p, self.off() && self.wake != Wake::Asked, hint, self.os))) }
+                if self.desk() { vue::desk(&h) } else { let hint = self.focus.starts_with("ti-") && h.role == Role::Host && h.looks.is_none(); vue::tv(&h, self.pad.map_or_else(|| vue::tv_hints(hint), |p| manette::home(p, if self.off() && self.wake != Wake::Asked { "wake" } else if self.machine().commands.iter().any(|c| c.main && c.act == "reprendreici" || c.act == "stopreprend") { "select" } else { "connect" }, hint, self.os))) }
             }
             Mode::Console => self.console_body(),
             Mode::Lend => self.loan_body(),
