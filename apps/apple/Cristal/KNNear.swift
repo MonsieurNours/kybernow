@@ -179,8 +179,6 @@ struct KNNearPages: View {
     let memory: NearMemory<NearRequest>
     var chosen: String?
     var stacked = false
-    /// Le nom d'un ordinateur.
-    let name: (String) -> String
 
     var body: some View {
         switch memory.page {
@@ -193,7 +191,7 @@ struct KNNearPages: View {
         case .asked?:
             // La réponse porte le numéro de ce qu'on lit : elle ne vaut pas pour la demande qui l'aurait remplacée.
             if let r = memory.request { KNNearRequest(request: r, stacked: stacked) { near.answer($0, for: r.id) }.id(r.id) }
-        case let .waits(id)?: KNNearWaiting(name: name(id), stacked: stacked) { near.close(page, memory.gate) }
+        case .waits?: KNNearWaiting(name: near.center.openingName, stacked: stacked) { near.close(page, memory.gate) }
         case nil: EmptyView()
         }
     }

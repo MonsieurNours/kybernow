@@ -394,7 +394,7 @@ struct TouchPages: View {
             HomeMenus(app: app, layout: layout).knTheme(board.tint)
             if !app.inSession { HomeDialogs(app: app, found: found).environment(\.touchLayout, layout).knTheme(board.tint) }
             PanelLayer(app: app, layout: layout).knTheme(board.tint)
-            NearSheets(near: app.near, app: app, layout: layout).knTheme(board.tint)
+            NearSheets(near: app.near, app: app, auto: app.autoTest, layout: layout).knTheme(board.tint)
             NoticeLayer(app: app, layout: layout).knTheme(board.tint)
             // Le départ : un appui le passe, sans rien choisir dessous.
             if stage.launching { Color.clear.contentShape(Rectangle()).onTapGesture { stage.skip() }.accessibilityHidden(true) }

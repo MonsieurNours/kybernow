@@ -43,14 +43,15 @@ extension NearDesk {
 struct NearSheets: View {
     @ObservedObject var near: NearDesk
     @ObservedObject var app: AppModel
+    @ObservedObject var auto: AutoTestModel
     let layout: TouchLayout
     @State private var memory = NearMemory<NearRequest>()
 
     var body: some View {
-        let page = NearPage.now(session: app.inSession, opening: near.center.opening, offering: near.offering, request: near.center.request?.id)
+        let page = NearPage.now(session: app.inSession, busy: app.asks || auto.panel != nil, opening: near.center.opening, offering: near.offering, request: near.center.request?.id)
         let _ = memory.sees(page, near.center.request)
         Sheet(shown: page != nil, layout: layout, gap: 0, card: true, close: { near.close(page, memory.gate) }) {
-            KNNearPages(near: near, page: page, memory: memory, chosen: app.selected?.uuidString, stacked: layout.isPhone) { UUID(uuidString: $0).flatMap(app.store.host)?.name ?? "" }
+            KNNearPages(near: near, page: page, memory: memory, chosen: app.selected?.uuidString, stacked: layout.isPhone)
         }
         .allowsHitTesting(page != nil)
     }

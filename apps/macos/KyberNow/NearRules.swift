@@ -14,11 +14,12 @@ enum NearPage: Equatable {
     /// L'ordinateur qui prépare l'écran.
     case waits(String)
 
-    static func now(session: Bool, opening: String?, offering: Bool, request: String?) -> NearPage? {
+    /// `busy` : on tape, une question est posée, le test Auto tourne ; une demande attend, elle seule.
+    static func now(session: Bool, busy: Bool = false, opening: String?, offering: Bool, request: String?) -> NearPage? {
         // Pendant une session, la demande s'y montre en avis (SessionNear.swift).
         guard !session else { return nil }
         if let opening { return .waits(opening) }
-        return offering ? .offer : request.map { .asked($0) }
+        return offering ? .offer : busy ? nil : request.map { .asked($0) }
     }
 }
 

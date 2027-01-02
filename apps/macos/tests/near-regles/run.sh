@@ -10,6 +10,7 @@ MAC=macos/KyberNow; IOS=ios/KyberNowIOS; VUES=apple/Cristal/KNNear.swift
 for f in $MAC/Near.swift $IOS/Cristal/NearTouch.swift; do
     tient $f "opening: near.center.opening" "$f : la préparation de l'écran ne se voit plus"
     tient $f "near.close(page, memory.gate)" "$f : l'attente ne s'annule plus, ou un double appui l'annule"
+    tient $f "auto.panel != nil, opening" "$f : une demande coupe le test Auto"
     tient $f "memory.sees(page, near.center.request)" "$f : la fenêtre se vide pendant qu'elle se referme"
     tient $f "center.onKept = " "$f : « Toujours accepter » n'est plus confirmé"
     tient $f "self?.leave(\$0)" "$f : l'appareil que personne ne regarde se propose encore"
@@ -21,6 +22,8 @@ tient $MAC/NearDesk.swift "{ gate.run { center.answer(a, for: id) } }" "une dema
 tient $IOS/Cristal/Panels.swift "alignment: low ? .bottom : .center)" "la feuille saute au milieu de l'écran en se fermant"
 tient $IOS/SessionController.swift "guard revealedAt == nil else { return .none }" "iPhone : plus moyen d'annuler entre l'attente et la première image"
 tient $MAC/SessionController.swift "if visible, near != nil { return stir() }" "Mac : un raccourci ouvre une barre invisible sur un écran de plus"
+tient $MAC/HomeView.swift "busy: asked || typing)" "Mac : une demande coupe ce que l'on tape"
+tient $IOS/Cristal/NearTouch.swift "busy: app.asks" "iPhone : une demande coupe ce que l'on tape"
 tient $VUES "{ gate.run(stop) }" "« Arrêter » répond à un appui parti avant lui"
 tient $VUES 'gate.show(on ? ["stop"] : [])' "« Arrêter » revenu répond tout de suite"
 for f in $MAC/SessionController.swift $IOS/SessionController.swift; do

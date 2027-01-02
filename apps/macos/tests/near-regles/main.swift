@@ -14,6 +14,8 @@ MainActor.assumeIsolated {
     check(NearPage.now(session: false, opening: "pc", offering: false, request: nil) == .waits("pc"), "l'écran se prépare : l'attente se voit")
     check(NearPage.now(session: false, opening: "pc", offering: true, request: "1") == .waits("pc"), "l'attente passe devant")
     check(NearPage.now(session: false, opening: nil, offering: true, request: "1") == .offer, "la demande attend que l'on ait fini de se proposer")
+    check(NearPage.now(session: false, busy: true, opening: nil, offering: false, request: "1") == nil, "la demande attend la fin d'une saisie, d'une question ou du test Auto")
+    check(NearPage.now(session: false, busy: true, opening: "pc", offering: false, request: nil) == .waits("pc"), "l'attente d'un écran, elle, se voit toujours")
     check(NearPage.now(session: false, opening: nil, offering: false, request: "1") != NearPage.now(session: false, opening: nil, offering: false, request: "2"), "une autre demande est une autre fenêtre")
     check(NearPage.now(session: true, opening: "pc", offering: true, request: "1") == nil, "en session, l'accueil ne montre rien")
 
@@ -33,6 +35,7 @@ MainActor.assumeIsolated {
     check(NearRules.holds(display: true, shown: false, leaving: false), "avant la première image : retenues")
     check(!NearRules.holds(display: true, shown: true, leaving: false), "l'image est là : elles partent")
     check(NearRules.holds(display: true, shown: true, leaving: true), "l'écran se retire : retenues")
+    check(NearRules.holds(display: true, shown: false, leaving: true), "l'image arrive pendant qu'il se retire : toujours retenues")
     check(!NearRules.holds(display: false, shown: false, leaving: false), "une session ordinaire n'est pas concernée")
 
     // « Toujours accepter » dit qui demandait.

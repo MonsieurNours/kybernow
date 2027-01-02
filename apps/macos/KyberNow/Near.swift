@@ -59,21 +59,28 @@ extension AppModel {
 struct NearDialogs: View {
     @ObservedObject var near: NearDesk
     @ObservedObject var app: AppModel
+    @ObservedObject var auto: AutoTestModel
+    /// On tape, ou une question est posée : la demande attend.
+    let busy: Bool
+    /// Elle est devant l'accueil, ou s'en va.
+    let front: (Bool) -> Void
     @State private var memory = NearMemory<NearRequest>()
 
     var body: some View {
-        let page = NearPage.now(session: !app.sessions.isEmpty, opening: near.center.opening, offering: near.offering, request: near.center.request?.id)
+        let page = NearPage.now(session: !app.sessions.isEmpty, busy: busy || auto.panel != nil, opening: near.center.opening, offering: near.offering, request: near.center.request?.id)
         let _ = memory.sees(page, near.center.request)
         KNDialog(shown: page != nil, cancel: { near.close(page, memory.gate) }) {
-            KNNearPages(near: near, page: page, memory: memory, chosen: app.selectedID?.uuidString) { UUID(uuidString: $0).flatMap(app.store.host)?.name ?? "" }
+            KNNearPages(near: near, page: page, memory: memory, chosen: app.selectedID?.uuidString)
         }
+        .onChange(of: page != nil) { _, on in front(on) }
     }
 }
 
 /// Une demande arrive alors que l'accueil est caché : il revient devant.
 extension NearDialogs {
     static func surface(_ app: AppModel) {
-        guard app.sessions.isEmpty, let home = app.homeWindow, !home.isKeyWindow else { return }
+        // Ce que l'on tapait reste à l'écran : la demande attend.
+        guard app.sessions.isEmpty, let home = app.homeWindow, !home.isKeyWindow, !(home.firstResponder is NSText) else { return }
         app.route = .home
         home.makeKeyAndOrderFront(nil)
         NSApp.requestUserAttention(.informationalRequest)
