@@ -94,6 +94,9 @@ struct State {
 #[derive(Default)]
 pub struct Gamepads {
     state: Mutex<State>,
+    /// La carte son d'une DualSense branchée en USB est ouverte
+    /// ([`Self::sound_output`]).
+    sound: AtomicBool,
     /// Menu ouvert par-dessus le jeu ([`Self::hold_extras`]).
     extras_held: AtomicBool,
     /// Sticks qui bougent tout seuls : la zone de chaque manette.
@@ -123,9 +126,40 @@ pub fn features_of(vendor: Option<u16>, product: Option<u16>, motion: bool, touc
     if f != 0 { f | feature::BATTERY } else { 0 }
 }
 
+impl State {
+    /// Ce que l'ordinateur apprend d'une manette : avec `sound`, la DualSense
+    /// joue aussi vibrations HD et haut-parleur. À deux DualSense, rien ne dit
+    /// laquelle est la carte son : aucune, plutôt que la mauvaise.
+    fn told(&self, sound: bool) -> Vec<(PadId, u32)> {
+        use crate::input::pad_extras::feature;
+        let dualsense = |p: &Pad| crate::input::pad_view::is_dualsense((p.info.vendor, p.info.product));
+        let alone = sound && self.pads.values().filter(|p| dualsense(p)).count() == 1;
+        let plays = |p: &Pad| if alone && dualsense(p) { feature::HD_HAPTICS | feature::SPEAKER } else { 0 };
+        self.pads.iter().map(|(&id, p)| (id, p.info.features | plays(p))).collect()
+    }
+}
+
 impl Gamepads {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// L'app a ouvert, ou fermé, la carte son de la DualSense branchée en USB
+    /// (`playstation::dualsense::HdHaptics`).
+    pub(crate) fn sound_output(&self, on: bool) {
+        self.sound.store(on, Ordering::SeqCst);
+        self.tell();
+    }
+
+    /// Dit à chaque session ce que les manettes ont : rien ne part si rien n'a
+    /// changé.
+    fn tell(&self) {
+        let told = self.state.lock().unwrap().told(self.sound.load(Ordering::SeqCst));
+        for t in self.targets() {
+            for &(id, features) in &told {
+                t.gamepad_features(id, features);
+            }
+        }
     }
 
     /// Les chaînes vivantes (pas arrêtées), hors du verrou pour les appels.
@@ -150,10 +184,14 @@ impl Gamepads {
     /// Une chaîne rejoint son ordinateur (début de l'image, reconnexion) :
     /// les manettes présentes y sont branchées.
     pub fn connected(&self, input: &InputPipeline) {
-        let pads: Vec<(PadInfo, Option<(u8, bool)>)> = self.state.lock().unwrap().pads.values().map(|p| (p.info.clone(), p.battery)).collect();
-        for (p, battery) in pads {
+        let (pads, told) = {
+            let state = self.state.lock().unwrap();
+            let pads: Vec<(PadInfo, Option<(u8, bool)>)> = state.pads.values().map(|p| (p.info.clone(), p.battery)).collect();
+            (pads, state.told(self.sound.load(Ordering::SeqCst)))
+        };
+        for ((p, battery), (_, features)) in pads.into_iter().zip(told) {
             input.gamepad_plug(p.id, p.vendor, p.product);
-            input.gamepad_features(p.id, p.features);
+            input.gamepad_features(p.id, features);
             if let Some((percent, charging)) = battery {
                 input.gamepad_battery(p.id, percent, charging);
             }
@@ -172,8 +210,8 @@ impl Gamepads {
         self.state.lock().unwrap().pads.insert(id, pad);
         for t in self.targets() {
             t.gamepad_plug(id, vendor, product);
-            t.gamepad_features(id, features);
         }
+        self.tell();
     }
 
     /// Une manette débranchée : de toutes les sessions.
@@ -184,6 +222,7 @@ impl Gamepads {
         for t in self.targets() {
             t.gamepad_unplug(id);
         }
+        self.tell();
     }
 
     /// Une touche : un appui à la session active, un relâchement à toutes
@@ -924,6 +963,39 @@ mod tests {
         pads.hold_extras(false);
         pads.touch_click(0, true);
         assert_eq!(host_a.received().len(), 1);
+    }
+
+    /// La carte son est à la seule DualSense ; à deux, à aucune.
+    #[test]
+    fn carte_son_d_une_seule_dualsense() {
+        use crate::input::pad_extras::feature;
+        use kynput_rs::{GamepadExtra, gamepad_extra::PadModel};
+        let clock = Arc::new(ManualClock::new());
+        let pads = Gamepads::new();
+        let (a, host) = chain(&clock);
+        pads.attach(&a);
+        a.extra_received(GamepadExtra::Host { model: PadModel::DualSense, features: u32::MAX });
+        a.poll();
+        let sony = (Some(0x054C), Some(0x0CE6));
+        let caps = || {
+            let got: Vec<String> = host.received().into_iter().filter(|p| p.starts_with("Caps")).collect();
+            host.clear();
+            got
+        };
+        let sound = feature::HD_HAPTICS | feature::SPEAKER;
+        pads.plug_with(0, sony.0, sony.1, String::new(), 0x7f);
+        pads.plug(1, Some(0x045E), Some(0x0B13));
+        assert_eq!(caps(), ["Caps { id: 0, features: 127 }"]);
+        pads.sound_output(true);
+        assert_eq!(caps(), [format!("Caps {{ id: 0, features: {} }}", 0x7f | sound)]);
+        pads.plug_with(2, sony.0, sony.1, String::new(), 0x7f);
+        let mut two = caps();
+        two.sort();
+        assert_eq!(two, ["Caps { id: 0, features: 127 }", "Caps { id: 2, features: 127 }"], "laquelle est la carte son ?");
+        pads.unplug(0);
+        assert_eq!(caps(), [format!("Caps {{ id: 2, features: {} }}", 0x7f | sound)]);
+        pads.sound_output(false);
+        assert_eq!(caps(), ["Caps { id: 2, features: 127 }"], "câble retiré");
     }
 
     #[test]

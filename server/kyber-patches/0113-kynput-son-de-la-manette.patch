@@ -1,0 +1,1080 @@
+diff --git a/kynput/src/dualsense_driver.rs b/kynput/src/dualsense_driver.rs
+index 065905c..521ce2a 100644
+--- a/kynput/src/dualsense_driver.rs
++++ b/kynput/src/dualsense_driver.rs
+@@ -31,20 +31,44 @@ use std::time::Instant;
+ 
+ use log::warn;
+ 
+-use crate::dualsense::{Effects, PadState, rumble_from_output};
++use crate::dualsense::{DUALSENSE_FEATURES, Effects, PadState, rumble_from_output};
++use crate::dualsense_sound::{Played, SOUND_FEATURES, Sound};
+ use crate::types::gamepad_extra::GamepadExtra;
+ use crate::{
+     GamepadAxis, GamepadButton, GamepadEvent, InputConsumer, InputPacket, InputTarget, Payload, Result,
+ };
+ 
+-/// An output report of a game: number first, as on USB.
+-pub(crate) type OnOutput = Box<dyn FnMut(&[u8]) + Send>;
++/// What a game gives the gamepad.
++pub(crate) enum FromGame<'a> {
++    /// An output report, number first, as on USB.
++    Output(&'a [u8]),
++    /// Sound for its card: 48 kHz, 16-bit little-endian, four channels.
++    #[cfg_attr(not(test), allow(dead_code))]
++    Sound(&'a [u8]),
++    /// The game closed its sound card.
++    #[cfg_attr(not(test), allow(dead_code))]
++    SoundClosed,
++}
++
++pub(crate) type OnGame = Box<dyn FnMut(FromGame<'_>) + Send>;
+ 
+ /// What a driver must do. It presents a DualSense on USB
+ /// (`crate::dualsense::DESCRIPTOR`), answers its feature reports
+ /// (`crate::dualsense::feature_report`), and unplugs it when dropped.
+ pub(crate) trait Driver: Sync {
+-    fn plug(&self, pad: u32, on_output: OnOutput) -> Result<Box<dyn Plugged>>;
++    fn plug(&self, pad: u32, on_game: OnGame) -> Result<Box<dyn Plugged>>;
++    /// It also presents the gamepad's sound card (HD haptics, speaker).
++    fn has_sound(&self) -> bool {
++        false
++    }
++}
++
++/// A whole one, sound card included.
++pub(crate) const DUALSENSE_WITH_SOUND: u32 = DUALSENSE_FEATURES | SOUND_FEATURES;
++
++/// What goes through this driver's DualSense.
++pub(crate) fn features(driver: &dyn Driver) -> u32 {
++    if driver.has_sound() { DUALSENSE_WITH_SOUND } else { DUALSENSE_FEATURES }
+ }
+ 
+ pub(crate) trait Plugged {
+@@ -52,17 +76,20 @@ pub(crate) trait Plugged {
+     fn send(&mut self, report: &[u8]) -> Result<()>;
+ }
+ 
+-/// The driver installed on this computer.
+-pub(crate) fn driver() -> Option<&'static dyn Driver> {
+-    None
++/// What presents a whole DualSense on this computer; looked for each time, it
++/// may come later.
++#[cfg(any(target_os = "windows", target_os = "linux", all(unix, test)))]
++pub(crate) fn driver() -> Option<crate::dualsense_usb::Helper> {
++    crate::dualsense_usb::Helper::here()
+ }
+ 
+ /// `None`: no driver, or it failed.
++#[cfg_attr(target_os = "linux", allow(dead_code))]
+ pub(crate) fn plug(id: u32, consumer: &Weak<dyn InputConsumer>) -> Option<Device> {
+-    match Device::plug(driver()?, id, consumer.clone()) {
++    match Device::plug(&driver()?, id, consumer.clone()) {
+         Ok(device) => Some(device),
+         Err(err) => {
+-            warn!("DualSense {id} not plugged ({err:?}); DualShock 4 instead");
++            warn!("DualSense {id} not plugged on USB ({err:?})");
+             None
+         }
+     }
+@@ -74,19 +101,29 @@ pub(crate) struct Device {
+     plugged: Option<Box<dyn Plugged>>,
+     state: PadState,
+     effects: Arc<Mutex<Effects>>,
++    sound: Arc<Mutex<Sound>>,
+     consumer: Weak<dyn InputConsumer>,
+     born: Instant,
+ }
+ 
+ impl Device {
+-    fn plug(driver: &dyn Driver, id: u32, consumer: Weak<dyn InputConsumer>) -> Result<Self> {
++    pub(crate) fn plug(driver: &dyn Driver, id: u32, consumer: Weak<dyn InputConsumer>) -> Result<Self> {
+         let effects = Arc::new(Mutex::new(Effects::default()));
+-        let (client, asked) = (consumer.clone(), effects.clone());
++        let sound = Arc::new(Mutex::new(Sound::new(id)));
++        let (client, asked, heard) = (consumer.clone(), effects.clone(), sound.clone());
+         let mut last_rumble = (0, 0);
+         let plugged = driver.plug(
+             id,
+-            Box::new(move |data| {
++            Box::new(move |from| {
++                let Ok(mut sound) = heard.lock() else { return };
++                let mut play = |played| send_played(&client, id, played);
++                let data = match from {
++                    FromGame::Output(data) => data,
++                    FromGame::Sound(pcm) => return sound.pcm(pcm, &mut play),
++                    FromGame::SoundClosed => return sound.closed(&mut play),
++                };
+                 let Some((0x02, report)) = data.split_first() else { return };
++                sound.output(report);
+                 if let Some(rumble) = rumble_from_output(report)
+                     && rumble != last_rumble
+                 {
+@@ -100,7 +137,7 @@ impl Device {
+             }),
+         )?;
+         let mut device =
+-            Self { id, plugged: Some(plugged), state: PadState::default(), effects, consumer, born: Instant::now() };
++            Self { id, plugged: Some(plugged), state: PadState::default(), effects, sound, consumer, born: Instant::now() };
+         device.send()?;
+         Ok(device)
+     }
+@@ -134,6 +171,13 @@ fn send_rumble(consumer: &Weak<dyn InputConsumer>, id: u32, (large_motor, small_
+     }
+ }
+ 
++fn send_played(consumer: &Weak<dyn InputConsumer>, id: u32, played: Played) {
++    match played {
++        Played::Extra(extra) => send_extra(consumer, extra),
++        Played::Rumble(large, small) => send_rumble(consumer, id, (large, small)),
++    }
++}
++
+ impl Device {
+     pub(crate) fn unplug(&mut self) {
+         self.plugged = None;
+@@ -150,7 +194,10 @@ impl Device {
+     }
+ 
+     pub(crate) fn extra(&mut self, extra: &GamepadExtra) -> Result<()> {
+-        if matches!(extra, GamepadExtra::Caps { .. }) {
++        if let GamepadExtra::Caps { features, .. } = extra {
++            if let Ok(mut sound) = self.sound.lock() {
++                sound.wanted(*features, &mut |played| send_played(&self.consumer, self.id, played));
++            }
+             // What games asked before the client could be told.
+             let effect = self.effects.lock().ok().and_then(|mut e| e.wanted());
+             if let Some(report) = effect {
+@@ -175,18 +222,22 @@ mod tests {
+     #[derive(Default)]
+     struct FakeDriver {
+         reports: Arc<Mutex<Vec<Vec<u8>>>>,
+-        game: Mutex<Option<OnOutput>>,
++        game: Mutex<Option<OnGame>>,
+         refuses: bool,
+     }
+ 
+     struct FakePad(Arc<Mutex<Vec<Vec<u8>>>>);
+ 
+     impl Driver for FakeDriver {
+-        fn plug(&self, _pad: u32, on_output: OnOutput) -> Result<Box<dyn Plugged>> {
++        fn has_sound(&self) -> bool {
++            true
++        }
++
++        fn plug(&self, _pad: u32, on_game: OnGame) -> Result<Box<dyn Plugged>> {
+             if self.refuses {
+                 return Err(crate::Error::Rejected);
+             }
+-            *self.game.lock().unwrap() = Some(on_output);
++            *self.game.lock().unwrap() = Some(on_game);
+             Ok(Box::new(FakePad(self.reports.clone())))
+         }
+     }
+@@ -235,7 +286,7 @@ mod tests {
+         early[0] = 0x02;
+         early[2] = 0x04;
+         early[47] = 64;
+-        fake.game.lock().unwrap().as_mut().unwrap()(&early);
++        fake.game.lock().unwrap().as_mut().unwrap()(FromGame::Output(&early));
+         assert!(client.0.lock().unwrap().is_empty(), "an older client would not know it");
+         pad.extra(&GamepadExtra::Caps { id: 3, features: 0 }).unwrap();
+         let told = std::mem::take(&mut *client.0.lock().unwrap());
+@@ -246,14 +297,32 @@ mod tests {
+         report[..5].copy_from_slice(&[0x02, 0x04 | 0x03, 0x04, 0x00, 0xff]);
+         report[11] = 0x21;
+         report[45] = 200;
+-        fake.game.lock().unwrap().as_mut().unwrap()(&report);
++        fake.game.lock().unwrap().as_mut().unwrap()(FromGame::Output(&report));
+         let got = std::mem::take(&mut *client.0.lock().unwrap());
+         assert_eq!(got.len(), 2);
+         assert!(matches!(got[0].payload, Payload::GamepadEvent(GamepadEvent::Rumble { id: 3, large_motor: 65535, .. })));
+         assert!(matches!(got[1].payload, Payload::GamepadExtra(GamepadExtra::Effect { id: 3, report }) if report[10] == 0x21 && report[44] == 200));
+         // The client comes back: told again.
+         pad.extra(&GamepadExtra::Caps { id: 3, features: 0 }).unwrap();
+-        assert_eq!(client.0.lock().unwrap().len(), 1);
++        assert_eq!(std::mem::take(&mut *client.0.lock().unwrap()).len(), 1);
++
++        // The game plays on the gamepad's sound card: a rumble for this
++        // client, then the haptics themselves once it can play them.
++        report[1] = 0;
++        fake.game.lock().unwrap().as_mut().unwrap()(FromGame::Output(&report));
++        client.0.lock().unwrap().clear();
++        let haptics = [0, 0, 0, 0, 0, 0x20, 0, 0].repeat(960);
++        fake.game.lock().unwrap().as_mut().unwrap()(FromGame::Sound(&haptics));
++        let got = std::mem::take(&mut *client.0.lock().unwrap());
++        assert!(matches!(got[..], [InputPacket { payload: Payload::GamepadEvent(GamepadEvent::Rumble { id: 3, large_motor: 16384, small_motor: 0, .. }), .. }]));
++        assert_eq!(features(&fake) & SOUND_FEATURES, SOUND_FEATURES);
++        pad.extra(&GamepadExtra::Caps { id: 3, features: features(&fake) }).unwrap();
++        client.0.lock().unwrap().clear();
++        fake.game.lock().unwrap().as_mut().unwrap()(FromGame::Sound(&haptics));
++        let got = std::mem::take(&mut *client.0.lock().unwrap());
++        assert_eq!(got.len(), 2);
++        assert!(got.iter().all(|p| matches!(&p.payload, Payload::GamepadExtra(GamepadExtra::Haptics { id: 3, .. }))));
++        fake.game.lock().unwrap().as_mut().unwrap()(FromGame::SoundClosed);
+ 
+         pad.unplug();
+         assert!(fake.reports.lock().unwrap().last().unwrap().is_empty(), "gone with its handle");
+diff --git a/kynput/src/dualsense_sound.rs b/kynput/src/dualsense_sound.rs
+new file mode 100644
+index 0000000..6a4a24d
+--- /dev/null
++++ b/kynput/src/dualsense_sound.rs
+@@ -0,0 +1,314 @@
++// Project Kyber: dualsense_sound.rs
++// Copyright © 2022-2026 Kyber SAS
++// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
++//
++// This file is both under dual license: AGPLv3 and a Commercial one.
++//
++// ----
++// This program is free software: you can redistribute it and/or modify
++// it under the terms of the GNU Affero General Public License as published by
++// the Free Software Foundation, either version 3 of the License, or
++// (at your option) any later version.
++//
++// This program is distributed in the hope that it will be useful,
++// but WITHOUT ANY WARRANTY; without even the implied warranty of
++// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++// GNU Affero General Public License for more details.
++//
++// You should have received a copy of the GNU Affero General Public License
++// along with this program.  If not, see <http://www.gnu.org/licenses/>.
++
++//! KyberNow (0113): what games play on the sound card of the virtual
++//! DualSense (48 kHz, 16 bits, four channels: headset left and right, the
++//! right one also being the speaker's; then the two voice coils), turned into
++//! what the client's gamepad plays (docs/dualsense.md in KyberNow).
++//!
++//! - HD haptics: 3 kHz stereo, 10 ms at a time (`Haptics`).
++//! - Speaker: 48 kHz mono, 4 bits per sample (`Speaker`).
++//! - A client whose gamepad has no voice coils to play (Bluetooth, another
++//!   brand, an older app) gets a plain rumble drawn from the haptics: a game
++//!   that only speaks to the sound card is felt all the same.
++//!
++//! Nothing leaves while the game is silent. Only `std` here.
++
++#![cfg_attr(not(any(target_os = "windows", target_os = "linux", test)), allow(dead_code))]
++
++use crate::types::gamepad_extra::{GamepadExtra, SpeakerCode, feature};
++
++/// Channels of the gamepad's sound card.
++pub(crate) const CHANNELS: usize = 4;
++/// Bytes of one sample of each channel.
++pub(crate) const FRAME: usize = CHANNELS * 2;
++/// 10 ms at 48 kHz.
++const CHUNK: usize = 480;
++/// 48 kHz to 3 kHz.
++const DOWN: usize = 16;
++/// Quieter than this (of 32768): silence.
++const SILENCE: u16 = 16;
++/// Chunks still sent once silent: the end of a sound, and time for the client
++/// to let it ring out.
++const HAPTICS_TAIL: u8 = 4;
++const SPEAKER_TAIL: u8 = 20;
++/// A rumble drawn from the haptics changes at most every other chunk.
++const RUMBLE_EVERY: u32 = 2;
++
++/// What goes through with a sound card.
++pub(crate) const SOUND_FEATURES: u32 = feature::HD_HAPTICS | feature::SPEAKER;
++
++#[derive(Debug, PartialEq)]
++pub(crate) enum Played {
++    Extra(GamepadExtra),
++    /// Large motor, small motor.
++    Rumble(u16, u16),
++}
++
++/// The sound of one gamepad.
++pub(crate) struct Sound {
++    id: u32,
++    /// What the client's gamepad plays ([`SOUND_FEATURES`]).
++    wanted: u32,
++    /// Bytes short of a chunk.
++    rest: Vec<u8>,
++    haptics_seq: u16,
++    speaker_seq: u16,
++    code: SpeakerCode,
++    /// Chunks left to send after the last one heard.
++    haptics_tail: u8,
++    speaker_tail: u8,
++    /// The game sends its sound to the speaker, not to a headset.
++    to_speaker: bool,
++    /// The game rumbles the plain way: the gamepad's motors are no longer the
++    /// sound's.
++    plain_rumble: bool,
++    rumble: (u16, u16),
++    chunks: u32,
++}
++
++impl Sound {
++    pub(crate) fn new(id: u32) -> Self {
++        Self {
++            id,
++            wanted: 0,
++            rest: Vec::with_capacity(CHUNK * FRAME),
++            haptics_seq: 0,
++            speaker_seq: 0,
++            code: SpeakerCode::default(),
++            haptics_tail: 0,
++            speaker_tail: 0,
++            to_speaker: false,
++            plain_rumble: false,
++            rumble: (0, 0),
++            chunks: 0,
++        }
++    }
++
++    /// The client said what its gamepad has (`Caps`), now or again: its cable
++    /// was plugged or removed.
++    pub(crate) fn wanted(&mut self, features: u32, play: &mut dyn FnMut(Played)) {
++        self.wanted = features & SOUND_FEATURES;
++        if self.wanted & feature::HD_HAPTICS != 0 {
++            self.set_rumble((0, 0), play);
++        }
++    }
++
++    /// An output report of the game (0x02, without its number): where its
++    /// sound goes, and who has the motors.
++    pub(crate) fn output(&mut self, report: &[u8]) {
++        if report.len() < 8 {
++            return;
++        }
++        if report[0] & 0x80 != 0 {
++            // 0 and 1: the headset only; 2 and 3: the speaker too.
++            self.to_speaker = report[7] & 0x20 != 0;
++        }
++        if report[0] & 0x20 != 0 && report[5] == 0 {
++            self.to_speaker = false;
++        }
++        if let Some(rumble) = crate::dualsense::rumble_from_output(report) {
++            self.plain_rumble = rumble != (0, 0);
++            if self.plain_rumble {
++                // The game's own rumble leaves apart and takes its place.
++                self.rumble = (0, 0);
++            }
++        }
++    }
++
++    /// What the game plays, as it comes: 16-bit little-endian, four channels.
++    pub(crate) fn pcm(&mut self, mut bytes: &[u8], play: &mut dyn FnMut(Played)) {
++        while !bytes.is_empty() {
++            let take = (CHUNK * FRAME - self.rest.len()).min(bytes.len());
++            self.rest.extend_from_slice(&bytes[..take]);
++            bytes = &bytes[take..];
++            if self.rest.len() == CHUNK * FRAME {
++                let chunk = std::mem::take(&mut self.rest);
++                self.chunk(&chunk, play);
++                self.rest = chunk;
++                self.rest.clear();
++            }
++        }
++    }
++
++    /// The game closed the sound card: no rumble stays on.
++    pub(crate) fn closed(&mut self, play: &mut dyn FnMut(Played)) {
++        self.rest.clear();
++        (self.haptics_tail, self.speaker_tail) = (0, 0);
++        self.set_rumble((0, 0), play);
++    }
++
++    fn chunk(&mut self, pcm: &[u8], play: &mut dyn FnMut(Played)) {
++        self.chunks = self.chunks.wrapping_add(1);
++        let sample = |frame: &[u8], channel: usize| i16::from_le_bytes([frame[2 * channel], frame[2 * channel + 1]]);
++        let (mut coils, mut voice) = (0u16, 0u16);
++        for frame in pcm.chunks_exact(FRAME) {
++            coils = coils.max(sample(frame, 2).unsigned_abs()).max(sample(frame, 3).unsigned_abs());
++            voice = voice.max(sample(frame, 1).unsigned_abs());
++        }
++
++        if coils > SILENCE {
++            self.haptics_tail = HAPTICS_TAIL + 1;
++        }
++        let felt = self.haptics_tail > 0 && !self.plain_rumble;
++        self.haptics_tail = self.haptics_tail.saturating_sub(1);
++        if self.wanted & feature::HD_HAPTICS != 0 {
++            if felt {
++                let mut low = Vec::with_capacity(CHUNK / DOWN * 4);
++                for block in pcm.chunks_exact(DOWN * FRAME) {
++                    for channel in [2, 3] {
++                        let sum: i32 = block.chunks_exact(FRAME).map(|f| i32::from(sample(f, channel))).sum();
++                        low.extend(((sum / DOWN as i32) as i16).to_le_bytes());
++                    }
++                }
++                self.haptics_seq = self.haptics_seq.wrapping_add(1);
++                play(Played::Extra(GamepadExtra::Haptics { id: self.id, seq: self.haptics_seq, pcm: low }));
++            }
++        } else if self.chunks % RUMBLE_EVERY == 0 && !self.plain_rumble {
++            self.set_rumble((strength(pcm, 2), strength(pcm, 3)), play);
++        }
++
++        if self.wanted & feature::SPEAKER == 0 || !self.to_speaker {
++            self.speaker_tail = 0;
++            return;
++        }
++        if voice > SILENCE {
++            if self.speaker_tail == 0 {
++                self.code = SpeakerCode::default();
++            }
++            self.speaker_tail = SPEAKER_TAIL + 1;
++        }
++        if self.speaker_tail > 0 {
++            self.speaker_tail -= 1;
++            let samples: Vec<i16> = pcm.chunks_exact(FRAME).map(|f| sample(f, 1)).collect();
++            self.speaker_seq = self.speaker_seq.wrapping_add(1);
++            play(Played::Extra(self.code.packet(self.id, self.speaker_seq, &samples)));
++        }
++    }
++
++    fn set_rumble(&mut self, rumble: (u16, u16), play: &mut dyn FnMut(Played)) {
++        // A change too small to feel is not worth a packet; a stop always is.
++        let same = |a: u16, b: u16| a == b || (a != 0 && b != 0 && a.abs_diff(b) < 1 << 11);
++        if same(rumble.0, self.rumble.0) && same(rumble.1, self.rumble.1) {
++            return;
++        }
++        self.rumble = rumble;
++        play(Played::Rumble(rumble.0, rumble.1));
++    }
++}
++
++/// How strong a motor should turn for this channel of the haptics: twice its
++/// mean height, nothing under a threshold (the apps do the same with the
++/// haptics of a PlayStation).
++fn strength(pcm: &[u8], channel: usize) -> u16 {
++    let heights = pcm.chunks_exact(FRAME).map(|f| u64::from(i16::from_le_bytes([f[2 * channel], f[2 * channel + 1]]).unsigned_abs()));
++    let mean = heights.sum::<u64>() * 2 / (pcm.len() / FRAME).max(1) as u64;
++    if mean <= 100 { 0 } else { mean.clamp(1 << 9, u64::from(u16::MAX)) as u16 }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    /// `ms` of sound, each channel constant.
++    fn card(ms: usize, channels: [i16; 4]) -> Vec<u8> {
++        channels.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<_>>().repeat(48 * ms)
++    }
++
++    fn play(sound: &mut Sound, pcm: &[u8]) -> Vec<Played> {
++        let mut out = vec![];
++        // As USB gives it: a millisecond at a time.
++        for ms in pcm.chunks(48 * FRAME) {
++            sound.pcm(ms, &mut |p| out.push(p));
++        }
++        out
++    }
++
++    fn speaker_on() -> [u8; 47] {
++        let mut report = [0u8; 47];
++        (report[0], report[5], report[7]) = (0xa0, 0x64, 0x30);
++        report
++    }
++
++    #[test]
++    fn haptics_then_silence() {
++        let mut sound = Sound::new(2);
++        sound.wanted(u32::MAX, &mut |_| panic!("nothing to stop"));
++        assert!(play(&mut sound, &card(200, [0; 4])).is_empty(), "silence costs nothing");
++        let got = play(&mut sound, &card(50, [0, 0, 1_600, -3_200]));
++        assert_eq!(got.len(), 5);
++        let Played::Extra(GamepadExtra::Haptics { id: 2, seq: 5, pcm }) = &got[4] else { panic!("{got:?}") };
++        assert_eq!(pcm.len(), 120, "10 ms at 3 kHz, stereo");
++        assert!(pcm.chunks(4).all(|f| f == [0x40, 0x06, 0x80, 0xf3]));
++        assert_eq!(play(&mut sound, &card(500, [0; 4])).len(), usize::from(HAPTICS_TAIL));
++    }
++
++    #[test]
++    fn the_speaker_only_when_the_game_sends_it_there() {
++        let mut sound = Sound::new(0);
++        sound.wanted(feature::SPEAKER, &mut |_| {});
++        let loud = card(20, [9_000, 9_000, 0, 0]);
++        assert!(play(&mut sound, &loud).is_empty(), "a headset's sound");
++        sound.output(&speaker_on());
++        let got = play(&mut sound, &loud);
++        assert_eq!(got.len(), 2);
++        let Played::Extra(GamepadExtra::Speaker { start, data, .. }) = &got[1] else { panic!() };
++        assert!(start.samples(data).all(|v| (v - 9_000).abs() < 600));
++        // The left channel alone is not the speaker's.
++        play(&mut sound, &card(1_000, [0; 4]));
++        assert!(play(&mut sound, &card(20, [9_000, 0, 0, 0])).is_empty());
++        // Volume at zero.
++        let mut mute = speaker_on();
++        mute[5] = 0;
++        sound.output(&mute);
++        assert!(play(&mut sound, &loud).is_empty());
++    }
++
++    #[test]
++    fn a_rumble_for_the_other_gamepads() {
++        let mut sound = Sound::new(1);
++        let got = play(&mut sound, &card(100, [0, 0, 10_000, 0]));
++        assert_eq!(got, [Played::Rumble(20_000, 0)], "once, while nothing changes");
++        assert_eq!(play(&mut sound, &card(100, [0; 4])), [Played::Rumble(0, 0)]);
++        // The game rumbles by itself: its rumble alone, then the sound's again.
++        let mut report = [0u8; 47];
++        (report[0], report[3]) = (0x03, 200);
++        sound.output(&report);
++        assert!(play(&mut sound, &card(100, [0, 0, 10_000, 0])).is_empty());
++        sound.output(&[0; 47]);
++        assert_eq!(play(&mut sound, &card(20, [0, 0, 10_000, 0])), [Played::Rumble(20_000, 0)]);
++        // The cable is plugged: the coils take over, the rumble stops.
++        let mut out = vec![];
++        sound.wanted(feature::HD_HAPTICS, &mut |p| out.push(p));
++        assert_eq!(out, [Played::Rumble(0, 0)]);
++        assert!(matches!(play(&mut sound, &card(10, [0, 0, 10_000, 0]))[..], [Played::Extra(GamepadExtra::Haptics { .. })]));
++    }
++
++    #[test]
++    fn a_game_that_stops_short() {
++        let mut sound = Sound::new(1);
++        play(&mut sound, &card(25, [0, 0, 10_000, 0]));
++        let mut out = vec![];
++        sound.closed(&mut |p| out.push(p));
++        assert_eq!(out, [Played::Rumble(0, 0)], "no motor left turning");
++        sound.closed(&mut |p| out.push(p));
++        assert_eq!(out.len(), 1);
++    }
++}
+diff --git a/kynput/src/dualsense_usb.rs b/kynput/src/dualsense_usb.rs
+new file mode 100644
+index 0000000..ddb8716
+--- /dev/null
++++ b/kynput/src/dualsense_usb.rs
+@@ -0,0 +1,372 @@
++// Project Kyber: dualsense_usb.rs
++// Copyright © 2022-2026 Kyber SAS
++// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
++//
++// This file is both under dual license: AGPLv3 and a Commercial one.
++//
++// ----
++// This program is free software: you can redistribute it and/or modify
++// it under the terms of the GNU Affero General Public License as published by
++// the Free Software Foundation, either version 3 of the License, or
++// (at your option) any later version.
++//
++// This program is distributed in the hope that it will be useful,
++// but WITHOUT ANY WARRANTY; without even the implied warranty of
++// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++// GNU Affero General Public License for more details.
++//
++// You should have received a copy of the GNU Affero General Public License
++// along with this program.  If not, see <http://www.gnu.org/licenses/>.
++
++//! KyberNow (0113): a whole DualSense on USB, sound card included. A helper of
++//! the Station holds it and talks with us: see `server/gamepad-usb/src/helper.rs`
++//! in KyberNow for the messages.
++//!
++//! - Linux: a root service on a local socket (`kyber-admin gamepad serve`), by
++//!   `vhci_hcd`, the kernel's own virtual USB controller.
++//! - Windows: a program of the Station that we start, by the usbip-win2 driver.
++//!
++//! Without the helper, or without what it needs, [`Helper::here`] says so and
++//! the gamepads stay what they were.
++
++use std::io::{self, ErrorKind, Read, Write};
++use std::path::PathBuf;
++use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
++use std::time::{Duration, Instant};
++
++use log::info;
++
++use crate::Result;
++use crate::dualsense::{INPUT_SIZE, feature_report};
++use crate::dualsense_driver::{Driver, FromGame, OnGame, Plugged};
++
++/// All gamepads share one thread: it waits for the helper's answer no longer
++/// than this (a refusal comes at once), then the plugging goes on apart.
++const HELD: Duration = Duration::from_millis(300);
++/// Past this, the helper will not plug the gamepad.
++const PATIENCE: Duration = Duration::from_secs(5);
++
++const HELLO: u8 = 1;
++const INPUT: u8 = 2;
++const READY: u8 = 0x81;
++const FAILED: u8 = 0x82;
++const OUTPUT: u8 = 0x83;
++const SOUND: u8 = 0x84;
++const SOUND_CLOSED: u8 = 0x85;
++const VERSION: u8 = 1;
++
++pub(crate) struct Helper {
++    /// Its socket (Linux) or its program (Windows).
++    at: PathBuf,
++}
++
++/// Both ends of the talk, and how to hang up: the gamepad then unplugs.
++struct Line {
++    from: Box<dyn Read + Send>,
++    to: Box<dyn Write + Send>,
++    hang_up: Box<dyn FnMut() + Send>,
++}
++
++#[cfg(unix)]
++impl Helper {
++    /// The helper of this computer, if it can work.
++    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
++    pub(crate) fn here() -> Option<Self> {
++        let socket = PathBuf::from("/run/kybernow-station/gamepad.sock");
++        (std::path::Path::new("/sys/devices/platform/vhci_hcd.0").exists() && socket.exists()).then_some(Self { at: socket })
++    }
++
++    fn call(&self) -> io::Result<Line> {
++        use std::net::Shutdown;
++        let stream = std::os::unix::net::UnixStream::connect(&self.at)?;
++        stream.set_write_timeout(Some(Duration::from_millis(200)))?;
++        let (from, to) = (stream.try_clone()?, stream.try_clone()?);
++        Ok(Line { from: Box::new(from), to: Box::new(to), hang_up: Box::new(move || drop(stream.shutdown(Shutdown::Both))) })
++    }
++}
++
++#[cfg(windows)]
++impl Helper {
++    /// The helper next to this program, if the Station's USB driver is there:
++    /// its filter's file, under a name of ours.
++    pub(crate) fn here() -> Option<Self> {
++        let windows = PathBuf::from(std::env::var_os("SystemRoot")?);
++        let program = std::env::current_exe().ok()?.with_file_name("kybernow-gamepad.exe");
++        (windows.join("System32\\drivers\\KyberNowUsbFilter.sys").exists() && program.exists()).then_some(Self { at: program })
++    }
++
++    fn call(&self) -> io::Result<Line> {
++        use std::os::windows::process::CommandExt;
++        use std::process::{Command, Stdio};
++        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
++        let mut child = Command::new(&self.at)
++            .stdin(Stdio::piped())
++            .stdout(Stdio::piped())
++            .stderr(Stdio::null())
++            .creation_flags(CREATE_NO_WINDOW)
++            .spawn()?;
++        let (Some(from), Some(to)) = (child.stdout.take(), child.stdin.take()) else {
++            return Err(ErrorKind::BrokenPipe.into());
++        };
++        Ok(Line {
++            from: Box::new(from),
++            to: Box::new(to),
++            hang_up: Box::new(move || {
++                let _ = child.kill();
++                let _ = child.wait();
++            }),
++        })
++    }
++}
++
++fn message(to: &mut impl Write, kind: u8, body: &[u8]) -> io::Result<()> {
++    let mut m = Vec::with_capacity(3 + body.len());
++    m.extend((body.len() as u16).to_le_bytes());
++    m.push(kind);
++    m.extend_from_slice(body);
++    to.write_all(&m)
++}
++
++fn next(from: &mut impl Read) -> io::Result<(u8, Vec<u8>)> {
++    let mut h = [0u8; 3];
++    from.read_exact(&mut h)?;
++    let mut body = vec![0u8; usize::from(u16::from_le_bytes([h[0], h[1]]))];
++    from.read_exact(&mut body)?;
++    Ok((h[2], body))
++}
++
++/// Where a gamepad stands with its helper.
++enum Talk {
++    /// Not answered yet; the last report, for when it is. Nobody reads the
++    /// gamepad before.
++    Calling { since: Instant, last: Option<Vec<u8>> },
++    Plugged(Box<dyn Write + Send>),
++    /// The helper refused, or stopped.
++    Lost(io::ErrorKind),
++}
++
++struct Call {
++    talk: Talk,
++    hang_up: Option<Box<dyn FnMut() + Send>>,
++}
++
++impl Call {
++    fn lose(&mut self, why: io::ErrorKind) {
++        self.talk = Talk::Lost(why);
++        if let Some(mut hang_up) = self.hang_up.take() {
++            hang_up();
++        }
++    }
++}
++
++fn lock(call: &Mutex<Call>) -> MutexGuard<'_, Call> {
++    call.lock().unwrap_or_else(PoisonError::into_inner)
++}
++
++/// Calls the helper and waits for its answer; what it then says, to be read.
++fn call(helper: &Helper, pad: u32, call: &Mutex<Call>) -> io::Result<Box<dyn Read + Send>> {
++    let Line { mut from, mut to, mut hang_up } = helper.call()?;
++    {
++        let mut call = lock(call);
++        if let Talk::Lost(why) = call.talk {
++            // Unplugged in the meantime.
++            hang_up();
++            return Err(why.into());
++        }
++        call.hang_up = Some(hang_up);
++    }
++    let mut hello = vec![VERSION];
++    for report in [0x05, 0x09, 0x20].into_iter().filter_map(|number| feature_report(number, pad)) {
++        hello.push(report.len() as u8);
++        hello.extend(report);
++    }
++    message(&mut to, HELLO, &hello)?;
++    match next(&mut from)? {
++        (READY, _) => {}
++        (FAILED, why) => return Err(io::Error::new(ErrorKind::NotFound, String::from_utf8_lossy(&why).into_owned())),
++        _ => return Err(ErrorKind::InvalidData.into()),
++    }
++    let mut call = lock(call);
++    if let Talk::Calling { last: Some(report), .. } = &call.talk {
++        message(&mut to, INPUT, report)?;
++        to.flush()?;
++    }
++    if let Talk::Lost(why) = call.talk {
++        return Err(why.into());
++    }
++    call.talk = Talk::Plugged(to);
++    Ok(from)
++}
++
++impl Driver for Helper {
++    fn plug(&self, pad: u32, mut on_game: OnGame) -> Result<Box<dyn Plugged>> {
++        let shared = Arc::new(Mutex::new(Call { talk: Talk::Calling { since: Instant::now(), last: None }, hang_up: None }));
++        let (tell, told) = mpsc::channel();
++        let (helper, theirs) = (Helper { at: self.at.clone() }, shared.clone());
++        std::thread::Builder::new().name("kybernow-pad-usb".into()).spawn(move || {
++            let mut from = match call(&helper, pad, &theirs) {
++                Ok(from) => from,
++                Err(err) => {
++                    lock(&theirs).lose(err.kind());
++                    let _ = tell.send(Err(err));
++                    return;
++                }
++            };
++            info!("DualSense {pad} on USB, with its sound card");
++            let _ = tell.send(Ok(()));
++            loop {
++                match next(&mut from) {
++                    Ok((OUTPUT, report)) => on_game(FromGame::Output(&report)),
++                    Ok((SOUND, pcm)) => on_game(FromGame::Sound(&pcm)),
++                    Ok((SOUND_CLOSED, _)) => on_game(FromGame::SoundClosed),
++                    Ok(_) => {}
++                    Err(_) => break,
++                }
++            }
++            // The helper is gone: the next report is refused.
++            on_game(FromGame::SoundClosed);
++            lock(&theirs).lose(ErrorKind::BrokenPipe);
++        })?;
++        let plugged = Box::new(Pad { call: shared });
++        match told.recv_timeout(HELD) {
++            Ok(Err(err)) => Err(err.into()),
++            Ok(Ok(())) | Err(mpsc::RecvTimeoutError::Timeout) => Ok(plugged),
++            Err(mpsc::RecvTimeoutError::Disconnected) => Err(io::Error::from(ErrorKind::BrokenPipe).into()),
++        }
++    }
++
++    fn has_sound(&self) -> bool {
++        true
++    }
++}
++
++struct Pad {
++    call: Arc<Mutex<Call>>,
++}
++
++impl Plugged for Pad {
++    fn send(&mut self, report: &[u8]) -> Result<()> {
++        debug_assert_eq!(report.len(), INPUT_SIZE);
++        let mut call = lock(&self.call);
++        let sent = match &mut call.talk {
++            Talk::Calling { since, .. } if since.elapsed() > PATIENCE => Err(ErrorKind::TimedOut.into()),
++            Talk::Calling { last, .. } => {
++                *last = Some(report.to_vec());
++                Ok(())
++            }
++            Talk::Plugged(to) => message(to, INPUT, report).and_then(|()| to.flush()),
++            Talk::Lost(why) => Err((*why).into()),
++        };
++        if let Err(err) = &sent {
++            call.lose(err.kind());
++        }
++        Ok(sent?)
++    }
++}
++
++impl Drop for Pad {
++    fn drop(&mut self) {
++        lock(&self.call).lose(ErrorKind::NotConnected);
++    }
++}
++
++#[cfg(all(test, unix))]
++mod tests {
++    use super::*;
++    use std::os::unix::net::{UnixListener, UnixStream};
++
++    /// A helper that says what it is told to; gives the hello and what follows.
++    fn helper(name: &str, answer: &'static [u8]) -> (Helper, std::thread::JoinHandle<(Vec<u8>, UnixStream)>) {
++        let socket = std::env::temp_dir().join(format!("kn-{}-{name}.sock", std::process::id()));
++        let _ = std::fs::remove_file(&socket);
++        let listener = UnixListener::bind(&socket).unwrap();
++        let end = socket.clone();
++        let served = std::thread::spawn(move || {
++            let (mut stream, _) = listener.accept().unwrap();
++            std::fs::remove_file(end).unwrap();
++            let (kind, hello) = next(&mut stream).unwrap();
++            assert_eq!(kind, HELLO);
++            stream.write_all(answer).unwrap();
++            (hello, stream)
++        });
++        (Helper { at: socket }, served)
++    }
++
++    #[test]
++    fn a_gamepad_through_the_helper() {
++        let (helper, served) = helper("ok", &[0, 0, READY]);
++        let (tx, game) = mpsc::channel();
++        let on_game: OnGame = Box::new(move |from| {
++            let _ = tx.send(match from {
++                FromGame::Output(d) => (0, d.to_vec()),
++                FromGame::Sound(d) => (1, d.to_vec()),
++                FromGame::SoundClosed => (2, vec![]),
++            });
++        });
++        let mut pad = helper.plug(0, on_game).unwrap();
++        let (hello, mut stream) = served.join().unwrap();
++        assert_eq!((hello[0], hello[1], hello[2]), (VERSION, 41, 0x05), "the calibration first");
++        assert_eq!(hello.len(), 1 + 42 + 21 + 65);
++
++        pad.send(&[7; INPUT_SIZE]).unwrap();
++        assert_eq!(next(&mut stream).unwrap(), (INPUT, vec![7; INPUT_SIZE]));
++        stream.write_all(&[2, 0, OUTPUT, 2, 9, 1, 0, 0x99, 5, 8, 0, SOUND, 1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
++        assert_eq!(game.recv().unwrap(), (0, vec![2, 9]));
++        assert_eq!(game.recv().unwrap(), (1, vec![1, 2, 3, 4, 5, 6, 7, 8]), "an unknown message is skipped");
++        drop(pad);
++        assert!(next(&mut stream).is_err(), "unplugged with its handle");
++        assert_eq!(game.recv().unwrap(), (2, vec![]), "no motor stays on");
++    }
++
++    #[test]
++    fn a_helper_that_cannot() {
++        let (no, served) = helper("non", &[4, 0, FAILED, b'v', b'h', b'c', b'i']);
++        assert!(no.plug(0, Box::new(|_| {})).is_err());
++        served.join().unwrap();
++        assert!(Helper { at: "/nowhere/gamepad.sock".into() }.plug(0, Box::new(|_| {})).is_err());
++        // It goes away in the middle: the next report says so.
++        let (gone, served) = helper("parti", &[0, 0, READY]);
++        let mut pad = gone.plug(0, Box::new(|_| {})).unwrap();
++        drop(served.join().unwrap());
++        let refused = (0..200).any(|_| {
++            std::thread::sleep(Duration::from_millis(1));
++            pad.send(&[0; INPUT_SIZE]).is_err()
++        });
++        assert!(refused);
++    }
++
++    /// A slow helper does not hold the thread of the gamepads, and gets where
++    /// the gamepad stands when it answers.
++    #[test]
++    fn a_helper_that_takes_its_time() {
++        let socket = std::env::temp_dir().join(format!("kn-{}-lent.sock", std::process::id()));
++        let _ = std::fs::remove_file(&socket);
++        let listener = UnixListener::bind(&socket).unwrap();
++        let (answer, when) = mpsc::channel::<()>();
++        let served = std::thread::spawn(move || {
++            let (mut stream, _) = listener.accept().unwrap();
++            assert_eq!(next(&mut stream).unwrap().0, HELLO);
++            when.recv().unwrap();
++            stream.write_all(&[0, 0, READY]).unwrap();
++            next(&mut stream).unwrap()
++        });
++        let (tx, game) = mpsc::channel();
++        let slow = Helper { at: socket.clone() };
++        // Whatever it takes here, the helper has not answered.
++        let mut pad = slow.plug(0, Box::new(move |_| drop(tx.send(())))).unwrap();
++        pad.send(&[1; INPUT_SIZE]).unwrap();
++        pad.send(&[2; INPUT_SIZE]).unwrap();
++        answer.send(()).unwrap();
++        assert_eq!(served.join().unwrap(), (INPUT, vec![2; INPUT_SIZE]), "the last one only");
++        drop(pad);
++        // Unplugged before the answer: nothing is left behind.
++        let listener = { std::fs::remove_file(&socket).unwrap(); UnixListener::bind(&socket).unwrap() };
++        let pad = slow.plug(0, Box::new(|_| {})).unwrap();
++        let (mut stream, _) = listener.accept().unwrap();
++        drop(pad);
++        assert_eq!(next(&mut stream).unwrap().0, HELLO);
++        assert!(next(&mut stream).is_err());
++        std::fs::remove_file(&socket).unwrap();
++        assert!(game.recv_timeout(Duration::from_secs(5)).is_ok(), "and the sound is closed");
++    }
++}
+diff --git a/kynput/src/lib.rs b/kynput/src/lib.rs
+index 558a88e..a20f116 100644
+--- a/kynput/src/lib.rs
++++ b/kynput/src/lib.rs
+@@ -85,8 +85,11 @@ mod consumer;
+ mod dummy;
+ 
+ mod dualsense;
+-#[cfg(any(target_os = "windows", test))]
++#[cfg(any(target_os = "windows", target_os = "linux", test))]
+ mod dualsense_driver;
++mod dualsense_sound;
++#[cfg(any(target_os = "windows", target_os = "linux", all(unix, test)))]
++mod dualsense_usb;
+ mod error;
+ mod events;
+ mod filters;
+diff --git a/kynput/src/windows/host_gamepad/mod.rs b/kynput/src/windows/host_gamepad/mod.rs
+index 1ff7b73..d21a2da 100644
+--- a/kynput/src/windows/host_gamepad/mod.rs
++++ b/kynput/src/windows/host_gamepad/mod.rs
+@@ -28,7 +28,7 @@ use std::time::Duration;
+ 
+ use log::{error, info, warn};
+ 
+-use crate::dualsense::{DUALSENSE_FEATURES, DUALSHOCK4_FEATURES, Patience, Waiting};
++use crate::dualsense::{DUALSHOCK4_FEATURES, Patience, Waiting};
+ use crate::dualsense_driver::{self, send_extra};
+ use crate::pipeline::{InputConsumerHandle, InputHandler};
+ use crate::types::gamepad_extra::{GamepadExtra, PadModel};
+@@ -42,8 +42,8 @@ use crate::{
+ /// KyberNow (0098): what this Station offers: a DualSense with a driver for it
+ /// (`dualsense_driver.rs`), a DualShock 4 with ViGEmBus.
+ pub(crate) fn announcement() -> Option<GamepadExtra> {
+-    let (model, features) = if dualsense_driver::driver().is_some() {
+-        (PadModel::DualSense, DUALSENSE_FEATURES)
++    let (model, features) = if let Some(driver) = dualsense_driver::driver() {
++        (PadModel::DualSense, dualsense_driver::features(&driver))
+     } else {
+         vigem_client::Client::connect().ok()?;
+         (PadModel::DualShock4, DUALSHOCK4_FEATURES)
+@@ -58,6 +58,12 @@ trait DeviceInterface {
+ 
+     fn inject_axis(&mut self, type_: &GamepadAxis, value: &i16) -> Result<()>;
+ 
++    /// KyberNow: whether it can be lost in the middle of a game (its helper
++    /// stopped); the DualShock 4 then takes its place.
++    fn can_be_lost(&self) -> bool {
++        false
++    }
++
+     /// KyberNow: what games see, and what of it comes from the client.
+     fn seen(&self) -> (PadModel, u32) {
+         (PadModel::Xbox, 0)
+@@ -77,6 +83,10 @@ trait DeviceInterface {
+ }
+ 
+ impl DeviceInterface for dualsense_driver::Device {
++    fn can_be_lost(&self) -> bool {
++        true
++    }
++
+     fn unplug(&mut self) -> Result<()> {
+         dualsense_driver::Device::unplug(self);
+         Ok(())
+@@ -91,7 +101,7 @@ impl DeviceInterface for dualsense_driver::Device {
+     }
+ 
+     fn seen(&self) -> (PadModel, u32) {
+-        (PadModel::DualSense, DUALSENSE_FEATURES)
++        (PadModel::DualSense, dualsense_driver::DUALSENSE_WITH_SOUND)
+     }
+ 
+     fn extra(&mut self, extra: &GamepadExtra) -> Result<()> {
+@@ -105,8 +115,14 @@ struct Backend {
+     consumer: Weak<dyn InputConsumer>,
+     gamepad_force_xbox360: bool,
+     waiting: Arc<Waiting>,
++    /// KyberNow: what each client gamepad has, to say again if its DualSense
++    /// is lost; and when one last was: no other before [`USB_RETRY`].
++    caps: HashMap<u32, GamepadExtra>,
++    usb_lost: Option<std::time::Instant>,
+ }
+ 
++const USB_RETRY: Duration = Duration::from_secs(30);
++
+ impl Backend {
+     fn create(
+         consumer: Weak<dyn InputConsumer>,
+@@ -125,6 +141,8 @@ impl Backend {
+             consumer,
+             gamepad_force_xbox360,
+             waiting,
++            caps: HashMap::new(),
++            usb_lost: None,
+         }))
+     }
+ 
+@@ -169,7 +187,8 @@ impl Backend {
+         let sony = self.is_ps4_controller(vendor_id, product_id);
+         // KyberNow: a real DualSense when a driver creates one; if it fails,
+         // the DualShock 4 as before.
+-        let dualsense = sony.then(|| dualsense_driver::plug(id, &self.consumer)).flatten();
++        let usb = sony && self.usb_lost.is_none_or(|at| at.elapsed() > USB_RETRY);
++        let dualsense = usb.then(|| dualsense_driver::plug(id, &self.consumer)).flatten();
+         let device: Box<dyn DeviceInterface> = if let Some(device) = dualsense {
+             info!("Plug DualSense gamepad {id}");
+             Box::new(device)
+@@ -198,6 +217,7 @@ impl Backend {
+ 
+     fn handle_unplug(&mut self, id: u32) -> Result<()> {
+         info!("Unplug gamepad {}", id);
++        self.caps.remove(&id);
+ 
+         if let Some(mut device) = self.devices.remove(&id) {
+             device.unplug()?;
+@@ -230,7 +250,8 @@ impl Backend {
+         match event {
+             GamepadEvent::Button { id, type_, pressed } => {
+                 if let Some(device) = self.devices.get_mut(id) {
+-                    device.inject_button(type_, pressed)?;
++                    let done = device.inject_button(type_, pressed);
++                    self.or_dualshock(*id, done)?;
+                 } else {
+                     warn!("Got Button for unknown gamepad {}", id);
+                     return Err(Error::Rejected);
+@@ -238,7 +259,8 @@ impl Backend {
+             }
+             GamepadEvent::Axis { id, type_, value } => {
+                 if let Some(device) = self.devices.get_mut(id) {
+-                    device.inject_axis(type_, value)?;
++                    let done = device.inject_axis(type_, value);
++                    self.or_dualshock(*id, done)?;
+                 } else {
+                     warn!("Got Axis for unknown gamepad {}", id);
+                     return Err(Error::Rejected);
+@@ -262,8 +284,27 @@ impl Backend {
+         if matches!(extra, GamepadExtra::Caps { .. }) {
+             let (model, features) = device.seen();
+             send_extra(&self.consumer, GamepadExtra::Model { id, model, features });
++            self.caps.insert(id, extra.clone());
++        }
++        let done = device.extra(extra);
++        self.or_dualshock(id, done)
++    }
++
++    /// A DualSense lost in the middle of a game comes back as a DualShock 4,
++    /// and the client is told.
++    fn or_dualshock(&mut self, id: u32, done: Result<()>) -> Result<()> {
++        let Err(err) = done else { return Ok(()) };
++        if !self.devices.get(&id).is_some_and(|device| device.can_be_lost()) {
++            return Err(err);
++        }
++        warn!("DualSense {id} on USB lost ({err:?}); DualShock 4 instead");
++        self.usb_lost = Some(std::time::Instant::now());
++        self.devices.remove(&id);
++        self.handle_plug(id, &Some(0x054c), &Some(0x0ce6))?;
++        match self.caps.get(&id).cloned() {
++            Some(caps) => self.handle_extra(&caps),
++            None => Ok(()),
+         }
+-        device.extra(extra)
+     }
+ }
+ 

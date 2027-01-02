@@ -59,6 +59,8 @@ libc = "0.2"
 # Veille automatique de KDE (`awake.rs`) : la version de l'agent des écrans.
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
+# La DualSense entière en USB (docs/dualsense.md) : l'aide root qui la tient.
+kybernow-gamepad-usb = { path = "../gamepad-usb" }
 
 [target."cfg(windows)".dependencies]
 jpeg-encoder = "0.7.1"

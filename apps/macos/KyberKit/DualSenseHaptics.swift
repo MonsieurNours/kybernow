@@ -5,8 +5,11 @@
 // garde dans un anneau (`apps/core/src/playstation/dualsense.rs`) ; ici,
 // seulement la sortie : une unité Core Audio sur la carte son de la manette,
 // dont le fil temps réel tire les échantillons (`kn_ps_haptics_fill`).
+// Une session d'ordinateur s'en sert aussi, avec le haut-parleur de la manette
+// sur les voies 1 et 2 (docs/dualsense.md, « Son de la manette »).
 //
 // Une seule pour l'app (le cœur n'a qu'un anneau) : prise par chaque partie
+// ou session
 // (`retain`), rendue à sa fin (`release`). La liste des cartes son est
 // suivie : manette branchée pendant la partie (sa carte son apparaît une
 // seconde après elle), débranchée ou passée en Bluetooth (le cœur revient
@@ -74,7 +77,9 @@ final class DualSenseHaptics: @unchecked Sendable {
         for id in ids {
             let name = string(id, kAudioObjectPropertyName) ?? ""
             let model = string(id, kAudioDevicePropertyModelUID) ?? ""
-            guard uint32(id, kAudioDevicePropertyTransportType) == kAudioDeviceTransportTypeUSB,
+            // La carte que la Station de ce Mac montre aux jeux n'est pas une manette.
+            let ours = (string(id, kAudioDevicePropertyDeviceUID) ?? "").hasPrefix("fr.leslignesclaires.kybernow")
+            guard !ours, uint32(id, kAudioDevicePropertyTransportType) == kAudioDeviceTransportTypeUSB,
                   isDualSense(name: name, modelUID: model) else { continue }
             let n = outputChannels(id)
             guard n >= 4 else {
@@ -109,7 +114,7 @@ final class DualSenseHaptics: @unchecked Sendable {
         self.unit = unit.unit
         device = found.id
         kn_ps_haptics_set_output(true)
-        KyberLog.audio.notice("vibrations HD : « \(found.name, privacy: .public) » (\(found.channels) voies), voies 3 et 4 à 48 kHz\(unit.mapped ? "" : " (sans carte des voies)", privacy: .public)")
+        KyberLog.audio.notice("vibrations HD : « \(found.name, privacy: .public) » (\(found.channels) voies), à 48 kHz\(unit.mapped ? "" : " (sans carte des voies)", privacy: .public)")
     }
 
     private func disconnect() {
@@ -124,14 +129,13 @@ final class DualSenseHaptics: @unchecked Sendable {
 
     private struct Opened {
         var unit: AudioUnit
-        /// Carte des voies posée : l'unité reçoit deux voies, envoyées aux voies 3 et 4.
+        /// Carte des voies posée : l'unité reçoit les quatre voies de la manette.
         var mapped: Bool
     }
 
-    /// L'unité de sortie sur la carte son de la manette : deux voies (les
-    /// vibrations) envoyées aux voies 3 et 4 par la carte des voies ; si la
-    /// carte des voies est refusée, toutes les voies de la manette, du
-    /// silence sur les deux premières.
+    /// L'unité de sortie sur la carte son de la manette : quatre voies
+    /// (haut-parleur, puis vibrations), posées par la carte des voies ; si elle
+    /// est refusée, toutes les voies de la manette.
     private static func open(_ found: Found) -> Opened? {
         var desc = AudioComponentDescription(componentType: kAudioUnitType_Output, componentSubType: kAudioUnitSubType_HALOutput,
                                              componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0)
@@ -143,12 +147,10 @@ final class DualSenseHaptics: @unchecked Sendable {
         var device = found.id
         guard AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device, UInt32(MemoryLayout<AudioDeviceID>.size)) == noErr else { return nil }
 
-        // Voies 3 et 4 de la manette ← voies 1 et 2 de l'unité ; les autres muettes.
-        var map = [Int32](repeating: -1, count: found.channels)
-        map[2] = 0
-        map[3] = 1
+        // Les quatre premières voies, dans l'ordre ; les autres muettes.
+        var map = (0..<Int32(found.channels)).map { $0 < 4 ? $0 : -1 }
         let mapped = AudioUnitSetProperty(unit, kAudioOutputUnitProperty_ChannelMap, kAudioUnitScope_Output, 0, &map, UInt32(map.count * MemoryLayout<Int32>.size)) == noErr
-        let channels = mapped ? 2 : found.channels
+        let channels = mapped ? 4 : found.channels
         var format = AudioStreamBasicDescription(
             mSampleRate: sampleRate, mFormatID: kAudioFormatLinearPCM,
             mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
@@ -163,10 +165,8 @@ final class DualSenseHaptics: @unchecked Sendable {
             guard let buffers else { return noErr }
             let list = UnsafeMutableAudioBufferListPointer(buffers)
             guard let buffer = list.first, let out = buffer.mData?.assumingMemoryBound(to: Float.self) else { return noErr }
-            // Deux voies : la carte des voies les envoie aux voies 3 et 4 ;
-            // toutes les voies de la manette : les vibrations sur les voies 3 et 4.
-            let channels = max(1, Int(buffer.mNumberChannels))
-            kn_ps_haptics_fill(out, UInt(frames), UInt(channels), UInt(channels >= 4 ? 2 : 0))
+            // Haut-parleur sur les voies 1 et 2, vibrations sur les voies 3 et 4.
+            kn_ps_haptics_fill(out, UInt(frames), UInt(buffer.mNumberChannels), 2)
             return noErr
         }, inputProcRefCon: nil)
         guard AudioUnitSetProperty(unit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0, &callback, UInt32(MemoryLayout<AURenderCallbackStruct>.size)) == noErr else { return nil }
