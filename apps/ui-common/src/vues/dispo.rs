@@ -71,9 +71,8 @@ pub fn has(f: Fonction) -> bool {
         Fonction::EcranEnPlus => DISPLAYS.get(),
         Fonction::Continuer => false,
         Fonction::CommeLaFenetre => WINDOW.get(),
-        Fonction::Agrandissement => UPSCALES.get(),
-        Fonction::AgrandissementConsole => false,
-        Fonction::SansEtreDevant => false,
+        Fonction::Agrandissement | Fonction::AgrandissementConsole => UPSCALES.get(),
+        Fonction::SansEtreDevant => true,
         Fonction::Listes => true,
     }
 }

@@ -52,6 +52,7 @@ use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use kybernow_core::enlarge::Enlarge;
 use kybernow_core::console::{DeviceInfo, Mode};
 use kybernow_core::focus::FocusId;
 use kybernow_core::gamepads;
@@ -124,6 +125,8 @@ pub enum Event {
     LoanOver(SessionId),
     /// « Avec un compte d'ami » : l'empreinte que présente la Station (`None` : pas de réponse).
     FriendProbed { address: String, port: u16, fingerprint: Option<String> },
+    AwayProbed { address: String, port: u16, fingerprint: Option<String> },
+    SignedIn { attempt: u32, answer: crate::away::SignedIn },
     /// La vue du prêt, relue hors session.
     LendSeen { host: String, asked: u32, view: crate::app::LendHostView },
     /// « Avec un compte d'ami » : l'ordinateur vérifié (à garder, son état, le mot de passe donné), ou le refus.
@@ -1691,7 +1694,7 @@ pub fn run(args: &[String]) {
             let win = &mut wins.list[wi];
             let strip = hint_only.then(|| (ui::HINT_STRIP * win.cv.k).ceil() as c_int);
             let session = win.session;
-            draw_frame(win, show_ui, strip, session.and_then(|id| lives.get(id)), session.and_then(|id| app.session_by(id)), &app);
+            draw_frame(win, show_ui, strip, session.and_then(|id| lives.get(id)), session.and_then(|id| ps.enlarge(id)), session.and_then(|id| app.session_by(id)), &app);
             win.present = false;
             // La latence : l'image de l'écran principal de la session, une fois montrée dans sa fenêtre principale.
             if !win.extra
@@ -2044,8 +2047,8 @@ impl App {
 /// Compose la fenêtre : l'image de l'ordinateur pendant la session,
 /// l'interface si elle est montrée (`strip` : seulement ce bandeau du haut,
 /// en pixels), le pointeur de l'ordinateur. `live` et `s` : la session que
-/// montre cette fenêtre (aucune : l'accueil).
-fn draw_frame(win: &mut Win, show_ui: bool, strip: Option<c_int>, live: Option<&Live>, s: Option<&SessionUi>, app: &App) {
+/// montre cette fenêtre (aucune : l'accueil) ; `console` : l'agrandissement d'une partie.
+fn draw_frame(win: &mut Win, show_ui: bool, strip: Option<c_int>, live: Option<&Live>, console: Option<&Enlarge>, s: Option<&SessionUi>, app: &App) {
     unsafe {
         sdl::SDL_SetRenderDrawColor(win.renderer, 0, 0, 0, 255);
         sdl::SDL_RenderClear(win.renderer);
@@ -2061,7 +2064,7 @@ fn draw_frame(win: &mut Win, show_ui: bool, strip: Option<c_int>, live: Option<&
                 sdl::SDL_RenderFillRect(win.renderer, &r);
                 Some(r)
             }
-            (true, None) => win.video.draw(win.renderer, win.out_size, live.map(|l| (&l.handle.shared.enlarge, !win.extra))),
+            (true, None) => win.video.draw(win.renderer, win.out_size, live.map(|l| &l.handle.shared.enlarge).or(console).map(|e| (e, !win.extra))),
             // Hors de l'image (connexion, fin) : la sous-surface se retire.
             (false, hdr) => {
                 if hdr.is_some() {
@@ -2115,17 +2118,21 @@ fn draw_frame(win: &mut Win, show_ui: bool, strip: Option<c_int>, live: Option<&
 /// appareil), et la batterie : l'image en place est redessinée, elle ne repart pas. Rien pour un invité ou un ami, ni
 /// sur un appareil qui ne sait pas agrandir.
 fn follow_upscale(app: &mut App, si: usize, l: &mut Live, wins: &mut Wins, present: &mut bool, dirty: &mut bool) {
-    let enlarge = &l.handle.shared.enlarge;
-    let battery = app.machine.on_battery();
     let computer = app.store.host(&app.sessions[si].host).filter(|_| !app.sessions[si].visitor() && app.machine.upscales);
+    let set = computer.map(|h| (h.settings.upscale, h.settings.profile.id(), h.settings.sharpness));
+    let redraw = set_upscale(app, si, &l.handle.shared.enlarge, &mut l.upscaling, set, dirty);
+    for w in wins.list.iter_mut().filter(|w| w.session == Some(l.id) && (redraw || w.video.settled())) {
+        (w.present, *present) = (true, true);
+    }
+}
+
+/// Donne à l'image le réglage `set` (le choix, le profil, la netteté), ordinateur ou console. Vrai : elle se redessine.
+fn set_upscale(app: &mut App, si: usize, enlarge: &Enlarge, started: &mut bool, set: Option<(Option<bool>, &str, u8)>, dirty: &mut bool) -> bool {
     let before = enlarge.turn();
-    if let Some(h) = computer.map(|h| &h.settings) {
-        if !l.upscaling {
-            l.upscaling = true;
-            enlarge.remember(app.cuts.clone());
-        }
+    if let Some((choice, profile, sharpness)) = set {
+        if !std::mem::replace(started, true) { enlarge.remember(app.cuts.clone()) }
         // Le même réglage redonné ne fait rien.
-        enlarge.set(h.upscale, h.profile.id(), h.sharpness, battery);
+        enlarge.set(choice, profile, sharpness, app.machine.on_battery());
     }
     if std::mem::take(&mut app.sessions[si].upscale_again) {
         enlarge.again();
@@ -2138,16 +2145,13 @@ fn follow_upscale(app: &mut App, si: usize, l: &mut Live, wins: &mut Wins, prese
     if view.is_none() && app.machine.upscales {
         (app.machine.upscales, *dirty) = (false, true);
     }
-    let cut = view.is_some_and(|v| v.cut) && l.upscaling;
+    let cut = view.is_some_and(|v| v.cut) && *started;
     let s = &mut app.sessions[si];
     if cut != s.upscale_cut {
         s.upscale_cut = cut;
         *dirty = true;
     }
-    let redraw = enlarge.turn() != before;
-    for w in wins.list.iter_mut().filter(|w| w.session == Some(l.id) && (redraw || w.video.settled())) {
-        (w.present, *present) = (true, true);
-    }
+    enlarge.turn() != before
 }
 
 /// Ce qui se règle à chaque tour pendant une session : pour la session active, souris des jeux ou du
@@ -3411,6 +3415,8 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
         },
         Event::LendStatus { id, live, refused } => app.borrowed_seen(&id, live, refused),
         Event::LoanOver(session) => app.loan_over(session),
+        Event::AwayProbed { address, port, fingerprint } => app.away_probed(address, port, fingerprint),
+        Event::SignedIn { attempt, answer } => app.signed_in(attempt, answer),
         Event::FriendProbed { address, port, fingerprint } => app.friend_probed(address, port, fingerprint),
         Event::InviteLooked { attempt, seen } => actions.extend(app.invitation_looked(attempt, seen)),
         Event::LendSeen { host, asked, view } => app.lend_seen(&host, asked, view),
@@ -4554,6 +4560,8 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         Action::LendAfter { host, expected } => {
             if let Some(h) = app.store.host(&host).cloned() { jobs::lend_after(h, app.lend_asked, expected, tx.clone()) }
         }
+        Action::AwayProbe { address, port } => jobs::away_probe(address, port, tx.clone()),
+        Action::SignIn { attempt, name, address, port, fingerprint, user, password } => jobs::sign_in(attempt, jobs::Target { name, address, port, fingerprint: Some(fingerprint) }, user, password, tx.clone()),
         Action::FriendProbe { address, port } => jobs::friend_probe(address, port, tx.clone()),
         Action::Near(a) => near::ask(a),
         Action::NearLook(on) => near::look(on),
@@ -5301,7 +5309,7 @@ mod tests {
             assert!(w.video.upload(w.renderer, &frame), "l'image de la fenêtre {i} ne part pas à sa texture");
             assert!(w.has_frame());
             let s = app.session_by(1);
-            draw_frame(w, false, None, None, s, &app);
+            draw_frame(w, false, None, None, None, s, &app);
             let r = w.video_rect.expect("l'image est posée dans la fenêtre");
             assert!(r.w > 0 && r.h > 0 && r.w <= w.out_size.0 && r.h <= w.out_size.1);
         }
@@ -5314,7 +5322,7 @@ mod tests {
             upload_ui(w);
             assert!(!w.ui.is_null());
             let s = app.session_by(1);
-            draw_frame(w, true, None, None, s, &app);
+            draw_frame(w, true, None, None, None, s, &app);
         }
 
         // Plusieurs ordinateurs : la session suivante a sa fenêtre, décorée, à son nom, centrée aux deux tiers de l'écran.
@@ -5333,7 +5341,7 @@ mod tests {
         second.sizes();
         let (pw, ph) = (second.out_size.0 as u32, second.out_size.1 as u32);
         second.cv.resize(pw, ph, 1.0);
-        draw_frame(second, false, None, None, s, &app);
+        draw_frame(second, false, None, None, None, s, &app);
         // Sa session est la sienne : la fin de la première ne ferme pas la fenêtre de la seconde.
         wins.close_extras(1);
         assert_eq!(wins.list.iter().map(|w| (w.session, w.extra)).collect::<Vec<_>>(), vec![(Some(1), false), (Some(2), false)]);

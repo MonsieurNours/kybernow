@@ -22,6 +22,7 @@ use kybernow_core::share::{self, JoinRequest, JoinTarget, Joining, PendingJoin, 
 use kybernow_core::wake::WakeTarget;
 
 use super::Event;
+use crate::away::SignedIn;
 use crate::app::{PairEnd, BorrowSource, Found, LendAvail, LendHostView, LendLive, LendOp, LendSlotUi, LendState, LendSteam, Polled, Problem, ShareAvail, ShareOp, ShareView, StationKnown, StationLive, StationOp, StationRefusal};
 use crate::model::{new_id, Borrowed, Host, HostRelay, HostSettings};
 
@@ -299,6 +300,63 @@ pub struct Target {
     pub fingerprint: Option<String>,
 }
 
+/// L'ordinateur à garder, avec cet identifiant et l'empreinte de `t`, avant qu'il ait dit ce qu'il est.
+fn host_of(t: &Target, user: String, password: String) -> Host {
+    Host {
+        id: new_id(),
+        name: t.name.clone(),
+        address: t.address.clone(),
+        port: t.port,
+        fingerprint: t.fingerprint.clone(),
+        user,
+        password,
+        os: None,
+        gpu: None,
+        av1: false,
+        mac: None,
+        wake: Vec::new(),
+        relay: None,
+        settings: HostSettings::default(),
+        last: None,
+    }
+}
+/// Ce qu'il dit de lui.
+fn describe(host: &mut Host, info: &Info) {
+    if !info.hostname.is_empty() {
+        host.name = info.hostname.clone();
+    }
+    host.os = (!info.os.is_empty()).then(|| info.os.clone());
+    host.gpu = info.gpu.clone();
+    host.av1 = info.av1;
+    host.wake = wake_targets(info);
+}
+
+/// L'empreinte d'un ordinateur à ajouter sans être devant, sans rien lui envoyer.
+pub fn away_probe(address: String, port: u16, tx: Sender<Event>) {
+    std::thread::spawn(move || {
+        let c = Console::new(&address, port, "", "", None);
+        let _ = c.probe();
+        let _ = tx.send(Event::AwayProbed { fingerprint: c.fingerprint_seen(), address, port });
+    });
+}
+/// L'identifiant et le mot de passe d'Admin, à l'ordinateur qui a l'empreinte comparée (`t.fingerprint`) et à aucun autre.
+pub fn sign_in(attempt: u32, t: Target, user: String, password: String, tx: Sender<Event>) {
+    std::thread::spawn(move || {
+        let mut host = host_of(&t, user, password);
+        let answer = match Console::new(&t.address, t.port, &host.user, &host.password, t.fingerprint.clone()).info() {
+            Ok(info) => {
+                describe(&mut host, &info);
+                SignedIn::Yes(Box::new(host))
+            }
+            Err(ConsoleError::Http { status: 401, .. }) => SignedIn::Wrong,
+            // Une Station d'avant : le compte n'a pas pu se vérifier, on le garde, comme sur Mac.
+            Err(ConsoleError::Http { status: 404, .. }) => SignedIn::Yes(Box::new(host)),
+            Err(e) => SignedIn::Said(e.to_string()),
+        };
+        let _ = tx.send(Event::SignedIn { attempt, answer });
+    });
+}
+
 /// Ce qu'a dit l'ordinateur en refusant la demande elle-même.
 fn pair_end(e: ConsoleError) -> PairEnd {
     match e {
@@ -334,33 +392,9 @@ pub fn pair(t: Target, compared: bool, device: DeviceInfo, cancel: Arc<AtomicBoo
             std::thread::sleep(Duration::from_secs(2));
             match Console::new(&t.address, t.port, "", "", fp.clone()).pair_status(&asked.id) {
                 Ok(PairStatus::Accepted { username, password }) => {
-                    let mut host = Host {
-                        id: new_id(),
-                        name: t.name.clone(),
-                        address: t.address.clone(),
-                        port: t.port,
-                        fingerprint: fp.clone(),
-                        user: username,
-                        password,
-                        os: None,
-                        gpu: None,
-                        av1: false,
-                        mac: None,
-                        wake: Vec::new(),
-                        relay: None,
-                        settings: HostSettings::default(),
-                        last: None,
-                    };
-                    let c = Console::new(&host.address, host.port, &host.user, &host.password, fp);
-                    if let Ok(info) = c.info() {
-                        if !info.hostname.is_empty() {
-                            host.name = info.hostname.clone();
-                        }
-                        host.os = (!info.os.is_empty()).then(|| info.os.clone());
-                        host.gpu = info.gpu.clone();
-                        host.av1 = info.av1;
-                        host.wake = wake_targets(&info);
-                    }
+                    let to = Target { fingerprint: fp.clone(), ..t.clone() };
+                    let mut host = host_of(&to, username, password);
+                    if let Ok(info) = Console::new(&host.address, host.port, &host.user, &host.password, fp).info() { describe(&mut host, &info) }
                     let _ = tx.send(Event::PairAccepted(host));
                     return;
                 }

@@ -410,7 +410,7 @@ pub fn page(v: View, f: &Form, place: Place) -> Page {
             (p.back, p.scene.beam) = (Some("a1"), 0.7);
             (p.title, p.lead) = (txv("link.start.credentials.yourAccessTo", &[("n", n)]), tx("link.start.credentials.theUsernameAndPasswordChosen").into());
             p.body = Some(html!("<div class=\"q-form\">{}{}</div>", k.field("u", tx("link.start.credentials.username"), &f.user, Field::default()), password(tx("link.start.credentials.password"))));
-            p.acts = vec![k.b(tx("link.start.credentials.addTheComputer"), "accesok", Opt { off: f.user.is_empty() || f.password.is_empty(), ..MAIN })];
+            p.acts = vec![k.b(tx("link.start.credentials.addTheComputer"), "accesok", Opt { off: f.user.is_empty() || f.password.is_empty() || f.searching, ..MAIN })];
         }
         View::A9 => {
             (p.back, p.scene) = (Some("accueil"), LIT);

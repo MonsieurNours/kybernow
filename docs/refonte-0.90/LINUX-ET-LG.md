@@ -82,10 +82,7 @@ Dans l'app : `crystal_ps.rs` et `crystal_lend.rs`. Le bureau, la console portabl
 | En session, face à un Mac | « Ajouter un écran » dans le panneau de l'ordinateur ; la demande d'un autre appareil, dans un avis |
 | Appareils acceptés | Réglages de l'app, « Cet appareil » |
 
-Ce qui ne se montre pas (`vues::dispo`) :
-
-- le lanceur de l'emprunteur : la Station montre le sien dans l'image et n'en donne pas la liste ;
-- agrandir l'image d'une console : le client Linux ne le fait pas.
+Le lanceur de l'emprunteur ne se montre pas : la Station montre le sien dans l'image et n'en donne pas la liste.
 
 Choisir l'écran avant de regarder demande une liste que la Station ne donne qu'une fois la session ouverte. La barre d'une partie,
 sa veille et le clavier de la console gardent l'ancien dessin.
@@ -99,6 +96,7 @@ sa veille et le clavier de la console gardent l'ancien dessin.
 | Ajouter un ordinateur : le code présenté à tout le réseau | La liste d'abord ; le code n'est présenté qu'à l'ordinateur choisi | fait |
 | Refus, code expiré, aucune réponse | Une page qui dit pourquoi, et « Demander un nouveau code » | fait |
 | Par adresse, empreinte à comparer | « Entrer une adresse » ; « Ce n'est pas lui » arrête tout | fait |
+| « Je ne suis pas devant l'ordinateur » | Depuis le code : les quatre groupes de l'empreinte se comparent une fois, puis l'identifiant et le mot de passe d'Admin. Une adresse déjà comparée passe droit à l'accès | fait |
 | Lien `kybernow://` | Il s'ouvre comme avant, ou se colle dans « Coller un lien » | fait |
 | Ordinateur ajouté | Une page avec sa dernière image et « Se connecter » | fait |
 | Ajouter une console, un ordinateur d'ami | De la page d'ajout, au bureau comme au salon | fait |

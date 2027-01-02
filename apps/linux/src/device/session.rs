@@ -171,7 +171,7 @@ impl Shared {
             control_as_command: AtomicBool::new(false),
             codec: Mutex::new(String::new()),
             wanted: AtomicU32::new(0),
-            enlarge: Default::default(),
+            enlarge: kybernow_core::enlarge::Enlarge::console(),
             pyrowave_failed: AtomicBool::new(false),
             latests: Mutex::new(HashMap::new()),
             screens: Mutex::new(ScreensState::default()),
