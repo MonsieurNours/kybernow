@@ -196,6 +196,8 @@ data class HostSettingsState(
     val allowDirect: (() -> Unit)? = null,
     /** L'allumer d'ici l'autorise, ou vient de l'autoriser, pour tous les appareils ajoutés. */
     val directForAll: Boolean = false,
+    /** Ouverts par-dessus la session de cet ordinateur : le retour est « Reprendre ». */
+    val inSession: Boolean = false,
 )
 
 /** Ce que les réglages d'un ordinateur demandent à l'app. */
@@ -304,7 +306,7 @@ fun HostSettingsScreen(model: AppModel, hostId: String, onBack: () -> Unit, onRe
         HostSettingsState(host, st, screen, app.decoders, adminUrl, tasks[hostId], check, vibrator = vibrator, vibrates = app.gamepads.vibrates.collectAsState().value, mac = mac, hdr = hdr, pyrowave = pyrowave, microphone = app.hasMicrophone, picture = images[hostId], test = test?.takeIf { it.hostId == hostId },
             directAllowed = st.known?.directAllowed?.let { it || away?.optBoolean("direct") == true },
             allowDirect = if (rights?.open == true && away?.optBoolean("remote_access") == true) ({ computer.put("away", org.json.JSONObject().put("direct", true)) }) else null,
-            directForAll = st.known?.directAllowed == false && rights?.open == true && away?.optBoolean("remote_access") == true),
+            directForAll = st.known?.directAllowed == false && rights?.open == true && away?.optBoolean("remote_access") == true, inSession = testLater != null),
         actions, start, computer, rights,
     )
 }
@@ -320,7 +322,7 @@ fun HostSettingsContent(state: HostSettingsState, actions: HostSettingsActions, 
     val h = state.host
     val sections = deviceSections(state, actions) + computerSections(state, actions, computer, rights)
     val on = state.status.online == true
-    val subject = Subject(h.name, state.status.known?.os?.takeIf { it.isNotBlank() } ?: h.os.orEmpty(), if (on) Dot.On else if (state.status.online == null) Dot.Waiting else Dot.Off, if (h.tint == "glacier") KnTokens.Tint.Glacier else KnTokens.Tint.Spectre, on, cardSection(state, actions, rights))
+    val subject = Subject(h.name, state.status.known?.os?.takeIf { it.isNotBlank() } ?: h.os.orEmpty(), if (on) Dot.On else if (state.status.online == null) Dot.Waiting else Dot.Off, if (h.tint == "glacier") KnTokens.Tint.Glacier else KnTokens.Tint.Spectre, on, cardSection(state, actions, rights), back = if (state.inSession) t.session("common.resume") else null)
     Tinted(LocalCristal.current.with(subject.tint)) {
         Box(Modifier.fillMaxSize()) {
             if (LocalTv.current) { val now = planned(state); TvSettings(subject, sections, actions.back, state.picture, effects(state, now), now.mbps, start?.let { it to "" } ?: aim, choosing, aim != null && aim.second.isEmpty(), state.test, actions.applyTest, actions.cancelTest, SchemeFacts(state.status.online == false, h.last, state.status.known?.station?.version.orEmpty(), fr.leslignesclaires.kybernow.BuildConfig.VERSION_NAME)) }

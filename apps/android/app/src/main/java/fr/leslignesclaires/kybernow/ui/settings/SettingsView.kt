@@ -99,8 +99,8 @@ import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.roundToInt
 
-/** Qui l'on règle : l'ordinateur (son bloc, son système), l'app, ou une console ([what] : ce que la télé écrit en titre). */
-class Subject(val name: String, val under: String, val dot: Dot, val tint: KnTokens.Tint, val alive: Boolean, val card: Section?, val app: Boolean = false, val what: String? = null)
+/** Qui l'on règle : l'ordinateur (son bloc, son système), l'app, ou une console ([what] : ce que la télé écrit en titre) ; [back] : où mène le retour, l'accueil si nul. */
+class Subject(val name: String, val under: String, val dot: Dot, val tint: KnTokens.Tint, val alive: Boolean, val card: Section?, val app: Boolean = false, val what: String? = null, val back: String? = null)
 
 /**
  * Les réglages au toucher (docs/refonte-0.90/REGLAGES.md). Téléphone : la liste des rubriques, puis leur page. Tablette,
@@ -196,7 +196,7 @@ private fun Found(query: String, sections: List<Section>, open: (String) -> Unit
 private fun List(subject: Subject, sections: List<Section>, query: String, onQuery: (String) -> Unit, onBack: () -> Unit, foot: Triple<String, String, () -> Unit>?, open: (String) -> Unit) {
     val t = texts()
     val p = LocalCristal.current
-    KButton(t.settings("retour"), onBack, Modifier.offset(x = (-12).dp), kind = Kind.Bare, icon = Icons.retour, iconText = 13.8f)
+    KButton(subject.back ?: t.settings("retour"), onBack, Modifier.offset(x = (-12).dp), kind = Kind.Bare, icon = Icons.retour, iconText = 13.8f)
     Who(subject, 78.dp, 25f, 15.5f, Modifier.padding(top = if (subject.app) 16.dp else 6.dp)) { subject.card?.let { open(it.id) } }
     Search(query, onQuery, t.settings("cherche"), Modifier.padding(top = if (subject.app) 21.dp else 6.dp).fillMaxWidth(), 17f, 48.dp)
     if (query.isNotBlank()) Found(query, sections, open)
@@ -257,7 +257,7 @@ private fun Rail(subject: Subject, sections: List<Section>, at: String, query: S
     val p = LocalCristal.current
     Column(Modifier.width(300.dp).fillMaxHeight().drawBehind { drawRect(p.line, Offset(size.width - 1.dp.toPx(), 0f), Size(1.dp.toPx(), size.height)) }.verticalScroll(rememberScrollState()).imePadding().padding(start = 14.dp, end = 15.dp, top = 18.dp, bottom = 14.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-            IconButton(Icons.retour, t.settings("retour"), onBack, text = 18f)
+            IconButton(Icons.retour, subject.back ?: t.settings("retour"), onBack, text = 18f)
             Search(query, onQuery, t.settings("chercheC"), Modifier.weight(1f), 15f, 44.dp)
         }
         Who(subject, 48.dp, 18f, 14f, Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) { subject.card?.let { open(it.id) } }

@@ -57,7 +57,7 @@ Où sont passés les éléments de l'ancienne barre et de l'ancien menu de la t�
 | Ouvrir un panneau touches ou boutons tenus | Tout est relâché chez l'ordinateur à l'ouverture ; la manette lui revient à la fermeture |
 | Pendant une coupure | La question « Se déconnecter » a les touches ; aucun menu ne s'ouvre dessous |
 | Mesures en direct dans la barre | « Fluide » et la latence en tête ; tout le reste dans « Statistiques » |
-| Profils, HDR, « Remettre 2560 × 1440 » | Image |
+| Profils, couleurs (texte net, HDR), « Remettre 2560 × 1440 » | Image |
 | Débit, format vidéo, débit adaptatif | Image (avant : dans les réglages seulement) |
 | Toucher, souris, stylet, touches, manette en souris, taper du texte, raccourcis | Commandes ; la souris, quand il y en a une |
 | Clavier, manette à l'écran, micro, caméra | Quatre boutons en haut du tiroir ; micro et caméra aussi dans « Son » |
@@ -69,13 +69,15 @@ Où sont passés les éléments de l'ancienne barre et de l'ancien menu de la t�
 
 Un réglage que la session ne peut pas changer (son, définition, images par seconde, presse-papiers) est gardé, et sa ligne dit « À partir de la prochaine connexion ». « Manette vue par les jeux » change tout de suite : la manette se reconnecte un instant pour l'ordinateur.
 
-Dessinés dans la vitrine, pas encore dans l'app (`Available.kt`) : agrandissement et netteté, texte net au choix, « Continuer sur… », « Réessayer » pendant une coupure, raccourcis B et O.
+**Tous les réglages** (panneau Image ; « Votre ordinateur » dans celui de l'ordinateur) : la page des réglages de l'ordinateur, par-dessus la session, qui continue. Rien d'autre n'est composé pendant ce temps. Fermée, la session prend d'un coup ce qui a changé (`SessionActivity.closeSettings`) ; ce qui attend la prochaine connexion le dit. Une coupure ou « Vous êtes toujours là ? » la referme. Le test du profil Auto attend la fin de la session. Un invité et un ami ne l'ont pas. **Profil** : choisi en session, il est gardé pour l'ordinateur et efface les retouches, comme à l'accueil ; chez un ami, il vaut pour la session.
+
+Dessinés dans la vitrine, pas encore dans l'app (`Available.kt`) : agrandissement et netteté, « Continuer sur… », « Réessayer » pendant une coupure, raccourcis B et O.
 
 Où sont passés les anciens réglages (`ui/settings/`, une seule description pour le téléphone, la tablette, la télé et la recherche : `Setting.kt`) :
 
 | Avant | Maintenant |
 | --- | --- |
-| Profil, format, débit, débit adaptatif, transport, HDR, texte net, définition, fréquence, affichage des images, écran virtuel, caler l'écran, mode jeu | Votre ordinateur, Image ; en tête, les quatre profils et ce que le réglage change. Le texte net suit toujours le profil |
+| Profil, format, débit, débit adaptatif, transport, HDR, texte net, définition, fréquence, affichage des images, écran virtuel, caler l'écran, mode jeu | Votre ordinateur, Image ; en tête, les quatre profils et ce que le réglage change. Le texte net suit le profil tant qu'on ne le choisit pas |
 | Son, micro, caméra | Votre ordinateur, Son |
 | Souris, stylet, manette vue par les jeux, bouton Guide, menu par Retour ou par la combinaison, presse-papiers, manette à l'écran | Votre ordinateur, Commandes |
 | Réseau (reconnexion, réveil), statistiques de la dernière session | Votre ordinateur, Connexion |
@@ -90,7 +92,7 @@ Où sont passés les anciens réglages (`ui/settings/`, une seule description po
 
 Nouveau, d'après ce que la Station permet à cet appareil ([docs/droits.md](../../docs/droits.md)) : écrans et son, veille et réveil, applications, invités, prêt et enregistrements de l'ordinateur se règlent d'ici. Sans le droit, ou ordinateur éteint, la rubrique reste et dit pourquoi ; ce qu'une Station plus ancienne ne connaît pas n'est pas montré. C'est pareil hors de chez soi : la page lit l'ordinateur par le relais (`AppModel.look`), et écrit la raison s'il ne répond pas. Un changement se voit tout de suite et part dans l'ordre ; refusé, lui seul revient, et les droits sont relus, comme au retour dans l'app. Ordinateur prêté : les lignes se lisent, inactives. « Sessions inactives » est dans « Veille et réveil ». Une vidéo qui se télécharge attend la fin d'une session.
 
-**Images par seconde** : toutes les fréquences de l'écran (120 en 1080p sur une télé 4K, 90, 50…), 60 et 30 ; « Comme cet écran » prend déjà la plus haute à sa définition. **Couleurs** : « Standard » n'est pas proposé avec les profils Bureau et Max, qui envoient toujours le texte net.
+**Images par seconde** : toutes les fréquences de l'écran (120 en 1080p sur une télé 4K, 90, 50…), 60 et 30 ; « Comme cet écran » prend déjà la plus haute à sa définition. **Couleurs** : « Standard » ou « Texte net » (4:4:4), quel que soit le profil ; s'en écarter le rend « Personnalisé » (`HostSettings.sharp`, nul : celui du profil ; synchronisé, clé `yuv444`). Le HDR et le texte net ne vont pas ensemble. Grisé, avec la raison, en H.264, en AV1 ou sans décodeur 4:4:4.
 
 **Session inactive** ([docs/sessions-inactives.md](../../docs/sessions-inactives.md)) : « Vous êtes toujours là ? » au centre de l'image, barre et menus fermés, avec le temps qui reste ; la première vraie action l'enlève, « Rester » aussi (il a le focus à la télé). App cachée : une notification si elles sont déjà permises, sinon l'ordinateur attend. La page de fin dit pourquoi et propose « Revenir ».
 
@@ -195,7 +197,7 @@ L'accueil et les commandes en session ont changé de place avec la 0.90 : pour s
 - **Mises à jour de l'app** (`update/Updates.kt`) : une recherche toutes les 6 heures au plus (au lancement, au retour dans l'app ou pendant qu'elle tourne, si la précédente date de 6 heures ; « Rechercher maintenant » dans les réglages de l'app) ; « Version X disponible » en haut de l'accueil ; téléchargement à la demande, vérifié par le manifeste signé, puis installation par PackageInstaller (voir « Mises à jour et publication »).
 - **Rangée « Reprendre sur un ordinateur »** de l'accueil d'Android TV (`tv/TvChannel.kt`) : chaque ordinateur avec sa dernière image, prêtée au seul lanceur de l'accueil ; un clic ouvre la session (`kybernow://connect/<id>`). Google TV ne montre pas ces rangées.
 - **Réglages de l'ordinateur** (`ui/settings`, « Réglages de {nom} ») : le profil en tête, puis six rubriques ; au téléviseur et à la tablette, les rubriques en colonne à gauche (au téléviseur, le focus en choisit une) et leur contenu à droite ; au téléphone, une page qui défile. Choisir un profil remet le format, le débit et le transport aux siens ; s'en écarter rend le profil « Personnalisé ».
-  - **Image** : définition (comme cet écran, 4K, 1440p, 1080p, 720p), fréquence, écran virtuel, format vidéo, débit, texte net (4:4:4 : pour information, le profil Bureau ou Max l'emploie quand l'appareil le décode), affichage des images (immédiat, pour information), caler l'écran sur la session et mode jeu du téléviseur.
+  - **Image** : définition (comme cet écran, 4K, 1440p, 1080p, 720p), fréquence, écran virtuel, format vidéo, débit, texte net (4:4:4), affichage des images (immédiat, pour information), caler l'écran sur la session et mode jeu du téléviseur.
   - **Son** : Auto, stéréo, 5.1, 7.1, sur l'ordinateur.
   - **Commandes** : manette vue par l'ordinateur, combinaison, Retour (téléviseur), bouton Guide, souris ; toucher, presse-papiers partagé et manette à l'écran (affichée, disposition, taille, opacité, retour haptique) au téléphone et à la tablette.
   - **Réseau** : transport de l'image (rapide ou fiable), reconnexion automatique, réveil par le réseau (« Prêt » et l'adresse MAC apprise d'Admin, ou « Pas encore d'adresse » ; en réglage avancé, une adresse MAC saisie à la main, pour une Station d'avant la 0.5.0, envoyée en plus de celles d'Admin).

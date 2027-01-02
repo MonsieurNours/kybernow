@@ -931,8 +931,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                         if (!open && ui.padBar) {
                             ui.padBar = false
                             // « Tous les réglages » ouverts de la barre : la manette les pilote à son tour.
-                            if (ui.settingsOpen) panelCaptured = true
-                            else if (!quitting) {
+                            if (!quitting && !ui.settingsOpen) {
                                 padDowns.clear()
                                 pads.release()
                                 // Le clavier de l'écran (ouvert depuis la barre) garde son champ.
@@ -1529,6 +1528,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     override fun openSettings() {
         if (!hostSession || ui.settingsOpen) return
+        if (ui.keyboardOpen) openKeyboard(false)
         ui.settingsOpen = true
         ui.menuOpen = false
         ui.barOpen = false
@@ -1543,6 +1543,11 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (!::ui.isInitialized || !ui.settingsOpen) return
         ui.settingsOpen = false
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+        // Ouverts du menu, c'est lui qui avait pris la manette : elle revient au jeu d'ici, sauf si une question la garde.
+        if (!quitting && !ui.anythingModal()) {
+            if (reconnecting() || tv && state.idle.value?.visible == true) panelCaptured = true
+            else { panelCaptured = false; padDowns.clear(); pads.release(); focusPicture() }
+        }
         val saved = app.hosts.get(host.id)?.settings ?: return
         val was = host.settings
         if (saved == was || handle == 0L) return

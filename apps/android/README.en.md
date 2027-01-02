@@ -57,7 +57,7 @@ Where the items of the old bar and the old TV menu went:
 | Opening a panel with keys or buttons held | Everything is released on the computer when it opens; the controller goes back to it when it closes |
 | During a dropout | The "Disconnect" question has the keys; no menu opens underneath |
 | Live figures in the bar | "Smooth" and the latency at the top; everything else in "Statistics" |
-| Profiles, HDR, "Back to 2560 × 1440" | Picture |
+| Profiles, colours (sharp text, HDR), "Back to 2560 × 1440" | Picture |
 | Bitrate, video format, adaptive bitrate | Picture (before: only in the settings) |
 | Touch, mouse, pen, keys, controller as mouse, type text, shortcuts | Controls; the mouse, when there is one |
 | Keyboard, on-screen controller, microphone, camera | Four buttons at the top of the drawer; microphone and camera also in "Sound" |
@@ -69,13 +69,15 @@ Where the items of the old bar and the old TV menu went:
 
 A setting the session cannot change (sound, resolution, frames per second, clipboard) is kept, and its line says "From the next connection". "Controller seen by games" changes right away: the controller reconnects to the computer for a moment.
 
-Drawn in the showcase, not in the app yet (`Available.kt`): upscaling and sharpness, a choice for sharp text, "Continue on…", "Try again" while the connection is down, shortcuts B and O.
+**All settings** (Picture panel; "Your computer" in the computer's panel): the computer's settings page, over the session, which keeps running. Nothing else is composed meanwhile. Once closed, the session takes everything that changed at once (`SessionActivity.closeSettings`); what waits for the next connection says so. A dropout or "Are you still there?" closes it. The Auto profile's test waits for the end of the session. Guests and friends do not have it. **Profile**: chosen in a session, it is kept for the computer and clears manual changes, as on the home screen; at a friend's, it lasts for the session.
+
+Drawn in the showcase, not in the app yet (`Available.kt`): upscaling and sharpness, "Continue on…", "Try again" while the connection is down, shortcuts B and O.
 
 Where the former settings went (`ui/settings/`, one description for the phone, the tablet, the TV and the search: `Setting.kt`):
 
 | Before | Now |
 | --- | --- |
-| Profile, format, bitrate, adaptive bitrate, transport, HDR, sharp text, resolution, refresh rate, frame display, virtual display, matching the screen, game mode | Your computer, Picture; at the top, the four profiles and what the setting changes. Sharp text still follows the profile |
+| Profile, format, bitrate, adaptive bitrate, transport, HDR, sharp text, resolution, refresh rate, frame display, virtual display, matching the screen, game mode | Your computer, Picture; at the top, the four profiles and what the setting changes. Sharp text follows the profile until you choose it |
 | Sound, microphone, camera | Your computer, Sound |
 | Mouse, pen, controller seen by games, Guide button, menu with Back or the combination, clipboard, on-screen controller | Your computer, Controls |
 | Network (reconnection, wake), statistics of the last session | Your computer, Connection |
@@ -90,7 +92,7 @@ Where the former settings went (`ui/settings/`, one description for the phone, t
 
 New, depending on what the Station allows this device ([docs/droits.md](../../docs/droits.md)): the computer's displays and sound, sleep and wake, apps, guests, lending and recordings are set from here. Without the right, or with the computer off, the section stays and says why; what an older Station does not know is not shown. The same goes away from home: the page reads the computer through the relay (`AppModel.look`), and gives the reason if it does not answer. A change shows at once and is sent in order; if refused, it alone goes back, and the rights are read again, as when returning to the app. Computer lent: the rows can be read, inactive. "Inactive sessions" is in "Sleep and wake". A video being downloaded waits for the end of a session.
 
-**Frames per second**: every rate of the screen (120 at 1080p on a 4K TV, 90, 50…), 60 and 30; "Match this screen" already takes the highest at its resolution. **Colours**: "Standard" is not offered with the Desktop and Max profiles, which always send sharp text.
+**Frames per second**: every rate of the screen (120 at 1080p on a 4K TV, 90, 50…), 60 and 30; "Match this screen" already takes the highest at its resolution. **Colours**: "Standard" or "Sharp text" (4:4:4), whatever the profile; departing from it makes it "Custom" (`HostSettings.sharp`, null: the profile's; synced, key `yuv444`). HDR and sharp text do not go together. Greyed out, with the reason, in H.264, in AV1 or without a 4:4:4 decoder.
 
 **Idle session** ([docs/sessions-inactives.md](../../docs/sessions-inactives.md)): "Are you still there?" in the middle of the picture, bar and menus closed, with the time left; the first real action removes it, so does "Stay" (it has the focus on TV). App hidden: a notification if they are already allowed, otherwise the computer waits. The end page says why and offers "Come back".
 
@@ -195,7 +197,7 @@ Home and the in-session controls moved with 0.90: to know where an item is, the 
 - **App updates** (`update/Updates.kt`): one check every 6 hours at most (at launch, when you come back to the app or while it runs, if the previous one is 6 hours old; “Check now” in the app settings); “Version X available” at the top of home; download on request, checked against the signed manifest, then installation through PackageInstaller (see “Updates and publishing”).
 - **“Resume on a computer” row** on the Android TV home screen (`tv/TvChannel.kt`): each computer with its last image, lent to the home launcher only; one click opens the session (`kybernow://connect/<id>`). Google TV does not show these rows.
 - **Computer settings** (`ui/settings`, “Settings for {name}”): the profile at the top, then six sections; on TV and tablet, the sections in a column on the left (on TV, focus picks one) and their contents on the right; on the phone, one scrolling page. Picking a profile resets the format, bitrate and transport to its own; changing them makes the profile “Custom”.
-  - **Picture**: resolution (match this display, 4K, 1440p, 1080p, 720p), refresh rate, virtual display, video format, bitrate, sharp text (4:4:4: for information, the Desktop or Max profile uses it when the device decodes it), frame display (immediate, for information), match the display to the session and TV game mode.
+  - **Picture**: resolution (match this display, 4K, 1440p, 1080p, 720p), refresh rate, virtual display, video format, bitrate, sharp text (4:4:4), frame display (immediate, for information), match the display to the session and TV game mode.
   - **Sound**: Auto, stereo, 5.1, 7.1, on the computer.
   - **Controls**: controller seen by the computer, combination, Back (TV), Guide button, mouse; touch, shared clipboard and on-screen controller (shown, layout, size, opacity, haptic feedback) on phone and tablet.
   - **Network**: picture transport (fast or reliable), reconnect automatically, Wake on LAN (“Ready” and the MAC address learnt from Admin, or “No address yet”; as an advanced setting, a MAC address typed in, for a Station older than 0.5.0, sent as well as Admin's).
