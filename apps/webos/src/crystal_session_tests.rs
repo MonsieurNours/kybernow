@@ -343,6 +343,24 @@ fn une_demande_de_pret_se_pose_sur_la_session() {
 }
 
 #[test]
+fn pas_cette_fois_annule_le_creneau_pendant_la_session() {
+    let mut t = playing();
+    let view = |id: &str| LendHostView { enabled: true, requests: vec![LendRequestUi { id: id.into(), name: "Sam".into(), app: "ios".into(), slot: true, ..Default::default() }], notice: Some((LendNoticeKind::SlotStart, now_secs() + 90)), ..Default::default() };
+    for id in ["r1", "r2"] {
+        t.app.lend_changed(Some(view(id)));
+        t.run(900.0);
+        assert!(t.c.ui.loan_view() == Some(View::NoticeSlot) && t.text().contains("1:"), "{}", t.text());
+        let acts = t.choose(".h-avis [data-a=pasfois]");
+        assert!(acts.iter().any(|a| matches!(a, Action::Lend(LendOp::Answer(g, false, _)) if g == id)), "{acts:?}");
+        t.app.lend_reply(Ok(view(id)));
+        t.run(300.0);
+        assert!(t.c.ui.loan_view() == Some(View::NoticeCancelled) && t.text().contains("Créneau annulé"), "{}", t.text());
+    }
+    t.run(6500.0);
+    assert!(t.c.ui.loan_view().is_none() && !t.has(".h-avis"), "il s'en va seul");
+}
+
+#[test]
 fn un_emprunt_dit_le_temps_et_la_reprise() {
     let mut t = Test::new();
     t.app.session = Some(SessionUi::borrower("code:1", BorrowSessionUi::new("Camille", "PC du bureau", Some(now_secs() + 4790), BorrowSource::Code { attempt: 1 })));

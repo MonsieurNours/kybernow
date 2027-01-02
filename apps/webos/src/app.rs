@@ -138,6 +138,8 @@ impl RouteUi {
 /// Ce qu'on sait d'un ordinateur depuis le dernier sondage.
 #[derive(Clone, Debug, Default)]
 pub struct HostLive {
+    /// Il prend cet appareil comme écran (docs/ecran-en-plus.md), et un autre pendant une session.
+    pub near: kybernow_ui::near::Able,
     pub online: Online,
     /// La Station sait créer un écran virtuel (`None` : pas encore sondée).
     pub virtual_display: Option<bool>,
@@ -284,6 +286,8 @@ pub enum Problem {
 /// Un sondage d'Admin (`GET /api/stream/info`).
 #[derive(Clone, Debug, Default)]
 pub struct Polled {
+    /// Ce qu'elle sait faire des appareils proches ; `None` : elle n'a pas répondu.
+    pub near: Option<kybernow_ui::near::Able>,
     pub online: bool,
     /// Absent du réseau, mais le relais le dit connecté : « Hors de chez vous » (jamais avec `online`).
     pub away: bool,
@@ -1170,6 +1174,8 @@ pub struct SessionUi {
     pub lend_steam: LendSteam,
     /// Prêt de l'ordinateur, session d'emprunt : l'ordinateur d'un ami (« Prêté par {hôte} »).
     pub borrow: Option<BorrowSessionUi>,
+    /// Ce téléviseur est un écran de l'ordinateur (docs/ecran-en-plus.md) : à sa droite.
+    pub near: Option<bool>,
     /// « HDR » dans le menu (`None` : pas de HDR proposé, écran SDR ou invité) : la puce de l'ordinateur.
     pub hdr: Option<HdrUi>,
     /// Une partie sur une console PlayStation (`host` vaut alors `ps:<host_id>`, jamais un ordinateur).
@@ -1250,6 +1256,7 @@ impl SessionUi {
             lend_duration: LEND_DURATION_DEFAULT,
             lend_steam: LendSteam::Friend,
             borrow: None,
+            near: None,
             hdr: None,
             ps: None,
             pads_unavailable_said: false,
@@ -1292,7 +1299,7 @@ impl SessionUi {
     /// Une session sur l'ordinateur de quelqu'un d'autre (invité d'un partage, emprunt) : ni profil, ni réglages, ni
     /// « Partager », ni « Prêter l'ordinateur… ».
     pub fn visitor(&self) -> bool {
-        self.guest.is_some() || self.borrow.is_some()
+        self.guest.is_some() || self.borrow.is_some() || self.near.is_some()
     }
 
     /// L'ancien panneau refermé avant la réponse d'Admin : le partage qui l'attendait n'ouvre rien.
@@ -1736,6 +1743,14 @@ pub enum Action {
     LoanCheck(String),
     /// Relire le prêt d'un ordinateur à soi, avant d'y ouvrir un titre.
     Reread(String),
+    /// Les appareils proches : un appel au cœur, hors du fil de l'interface.
+    Near(kybernow_ui::near::Ask),
+    /// Ce téléviseur devient un écran de cet ordinateur : ce que le cœur a rendu, pour ouvrir sa session.
+    OpenDisplay { computer: String, right: bool, opened: serde_json::Value },
+    /// La liste des appareils prêts se regarde, ou non.
+    NearLook(bool),
+    /// L'écran en plus se retire : ce qui est appuyé se relâche.
+    NearRelease,
     /// Invitations : le mot de passe pour le code d'invitation gardé par le pilote (`invite::redeem`), suivi sous ce
     /// numéro d'essai.
     RedeemInvite { attempt: u32, compared: String, password: String },
@@ -1925,6 +1940,13 @@ pub struct App {
     pub title_wanted: Option<(String, String)>,
     /// L'ordinateur relu avant d'ouvrir le titre qui attendait son réveil, et s'il répond.
     pub reread: Option<(String, bool)>,
+    /// Les appareils proches ; et l'écran qui se retire, quand il l'a dit.
+    pub near: kybernow_ui::near::Center,
+    pub near_leaves: Option<Instant>,
+    /// Les réglages de l'app sont ouverts : les accords ont été relus.
+    pub near_reads: bool,
+    /// L'app n'est plus à l'écran (`App::near_hide`).
+    pub near_hidden: bool,
 }
 
 /// L'écran « Réglage du HDR » (docs/hdr.md) : l'étape, le palier choisi à chaque étape, et où revenir.
@@ -1955,6 +1977,7 @@ pub fn calibration_state(l: Option<&crate::model::Luminance>) -> &'static str {
 impl App {
     pub fn new(store: Store) -> Self {
         Self {
+            near: kybernow_ui::near::Center::with_given(&store.app.near),
             store,
             screen: Screen::Home,
             focus: Target::Connect,
@@ -2015,6 +2038,9 @@ impl App {
             shelves: HashMap::new(),
             title_wanted: None,
             reread: None,
+            near_leaves: None,
+            near_reads: false,
+            near_hidden: false,
         }
     }
 
@@ -4737,6 +4763,8 @@ impl App {
             Online::Offline
         };
         entry.problem = p.problem;
+        // Hors de chez soi, ce qu'elle a dit sur le réseau vaut encore.
+        entry.near = p.near.or(p.away.then_some(entry.near)).unwrap_or_default();
         if p.online {
             entry.virtual_display = p.virtual_display;
             entry.station = p.station.clone();

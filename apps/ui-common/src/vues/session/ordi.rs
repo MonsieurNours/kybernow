@@ -30,7 +30,7 @@ pub(super) fn screens(s: &Session, v: &View) -> Html {
         tx("session.displays.displayShown"),
         displays,
         (!c.added_left).then(tile),
-        when(added.is_none() && s.host() && has(Fonction::EcranEnPlus), || html!("<button class=\"ks-plus\" data-a=\"sous\" data-v=\"ecran\">{}<span>{}</span></button>", ic("plus"), tx("session.displays.addADisplay")))
+        when(added.is_none() && s.host() && (c.adds || shows_all()), || html!("<button class=\"ks-plus\" data-a=\"sous\" data-v=\"ecran\">{}<span>{}</span></button>", ic("plus"), tx("session.displays.addADisplay")))
     )
 }
 
@@ -39,7 +39,7 @@ pub(super) fn computer(s: &Session, v: &View) -> Html {
     let added = c.added.as_ref().filter(|a| !a.1).map(|a| &a.0);
     let side = added.map(|_| {
         let two = [("g".to_string(), tx("session.side.left").to_string()), ("d".to_string(), tx("session.side.right").to_string())];
-        fold("aj", li(tx("session.common.itsPlace"), "", Some(html!("<div class=\"ks-cc\">{}{}</div>", seg("cote", tx("session.common.itsPlace"), &two, if c.added_left { "g" } else { "d" }, &[], tv), btn(tx("session.displays.remove"), "retireEcran", "", "", ""))), ""))
+        fold("aj", li(tx("session.common.itsPlace"), "", Some(html!("<div class=\"ks-cc\">{}{}</div>", when(shows_all(), || seg("cote", tx("session.common.itsPlace"), &two, if c.added_left { "g" } else { "d" }, &[], tv)), btn(tx("session.displays.remove"), "retireEcran", "", "", ""))), ""))
     });
     let away = c.elsewhere.as_ref().map(|(w, a)| fold("ail", li(w, &n("session.continueOn.on", &a.name), Some(btn(tx("session.continueOn.bringBackHere"), "reprendFen", "", "", "")), "")));
     let go = when(has(Fonction::Continuer), || li(tx("session.continueOn.continueOn"), tx("session.continueOn.yourSessionOrJustOne"), Some(btn(tx("session.continueOn.choose"), "sous", "", "", "suite")), ""));
@@ -75,7 +75,8 @@ pub(super) fn computer(s: &Session, v: &View) -> Html {
 }
 
 fn choose(s: &Session, act: &str) -> Html {
-    let l: Vec<Html> = s.computer.devices.iter().map(|d| html!("<li><button data-a=\"{}\" data-v=\"{}\">{}<b>{}</b>{}</button></li>", act, d.id, ic(d.kind), d.name, ic_c("suite", "ks-chv"))).collect();
+    if s.computer.devices.is_empty() { return html!("<p class=\"ks-note\">{}</p>", crate::near::word("nobody", &[])) }
+    let l: Vec<Html> = s.computer.devices.iter().map(|d| html!("<li><button data-a=\"{}\" data-v=\"{}\"{}>{}<b>{}</b>{}</button></li>", act, d.id, when(d.busy, || Html(" disabled=\"\"".into())), ic(d.kind), if d.busy { format!("{} · {}", d.name, crate::near::word("busy", &[])) } else { d.name.clone() }, ic_c("suite", "ks-chv"))).collect();
     html!("<h3>{}</h3><ul class=\"ks-apps\">{}</ul>", tx("session.addDisplay.whichDevice"), l)
 }
 fn waiting(a: &Apparatus, act: &str) -> Html {
@@ -87,7 +88,7 @@ fn page(v: &View, title: &str, h: Html) -> Html {
 
 /// Un autre appareil devient un écran de cet ordinateur.
 pub(super) fn display(s: &Session, v: &View) -> Html {
-    let h = match s.computer.added.as_ref().filter(|a| a.1) { Some((a, _)) => waiting(a, "annuleEcran"), None => html!("<p class=\"ks-intro\">{}</p>{}", n("session.addDisplay.anotherDeviceBecomesADisplay", &s.name), choose(s, "demandeEcran")) };
+    let h = match s.computer.added.as_ref().filter(|a| a.1) { Some((a, _)) => waiting(a, "annuleEcran"), None => html!("<p class=\"ks-intro\">{}</p>{}{}", n("session.addDisplay.anotherDeviceBecomesADisplay", &s.name), when(!shows_all() && !s.computer.devices.is_empty(), || { let two = [("g".to_string(), tx("session.side.left").to_string()), ("d".to_string(), tx("session.side.right").to_string())]; li(tx("session.common.itsPlace"), "", Some(seg("cote", tx("session.common.itsPlace"), &two, if s.computer.added_left { "g" } else { "d" }, &[], v.tv())), "haut2") }), choose(s, "demandeEcran")) };
     page(v, tx("session.displays.addADisplay"), h)
 }
 

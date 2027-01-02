@@ -36,6 +36,8 @@ pub struct Flow {
     /// La réponse en route, et ce qu'Admin a dit de celle qui n'est pas partie.
     sent: Option<String>,
     unsent: Option<(String, String)>,
+    /// « Pas cette fois » est parti : l'accueil le dit.
+    cancelled: bool,
     /// L'emprunt coupé, depuis quand, et quand la Station a été interrogée.
     cut: Option<(SessionId, Instant, Option<Instant>)>,
     /// L'emprunt en cours, pour en dire la fin.
@@ -165,7 +167,10 @@ fn hosting(ui: &Ui, app: &App, flow: &mut Flow) -> Option<(View, Loan)> {
     let now = now_secs();
     // La demande reste jusqu'à la réponse de la Station ; pas partie, elle dit pourquoi et se refait.
     if !app.lend_home_busy && let Some(id) = flow.sent.take() {
-        match &app.lend_home_error { Some(e) => flow.unsent = Some((id, e.clone())), None => flow.answered.push(id) }
+        match &app.lend_home_error { Some(e) => flow.unsent = Some((id, e.clone())), None => {
+            flow.cancelled = flow.asked.as_ref().is_some_and(|a| a.1.slot && a.1.id == id);
+            flow.answered.push(id);
+        } }
     }
     let request = app.store.hosts.iter().find_map(|h| view(app, &h.id).filter(|v| !v.lent())?.requests.iter().find(|r| !flow.answered.contains(&r.id)).map(|r| (h, r.clone())));
     if let Some((h, r)) = request {
@@ -222,6 +227,7 @@ pub fn sync(ui: &mut Ui, app: &App, flow: &mut Flow) -> bool {
         },
         _ => None,
     };
+    if std::mem::take(&mut flow.cancelled) { ui.say("horloge", kybernow_ui::textes::tx("settings.lend.timeSlotCancelled").into()) }
     let Some((v, l)) = page else {
         ui.leave_loan();
         return false;
@@ -432,7 +438,7 @@ pub fn obey(ui: &mut Ui, app: &mut App, session: Option<SessionId>, o: &Order, f
             vec![Action::CopyText(web)]
         }
         LoanAsk::Accept => answer(app, flow, true),
-        LoanAsk::Decline => answer(app, flow, false),
+        LoanAsk::Decline | LoanAsk::NotThisTime => answer(app, flow, false),
         // Compris : le créneau commence sans qu'on ait à répondre.
         LoanAsk::SlotSeen => {
             if let Some((_, r)) = flow.asked.take() { flow.answered.push(r.id) }
@@ -450,9 +456,9 @@ pub fn obey(ui: &mut Ui, app: &mut App, session: Option<SessionId>, o: &Order, f
             app.store.selected = Some(host);
             app.activate(Target::Wake)
         }
-        // « Prêter » de la page d'un ordinateur : l'accueil a sa commande. Le lanceur, « Pas cette fois », et regarder ou rendre
+        // « Prêter » de la page d'un ordinateur : l'accueil a sa commande. Le lanceur, et regarder ou rendre
         // pendant la session ne sont pas à ces pages.
-        LoanAsk::Prepare | LoanAsk::Join { .. } | LoanAsk::Open { .. } | LoanAsk::GiveBack | LoanAsk::NotThisTime | LoanAsk::Watch { .. } | LoanAsk::StopWatching => Vec::new(),
+        LoanAsk::Prepare | LoanAsk::Join { .. } | LoanAsk::Open { .. } | LoanAsk::GiveBack | LoanAsk::Watch { .. } | LoanAsk::StopWatching => Vec::new(),
     })
 }
 
@@ -838,10 +844,25 @@ mod tests {
             t.app.lend_home_reply("a", Ok(LendHostView { enabled: true, ..Default::default() }));
             put_view(&mut t, LendHostView { requests: vec![r("r3", true)], notice: Some((LendNoticeKind::SlotStart, now_secs() + 90)), ..Default::default() });
             t.run(900.0);
-            assert!(view(&t) == Some(View::Slot) && t.text().contains("1:") && !t.has("[data-a=pasfois]"), "{}", t.text());
+            assert!(view(&t) == Some(View::Slot) && t.text().contains("1:") && t.has("[data-a=pasfois]"), "{}", t.text());
             assert!(t.choose("[data-a=compris]").is_empty());
             t.run(500.0);
             assert_eq!(view(&t), None);
+            // « Pas cette fois » n'annule que ce créneau : l'ami redemande, l'avis revient.
+            for id in ["r5", "r6"] {
+                let slot = || LendHostView { enabled: true, requests: vec![r(id, true)], notice: Some((LendNoticeKind::SlotStart, now_secs() + 90)), ..Default::default() };
+                put_view(&mut t, slot());
+                t.run(900.0);
+                let no = vec![Action::LendHome { host: "a".into(), op: LendOp::Answer(id.into(), false, LendSteam::Host) }];
+                assert_eq!(t.choose("[data-a=pasfois]"), no);
+                t.app.lend_home_reply("a", Err("Admin ne répond pas.".into()));
+                t.run(700.0);
+                assert!(view(&t) == Some(View::Slot) && t.text().contains("Admin ne répond pas."), "{}", t.text());
+                assert_eq!(t.choose("[data-a=pasfois]"), no);
+                t.app.lend_home_reply("a", Ok(slot()));
+                t.run(500.0);
+                assert!(view(&t).is_none() && t.text().contains("Créneau annulé"), "{}", t.text());
+            }
         }
     }
 

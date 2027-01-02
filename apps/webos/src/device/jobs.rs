@@ -64,6 +64,7 @@ pub fn poll(mut host: Host, want_preview: bool, tx: Sender<Event>) {
                 };
                 let lend_view = if lend_avail == LendAvail::Available { c.lend_state().ok().map(|v| lend_view(&v)) } else { None };
                 let polled = Polled {
+                    near: Some(kybernow_ui::near_core::able(&info)),
                     online: true,
                     away: false,
                     relay: info.relay.as_ref().map(host_relay),
