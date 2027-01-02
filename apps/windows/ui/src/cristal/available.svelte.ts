@@ -8,7 +8,7 @@ export const available = $state({
   /** Recherche Ctrl+K (fonction 11). */
   palette: true,
   /** Cet appareil comme écran en plus (fonction 6). */
-  extraDisplay: false,
+  extraDisplay: true,
   /** Continuer sur un autre appareil (fonction 7). */
   handoff: false,
   /** Connexion directe hors de chez soi (fonction 4). */

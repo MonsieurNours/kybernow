@@ -126,6 +126,9 @@ const DISPLAYS_SETTLE_MS: u32 = 800;
 /// pour viser un onglet de l'ordinateur et cliquer sans l'ouvrir (0,25 s jusqu'à
 /// la 0.11.10, signalé le 02/12/2026).
 const EDGE_DWELL_MS: u32 = 600;
+/// Un écran en plus : au plus un rappel de « Arrêter » par demi-seconde, et le bord haut au doigt.
+const STIR_MS: u64 = 500;
+const TOUCH_EDGE_POINTS: f32 = 14.0;
 /// Boutons de la souris enfoncés dans le `wParam` d'un `WM_MOUSEMOVE`
 /// (MK_LBUTTON, MK_RBUTTON, MK_MBUTTON, MK_XBUTTON1, MK_XBUTTON2).
 const MK_BUTTONS: usize = 0x01 | 0x02 | 0x10 | 0x20 | 0x40;
@@ -933,6 +936,10 @@ pub struct App {
     /// du bureau (jamais retenue dans la fenêtre) et ses réglages ne
     /// changent rien. La Station l'impose aussi, de son côté.
     keyboard_mouse: AtomicBool,
+    /// Ce PC est un écran en plus (docs/ecran-en-plus.md) : ni barre, ni souris des jeux, ni raccourcis de session.
+    as_display: AtomicBool,
+    /// Le dernier geste dit à l'app (`HostEvents::stirred`).
+    stirred: AtomicU64,
     /// « Ctrl agit comme ⌘ » (face à une Station Mac) : donné à chaque chaîne
     /// d'entrées, qui échange Ctrl et ⊞ des touches tapées.
     control_as_command: AtomicBool,
@@ -1111,6 +1118,8 @@ impl App {
             game: AtomicBool::new(false),
             mouse_mode: Mutex::new(MouseMode::Auto),
             keyboard_mouse: AtomicBool::new(true),
+            as_display: AtomicBool::new(false),
+            stirred: AtomicU64::new(0),
             control_as_command: AtomicBool::new(false),
             immersive: AtomicU8::new(0),
             immersive_logged: AtomicBool::new(false),
@@ -1189,6 +1198,34 @@ impl App {
         // Avant la fenêtre de contrôle (départ de la session), rien à revoir.
         if self.keyboard_mouse.swap(on, Ordering::Relaxed) != on && self.control_hwnd() != 0 {
             self.post(WM_APP_MOUSE);
+        }
+    }
+
+    /// Ce PC est un écran en plus ; sa première image est gardée pour l'ouverture.
+    /// Rien ne part à l'ordinateur avant qu'elle se voie ([`Self::set_keyboard_mouse`]).
+    pub fn set_as_display(&self) {
+        self.as_display.store(true, Ordering::Relaxed);
+        self.set_keyboard_mouse(false);
+    }
+
+    /// À sa création, la fenêtre de l'écran en plus garde sa première image.
+    pub fn keep_first_image(&self) {
+        if let Some(w) = self.primary_window() {
+            w.shared.early.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// La première image, gardée par [`Self::keep_first_image`].
+    pub fn take_first_image(&self) -> Option<Vec<u8>> {
+        self.primary_window().and_then(|w| w.shared.last_image.locked().take())
+    }
+
+    /// Un geste sur l'image d'un écran en plus : « Arrêter » se remontre. Deux fois par seconde au plus.
+    fn stir(&self, win: &ScreenWin) {
+        let now = unsafe { windows::Win32::System::SystemInformation::GetTickCount64() };
+        if now.saturating_sub(self.stirred.load(Ordering::Relaxed)) >= STIR_MS {
+            self.stirred.store(now, Ordering::Relaxed);
+            self.events.stirred(win.hwnd);
         }
     }
 
@@ -1460,6 +1497,7 @@ impl App {
     /// trait disparaît).
     fn edge_ready(&self) -> bool {
         !self.title_stats
+            && !self.as_display.load(Ordering::Relaxed)
             && self.shown()
             && !self.relative()
             && !self.bar_visible.load(Ordering::Relaxed)
@@ -2328,7 +2366,7 @@ fn draw_game_pointer(app: &App) {
 
 /// Ctrl+Alt+Maj+M, ou la barre : souris des jeux ou du bureau, forcée.
 fn toggle_mouse(app: &Arc<App>) {
-    if !app.keyboard_mouse() {
+    if !app.keyboard_mouse() || app.as_display.load(Ordering::Relaxed) {
         return;
     }
     app.set_mouse_mode(if app.relative() { MouseMode::Desktop } else { MouseMode::Game });
@@ -2337,7 +2375,7 @@ fn toggle_mouse(app: &Arc<App>) {
 
 /// Menu de l'icône : Auto, souris du bureau ou des jeux.
 fn set_mouse(app: &Arc<App>, mode: MouseMode) {
-    if !app.keyboard_mouse() {
+    if !app.keyboard_mouse() || app.as_display.load(Ordering::Relaxed) {
         return;
     }
     app.set_mouse_mode(mode);
@@ -2558,6 +2596,13 @@ fn edge_cancel(win: &ScreenWin) {
 /// c'est la minuterie qui décide (`edge_fired`). Après un clic au bord
 /// ([`edge_click`]), rien jusqu'à ce que le pointeur ait quitté la zone.
 fn edge_pointer(app: &App, win: &ScreenWin, wparam: WPARAM, lparam: LPARAM) {
+    if app.as_display.load(Ordering::Relaxed) {
+        // Chaque toucher va à l'ordinateur : au doigt, c'est le bord haut qui rappelle « Arrêter ».
+        if !mouse_from_touch() {
+            app.stir(win);
+        }
+        return;
+    }
     hint_moved(app, win);
     let x = (lparam.0 & 0xFFFF) as i16 as i32;
     let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
@@ -2691,6 +2736,12 @@ const WM_TABLET_QUERYSYSTEMGESTURESTATUS: u32 = 0x02CC;
 /// part en stylet.
 fn mouse_from_pen() -> bool {
     PEN_AS_PEN.load(Ordering::Relaxed) && unsafe { GetMessageExtraInfo().0 as u32 & 0xFFFF_FF80 } == 0xFF51_5700
+}
+
+/// Ce message de souris vient d'un doigt.
+fn mouse_from_touch() -> bool {
+    let from = unsafe { GetMessageExtraInfo().0 as u32 };
+    from & 0xFFFF_FF80 == 0xFF51_5780
 }
 
 /// `WM_POINTER*` : un stylet part en stylet (pression, inclinaison, rotation,
@@ -3435,6 +3486,9 @@ unsafe fn screen_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
         match msg {
             WM_SIZE => {
                 update_client_size(&app, &win);
+                if app.as_display.load(Ordering::Relaxed) && wparam.0 as u32 == windows::Win32::UI::WindowsAndMessaging::SIZE_MINIMIZED {
+                    app.events.hidden();
+                }
                 follow_minimized(&app);
                 app.post(WM_APP_SIGNS);
                 LRESULT(0)
@@ -3487,6 +3541,11 @@ unsafe fn screen_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             WM_KEYDOWN | WM_SYSKEYDOWN | WM_KEYUP | WM_SYSKEYUP => {
                 let pressed = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
                 let repeat = (lparam.0 >> 30) & 1 == 1;
+                // Un écran en plus n'a que « Arrêter » (D) et le plein écran (F) : le reste n'a pas de sens, et n'ira
+                // pas s'écrire sur l'ordinateur.
+                if pressed && app.as_display.load(Ordering::Relaxed) && shortcut_held() && (b"OBMSRVPC".contains(&(wparam.0 as u8)) || shortcuts::is_list_key(wparam.0 as u16)) {
+                    return LRESULT(0);
+                }
                 // Ctrl+Alt+Maj+/ : la liste des raccourcis (la touche qui écrit « / »
                 // dans la disposition du clavier, avec ou sans Maj) ; Windows ne
                 // la voit pas, l'ordinateur non plus.
@@ -3680,6 +3739,10 @@ unsafe fn screen_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             }
             WM_LBUTTONDOWN | WM_LBUTTONUP => {
                 if msg == WM_LBUTTONDOWN {
+                    let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as f32;
+                    if app.as_display.load(Ordering::Relaxed) && mouse_from_touch() && y <= TOUCH_EDGE_POINTS * dpi_scale(hwnd) {
+                        app.stir(&win);
+                    }
                     edge_click(&win, lparam);
                     image_click(&app);
                 }

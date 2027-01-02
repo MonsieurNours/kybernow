@@ -105,7 +105,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dir: [server/web, server/installer/ui]
+        dir: [server/web, server/installer/ui, apps/windows/ui]
     defaults:
       run:
         working-directory: ${{ matrix.dir }}

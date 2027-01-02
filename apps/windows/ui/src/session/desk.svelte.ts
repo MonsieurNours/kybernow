@@ -24,6 +24,8 @@ import type {
   LendPanel,
   LendRequest,
   LendStateEvent,
+  NearAsk,
+  NearBar,
   Phase,
   PsBar,
   PsBarNav,
@@ -107,6 +109,7 @@ export type Shown = {
   pen?: BarPen | null
   wired?: boolean | null
   console?: PsBar | null
+  near?: NearBar | null
   /** Le bouton flottant, en points dans l'image ; sans lui, la barre est en haut. */
   /** La largeur que la page aura, en points. */
   view?: number | null
@@ -215,6 +218,10 @@ export class Desk {
   pinned = $state(false)
   weak = $state(false)
   cut = $state(false)
+  /** Ce PC est un écran en plus : « Arrêter », et rien d'autre. */
+  near = $state<NearBar | null>(null)
+  /** Augmente à chaque geste sur l'image. */
+  stirred = $state(0)
   card = $state.raw<CardFacts | null>(null)
   sheet = $state.raw<ShortcutFacts | null>(null)
   /** L'image se relance ; `dim` : les premières images se font attendre. */
@@ -293,6 +300,7 @@ export class Desk {
         this.reread()
       }),
       listen<KeepSound>('session-keep-sound', (k) => void (mine(k.id) && (this.keep = k.on))),
+      listen<null>('near-stir', () => void this.stirred++),
       listen<BarComputer[]>('bar-computers', (c) => void (this.computers = c)),
       listen<string[]>('sessions', (l) => {
         this.sessions = l.length
@@ -383,6 +391,9 @@ export class Desk {
     this.pen = x.pen?.shown ? x.pen : null
     this.wired = x.wired ?? null
     this.console = x.console ?? null
+    this.near = x.near ?? null
+    this.stirred++
+    if (this.near && x.panel !== 'cut') return
     this.handle = x.handle ?? null
     this.now = Date.now()
     this.setRecording(x.recording ?? null)
@@ -574,12 +585,12 @@ export class Desk {
       this.card = {
         kind: 'cut',
         title: s('connectionLost.theConnectionDropped'),
-        text: s('connectionLost.yourComputerKeepsRunningThe'),
+        text: this.near?.lost ?? s('connectionLost.yourComputerKeepsRunningThe'),
         state: s('connectionLost.reconnecting'),
         buttons: [
-          { label: this.guest ? s('leave.leave') : s('common.disconnect'), run: () => this.ask({ do: 'leave' }) },
+          { label: this.near?.stop ?? (this.guest ? s('leave.leave') : s('common.disconnect')), run: () => (this.near ? this.stopDisplay() : this.ask({ do: 'leave' })) },
           // L'essai suivant n'attend pas : une connexion neuve. Un invité et un ami reviennent par leur code.
-          ...(this.host ? [{ label: s('connectionLost.tryAgain'), primary: true, run: () => void this.command('again') }] : []),
+          ...(this.host && !this.near ? [{ label: s('connectionLost.tryAgain'), primary: true, run: () => void this.command('again') }] : []),
         ],
       }
     } else if (e.phase === 'first_images' || e.phase === 'preparing') this.dim = this.deck.isOpen()
@@ -594,8 +605,11 @@ export class Desk {
     if (!was) return
     // L'image est revenue : le clavier et les manettes aussi, sans attendre l'avis qui suit.
     if (!this.deck.isOpen()) void invoke('bar_closed', { id: this.id, focus: document.hasFocus() })
-    if (tell) void invoke('bar_tell', { id: this.id, kind: 'back', text: String(Math.max(1, Math.round((Date.now() - this.cutAt) / 1000))) })
+    if (tell && !this.near) void invoke('bar_tell', { id: this.id, kind: 'back', text: String(Math.max(1, Math.round((Date.now() - this.cutAt) / 1000))) })
   }
+
+  /** « Arrêter » : ce PC n'est plus un écran. */
+  stopDisplay = () => void invoke('session_command', { id: this.id, command: 'disconnect' }).catch(() => {})
 
   // ── Les avis ──────────────────────────────────────────────────────────────
   private told(text: string, kind: string, icon: string | null, live = false) {
@@ -620,6 +634,7 @@ export class Desk {
     if (kind === 'arrival') return this.tell({ text: s(this.handle ? 'arrival.theMenuIsInThis' : 'arrival.theMenuIsAtThe'), ms: 5000 })
     if (kind === 'slow') return this.slows(text)
     if (kind === 'follow') return this.follows(JSON.parse(text) as Follow)
+    if (kind === 'near') return this.nears(text)
     if (kind === 'relay') return this.tell({ text: s('relayNotice.awayFromHomeThePicture'), icon: 'globe' }, true)
     if (kind === 'direct') return this.tell({ text, icon: this.route?.transport === 'direct_away' ? 'vite' : 'globe' }, live)
     if (kind === 'back') return this.tell({ text: s('connectionLost.youreBackAfterAS', { n: text }), icon: 'ok' })
@@ -642,6 +657,17 @@ export class Desk {
     this.fitNotice = followNotice(f, (yes) => this.fits(yes))
     // À la suite de l'avis qui se lit : une demande d'invité garde sa place.
     this.tell(this.fitNotice, true)
+  }
+  private nearNotice: NoticeFacts | null = null
+  /** Un autre appareil veut devenir un écran de cet ordinateur : c'est à qui s'en sert d'y répondre. Vide : retirée. */
+  private nears(text: string) {
+    if (this.nearNotice) this.deck.endNotice(this.nearNotice)
+    this.nearNotice = null
+    if (!text) return
+    const a = JSON.parse(text) as NearAsk
+    const answer = (yes: boolean) => () => void invoke('near_answer', { ask: a.id, answer: yes ? 'once' : 'no' }).catch(this.fail)
+    this.nearNotice = { title: a.title, text: a.text, icon: 'ecranplus', ms: Math.max(1000, a.until - Date.now()), buttons: [{ label: s('common.decline'), run: answer(false) }, { label: s('common.accept'), run: answer(true), primary: true }] }
+    this.tell(this.nearNotice, true)
   }
   private fits(yes: boolean) {
     this.fit = null

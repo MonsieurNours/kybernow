@@ -622,6 +622,7 @@ pub fn share_connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> 
         connexion,
         guest: Some(guest.clone()),
         borrow: None,
+        near: None,
         share: share.clone(),
         lend: lend.clone(),
         lend_seen: AtomicBool::new(false),
@@ -650,6 +651,7 @@ pub fn share_connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> 
         guest.title.clone(),
         params,
         HostOptions {
+            as_display: false,
             vsync: store::Settings::default().vsync,
             hardware: true,
             fullscreen: first,
@@ -686,7 +688,7 @@ pub fn share_connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> 
             return Err(t("errors.session_thread", &[("error", &e.to_string())]));
         }
     };
-    running.push(Running { id: id.clone(), name: guest.title.clone(), host, bar, sent, stats, guest: Some(guest), borrow: None, share, lend, route, events, started: Default::default() });
+    running.push(Running { id: id.clone(), name: guest.title.clone(), host, bar, sent, stats, guest: Some(guest), borrow: None, near: None, share, lend, route, events, started: Default::default() });
     let cancelled = take_cancelled_launch(&state, &id);
     drop(running);
     drop(_launching);

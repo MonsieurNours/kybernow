@@ -7,6 +7,7 @@
   import { onMount } from 'svelte'
   import { SessionDeck } from '$cristal/session'
   import { invoke, listen } from '../lib/api'
+  import AsDisplay from './AsDisplay.svelte'
   import { Desk } from './desk.svelte'
   import { tintOf } from '../cristal/tints.svelte'
   import { drawButton, drawButtonSigns, drawPinned, drawSigns, type Face, type Sign } from './signs'
@@ -162,6 +163,10 @@
 <!-- Un geste ici, que la session ne voit pas : la personne est là. Jamais un simple mouvement, qui peut trembler. -->
 <svelte:window onkeydown={keydown} onpointerdown={desk.stay} onwheel={desk.stay} />
 <svelte:document onmouseenter={enter} onmouseleave={leave} onmousemove={enter} />
+
+{#if desk.near && !desk.card}
+  <AsDisplay {...desk.near} stirred={desk.stirred} onstop={desk.stopDisplay} onrect={(r) => shape({ full: false, parts: r ? [r] : [] })} onidle={idle} />
+{/if}
 
 <SessionDeck
   bind:this={deck}

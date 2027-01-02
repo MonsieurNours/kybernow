@@ -54,6 +54,7 @@
     onprofile,
     onadd,
     onjoin,
+    ondisplay,
     onborrow,
     onremovefriend,
     ontakeback,
@@ -125,6 +126,8 @@
     onprofile: (id: string, p: Settings['profile']) => void
     onadd: (found?: Found) => void
     onjoin: () => void
+    /** « Utiliser cet appareil comme écran » ; absent : aucun ordinateur ne sait le faire. */
+    ondisplay?: () => void
     onborrow: (f: Friend) => void
     onremovefriend: (id: string) => void
     ontakeback: (id: string, now: boolean) => void
@@ -479,7 +482,7 @@
   <Surface open={plusOpen} onclose={() => (plusOpen = false)} role="menu" label={tx('link', 'titles.plus')} veil={false} from={() => plusButton} class="plus-menu">
     <MenuItem icon="plus" label={h('add')} onpick={() => act(() => onadd())} />
     <MenuItem icon="code" label={h('join')} onpick={() => act(onjoin)} />
-    {#if available.extraDisplay}<MenuItem icon="ecranplus" label={tx('link', 'titles.useAsDisplay.menu')} onpick={() => act(() => {})} />{/if}
+    {#if available.extraDisplay && ondisplay}<MenuItem icon="ecranplus" label={tx('link', 'titles.useAsDisplay.menu')} onpick={() => act(ondisplay)} />{/if}
   </Surface>
   <Surface open={!!accountMenu && accounts.length > 0} onclose={() => (accountMenu = null)} role="menu" label={t('account.button', { name: accountName })} veil={false} focus={accountMenu?.confirm ? '.keeps button' : undefined} from={() => accountButton} class="account-menu">
     {#each accounts as a (a.key)}

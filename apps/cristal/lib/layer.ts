@@ -15,6 +15,15 @@ export type Layer = {
   key: (e: KeyboardEvent) => void
 }
 
+/** Ceux qui suivent le nombre de surfaces ouvertes. */
+const watchers = new Set<(open: number) => void>()
+/** Combien de surfaces sont ouvertes, maintenant puis à chaque changement ; rend de quoi ne plus suivre. */
+export function surfaces(told: (open: number) => void): () => void {
+  watchers.add(told)
+  told(stack.length)
+  return () => void watchers.delete(told)
+}
+
 const isOpen = (el: HTMLElement) => {
   try {
     return el.matches(':popover-open')
@@ -72,11 +81,13 @@ export function take(el: HTMLElement, layer: Layer): () => void {
   const mine = { el, layer }
   stack.push(mine)
   seal()
+  for (const w of watchers) w(stack.length)
   return () => {
     const i = stack.indexOf(mine)
     if (i < 0) return
     stack.splice(i, 1)
     seal()
+    for (const w of watchers) w(stack.length)
     if (!stack.length) document.removeEventListener('keydown', lost, true)
   }
 }
