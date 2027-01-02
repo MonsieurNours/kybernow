@@ -51,7 +51,8 @@ class NearTest {
         calls += name to fields
         during.remove(name)?.invoke()
         answers[name] ?: when (name) {
-            "covers" -> Result.success(covers)
+            // Comme le cœur : l'accord de l'app **et** celui de la Station, que porte la demande.
+            "covers" -> Result.success(covers && (fields["ask"] as JSONObject).optBoolean("known"))
             "words" -> Result.success(JSONArray(listOf("Atelier veut utiliser cet écran", "à droite", "Demande faite sur l'ordinateur.")))
             "give" -> Result.success("""{"given":[{"computer":"fp","computer_name":"Atelier","from":null,"use":"display"}]}""")
             else -> Result.success(null)
@@ -95,7 +96,11 @@ class NearTest {
         assertEquals("Atelier", center.accepted.value.single().computerName)
         assertEquals("Atelier", events.filterIsInstance<NearCenter.Event.Kept>().single().who)
         covers = true
-        news(ask("q2"))
+        // Retiré chez la Station : la question revient.
+        news(ask("q3"))
+        assertEquals("q3", center.request.value!!.id)
+        center.answer("q3", NearCenter.Answer.NO)
+        news(ask("q2", ",\"known\":true"))
         assertNull(center.request.value)
         assertEquals("q2", calls.last { it.first == "answer" }.second["ask"])
     }

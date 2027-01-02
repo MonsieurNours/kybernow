@@ -64,8 +64,10 @@ data class NearRequest(
     val until: Long,
     /** La question, ce qui va se passer, qui demande : les mots du cœur. */
     val title: String, val text: String, val origin: String,
+    /** La Station garde déjà cet accord : avec celui de l'app, la demande s'accepte sans se montrer. */
+    val known: Boolean = false,
 ) {
-    fun json(): JSONObject = json(id, what, place, from, adds)
+    fun json(): JSONObject = json(id, what, place, from, adds).put("known", known)
 
     /** Pour qui vaut « Toujours » : cet ordinateur, et l'appareil qui demande s'il y en a un. */
     val who get() = if (from == null) computer else "${from.label} · $computer"
@@ -83,7 +85,7 @@ data class NearRequest(
             val words = (call(0, "words", mapOf("ask" to json(id, what, place, from, adds), "computer" to computer)).getOrNull() as? JSONArray).words()
             return NearRequest(
                 id, what, place, from, adds, computerId, computer, now + o.optLong("expires_in", 60) * 1000,
-                words.getOrNull(0) ?: computer, words.getOrNull(1).orEmpty(), words.getOrNull(2).orEmpty(),
+                words.getOrNull(0) ?: computer, words.getOrNull(1).orEmpty(), words.getOrNull(2).orEmpty(), o.optBoolean("known"),
             )
         }
     }
