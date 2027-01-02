@@ -77,7 +77,6 @@ Un appareil venu par une invitation, un invité d'un partage et un ami à qui l'
 | `screen` : cet appareil devient un écran | l'appareil qui devient un écran ; et l'appareil en session, quand la demande ne vient pas de lui |
 | `session` : la session passe à cet appareil | l'appareil en session, et celui qui la reçoit |
 | `live` : voir l'image de la session depuis l'accueil | l'appareil en session, à part de `session` |
-| `window` : une fenêtre s'ouvre sur cet appareil | l'appareil qui la reçoit |
 
 - « Toujours accepter » l'enregistre, « Accepter une fois » non. Les deux appareils le voient et le retirent dans leurs réglages, et Admin aussi.
 - **Sur l'appareil**, l'app garde de son côté à qui elle a dit oui : cet ordinateur (son empreinte) **et** ce demandeur. Cela ne sert qu'à ne pas redemander, et seulement si la Station garde aussi l'accord ; elle n'en tient pas compte.
@@ -107,7 +106,7 @@ Elle retire l'autorisation du relais, ferme la session chez Kyber et retire l'é
 |---|---|---|
 | `POST /api/device/challenge` | l'app ouverte | un défi à signer, commun avec la connexion directe |
 | `POST /api/stream/near` | l'app ouverte | se présente (`device`, `screen`, `can`, `session`) ; la réponse vient dès qu'elle diffère de `tag`, 20 s au plus. `list` : avec les appareils prêts. `leaving` : l'app s'en va |
-| `POST /api/stream/near/asks` | celui qui demande | `to`, `what`, `place` (`left`, `right`), `window` ; sans `to`, l'appareil se propose lui-même |
+| `POST /api/stream/near/asks` | celui qui demande | `to`, `what`, `place` (`left`, `right`) ; sans `to`, l'appareil se propose lui-même |
 | `POST /api/stream/near/asks/{id}/accept`, `/refuse` | qui doit répondre | sa réponse ; `keep` : toujours, `never` : ne plus demander |
 | `POST /api/stream/near/asks/{id}/stop` | celui qui demande, ou celui qui reçoit | annuler, retirer, arrêter |
 | `POST /api/stream/near/open`, `/beat` | l'appareil qui reçoit | échanger le jeton contre l'image, signe de vie |
@@ -128,7 +127,7 @@ La réponse de `near` :
 | `extra` | l'écran en plus en place : `display` (son numéro chez Kyber), `place` |
 | `devices` | avec `list` : `id`, `name`, `code`, `kind`, `can`, `busy` |
 
-- `what` : `screen` (devenir un écran), `session` (recevoir la session), `bring` (rendre la session à celui qui demande), `live` (la regarder depuis l'accueil), `window` (une fenêtre).
+- `what` : `screen` (devenir un écran), `session` (recevoir la session), `bring` (rendre la session à celui qui demande), `live` (la regarder depuis l'accueil). `window` est réservé et jamais annoncé.
 - `end` : `refused`, `expired`, `cancelled`, `gone`, `left`, `failed`, `stopped`, `session` (une session a commencé).
 - Signe de vie (`/beat`) : `token`, `expires`, `end` ; `wait` : suspendu, à redemander.
 - Refus : `{"error", "code"}`, avec `not_there`, `unable`, `busy`, `too_soon`, `never`, `cannot_answer`, `unknown`, `no_session`, `lent`, `locked` (l'ordinateur est verrouillé), `at_a_distance` ; et ceux de la clé, `challenge` et `bad_proof` ([droits.md](droits.md)).
@@ -219,7 +218,6 @@ Quand un écran arrive ou part, le système recale parfois des fenêtres qui n'�
 2. Découverte et demande : clé prouvée, accords, coupure, Station et cœur, essais.
 3. Écran en plus : le correctif de `kynput`, Mac vers iPad, puis Windows et Linux.
 4. [Envoyer](envoyer.md) toute la session, dans les deux sens.
-5. Envoyer une seule fenêtre.
 
 ## Ce que les essais vérifient
 

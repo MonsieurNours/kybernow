@@ -40,8 +40,13 @@ enum VitrinePret {
         let store = app.store, main = d.id("main"), at = Date().addingTimeInterval(117.6)
         Available.searching = false
         if !rows { app.titles.forget() }
-        func only(_ keys: [String]) { for h in store.hosts where !keys.map(d.id).contains(h.id) { store.forgetDemo(h.id) }; app.demoLists = [:] }
+        func only(_ keys: [String]) { for h in store.hosts where !keys.map(d.id).contains(h.id) { store.forgetDemo(h.id) }
+            #if !os(tvOS)
+            app.demoLists = [:]
+            #endif
+        }
 
+        #if !os(tvOS)
         if id.hasPrefix("pret.hote.app.") {
             only(["main"])
             let what = id.dropFirst("pret.hote.app.".count), day = Calendar.current.startOfDay(for: .now)
@@ -72,6 +77,7 @@ enum VitrinePret {
             }
             return true
         }
+        #endif
         guard id.hasPrefix("pret.ami.ordi.") else { return false }
         let what = String(id.dropFirst("pret.ami.ordi.".count)), h = "Camille", computer = LendText.computerOf(h)
         only(["main"])
@@ -84,7 +90,7 @@ enum VitrinePret {
             if let i = d.image(d.lent("image")) { store.imagery.demoSet(i, for: own, source: .lastSession, thumbnail: d.image("v-" + d.lent("image"))) }
         }
         var other = Host(name: h, address: "192.0.2.24", consolePort: 9443, username: "sam"); other.id = c.id
-        if let i = d.picture("main") { store.imagery.demoSet(i, for: other, source: .lastSession) }
+        if let i = d.picture("main") { store.imagery.demoSet(i, for: other, source: .lastSession, thumbnail: nil) }
         app.selectedID = joins ? main : c.id
         func status(_ s: LendAvailability) { app.borrowed.demoState(.status(LendStatus(state: s, host: h, computer: "", slot: s == .free ? LendSlot(now: false, next: saturday) : nil)), for: c.id) }
         status(.free)
@@ -96,7 +102,9 @@ enum VitrinePret {
         case "off": status(.off)
         case "hors": app.borrowed.demoState(.offline, for: c.id)
         case "motdepasse", "motdepasse.faux":
+            #if !os(tvOS)
             app.demoLendError = what.hasSuffix("faux") ? lend("usernameOrPasswordRefused") : nil
+            #endif
             app.borrowPassword = c
         case "lien": app.journey.lent = LendInvite(json: #"{"host":"192.168.1.24","port":9443,"login":"sam","name":"Camille"}"#)
         case "compte": app.journey.lentAccount = true
@@ -130,6 +138,7 @@ enum VitrinePret {
     }
 }
 
+#if !os(tvOS)
 extension AppModel {
     /// Les apps permises de la fenêtre « Prêter ».
     func demoLendApps(_ d: VitrineData) {
@@ -137,4 +146,5 @@ extension AppModel {
         lendApps = [.init(id: "steam", name: "Steam", cover: nil, steam: true)] + ["cap", "quin", "col", "cita", "potager"].compactMap { k in all.first { $0.id == k }.map { .init(id: k, name: $0.name, cover: $0.cover) } }
     }
 }
+#endif
 #endif

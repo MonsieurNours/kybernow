@@ -131,7 +131,7 @@ KyberNow Link has a new interface, light or dark.
 • Connecting shows its steps. If something goes wrong, the app says what to check.
 • iPhone and iPad: in a session, a small handle replaces the bar, and the iPhone can stay upright. The keyboard opens by itself when you tap a text field.
 • iPhone and iPad: settings are sorted by place, with a search.
-• Apple TV: a new home screen and a new icon.
+• Apple TV: a new home screen, a new session bar, settings you can read from the sofa and a new icon.
 • Sound is no longer missing at the start of a session, and no longer falls behind from the start.
 
 Update KyberNow Station on your computer too, to see your games on the home screen.

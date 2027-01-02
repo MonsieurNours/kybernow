@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.InputMode
@@ -96,7 +98,7 @@ class NearUiTest {
 
     private fun asking(form: FormFactor, name: String): MutableList<NearCenter.Answer> {
         val said = mutableListOf<NearCenter.Answer>()
-        show(form) { NearPages(request(), false, hosts, "a", NearPlace.RIGHT, { said += it }, { _, _ -> }, {}) }
+        show(form) { NearPages(request(), false, hosts, "a", NearPlace.RIGHT, { id, a -> assertEquals("q", id); said += a }, { _, _ -> }, {}) }
         rule.mainClock.advanceTimeBy(1500)
         shot(name)
         // Un appui déjà parti quand la demande arrive ne répond pas.
@@ -128,7 +130,7 @@ class NearUiTest {
 
     private fun offering(form: FormFactor, name: String, list: List<NearHost> = hosts): MutableList<Pair<String, NearPlace>> {
         val went = mutableListOf<Pair<String, NearPlace>>()
-        show(form) { NearPages(null, true, list, "a", NearPlace.RIGHT, {}, { id, p -> went += id to p }, {}) }
+        show(form) { NearPages(null, true, list, "a", NearPlace.RIGHT, { _, _ -> }, { id, p -> went += id to p }, {}) }
         rule.mainClock.advanceTimeBy(1500)
         shot(name)
         return went
@@ -158,6 +160,48 @@ class NearUiTest {
     @Test @Config(fontScale = 1.6f) fun se_proposer_en_grands_textes() {
         offering(FormFactor.PHONE, "proposer-grands-textes")
         rule.onNodeWithText("Ajouter cet écran").assertExists()
+    }
+
+    @Test fun l_attente_de_sa_proposition_se_voit_et_s_annule() {
+        val center = NearCenter(CoroutineScope(Dispatchers.Unconfined), { "" }, {}, { 0 }, { _, n, _ -> Result.success(if (n == "ask") JSONObject("""{"id":"q","what":"screen","state":"waiting"}""") else null) }, silent, Dispatchers.Unconfined)
+        center.start(listOf(NearComputer("a", "Atelier", "fp", null)), "{}")
+        show(FormFactor.PHONE) { val opening by center.opening.collectAsState(); NearPages(null, false, hosts, "a", NearPlace.RIGHT, { _, _ -> }, { _, _ -> }, {}, opening, center::cancel) }
+        rule.runOnUiThread { center.offer("a", NearPlace.RIGHT) }
+        rule.mainClock.advanceTimeBy(1500)
+        shot("attente-tel")
+        rule.onNodeWithText("Demande envoyée à Atelier").assertExists()
+        rule.onNodeWithText("Annuler").performClick()
+        assertEquals(null, center.opening.value)
+    }
+
+    /** Pendant une session, la demande d'un autre appareil : un appui déjà parti n'y répond pas. */
+    @Test @Config(qualifiers = "fr-w914dp-h411dp-land-xhdpi") fun l_avis_en_session_attend_d_etre_lu() {
+        FakeCore.install()
+        try {
+            var said: NearListener? = null
+            val calls = mutableListOf<Pair<String, Map<String, Any?>>>()
+            val center = NearCenter(CoroutineScope(Dispatchers.Unconfined), { "" }, {}, { 0 }, { h, n, f -> calls += n to f; if (n == "words") Result.success(org.json.JSONArray(listOf("iPad veut ajouter un écran", "Votre session continue.", ""))) else fake(h, n, f) }, object : NearWaiting by silent {
+                override fun start(computers: List<NearComputer>, hello: String, listener: NearListener): Long { said = listener; return 1 }
+            }, Dispatchers.Unconfined)
+            center.start(listOf(NearComputer("a", "Atelier", "fp", null)), "{}")
+            val ui = FullSession(androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>(), true, false).plainHost().apply { barOpen = false; menuOpen = false; near = SessionNear(center, "a") }
+            rule.setContent { KnTheme(FormFactor.PHONE) { fr.leslignesclaires.kybernow.session.SessionOverlay(ui) } }
+            rule.runOnUiThread { said!!.onNear("a", """{"ask":{"id":"q","what":"screen","adds":true,"from":{"id":"i","name":"iPad"}}}"""); ui.nearAsks = true }
+            rule.waitForIdle()
+            rule.onNodeWithText("Accepter").performClick()
+            assertTrue(calls.none { it.first == "answer" })
+            afterHold()
+            rule.onNodeWithText("Accepter").performClick()
+            assertEquals(mapOf("ask" to "q", "reply" to "once"), calls.single { it.first == "answer" }.second)
+        } finally { FakeCore.reset() }
+    }
+
+    private val silent = object : NearWaiting {
+        override fun start(computers: List<NearComputer>, hello: String, listener: NearListener) = 1L
+        override fun present(watch: Long, hello: String) {}
+        override fun look(watch: Long, on: Boolean) {}
+        override fun computers(watch: Long, computers: List<NearComputer>) {}
+        override fun free(watch: Long) {}
     }
 
     private fun display(form: FormFactor, name: String, board: DisplayBoard = DisplayBoard()): () -> Int {

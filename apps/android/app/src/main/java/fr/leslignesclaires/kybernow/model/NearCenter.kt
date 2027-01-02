@@ -18,6 +18,7 @@ import fr.leslignesclaires.kybernow.core.NearWho
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -97,6 +98,8 @@ class NearCenter(
     private val call: NearCall = Near.call,
     private val waiting: NearWaiting = NearWaiting.core,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    /** Une attente ne dure pas plus, même si l'ordinateur disparaît. */
+    private val patience: Long = 60_000,
 ) {
     enum class Answer(val id: String) { ALWAYS("always"), ONCE("once"), NO("no"), NEVER("never") }
 
@@ -107,6 +110,8 @@ class NearCenter(
         class End(val computer: String) : Event
         /** Une session commence sur cet ordinateur : l'app le dit, puis se referme d'elle-même. */
         class Leaving(val computer: String) : Event
+        /** « Toujours accepter » est gardé, pour [who]. */
+        class Kept(val who: String) : Event
         /** Pourquoi rien ne s'est ouvert, dans la langue de l'app. */
         class Problem(val text: String) : Event
     }
@@ -123,9 +128,9 @@ class NearCenter(
     private val _extras = MutableStateFlow<Map<String, NearExtra>>(emptyMap())
     /** L'écran en plus de chaque ordinateur, de qui qu'il vienne : une session y fait passer le pointeur. */
     val extras: StateFlow<Map<String, NearExtra>> = _extras.asStateFlow()
-    private val _opening = MutableStateFlow<String?>(null)
-    /** L'écran de cet ordinateur se prépare. */
-    val opening: StateFlow<String?> = _opening.asStateFlow()
+    private val _opening = MutableStateFlow<Opening?>(null)
+    /** L'écran de cet appareil se prépare : l'attente se montre, avec « Annuler ». */
+    val opening: StateFlow<Opening?> = _opening.asStateFlow()
     private val _accepted = MutableStateFlow<List<NearConsent>>(emptyList())
     /** « Appareils acceptés » : ce que garde chaque Station qui répond, et ce que l'app garde pour les autres. */
     val accepted: StateFlow<List<NearConsent>> = _accepted.asStateFlow()
@@ -166,8 +171,9 @@ class NearCenter(
         waiting.present(watch, hello)
     }
 
-    /** L'app n'est plus au premier plan. Ce que l'appareil reçoit continue. */
+    /** L'app n'est plus au premier plan, ou l'appareil est verrouillé : plus rien ne s'annonce, et rien ne s'ouvrira. */
     fun stop() {
+        cancel()
         turn++
         if (watch != 0L) waiting.free(watch)
         watch = 0L
@@ -203,58 +209,90 @@ class NearCenter(
                 reply(ask, computer, Answer.ALWAYS)
             } else if (_request.value.let { it == null || it.computerId == id && it.id != ask.id }) _request.value = ask
         } else if (_request.value?.computerId == id) _request.value = null
-        // « Reprendre ici » accepté là-bas : le billet arrive à celui qui demande.
-        news?.asked?.firstOrNull { it.stage == NearAsk.Stage.ACCEPTED && it.ticket != null && it.id !in answered }?.let { ready ->
-            answered += ready.id
-            scope.launch { open(ready, computer) }
+        // Accepté ailleurs (l'appareil en session) : le billet arrive à celui qui demande. Abandonnée, la demande est retirée.
+        val opening = _opening.value?.takeIf { it.computer == id }
+        for (a in news?.asked.orEmpty()) {
+            if (a.stage == NearAsk.Stage.ACCEPTED && a.ticket != null && a.id !in answered) {
+                answered += a.id
+                if (opening != null && (opening.ask == null || opening.ask == a.id)) scope.launch { open(a, computer, opening) } else end(id, a.id)
+            } else if (a.stage == NearAsk.Stage.ENDED && opening != null && opening.ask == a.id) {
+                done(opening)
+                a.end?.let { ending(it, a.name.ifEmpty { computer.name }) }?.let { _events.tryEmit(Event.Problem(it)) }
+            }
         }
+    }
+
+    // Ce qui s'ouvre ici
+
+    /** L'écran de cet ordinateur se prépare, ou attend l'accord d'un autre appareil. [ask] : la demande, dès qu'elle a un numéro. */
+    class Opening internal constructor(val computer: String, val name: String) { @Volatile internal var ask: String? = null }
+
+    /** Une seule ouverture à la fois ; la réponse d'une ouverture abandonnée n'ouvre plus rien. */
+    private fun begin(c: NearComputer): Opening {
+        cancel()
+        val o = Opening(c.id, c.name)
+        _opening.value = o
+        scope.launch { delay(patience); if (_opening.value === o) { cancel(); ending("expired", c.name)?.let { _events.tryEmit(Event.Problem(it)) } } }
+        return o
+    }
+
+    private fun done(o: Opening) { if (_opening.value === o) _opening.value = null }
+
+    /** « Annuler », l'app en arrière-plan, l'appareil verrouillé : la demande est retirée, sa réponse tardive aussi. */
+    fun cancel() {
+        val o = _opening.value ?: return
+        _opening.value = null
+        o.ask?.let { end(o.computer, it) }
     }
 
     // Répondre
 
-    fun answer(answer: Answer) {
-        val r = _request.value ?: return
+    /** La réponse à la demande [id], et à elle seule : une autre a pu prendre sa place pendant l'appui. */
+    fun answer(id: String, answer: Answer) {
+        val r = _request.value?.takeIf { it.id == id } ?: return
         val computer = computers[r.computerId] ?: return
         _request.value = null
         answered += r.id
-        if (answer == Answer.ALWAYS) remember(call(0, "give", subject(computer, r)))
-        reply(r, computer, answer)
+        reply(r, computer, answer, shown = true)
     }
 
-    private fun reply(r: NearRequest, computer: NearComputer, answer: Answer) = scope.launch {
+    private fun reply(r: NearRequest, computer: NearComputer, answer: Answer, shown: Boolean = false) {
         val yes = answer == Answer.ALWAYS || answer == Answer.ONCE
-        if (yes && r.what == NearWhat.SCREEN && !r.adds) _opening.value = computer.id
-        val said = ask(computer, "answer", "ask" to r.id, "reply" to answer.id)
-        val mine = said.getOrNull() as? JSONObject
         // Rendre sa session, ou laisser un autre appareil s'ajouter, n'ouvre rien ici.
-        val ready = mine?.let(NearAsk::of)?.takeIf { yes && it.ticket != null }
-        if (ready != null) open(ready, computer)
-        else { _opening.value = null; if (yes) said.exceptionOrNull()?.let(::said) }
+        val opening = if (yes && r.what == NearWhat.SCREEN && !r.adds) begin(computer).also { it.ask = r.id } else null
+        scope.launch {
+            val said = ask(computer, "answer", "ask" to r.id, "reply" to answer.id)
+            // « Toujours » ne se garde, et ne se dit, qu'une fois l'ordinateur d'accord.
+            if (shown && answer == Answer.ALWAYS && said.isSuccess) {
+                remember(call(0, "give", subject(computer, r)))
+                _events.tryEmit(Event.Kept(r.who))
+            }
+            val ready = (said.getOrNull() as? JSONObject)?.let(NearAsk::of)?.takeIf { it.ticket != null }
+            if (opening == null) { if (yes) said.exceptionOrNull()?.let(::said) }
+            else if (ready != null) open(ready, computer, opening)
+            else if (_opening.value === opening) { done(opening); said.exceptionOrNull()?.let(::said) }
+        }
     }
 
     // Demander
 
     /** Demande à un appareil ; [window] : la fenêtre à envoyer. */
-    fun ask(computer: String, to: String, what: NearWhat, place: NearPlace = NearPlace.RIGHT, window: String? = null) =
-        send(computer, what, "to" to to, "what" to what.id, "place" to place.id, "window" to window)
-
-    /** « Utiliser cet appareil comme écran » : rien à accepter ici. */
-    fun offer(computer: String, place: NearPlace) {
-        _opening.value = computer
-        send(computer, NearWhat.SCREEN, "what" to NearWhat.SCREEN.id, "place" to place.id)
+    fun ask(computer: String, to: String, what: NearWhat, place: NearPlace = NearPlace.RIGHT, window: String? = null) {
+        val c = computers[computer] ?: return
+        scope.launch { ask(c, "ask", "to" to to, "what" to what.id, "place" to place.id, "window" to window).exceptionOrNull()?.let(::said) }
     }
 
-    private fun send(id: String, what: NearWhat, vararg fields: Pair<String, Any?>) {
-        val computer = computers[id] ?: run { _opening.value = null; return }
+    /** « Utiliser cet appareil comme écran » : rien à accepter ici ; si un autre appareil est en session, c'est lui qui accepte. */
+    fun offer(computer: String, place: NearPlace) {
+        val c = computers[computer] ?: return
+        val opening = begin(c)
         scope.launch {
-            val said = ask(computer, "ask", *fields)
+            val said = ask(c, "ask", "what" to NearWhat.SCREEN.id, "place" to place.id)
             val mine = (said.getOrNull() as? JSONObject)?.let(NearAsk::of)
-            if (mine?.ticket != null && answered.add(mine.id)) open(mine, computer)
-            else {
-                // Un autre appareil est en session : c'est lui qui accepte, l'attente continue.
-                if (mine == null || mine.stage == NearAsk.Stage.ENDED) _opening.value = null
-                said.exceptionOrNull()?.let(::said)
-            }
+            opening.ask = mine?.id
+            if (_opening.value !== opening) { mine?.let { end(c.id, it.id) }; return@launch }
+            if (mine?.ticket != null) { if (answered.add(mine.id)) open(mine, c, opening) }
+            else if (mine == null || mine.stage == NearAsk.Stage.ENDED) { done(opening); said.exceptionOrNull()?.let(::said) }
         }
     }
 
@@ -264,23 +302,25 @@ class NearCenter(
     /** Annuler sa demande, retirer l'écran, ou s'arrêter. */
     fun end(computer: String, ask: String) {
         val c = computers[computer] ?: return
+        answered += ask
         receiving[computer] = receiving[computer].orEmpty() - ask
-        if (_opening.value == computer) _opening.value = null
         scope.launch { ask(c, "stop", "ask" to ask) }
     }
 
-    private suspend fun open(mine: NearAsk, computer: NearComputer) {
-        _opening.value = computer.id
+    private suspend fun open(mine: NearAsk, computer: NearComputer, opening: Opening) {
+        if (_opening.value !== opening) return end(computer.id, mine.id)
+        opening.ask = mine.id
         val said = ask(computer, "open", "ticket" to mine.ticket)
-        _opening.value = null
-        val opened = (said.getOrNull() as? JSONObject)?.let { NearOpened(it, computer.id, computer.name) }
-        if (opened == null || opened.width <= 0) return said.exceptionOrNull()?.let(::said) ?: Unit
+        val opened = (said.getOrNull() as? JSONObject)?.let { NearOpened(it, computer.id, computer.name) }?.takeIf { it.width > 0 }
+        // Abandonnée pendant ce temps : l'ordinateur reprend son écran.
+        if (_opening.value !== opening) return end(computer.id, opened?.id ?: mine.id)
+        done(opening)
+        if (opened == null) return said.exceptionOrNull()?.let(::said) ?: Unit
         receiving[computer.id] = receiving[computer.id].orEmpty() + opened.id
         _events.tryEmit(Event.Open(opened))
     }
 
     private fun said(e: Throwable) {
-        _opening.value = null
         e.message?.takeIf { it.isNotBlank() }?.let { _events.tryEmit(Event.Problem(it)) }
     }
 
@@ -337,5 +377,8 @@ class NearCenter(
     }
 
     /** L'ordinateur est retiré de l'app. */
-    fun forget(fingerprint: String) = remember(call(0, "forget", mapOf("consents" to kept(), "computer" to fingerprint)))
+    fun forget(fingerprint: String) {
+        agreements.values.removeIf { l -> l.any { it.computer == fingerprint } }
+        remember(call(0, "forget", mapOf("consents" to kept(), "computer" to fingerprint)))
+    }
 }

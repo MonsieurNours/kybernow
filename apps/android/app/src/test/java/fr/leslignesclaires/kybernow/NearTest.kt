@@ -31,6 +31,8 @@ import org.robolectric.annotation.Config
 class NearTest {
     private val calls = mutableListOf<Pair<String, Map<String, Any?>>>()
     private var covers = false
+    /** Ce qui arrive pendant un appel, une fois. */
+    private val during = HashMap<String, () -> Unit>()
     private var consents = ""
     private var answers = HashMap<String, Result<Any?>>()
     private var said: NearListener? = null
@@ -47,6 +49,7 @@ class NearTest {
     private val scope = CoroutineScope(Dispatchers.Unconfined)
     private val center = NearCenter(scope, { consents }, { consents = it }, { 1000 }, { _, name, fields ->
         calls += name to fields
+        during.remove(name)?.invoke()
         answers[name] ?: when (name) {
             "covers" -> Result.success(covers)
             "words" -> Result.success(JSONArray(listOf("Atelier veut utiliser cet écran", "à droite", "Demande faite sur l'ordinateur.")))
@@ -70,7 +73,7 @@ class NearTest {
         assertEquals("Atelier veut utiliser cet écran", r.title)
         assertEquals(NearPlace.LEFT, r.place)
         assertEquals(61_000, r.until)
-        center.answer(NearCenter.Answer.ONCE)
+        center.answer("q1", NearCenter.Answer.ONCE)
         assertNull(center.request.value)
         val open = (events.single() as NearCenter.Event.Open).opened
         assertEquals(listOf(2560, 1600, 120), listOf(open.width, open.height, open.refresh))
@@ -87,9 +90,10 @@ class NearTest {
         answers["answer"] = Result.success(ticket)
         answers["open"] = Result.success(opened)
         start(); news(ask())
-        center.answer(NearCenter.Answer.ALWAYS)
+        center.answer("q1", NearCenter.Answer.ALWAYS)
         assertTrue(consents.contains("\"fp\""))
         assertEquals("Atelier", center.accepted.value.single().computerName)
+        assertEquals("Atelier", events.filterIsInstance<NearCenter.Event.Kept>().single().who)
         covers = true
         news(ask("q2"))
         assertNull(center.request.value)
@@ -98,7 +102,7 @@ class NearTest {
 
     @Test fun refuser_ne_demande_rien_de_plus() {
         start(); news(ask())
-        center.answer(NearCenter.Answer.NO)
+        center.answer("q1", NearCenter.Answer.NO)
         assertEquals("no", calls.last { it.first == "answer" }.second["reply"])
         assertTrue(calls.none { it.first == "open" || it.first == "give" } && events.isEmpty())
         assertNull(center.opening.value)
@@ -107,7 +111,7 @@ class NearTest {
     @Test fun un_autre_appareil_qui_s_ajoute_n_ouvre_rien_ici() {
         start(); news(ask(extra = ",\"adds\":true"))
         assertTrue(center.request.value!!.adds)
-        center.answer(NearCenter.Answer.ONCE)
+        center.answer("q1", NearCenter.Answer.ONCE)
         assertNull(center.opening.value)
         assertTrue(events.isEmpty())
     }
@@ -139,7 +143,7 @@ class NearTest {
         answers["ask"] = Result.success(JSONObject("""{"id":"q1","what":"screen","to":"moi","state":"waiting"}"""))
         answers["open"] = Result.success(opened)
         start(); center.offer("a", NearPlace.LEFT)
-        assertEquals("a", center.opening.value)
+        assertEquals("a", center.opening.value!!.computer)
         news("""{"asked":[$ticket]}""")
         assertTrue(events.single() is NearCenter.Event.Open)
         // Redit, le billet ne sert pas deux fois.
@@ -156,6 +160,88 @@ class NearTest {
         news(null)
         news("{}"); news("{}")
         assertEquals(listOf("Leaving", "End"), events.map { it.javaClass.simpleName })
+    }
+
+    @Test fun toujours_ne_se_garde_qu_une_fois_l_ordinateur_d_accord() {
+        answers["answer"] = Result.failure(NearFailure("L'ordinateur ne répond pas.", "failed"))
+        start(); news(ask())
+        center.answer("q1", NearCenter.Answer.ALWAYS)
+        assertEquals("", consents)
+        assertEquals(listOf("Problem"), events.map { it.javaClass.simpleName })
+        assertNull(center.opening.value)
+    }
+
+    @Test fun une_reponse_ne_vaut_que_pour_la_demande_lue() {
+        start(); news(ask("q1")); news(ask("q2"))
+        center.answer("q1", NearCenter.Answer.ONCE)
+        assertEquals("q2", center.request.value!!.id)
+        assertTrue(calls.none { it.first == "answer" })
+    }
+
+    private fun stopped() = calls.filter { it.first == "stop" }.map { it.second["ask"] }
+
+    @Test fun annuler_sa_proposition_la_retire_et_le_billet_tardif_n_ouvre_rien() {
+        answers["ask"] = Result.success(JSONObject("""{"id":"q1","what":"screen","to":"moi","state":"waiting"}"""))
+        answers["open"] = Result.success(opened)
+        start(); center.offer("a", NearPlace.LEFT)
+        assertEquals("Atelier", center.opening.value!!.name)
+        center.cancel()
+        assertEquals(listOf("q1"), stopped())
+        news("""{"asked":[$ticket]}""")
+        assertTrue(calls.none { it.first == "open" } && events.isEmpty())
+    }
+
+    @Test fun partir_pendant_chaque_etape_rend_l_ecran() {
+        for ((n, step) in listOf("ask", "open").withIndex()) {
+            // Chaque demande a son numéro.
+            answers["ask"] = Result.success(JSONObject("""{"id":"d$n","what":"screen","to":"moi","state":"accepted","ticket":"billet"}"""))
+            answers["open"] = Result.success(JSONObject(opened.toString()).put("near", "d$n"))
+            calls.clear()
+            start()
+            // L'app passe en arrière-plan, ou l'appareil se verrouille, pendant l'appel.
+            during[step] = { center.stop() }
+            center.offer("a", NearPlace.RIGHT)
+            assertEquals(step, setOf<Any?>("d$n"), stopped().toSet())
+            assertTrue(step, events.isEmpty())
+            assertNull(step, center.opening.value)
+        }
+    }
+
+    @Test fun un_refus_finit_l_attente_et_se_dit() {
+        answers["ask"] = Result.success(JSONObject("""{"id":"q1","what":"screen","to":"moi","state":"waiting"}"""))
+        answers["end"] = Result.success("La demande a été refusée sur Atelier.")
+        start(); center.offer("a", NearPlace.LEFT)
+        news("""{"asked":[{"id":"q1","what":"screen","state":"ended","end":"refused"}]}""")
+        assertNull(center.opening.value)
+        assertEquals("La demande a été refusée sur Atelier.", (events.single() as NearCenter.Event.Problem).text)
+    }
+
+    @Test fun un_ordinateur_disparu_ne_fait_pas_attendre_toujours() {
+        val short = NearCenter(scope, { "" }, {}, { 0 }, { _, n, _ -> calls += n to emptyMap(); Result.success(when (n) { "ask" -> JSONObject("""{"id":"q9","what":"screen","state":"waiting"}"""); "end" -> "Personne n'a répondu."; else -> null }) }, waiting, Dispatchers.Unconfined, patience = 50)
+        short.start(listOf(atelier), "{}")
+        short.offer("a", NearPlace.LEFT)
+        assertTrue(short.opening.value != null)
+        repeat(100) { if (short.opening.value != null) Thread.sleep(10) }
+        assertNull(short.opening.value)
+        assertTrue(calls.any { it.first == "stop" })
+    }
+
+    @Test fun retirer_un_ordinateur_efface_ses_accords_meme_lus() {
+        start()
+        answers["agreements"] = Result.success(JSONArray("""[{"id":"n1","use":"display","given":true,"other":{"id":"i","name":"iPad","person":"Max","code":"KQ7M-4XPA"}}]"""))
+        center.loadAgreements()
+        assertEquals("iPad (Max, KQ7M-4XPA)", center.accepted.value.single().from!!.label)
+        center.forget("fp")
+        assertTrue(center.accepted.value.isEmpty())
+    }
+
+    @Test fun les_accords_d_un_ordinateur_eteint_se_voient_et_se_retirent_au_dela_de_seize() {
+        consents = JSONObject().put("given", JSONArray((1..20).map { JSONObject().put("computer", "fp$it").put("computer_name", "PC $it").put("use", "display") })).toString()
+        center.loadAgreements()
+        center.forget("aucun")
+        assertEquals(20, center.accepted.value.size)
+        center.revoke(center.accepted.value.last())
+        assertTrue(calls.any { it.first == "revoke" && it.second["computer"] == "fp20" } && calls.none { it.first == "drop" })
     }
 
     @Test fun rien_n_arrive_d_une_attente_lachee() {

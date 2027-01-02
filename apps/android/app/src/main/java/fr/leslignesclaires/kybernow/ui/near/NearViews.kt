@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import fr.leslignesclaires.kybernow.core.Near
 import fr.leslignesclaires.kybernow.core.NearPlace
 import fr.leslignesclaires.kybernow.core.NearRequest
+import fr.leslignesclaires.kybernow.model.NearCenter
 import fr.leslignesclaires.kybernow.model.NearCenter.Answer
 import fr.leslignesclaires.kybernow.ui.KnTokens
 import fr.leslignesclaires.kybernow.ui.cristal.ChoiceRow
@@ -124,10 +126,12 @@ private fun DrawScope.here(x: Float, u: Float, p: Cristal) {
 
 /** La demande d'un ordinateur. Elle garde ses mots pendant qu'elle se referme ; un appui déjà parti ne l'accepte pas. */
 @Composable
-fun BoxScope.NearAsking(request: NearRequest?, form: Form, bottom: Dp = 0.dp, answer: (Answer) -> Unit) {
+fun BoxScope.NearAsking(request: NearRequest?, form: Form, bottom: Dp = 0.dp, answer: (String, Answer) -> Unit) {
     var last by remember { mutableStateOf(request) }
     if (request != null && request != last) last = request
     val r = last ?: return
+    // Toujours la demande que l'on lit.
+    val answer = { a: Answer -> answer(r.id, a) }
     val t = texts()
     val p = LocalCristal.current
     val size = if (form == Form.Tv) 26f else 14.5f
@@ -139,7 +143,7 @@ fun BoxScope.NearAsking(request: NearRequest?, form: Form, bottom: Dp = 0.dp, an
             head = { NearDrawing(r.place, t.link("titles.useAsDisplay.ici"), height = if (form == Form.Tv) 140.dp else 80.dp) },
             foot = {
                 Column(Modifier.fillMaxWidth().drawBehind { drawRect(p.line, size = Size(this.size.width, 1.dp.toPx())) }.padding(top = 14.dp), Arrangement.spacedBy(4.dp)) {
-                    KText(say("toujoursT", "n" to r.computer), KnStyle.body(size), color = p.muted)
+                    KText(say("toujoursT", "n" to r.who), KnStyle.body(size), color = p.muted)
                     val never = Near.word("never")
                     if (form == Form.Tv) TvButton(never, { answer(Answer.NEVER) }, look = TvLook.Action)
                     else Pressable({ answer(Answer.NEVER) }, align = Alignment.CenterStart) { s ->
@@ -161,13 +165,24 @@ fun BoxScope.NearAsking(request: NearRequest?, form: Form, bottom: Dp = 0.dp, an
 @Composable
 fun NearPages(
     request: NearRequest?, offering: Boolean, computers: List<NearHost>, chosen: String?, place: NearPlace,
-    answer: (Answer) -> Unit, go: (String, NearPlace) -> Unit, cancel: () -> Unit,
+    answer: (String, Answer) -> Unit, go: (String, NearPlace) -> Unit, cancel: () -> Unit, opening: NearCenter.Opening? = null, stop: () -> Unit = {},
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val form = Form.of(maxWidth, maxHeight, LocalTv.current)
     val bottom = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
     val commands = LocalCommands.current
     UseAsDisplay(offering && request == null, computers, chosen, place, form, bottom, { commands[if (form == Form.Phone || form == Form.Tv) "ecran" else "plus"] }, go, cancel)
     NearAsking(request, form, bottom, answer)
+    Preparing(opening.takeIf { request == null }, form, bottom, stop)
+}
+
+/** L'écran se prépare, ou un autre appareil doit accepter : cela se voit, et s'annule. Ce qui va vite ne se montre pas. */
+@Composable
+private fun BoxScope.Preparing(opening: NearCenter.Opening?, form: Form, bottom: Dp, stop: () -> Unit) {
+    var shown by remember { mutableStateOf<NearCenter.Opening?>(null) }
+    var name by remember { mutableStateOf("") }
+    LaunchedEffect(opening) { if (opening != null) { delay(400); name = opening.name }; shown = opening }
+    val t = texts()
+    Dialog(shown != null && opening != null, t.session("addDisplay.requestSentTo", "n" to name), stop, form, bottom = bottom, acts = listOf(JourneyAct(t.session("addDisplay.cancel"), go = stop)), dismissible = false)
 }
 
 /** Un ordinateur à qui cet appareil peut servir d'écran. */

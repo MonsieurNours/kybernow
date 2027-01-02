@@ -1,7 +1,19 @@
+diff --git a/kyclient/src/enums.rs b/kyclient/src/enums.rs
+--- a/kyclient/src/enums.rs
++++ b/kyclient/src/enums.rs
+@@ -132,6 +132,8 @@
+ 
+     /// KyberNow: ask the host for a keyframe (the decoder lost a reference).
+     RequestKeyframe,
++    /// KyberNow (0112): a frame is missing, the decoder goes on without it.
++    RequestKeyframeForLoss,
+     SetBitrate {
+         bitrate: u32,
+     },
 diff --git a/kyclient/src/keyframe_pace.rs b/kyclient/src/keyframe_pace.rs
 --- a/kyclient/src/keyframe_pace.rs
 +++ b/kyclient/src/keyframe_pace.rs
-@@ -0,0 +1,94 @@
+@@ -0,0 +1,119 @@
 +// KyberNow (server/kyber-patches/0112): the keyframes a share guest asks for.
 +//
 +// A guest usually reads the host's own picture: each keyframe weighs on the
@@ -18,15 +30,23 @@ diff --git a/kyclient/src/keyframe_pace.rs b/kyclient/src/keyframe_pace.rs
 +pub(crate) struct KeyframePace(Option<f64>);
 +
 +impl KeyframePace {
-+    /// In how long to send a request made `now_ms`: put off, never dropped.
-+    pub(crate) fn wait_ms(&mut self, guest: bool, now_ms: f64) -> f64 {
++    /// A frame is missing: in how long to ask for a keyframe. `None`: a
++    /// request already put off serves this one too.
++    pub(crate) fn wait_ms(&mut self, guest: bool, now_ms: f64) -> Option<f64> {
 +        let at = match self.0 {
-+            // A clock that went back does not hold the request for long.
++            Some(last) if guest && last > now_ms && last - now_ms <= GUEST_SPACING_MS => return None,
++            // A clock that went back holds no request back.
 +            Some(last) if guest && last <= now_ms => (last + GUEST_SPACING_MS).max(now_ms),
 +            _ => now_ms,
 +        };
 +        self.0 = Some(at);
-+        at - now_ms
++        Some(at - now_ms)
++    }
++
++    /// The decoder is stopped until a keyframe, and gives up after three
++    /// seconds: its request leaves at once, a guest's too.
++    pub(crate) fn urgent(&mut self, now_ms: f64) {
++        self.0 = Some(self.0.filter(|last| *last - now_ms <= GUEST_SPACING_MS).map_or(now_ms, |last| last.max(now_ms)));
 +    }
 +}
 +
@@ -85,15 +105,32 @@ diff --git a/kyclient/src/keyframe_pace.rs b/kyclient/src/keyframe_pace.rs
 +    #[test]
 +    fn a_guest_asks_every_two_seconds_the_host_at_once() {
 +        let mut pace = KeyframePace::default();
-+        assert_eq!(pace.wait_ms(true, 1_000.0), 0.0);
-+        assert_eq!(pace.wait_ms(true, 1_300.0), 1_700.0, "put off");
-+        assert_eq!(pace.wait_ms(true, 3_500.0), 1_500.0);
-+        assert_eq!(pace.wait_ms(true, 9_000.0), 0.0);
-+        assert_eq!(pace.wait_ms(true, 2_000.0), 0.0, "the clock went back");
++        assert_eq!(pace.wait_ms(true, 1_000.0), Some(0.0));
++        assert_eq!(pace.wait_ms(true, 1_300.0), Some(1_700.0), "put off");
++        assert_eq!(pace.wait_ms(true, 2_300.0), None, "the one put off serves it");
++        assert_eq!(pace.wait_ms(true, 3_500.0), Some(1_500.0));
++        assert_eq!(pace.wait_ms(true, 9_000.0), Some(0.0));
++        assert_eq!(pace.wait_ms(true, 2_000.0), Some(0.0), "the clock went back");
 +        let mut pace = KeyframePace::default();
 +        for now in [0.0, 300.0, 900.0] {
-+            assert_eq!(pace.wait_ms(false, now), 0.0);
++            assert_eq!(pace.wait_ms(false, now), Some(0.0));
 +        }
++    }
++
++    #[test]
++    fn a_stopped_decoder_does_not_wait_and_the_next_loss_counts_it() {
++        // A frame is missing, then the decoder fails 100 ms later.
++        let mut pace = KeyframePace::default();
++        assert_eq!(pace.wait_ms(true, 0.0), Some(0.0));
++        pace.urgent(100.0);
++        assert_eq!(pace.wait_ms(true, 300.0), Some(1_800.0));
++        // The same, with a request already put off: it is not forgotten.
++        pace.urgent(400.0);
++        assert_eq!(pace.wait_ms(true, 500.0), None);
++        assert_eq!(pace.wait_ms(true, 2_200.0), Some(1_900.0));
++        // The clock went back.
++        pace.urgent(-50_000.0);
++        assert_eq!(pace.wait_ms(true, -49_000.0), Some(1_000.0));
 +    }
 +}
 diff --git a/kyclient/src/lib.rs b/kyclient/src/lib.rs
@@ -127,23 +164,93 @@ diff --git a/kyclient/src/lib.rs b/kyclient/src/lib.rs
              state,
              reconnection_state: ReconnectionState::new(auto_reconnection),
  
-@@ -837,7 +844,16 @@
-                 if !self.keyframe_in_flight.swap(true, SeqCst) {
-                     let http_client = self.http_client.clone();
-                     let in_flight = self.keyframe_in_flight.clone();
-+                    #[cfg(target_family = "wasm")]
-+                    let wait = self.keyframe_pace.wait_ms(
-+                        keyframe_pace::is_guest(&self.conn_params.credentials),
-+                        js_sys::Date::now(),
-+                    );
-                     runtime::spawn(async move {
-+                        #[cfg(target_family = "wasm")]
-+                        if wait > 0.0 {
-+                            runtime::sleep(Duration::from_millis(wait as u64)).await;
-+                        }
-                         let request = host_service::force_idr(&http_client);
-                         let deadline = runtime::sleep(Duration::from_secs(1));
-                         futures::pin_mut!(request, deadline);
+@@ -833,25 +840,18 @@
+                 // guest on the host's picture may be spaced out: log it,
+                 // never stop the main loop for it. The request runs off the
+                 // main loop, bounded to a second and one at a time.
+-                use std::sync::atomic::Ordering::SeqCst;
+-                if !self.keyframe_in_flight.swap(true, SeqCst) {
+-                    let http_client = self.http_client.clone();
+-                    let in_flight = self.keyframe_in_flight.clone();
+-                    runtime::spawn(async move {
+-                        let request = host_service::force_idr(&http_client);
+-                        let deadline = runtime::sleep(Duration::from_secs(1));
+-                        futures::pin_mut!(request, deadline);
+-                        match futures::future::select(request, deadline).await {
+-                            futures::future::Either::Left((Ok(()), _)) => {}
+-                            futures::future::Either::Left((Err(err), _)) => {
+-                                warn!("Keyframe request failed: {err:?}");
+-                            }
+-                            futures::future::Either::Right(_) => {
+-                                warn!("Keyframe request not answered within 1 s");
+-                            }
+-                        }
+-                        in_flight.store(false, SeqCst);
+-                    });
++                #[cfg(target_family = "wasm")]
++                self.keyframe_pace.urgent(js_sys::Date::now());
++                self.send_keyframe_request(Duration::ZERO);
++            }
++            // KyberNow (0112): a guest's are spaced out.
++            Message::RequestKeyframeForLoss => {
++                #[cfg(target_family = "wasm")]
++                if let Some(wait) = self.keyframe_pace.wait_ms(
++                    keyframe_pace::is_guest(&self.conn_params.credentials),
++                    js_sys::Date::now(),
++                ) {
++                    self.send_keyframe_request(Duration::from_millis(wait as u64));
+                 }
+             }
+             Message::BitrateChanged { bitrate } => self.bitrate_changed(bitrate)?,
+@@ -1002,6 +1002,35 @@
+         }
+ 
+         Ok(())
++    }
++
++    /// KyberNow: `POST /force_idr` in `wait`, off the main loop, one at a
++    /// time: one put off holds no other back.
++    fn send_keyframe_request(&self, wait: Duration) {
++        use std::sync::atomic::Ordering::SeqCst;
++        let http_client = self.http_client.clone();
++        let in_flight = self.keyframe_in_flight.clone();
++        runtime::spawn(async move {
++            if !wait.is_zero() {
++                runtime::sleep(wait).await;
++            }
++            if in_flight.swap(true, SeqCst) {
++                return;
++            }
++            let request = host_service::force_idr(&http_client);
++            let deadline = runtime::sleep(Duration::from_secs(1));
++            futures::pin_mut!(request, deadline);
++            match futures::future::select(request, deadline).await {
++                futures::future::Either::Left((Ok(()), _)) => {}
++                futures::future::Either::Left((Err(err), _)) => {
++                    warn!("Keyframe request failed: {err:?}");
++                }
++                futures::future::Either::Right(_) => {
++                    warn!("Keyframe request not answered within 1 s");
++                }
++            }
++            in_flight.store(false, SeqCst);
++        });
+     }
+ 
+     fn bitrate_changed(&self, bitrate: u32) -> Result<()> {
+diff --git a/kyclient/src/platform/web/message.rs b/kyclient/src/platform/web/message.rs
+--- a/kyclient/src/platform/web/message.rs
++++ b/kyclient/src/platform/web/message.rs
+@@ -80,6 +80,9 @@
+             VideoPlayerEvent::KeyframeNeeded => {
+                 self.send(Message::RequestKeyframe);
+             }
++            VideoPlayerEvent::KeyframeWanted => {
++                self.send(Message::RequestKeyframeForLoss);
++            }
+             VideoPlayerEvent::DecoderError => {
+                 self.send(Message::VideoDecodeError);
+             }
 diff --git a/kywebplayer/src/video/decoder.rs b/kywebplayer/src/video/decoder.rs
 --- a/kywebplayer/src/video/decoder.rs
 +++ b/kywebplayer/src/video/decoder.rs
@@ -207,8 +314,8 @@ diff --git a/kywebplayer/src/video/decoder.rs b/kywebplayer/src/video/decoder.rs
 +                .and_then(|start| super::gap::mark(&start, hevc));
 +            let now = Instant::now().raw_us();
 +            if self.gap.damaged(mark, header.is_key, header.pts) && self.gap.asks(now) {
-+                self.keyframe_requested_at = None;
-+                self.request_keyframe(now);
++                info!("Video frame missing: asking for a keyframe");
++                self.listener.on_event(VideoPlayerEvent::KeyframeWanted);
              }
  
              let type_ = if header.is_key {
@@ -602,7 +709,17 @@ diff --git a/kywebplayer/src/video/mod.rs b/kywebplayer/src/video/mod.rs
 diff --git a/kywebplayer/src/video/player.rs b/kywebplayer/src/video/player.rs
 --- a/kywebplayer/src/video/player.rs
 +++ b/kywebplayer/src/video/player.rs
-@@ -226,7 +226,12 @@
+@@ -76,6 +76,9 @@
+     /// The decoder waits for a keyframe (after an error, or a lost one): the
+     /// host should send one (`POST /force_idr`).
+     KeyframeNeeded,
++    /// KyberNow (0112): a frame is missing. The decoder goes on, on a damaged
++    /// picture, until a keyframe: one is wanted, less urgently.
++    KeyframeWanted,
+     /// The decoder could not start again: the stream cannot be played.
+     DecoderError,
+ }
+@@ -226,7 +229,12 @@
                      )?);
                  }
              }

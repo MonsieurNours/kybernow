@@ -104,7 +104,8 @@ class DisplayActivity : AppCompatActivity(), SurfaceHolder.Callback {
             isFocusable = true
             isFocusableInTouchMode = true
             setOnTouchListener { _, e ->
-                if (stylus.claims(e)) stylus.onTouch(e)
+                if (!live) true
+                else if (stylus.claims(e)) stylus.onTouch(e)
                 else if (!e.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)) false
                 else topSwipe.take(e, resources.displayMetrics.density, touch::onTouch)
             }
@@ -198,6 +199,7 @@ class DisplayActivity : AppCompatActivity(), SurfaceHolder.Callback {
                         is NearCenter.Event.End -> if (e.computer == opened.computerId) quit()
                         // Une session commence sur l'ordinateur : le mot se lit, puis l'image se referme (la Station attend 1,5 s).
                         is NearCenter.Event.Leaving -> if (e.computer == opened.computerId && !board.leaving) {
+                            releaseAll()
                             board.leaving = true
                             showBoard()
                             main.postDelayed(::quit, LEAVING_MS)
@@ -208,6 +210,9 @@ class DisplayActivity : AppCompatActivity(), SurfaceHolder.Callback {
             }
         }
     }
+
+    /** L'image est là, et rien ne la quitte : les gestes vont à l'ordinateur. Avant, pendant « Une session commence » et sans liaison, rien ne part. */
+    private val live get() = handle != 0L && stage.done && !quitting && !board.leaving && !board.lost
 
     // « Arrêter »
 
@@ -298,10 +303,10 @@ class DisplayActivity : AppCompatActivity(), SurfaceHolder.Callback {
     }
 
     /** La souris passe sous « Arrêter » : elle est à la barre, pas à l'ordinateur. */
-    private fun onBoard(e: MotionEvent) = overlay.visibility == View.VISIBLE && board.frame.let { !it.isEmpty && it.contains(androidx.compose.ui.geometry.Offset(e.x, e.y)) } || board.lost
+    private fun onBoard(e: MotionEvent) = overlay.visibility == View.VISIBLE && board.frame.let { !it.isEmpty && it.contains(androidx.compose.ui.geometry.Offset(e.x, e.y)) }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        if (!stage.done || handle == 0L) return super.dispatchGenericMotionEvent(event)
+        if (!live) return super.dispatchGenericMotionEvent(event)
         if (event.isFromSource(InputDevice.SOURCE_CLASS_POINTER) && StylusInput.isPen(event)) {
             if (onBoard(event)) stylus.away() else return stylus.onHover(shifted(event))
         } else if (event.isFromSource(InputDevice.SOURCE_MOUSE)) {
@@ -317,7 +322,7 @@ class DisplayActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
     /** Un bouton tenu, la souris bouge comme un toucher. */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (stage.done && event.isFromSource(InputDevice.SOURCE_MOUSE) && handle != 0L && !onBoard(event)) { mouse(event); return true }
+        if (live && event.isFromSource(InputDevice.SOURCE_MOUSE) && !onBoard(event)) { mouse(event); return true }
         return super.dispatchTouchEvent(event)
     }
 
@@ -356,7 +361,7 @@ class DisplayActivity : AppCompatActivity(), SurfaceHolder.Callback {
         if (!stage.done && code !in SessionActivity.SYSTEM_KEYS) return pageKey(event, keys, ::quit) { super.dispatchKeyEvent(it) }
         if (code in SessionActivity.SYSTEM_KEYS) return super.dispatchKeyEvent(event)
         if (event.device?.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC && event.scanCode > 0 && code != KeyEvent.KEYCODE_BACK) {
-            if (board.lost) return super.dispatchKeyEvent(event)
+            if (!live) return super.dispatchKeyEvent(event)
             val sc = Native.scancode(event.scanCode)
             if (sc >= 0) { if (event.repeatCount == 0) Native.inputKeyTyped(handle, sc, down) }
             else if (down) event.unicodeChar.takeIf { it > 0 }?.let { Native.inputText(handle, String(Character.toChars(it))) }
@@ -395,6 +400,12 @@ class DisplayActivity : AppCompatActivity(), SurfaceHolder.Callback {
         wifi.release()
         KeyCapture.set(this, false)
         if (handle != 0L) Native.sessionSetBackground(handle, true)
+    }
+
+    /** L'app cachée, ou l'appareil verrouillé : il n'est plus un écran. L'image ne verrouille jamais l'appareil d'elle-même (`FLAG_KEEP_SCREEN_ON`). */
+    override fun onStop() {
+        super.onStop()
+        if (::stage.isInitialized && !isFinishing && !isChangingConfigurations) quit()
     }
 
     override fun onResume() {

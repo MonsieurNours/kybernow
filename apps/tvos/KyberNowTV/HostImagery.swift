@@ -7,7 +7,7 @@ import KyberKit
 import UIKit
 
 /// L'image d'un ordinateur sur l'accueil : la dernière image de sa dernière
-/// session, un aperçu demandé à Admin, sinon sa signature (Backdrops). Le
+/// session, un aperçu demandé à Admin, sinon rien. Le
 /// dossier et la largeur de l'aperçu sont ceux de l'appareil
 /// (`HostImagery.folder`, `previewWidth`, dans son Platform.swift) ; l'Apple
 /// TV les garde dans le conteneur partagé, pour le Top Shelf.

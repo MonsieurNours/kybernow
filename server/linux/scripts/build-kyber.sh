@@ -49,6 +49,8 @@ TRIPLET="$(gcc -dumpmachine | sed 's/-pc-/-/; s/-unknown-/-/')"   # x86_64-linux
 OUT="$KYBER_DIR/rootfs-$ARCH-linux"
 
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+# shellcheck source=cargo-garde.sh
+. "$HERE/cargo-garde.sh"
 export RUSTUP_TOOLCHAIN="$KYBER_RUSTC"
 kyber_toolchain_check rustc meson
 

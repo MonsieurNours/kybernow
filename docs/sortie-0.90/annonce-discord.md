@@ -24,7 +24,7 @@ KyberNow change de visage. Votre ordinateur sur tous vos appareils, avec un seul
 - L'image ne devient plus floue après un menu ou un chargement.
 - Shield TV : image et son bien plus proches de vos commandes.
 - Station Linux : la molette répond et les clics tombent où vous visez.
-- Navigateur : vous choisissez la définition.
+- Navigateur : vous choisissez la définition, et l'image se répare après une perte.
 
 Le gyroscope et le pavé tactile d'une DualSense passent aussi dans les jeux, et ses gâchettes adaptatives avec une Station Mac ou Linux. Nous n'avons pas pu l'essayer avec une vraie manette : dites-nous ce que vous voyez.
 
@@ -57,7 +57,7 @@ KyberNow has a new look. Your computer on all your devices, with one design ever
 - The picture no longer turns blurry after a menu or a loading screen.
 - Shield TV: picture and sound much closer to your commands.
 - Linux Station: the mouse wheel responds and clicks land where you aim.
-- Browser: you choose the resolution.
+- Browser: you choose the resolution, and the picture repairs itself after a loss.
 
 A DualSense's gyroscope and touchpad also reach the games, and its adaptive triggers with a Mac or Linux Station. We couldn't try it with a real controller: tell us what you see.
 

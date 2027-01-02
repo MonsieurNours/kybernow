@@ -49,6 +49,9 @@ enum class NearPlace(val id: String) {
 
 /** Celui qui demande ; son code et la personne quand son nom ne suffit pas à le reconnaître. */
 data class NearWho(val id: String, val name: String, val code: String?, val person: String?) {
+    /** « iPad », « iPad (Max, KQ7M-4XPA) ». */
+    val label get() = listOfNotNull(person, code).joinToString(", ").let { if (it.isEmpty()) name else "$name ($it)" }
+
     fun json(): JSONObject = JSONObject().put("id", id).put("name", name).putOpt("code", code).putOpt("person", person)
 
     companion object { fun of(o: JSONObject?) = o?.word("id")?.let { NearWho(it, o.optString("name"), o.word("code"), o.word("person")) } }
@@ -63,6 +66,9 @@ data class NearRequest(
     val title: String, val text: String, val origin: String,
 ) {
     fun json(): JSONObject = json(id, what, place, from, adds)
+
+    /** Pour qui vaut « Toujours » : cet ordinateur, et l'appareil qui demande s'il y en a un. */
+    val who get() = if (from == null) computer else "${from.label} · $computer"
 
     companion object {
         private fun json(id: String, what: NearWhat, place: NearPlace, from: NearWho?, adds: Boolean): JSONObject =

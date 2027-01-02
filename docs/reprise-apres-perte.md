@@ -105,7 +105,8 @@ numérotent pas leurs images, comme celle de Linux), et par le numéro des
 images (HEVC, H.264). Il redemande alors une image clé, puis chaque seconde
 jusqu'à ce qu'elle arrive. Pour des pertes qui se suivent, il attend 300 ms,
 puis 600 ms, puis une seconde entre deux demandes, pour ne pas charger une
-ligne déjà juste ; un invité, 2 s au moins, comme dans les apps. Il continue de
+ligne déjà juste ; un invité, 2 s au moins, comme dans les apps. Un décodeur
+arrêté par une erreur n'attend jamais : il abandonne au bout de 3 s. Sans erreur, il continue de
 décoder en attendant : l'image est abîmée un instant, jamais figée.
 
 Limite : sur un écran immobile, une perte ne se voit qu'à l'image suivante.
