@@ -75,7 +75,7 @@ If you are not in front of the computer, choose “I’m not at the computer” 
 
 ## Your games and apps
 
-Under the chosen computer: the one you have just left, your favourites, then the last ones opened. One click, or A on a controller, opens the session and starts the title. If the computer is asleep, the app wakes it first. “See all” gives the full list, with a search. The Station must be up to date. On a keyboard, Ctrl + K looks for a computer, a game or a setting.
+Under the chosen computer: the one you have just left, your favourites, then the last ones opened. One click, or A on a controller, opens the session and starts the title. If the computer is asleep, the app wakes it first. “See all” gives the full list, with a search. The Station must be up to date. On a keyboard, Ctrl + K looks for a computer, even a friend's, a game or a setting.
 
 ## With a controller
 

@@ -73,6 +73,7 @@ Sous l'ordinateur choisi : celui que vous venez de quitter, vos favoris, puis le
 - Au téléviseur, la manette et la télécommande pilotent l'app. La barre de session s'ouvre en bas de l'image, avec Retour ou L1 + R1 + Start + Select. Associez les manettes en Bluetooth dans les réglages du téléviseur.
 - « Couper le son ici », dans « Son », fait taire l'appareil ; l'ordinateur continue. « Vibrations », dans « Commandes », les coupe pour cet ordinateur.
 - « Vos autres ordinateurs », dans le panneau de l'ordinateur, en ouvre un autre ou le réveille. La session en cours se ferme d'abord.
+- « Tous les réglages », dans « Image », ouvre les réglages de l'ordinateur par-dessus la session. « Reprendre » vous y ramène et applique vos changements ; ceux qui doivent attendre disent « À partir de la prochaine connexion ».
 - Si le réseau ralentit, l'app propose « Alléger l'image » : elle passe en 1080p à 60 images par seconde, pour cette session.
 
 <!-- capture : session.tele.ouvert | La barre de session, en bas de la télé. -->
