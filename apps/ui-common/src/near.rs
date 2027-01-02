@@ -229,8 +229,13 @@ pub struct Center {
     since: Option<Instant>,
     /// Le nom de l'ordinateur attendu, même quand on ne le suit plus.
     waits: String,
-    /// Les demandes d'avant cette préparation.
-    old: HashSet<String>,
+    /// La demande de cette préparation, par son numéro : la réponse de l'ordinateur le donne. Rien d'autre ne la désigne :
+    /// `to` nomme toujours quelqu'un, l'appareil en session ou soi-même.
+    mine: Option<String>,
+    /// Toutes celles où cet appareil devenait l'écran : ce qui leur arrive ne se dit pas comme d'un autre appareil.
+    own: HashSet<String>,
+    /// Annulée avant que l'on sache son numéro, chez ces ordinateurs.
+    loose: HashSet<String>,
     /// Les ordinateurs qui se taisent, depuis quand, et leur nom.
     silent: BTreeMap<String, (Instant, String)>,
 }
@@ -303,7 +308,8 @@ impl Center {
         }
         let mine: Vec<Mine> = news["asked"].as_array().into_iter().flatten().filter_map(Mine::of).collect();
         // La fin d'une demande faite à un autre se dit une fois.
-        for m in mine.iter().filter(|m| m.state == "ended" && !m.to.is_empty()) {
+        let ended: Vec<&Mine> = mine.iter().filter(|m| m.state == "ended" && self.elsewhere(id, m)).collect();
+        for m in ended {
             let known = self.asked.get(id).is_some_and(|l| l.iter().any(|o| o.id == m.id && o.state != "ended"));
             if known && self.told.insert(m.id.clone()) && let Some(t) = m.ending() { out.push(Do::Problem(t)) }
         }
@@ -341,15 +347,19 @@ impl Center {
         (self.opening, self.begin, self.since) = (Some(id.into()), None, Some(Instant::now()));
         self.turn += 1;
         self.waits = self.name(id);
-        self.old = self.asked.get(id).into_iter().flatten().map(|m| m.id.clone()).collect();
+        self.mine = None;
     }
     /// La session de l'écran a pris la suite.
     pub fn opened(&mut self) {
-        (self.opening, self.begin, self.since) = (None, None, None);
+        (self.opening, self.begin, self.since, self.mine) = (None, None, None, None);
     }
     /// Le numéro de la préparation en cours.
     pub fn turn(&self) -> u32 {
         self.turn
+    }
+    /// Cette demande est faite à un autre appareil. Tant qu'une proposition d'ici n'a pas son numéro, on ne le sait pas.
+    fn elsewhere(&self, computer: &str, m: &Mine) -> bool {
+        !self.own.contains(&m.id) && self.opening.as_deref() != Some(computer) && !self.loose.contains(computer)
     }
     /// Cette réponse est celle de la préparation en cours.
     fn awaits(&self, computer: &str, turn: u32) -> bool {
@@ -365,6 +375,13 @@ impl Center {
             self.turn += 1;
             self.opened();
             out.push(gone(&self.waits));
+        }
+        // La demande d'un autre, acceptée ici : elle n'est dans les nouvelles qu'avec son jeton. Refusée par l'appareil en
+        // session, rien ne le dit ; l'ordinateur ne l'attend pas plus longtemps.
+        if let Some(c) = self.opening.clone() && self.since.is_some_and(past) && self.mine.as_ref().is_some_and(|id| !self.asked.get(&c).is_some_and(|l| l.iter().any(|m| m.id == *id))) {
+            self.turn += 1;
+            self.opened();
+            out.push(Do::Problem(word("failed", &[("device", &self.waits)])));
         }
         let lost: Vec<(String, String)> = self.silent.iter().filter(|s| past(s.1.0)).map(|s| (s.0.clone(), s.1.1.clone())).collect();
         for (c, name) in lost {
@@ -417,7 +434,7 @@ impl Center {
     }
     /// L'attente, ou l'écran, demandé à un autre appareil.
     pub fn current(&self, computer: &str) -> Option<&Mine> {
-        self.asked.get(computer)?.iter().rev().find(|m| !m.to.is_empty() && m.state != "ended")
+        self.asked.get(computer)?.iter().rev().find(|m| m.state != "ended" && self.elsewhere(computer, m))
     }
     pub fn stop(&mut self, computer: &str) -> Vec<Do> {
         let Some(m) = self.current(computer).cloned() else { return Vec::new() };
@@ -429,9 +446,12 @@ impl Center {
         let Some(c) = self.opening.take() else { return Vec::new() };
         (self.begin, self.since) = (None, None);
         self.turn += 1;
-        // Déjà connue de l'ordinateur, la demande s'y arrête ; sinon, à sa réponse.
-        let id = self.asked.get(&c).and_then(|l| l.iter().rev().find(|m| m.to.is_empty() && m.state != "ended" && !self.old.contains(&m.id))).map(|m| m.id.clone());
-        id.map(|id| self.call(&c, json!({ "call": "stop", "ask": id }), Then::Nothing)).into_iter().collect()
+        // Son numéro est connu : elle s'arrête tout de suite. Sinon, à la réponse qui le donne.
+        let Some(id) = self.mine.take() else {
+            self.loose.insert(c);
+            return Vec::new();
+        };
+        vec![self.call(&c, json!({ "call": "stop", "ask": id }), Then::Nothing)]
     }
 
     /// La réponse du cœur à un appel (`{"code": 0, "value": …}`).
@@ -440,6 +460,7 @@ impl Center {
         if reply["code"] != 0 {
             let turn = match then { Then::Answered { yes: true, turn, .. } | Then::Offered { turn, .. } | Then::Opened { turn, .. } => Some(turn), _ => None };
             let lost = turn.is_some_and(|t| !self.awaits(computer, t));
+            if lost { self.loose.remove(computer); }
             if turn.is_some() && !lost { self.opened() }
             let silent = lost || matches!(then, Then::Nothing | Then::Agreements | Then::Answered { yes: false, .. });
             if silent { return Vec::new() }
@@ -451,16 +472,25 @@ impl Center {
                 let m = Mine::of(value).unwrap_or_default();
                 let (right, kept) = match then { Then::Offered { right, .. } => (right, None), Then::Answered { kept, .. } => (m.right, kept), _ => (m.right, None) };
                 let mut out: Vec<Do> = kept.map(Do::Say).into_iter().collect();
-                if !self.awaits(computer, turn) { return if m.id.is_empty() { Vec::new() } else { vec![self.call(computer, json!({ "call": "stop", "ask": m.id }), Then::Nothing)] } }
+                self.own.insert(m.id.clone());
+                if !self.awaits(computer, turn) { self.loose.remove(computer); return if m.id.is_empty() { Vec::new() } else { vec![self.call(computer, json!({ "call": "stop", "ask": m.id }), Then::Nothing)] } }
+                self.mine = Some(m.id.clone());
                 if !m.ticket.is_empty() { out.push(self.open(computer, &m, right)); return out }
                 // Quelqu'un d'autre est en session : il répond d'abord, et le jeton arrive avec les nouvelles.
-                if m.state == "waiting" { return out }
+                // Ce qu'elles ont déjà dit de cette demande attendait son numéro.
+                if m.state == "waiting" {
+                    out.extend(self.granted());
+                    return out;
+                }
                 self.opened();
                 out.extend(m.ending().map(Do::Problem));
                 out
             }
             Then::Opened { right, turn } => {
-                if !self.awaits(computer, turn) { return vec![self.call(computer, json!({ "call": "stop", "ask": text(value, "near") }), Then::Nothing)] }
+                if !self.awaits(computer, turn) {
+                    self.loose.remove(computer);
+                    return vec![self.call(computer, json!({ "call": "stop", "ask": text(value, "near") }), Then::Nothing)];
+                }
                 vec![Do::Open { computer: computer.into(), right, opened: value.clone() }]
             }
             Then::Asked => {
@@ -494,7 +524,7 @@ impl Center {
     /// L'appareil en session a accepté : le jeton est dans les nouvelles.
     pub fn granted(&mut self) -> Vec<Do> {
         let Some(c) = self.opening.clone() else { return Vec::new() };
-        let Some(m) = self.asked.get(&c).and_then(|l| l.iter().rev().find(|m| m.to.is_empty() && !self.old.contains(&m.id))).cloned() else { return Vec::new() };
+        let Some(m) = self.mine.as_ref().and_then(|id| self.asked.get(&c)?.iter().find(|m| m.id == *id)).cloned() else { return Vec::new() };
         if m.state == "ended" {
             if !self.told.insert(m.id.clone()) { return Vec::new() }
             self.opened();
@@ -608,6 +638,18 @@ mod tests {
     fn ask(known: bool, place: &str) -> Value {
         json!({ "tag": "1", "ask": { "id": "q1", "what": "screen", "place": place, "from": { "id": "k", "name": "iPad", "code": "KQ7M-4XPA", "person": "Max" }, "known": known, "expires_in": 42 } })
     }
+    /// Une demande telle que la Station la montre (`Ask::view`, server/admin/src/near.rs) : `to` nomme toujours quelqu'un.
+    fn view(id: &str, to: &str, state: &str, more: Value) -> Value {
+        let mut v = json!({ "id": id, "what": "screen", "to": to, "to_name": if to == "moi" { "Ce PC" } else { "iPad" }, "state": state, "place": "left" });
+        v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        v
+    }
+    fn ok(value: Value) -> Value {
+        json!({ "code": 0, "value": value })
+    }
+    fn said(l: &[Do]) -> Vec<&str> {
+        l.iter().filter_map(|d| if let Do::Problem(t) = d { Some(t.as_str()) } else { None }).collect()
+    }
     fn called(d: &Do) -> (&Value, &Then) {
         let Do::Ask(Ask::Call { call, then, .. }) = d else { panic!("{d:?}") };
         (call, then)
@@ -623,7 +665,7 @@ mod tests {
         let out = c.answer("q1", Reply::Once);
         assert_eq!((called(&out[0]).0["reply"].as_str(), out.len(), c.opening.as_deref()), (Some("once"), 1, Some("a")));
         // Le jeton est échangé une fois, puis l'écran s'ouvre du côté demandé.
-        let out = c.answered("a", Then::Answered { yes: true, turn: c.turn, kept: None }, &json!({ "code": 0, "value": { "id": "q1", "what": "screen", "place": "left", "state": "accepted", "ticket": "t" } }));
+        let out = c.answered("a", Then::Answered { yes: true, turn: c.turn, kept: None }, &ok(view("q1", "moi", "accepted", json!({ "ticket": "t" }))));
         assert_eq!(called(&out[0]), (&json!({ "call": "open", "ticket": "t" }), &Then::Opened { right: false, turn: c.turn }));
         let out = c.answered("a", Then::Opened { right: false, turn: c.turn }, &json!({ "code": 0, "value": { "near": "n" } }));
         assert!(matches!(&out[0], Do::Open { right: false, .. }) && c.opening.is_some());
@@ -657,7 +699,7 @@ mod tests {
         let (ask, then) = (called(&out[0]).0.clone(), called(&out[0]).1.clone());
         assert_eq!(ask, json!({ "call": "ask", "what": "screen", "place": "right" }));
         assert!(c.drop_opening().is_empty());
-        let yes = json!({ "code": 0, "value": { "id": "q", "what": "screen", "state": "accepted", "ticket": "t" } });
+        let yes = ok(view("q", "moi", "accepted", json!({ "ticket": "t" })));
         assert_eq!(called(&c.answered("a", then, &yes)[0]).0, &json!({ "call": "stop", "ask": "q" }));
         // Trop tard pour la demande : l'écran tout juste fait se retire.
         c.offer("a", true);
@@ -674,7 +716,7 @@ mod tests {
         let first = called(&c.offer("a", true)[0]).1.clone();
         c.drop_opening();
         let second = called(&c.offer("b", false)[0]).1.clone();
-        let yes = json!({ "code": 0, "value": { "id": "q", "what": "screen", "state": "accepted", "ticket": "t" } });
+        let yes = ok(view("q", "moi", "accepted", json!({ "ticket": "t" })));
         assert_eq!(called(&c.answered("a", first.clone(), &yes)[0]).0, &json!({ "call": "stop", "ask": "q" }));
         assert!(c.answered("a", first, &json!({ "code": 1, "error": "x" })).is_empty() && c.opening.as_deref() == Some("b"));
         assert_eq!(called(&c.answered("b", second, &yes)[0]).0["call"], "open");
@@ -695,7 +737,7 @@ mod tests {
         }
         // Un appareil demandé pendant une session : pareil.
         let mut c = center();
-        c.answered("a", Then::Asked, &json!({ "code": 0, "value": { "id": "q", "what": "screen", "to": "k", "to_name": "iPad", "state": "waiting" } }));
+        c.answered("a", Then::Asked, &ok(view("q", "k", "waiting", json!({}))));
         c.heard("a", None);
         assert!(matches!(&c.tick(Instant::now() + Duration::from_secs(61))[0], Do::Problem(_)) && c.current("a").is_none());
     }
@@ -753,7 +795,7 @@ mod tests {
     #[test]
     fn un_accord_se_dit_une_fois_garde() {
         for (who, said) in [(true, "d’iPad (Max, KQ7M-4XPA) pour Atelier"), (false, "d’Atelier seront")] {
-            for ok in [true, false] {
+            for kept in [true, false] {
                 let mut c = center();
                 let mut a = ask(false, "right");
                 if !who { a["ask"]["from"] = Value::Null }
@@ -761,9 +803,9 @@ mod tests {
                 let out = c.answer("q1", Reply::Always);
                 assert!(!out.iter().any(|d| matches!(d, Do::Say(_))));
                 let then = called(out.last().unwrap()).1.clone();
-                let reply = if ok { json!({ "code": 0, "value": { "id": "q1", "what": "screen", "state": "accepted", "ticket": "t" } }) } else { json!({ "code": 1, "error": "x" }) };
+                let reply = if kept { ok(view("q1", "moi", "accepted", json!({ "ticket": "t" }))) } else { json!({ "code": 1, "error": "x" }) };
                 let out = c.answered("a", then, &reply);
-                assert_eq!(out.iter().any(|d| matches!(d, Do::Say(t) if t.contains(said))), ok, "{out:?}");
+                assert_eq!(out.iter().any(|d| matches!(d, Do::Say(t) if t.contains(said))), kept, "{out:?}");
             }
         }
     }
@@ -779,21 +821,94 @@ mod tests {
         assert!(of_row(&c, "accord:g3").is_none() && of_row(&c, "accord:g31").as_deref() == Some("g31"));
     }
 
+    /// Cet appareil se propose pendant la session d'un iPad : l'iPad répond d'abord.
+    fn offered() -> (Center, Then) {
+        let mut c = center();
+        let then = called(&c.offer("a", false)[0]).1.clone();
+        (c, then)
+    }
+
     #[test]
-    fn quelqu_un_d_autre_en_session_repond_d_abord() {
-        let mut c = center();
-        c.offer("a", false);
-        assert!(c.answered("a", Then::Offered { right: false, turn: c.turn }, &json!({ "code": 0, "value": { "id": "q", "what": "screen", "state": "waiting" } })).is_empty());
-        assert!(c.opening.is_some() && c.granted().is_empty());
-        let news = |state: &str, more: Value| { let mut a = json!({ "id": "q", "what": "screen", "place": "left", "state": state }); a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone()); json!({ "asked": [a] }) };
-        c.heard("a", Some(&news("accepted", json!({ "ticket": "t" }))));
-        assert_eq!(called(&c.granted()[0]).1, &Then::Opened { right: false, turn: c.turn });
+    fn accepte_pendant_la_session_d_un_autre() {
+        let (mut c, then) = offered();
+        assert!(c.answered("a", then, &ok(view("q", "k", "waiting", json!({})))).is_empty() && c.opening.is_some());
+        // Une autre demande, à un autre appareil, ne compte pas.
+        c.heard("a", Some(&json!({ "asked": [view("autre", "k", "accepted", json!({ "ticket": "x" }))] })));
+        assert!(c.granted().is_empty());
+        c.heard("a", Some(&json!({ "asked": [view("q", "k", "accepted", json!({ "ticket": "t" }))] })));
+        assert_eq!(called(&c.granted()[0]), (&json!({ "call": "open", "ticket": "t" }), &Then::Opened { right: false, turn: c.turn }));
         assert!(c.granted().is_empty(), "une seule fois");
-        // Refusée, elle le dit.
-        let mut c = center();
-        c.offer("a", false);
-        c.heard("a", Some(&news("ended", json!({ "end": "refused", "to_name": "iPad" }))));
-        assert!(matches!(&c.granted()[0], Do::Problem(t) if t.contains("iPad")) && c.opening.is_none());
+        // Ouvert, puis fini : rien ne se dit comme d'un autre appareil.
+        c.opened();
+        assert!(c.current("a").is_none());
+        assert!(said(&c.heard("a", Some(&json!({ "asked": [view("q", "k", "ended", json!({ "end": "left" }))] })))).is_empty());
+    }
+
+    /// Les nouvelles vont plus vite que la réponse : le jeton attend son numéro, et n'est pas rendu.
+    #[test]
+    fn un_jeton_en_avance_attend_la_reponse() {
+        let (mut c, then) = offered();
+        let l = c.heard("a", Some(&json!({ "asked": [view("q", "k", "accepted", json!({ "ticket": "t" }))] })));
+        assert!(l.is_empty() && c.granted().is_empty() && c.current("a").is_none(), "{l:?}");
+        let out = c.answered("a", then, &ok(view("q", "k", "waiting", json!({}))));
+        assert_eq!(out.iter().map(|d| called(d).0["call"].as_str().unwrap()).collect::<Vec<_>>(), ["open"]);
+    }
+
+    #[test]
+    fn annule_pendant_la_session_d_un_autre() {
+        let (mut c, then) = offered();
+        c.answered("a", then, &ok(view("q", "k", "waiting", json!({}))));
+        c.heard("a", Some(&json!({ "asked": [view("autre", "k", "waiting", json!({})), view("q", "k", "waiting", json!({}))] })));
+        assert_eq!(called(&c.drop_opening()[0]).0, &json!({ "call": "stop", "ask": "q" }));
+        assert!(said(&c.heard("a", Some(&json!({ "asked": [view("q", "k", "ended", json!({ "end": "cancelled" }))] })))).is_empty());
+        // Avant la réponse : rien d'autre ne s'arrête, et la demande s'arrête dès que l'on sait son numéro.
+        let (mut c, then) = offered();
+        c.heard("a", Some(&json!({ "asked": [view("q", "k", "waiting", json!({}))] })));
+        assert!(c.drop_opening().is_empty() && c.current("a").is_none());
+        assert_eq!(called(&c.answered("a", then, &ok(view("q", "k", "waiting", json!({}))))[0]).0, &json!({ "call": "stop", "ask": "q" }));
+    }
+
+    #[test]
+    fn refuse_pendant_la_session_d_un_autre() {
+        let no = json!({ "asked": [view("q", "k", "ended", json!({ "end": "refused" }))] });
+        // Après la réponse, ou avant elle : dit une fois, et l'attente finit.
+        for early in [false, true] {
+            let (mut c, then) = offered();
+            let mut out = Vec::new();
+            if early { c.heard("a", Some(&json!({ "asked": [view("q", "k", "waiting", json!({}))] }))); out.extend(c.heard("a", Some(&no))); out.extend(c.granted()) }
+            assert!(out.is_empty());
+            out.extend(c.answered("a", then, &ok(view("q", "k", "waiting", json!({})))));
+            for _ in 0..2 { out.extend(c.heard("a", Some(&no))); out.extend(c.granted()) }
+            assert!(said(&out).len() == 1 && said(&out)[0].contains("iPad") && c.opening.is_none(), "{early} : {out:?}");
+        }
+    }
+
+    /// Personne en session : l'accord est immédiat, et `to` est cet appareil.
+    #[test]
+    fn seul_l_ecran_s_ouvre_tout_de_suite() {
+        let (mut c, then) = offered();
+        let out = c.answered("a", then, &ok(view("q", "moi", "accepted", json!({ "ticket": "t" }))));
+        assert_eq!(called(&out[0]).0["call"], "open");
+        c.opened();
+        for state in ["open", "ended"] {
+            let l = c.heard("a", Some(&json!({ "asked": [view("q", "moi", state, if state == "ended" { json!({ "end": "left" }) } else { json!({}) })] })));
+            assert!(said(&l).is_empty() && c.current("a").is_none(), "cet appareil n'est pas un autre");
+        }
+    }
+
+    /// La demande d'un autre, acceptée ici, attend aussi l'appareil en session : elle n'est dans les nouvelles qu'acceptée.
+    #[test]
+    fn une_demande_recue_attend_l_appareil_en_session() {
+        for yes in [true, false] {
+            let mut c = center();
+            c.heard("a", Some(&ask(false, "left")));
+            let then = called(&c.answer("q1", Reply::Once)[0]).1.clone();
+            assert!(c.answered("a", then, &ok(view("q1", "moi", "waiting", json!({})))).is_empty());
+            c.heard("a", Some(&json!({ "asked": if yes { json!([view("q1", "moi", "accepted", json!({ "ticket": "t" }))]) } else { json!([]) } })));
+            if yes { assert_eq!(called(&c.granted()[0]).0["call"], "open"); continue }
+            assert!(c.tick(Instant::now() + Duration::from_secs(50)).is_empty() && c.opening.is_some());
+            assert!(said(&c.tick(Instant::now() + Duration::from_secs(61))).len() == 1 && c.opening.is_none(), "refusée là-bas, l'attente ne dure pas");
+        }
     }
 
     #[test]

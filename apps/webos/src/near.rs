@@ -11,9 +11,10 @@ use crate::app::{Action, App, Online, Screen};
 const LEAVES: Duration = Duration::from_millis(1100);
 
 impl App {
-    /// Les ordinateurs qui savent le faire, en ligne et à soi : ceux que l'app écoute.
+    /// Les ordinateurs qui savent le faire, en ligne et à soi : ceux que l'app écoute. Celui dont cet appareil est l'écran le reste,
+    /// même s'il ne répond plus aux relevés.
     pub fn near_computers(&self) -> Vec<&crate::model::Host> {
-        self.store.hosts.iter().filter(|h| h.fingerprint.is_some() && !self.host_watch_only(&h.id) && self.live.get(&h.id).is_some_and(|l| l.near.screen && matches!(l.online, Online::Online | Online::Away))).collect()
+        self.store.hosts.iter().filter(|h| h.fingerprint.is_some() && !self.host_watch_only(&h.id) && (self.session.as_ref().is_some_and(|s| s.near.is_some() && s.host == h.id) || self.live.get(&h.id).is_some_and(|l| l.near.screen && matches!(l.online, Online::Online | Online::Away)))).collect()
     }
     /// Aucune session : l'appareil peut devenir un écran.
     pub fn near_free(&self) -> bool {
