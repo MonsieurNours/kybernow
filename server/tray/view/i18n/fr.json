@@ -18,6 +18,7 @@
     "days": "il y a {n} jours",
     "weeks": "il y a {n} semaines"
   },
+  "watch": {"watches": "{n} regarde la session", "text": "L’image s’affiche en direct sur son accueil, sans le son ni les commandes.", "stop": "Arrêter"},
   "display": {
     "title": "Ajouter un écran",
     "intro": "Un autre appareil devient un écran de cet ordinateur. Vous y glissez vos fenêtres.",

@@ -18,6 +18,7 @@
     "days": "{n} days ago",
     "weeks": "{n} weeks ago"
   },
+  "watch": {"watches": "{n} is watching the session", "text": "The picture shows live on its home screen, without sound or controls.", "stop": "Stop"},
   "display": {
     "title": "Add a display",
     "intro": "Another device becomes a display of this computer. Drag your windows onto it.",
