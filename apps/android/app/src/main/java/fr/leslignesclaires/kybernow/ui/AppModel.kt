@@ -41,6 +41,7 @@ import fr.leslignesclaires.kybernow.model.Announced
 import fr.leslignesclaires.kybernow.model.BorrowedComputer
 import fr.leslignesclaires.kybernow.ui.lend.Borrowing
 import fr.leslignesclaires.kybernow.model.Host
+import fr.leslignesclaires.kybernow.ui.home.tint
 import fr.leslignesclaires.kybernow.model.Profile
 import fr.leslignesclaires.kybernow.R
 import fr.leslignesclaires.kybernow.core.AutotestListener
@@ -541,6 +542,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        kn.peers = null
         closeAutoTest()
         super.onCleared()
     }
@@ -599,6 +601,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         else ConsoleClient(h.address, h.port, h.user, store.password(h.id) ?: "", pinned)
 
     private fun poll(h: Host) = viewModelScope.launch { check(h) }
+
+    /** Aucune session ouverte : sinon le réseau est pour elle, et l'on ne lit que l'état. */
+    private val idle get() = kn.sessions.value == 0
 
     /** Vu chez le relais : ce qu'il a déjà dit par là reste, d'un sondage à l'autre. */
     private fun seenAway(id: String): HostStatus = _status.value[id].let { HostStatus(online = true, away = true, far = it?.far, farError = it?.farError) }
@@ -669,7 +674,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 store.update(h.id) { it.copy(os = i.os, gpu = i.gpu, av1 = i.av1, virtualDisplay = i.virtualDisplay, wake = wake, paired = paired, relay = relay, gamepads = gamepads, pyrowave = i.pyrowave) }
             }
             // Pas encore d'image : l'aperçu d'Admin (jamais pendant une session).
-            if (h.settings.keepPicture && !store.imageFile(h.id).exists()) fetchPreview(h, password)
+            if (idle && h.settings.keepPicture && !store.imageFile(h.id).exists()) fetchPreview(h, password)
             // Le prêt activé dans Admin : sa vue, pour « Prêté à {prénom} » et « Reprendre l'ordinateur ».
             if (i.lend == LendAvailable.ON) {
                 // Une vue manquée ne dit rien : celle d'avant reste.
@@ -722,9 +727,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             if (i.os != h.os || i.gpu != h.gpu || i.av1 != h.av1 || i.virtualDisplay != h.virtualDisplay || wake != h.wake || gamepads != h.gamepads || lan.address != h.address || lan.port != h.port) {
                 store.update(h.id) { it.copy(os = i.os, gpu = i.gpu, av1 = i.av1, virtualDisplay = i.virtualDisplay, wake = wake, gamepads = gamepads, address = lan.address, port = lan.port) }
             }
-            if (h.settings.keepPicture && !store.imageFile(h.id).exists()) fetchPreview(h, "")
+            if (idle && h.settings.keepPicture && !store.imageFile(h.id).exists()) fetchPreview(h, "")
             syncTitles(h)
-        } else if (st.away && h.settings.keepPicture && h.id !in previewAsked && !store.imageFile(h.id).exists()) {
+        } else if (idle && st.away && h.settings.keepPicture && h.id !in previewAsked && !store.imageFile(h.id).exists()) {
             // Hors de chez soi, l'aperçu passe par le relais (un tunnel) : une fois par lancement de l'app, pas à chaque sondage.
             previewAsked += h.id
             fetchPreview(h, "")
@@ -1041,6 +1046,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             _waking.value = _waking.value - id
             // Le temps d'un réveil, on regarde ailleurs : un avis bref dit que l'ordinateur est là.
         }
+    }
+
+    // Après `_waking` : lus dès la première session.
+    init {
+        kn.peers = fr.leslignesclaires.kybernow.Peers(
+            combine(store.hosts, _status, _waking, kn.accounts.accounts, kn.accounts.computers) { hosts, status, waking, _, _ ->
+                val watchOnly = kn.accounts.watchRights(hosts)
+                hosts.filter { watchOnly[it.id] != true }.map { h -> fr.leslignesclaires.kybernow.Peer(h.id, h.name, h.tint(), status[h.id]?.online == true, h.id in waking, h.wakeTargets.isNotEmpty()) }
+            },
+            ::wake, { but -> hosts.value.filter { it.id != but }.forEach { poll(it) } },
+        )
     }
 
     private suspend fun fetchPreview(h: Host, password: String) {

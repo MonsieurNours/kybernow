@@ -179,15 +179,30 @@ class Gamepads(private val context: Context) : InputManager.InputDeviceListener 
             if (!v) stopRumble()
         }
 
+    private val prefs = context.getSharedPreferences("manettes", Context.MODE_PRIVATE)
+    private val _vibrates = MutableStateFlow(prefs.getBoolean("vibrations", true))
+    /** « Vibrations » : celles des jeux de l'ordinateur, sur toutes les manettes ; gardé sur l'appareil. L'écran de test vibre toujours, et une console a sa propre force. */
+    val vibrates: StateFlow<Boolean> = _vibrates
+
+    fun setVibrates(on: Boolean) {
+        _vibrates.value = on
+        prefs.edit().putBoolean("vibrations", on).apply()
+        if (!on) stopRumble()
+    }
+
     private val writer = RumbleWriter(written = { onRumbleWritten(it) }, play = ::play)
 
     /**
      * Vibration du jeu : intensités 0 à 65535 (gros moteur grave à gauche,
      * petit aigu à droite, comme XInput). Sans durée, 5 s au plus, comme
      * kynput sur Mac ; (0, 0) l'arrête. Rend la main aussitôt : l'ordre part
-     * du fil des vibrations ([RumbleWriter]).
+     * du fil des vibrations ([RumbleWriter]). [console] : une PlayStation, qui règle la force des siennes.
      */
-    fun rumble(deviceId: Int, large: Int, small: Int, durationMs: Int) {
+    fun rumble(deviceId: Int, large: Int, small: Int, durationMs: Int, console: Boolean = false) {
+        if (console || _vibrates.value) send(deviceId, large, small, durationMs)
+    }
+
+    private fun send(deviceId: Int, large: Int, small: Int, durationMs: Int) {
         if (!rumbleOn) return
         val order = RumbleOrder(large.coerceIn(0, 65535) * 255 / 65535, small.coerceIn(0, 65535) * 255 / 65535, durationMs)
         writer.post(deviceId, order, (byDevice(deviceId)?.link ?: PadLink.WIRELESS).rumbleSpacingMs)
@@ -243,7 +258,7 @@ class Gamepads(private val context: Context) : InputManager.InputDeviceListener 
             1 -> 0 to 52000
             else -> 52000 to 52000
         }
-        rumble(deviceId, l, s, 600)
+        send(deviceId, l, s, 600)
     }
 
     companion object {

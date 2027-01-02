@@ -69,7 +69,7 @@ Where the items of the old bar and the old TV menu went:
 
 A setting the session cannot change (sound, resolution, frames per second, clipboard) is kept, and its line says "From the next connection". "Controller seen by games" changes right away: the controller reconnects to the computer for a moment.
 
-Drawn in the showcase, not in the app yet (`Available.kt`): mute here, upscaling and sharpness, a choice for sharp text, "Continue on…", the other computers, "Lighten the picture", "Try again" while the connection is down, shortcuts B and O.
+Drawn in the showcase, not in the app yet (`Available.kt`): upscaling and sharpness, a choice for sharp text, "Continue on…", "Try again" while the connection is down, shortcuts B and O.
 
 Where the former settings went (`ui/settings/`, one description for the phone, the tablet, the TV and the search: `Setting.kt`):
 

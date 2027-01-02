@@ -117,7 +117,7 @@ private fun icon(c: Capsule): String? = when (c) {
     is Capsule.ShareRequest, is Capsule.LendRequest, is Capsule.ShareRights, is Capsule.LendNotice, is Capsule.LendHostNotice -> Icons.guests
     is Capsule.RecordingNotice -> Icons.recordings
     Capsule.ByRelay, is Capsule.PathNotice -> Signs.globe
-    is Capsule.Back -> Icons.ok
+    is Capsule.Back, Capsule.PictureLightened -> Icons.ok
     is Capsule.MicNotice, Capsule.MicNoAccess -> Icons.micro
     is Capsule.CameraNotice -> Signs.camera
     is Capsule.PenNotice -> Icons.stylet
@@ -155,7 +155,7 @@ fun Notices(ui: SessionUi, modifier: Modifier = Modifier) = CompositionLocalProv
             capsule is Capsule.LendRequest -> Held(capsule) { LendAsk(ui, capsule) }
             capsule is Capsule.Weak -> NoticeCard(
                 capsuleText(capsule), icon = Signs.pulse, detail = t.session("weakNetwork.theBitrateWentFromTo", "n" to "${capsule.from}", "m" to "${capsule.to}"), warn = true,
-                offers = listOfNotNull(Offer(t.session("weakNetwork.seeWhy"), !Available.lighten) { ui.state.dismiss(); ui.statsOpen = true }, if (Available.lighten) Offer(t.session("weakNetwork.lightenThePicture"), true) {} else null),
+                offers = listOfNotNull(Offer(t.session("weakNetwork.seeWhy"), !ui.canLighten()) { ui.state.dismiss(); ui.statsOpen = true }, if (ui.canLighten()) Offer(t.session("weakNetwork.lightenThePicture"), true) { ui.actions.lighten() } else null),
             )
             capsule != null -> NoticeCard(capsuleText(capsule), icon = icon(capsule))
             pyro != null -> Pyro(ui, pyro)
@@ -324,7 +324,7 @@ fun Questions(ui: SessionUi) = CompositionLocalProvider(LocalEm provides if (ui.
             Question(
                 t.session("leave.disconnectFrom", "n" to ui.computerName), listOfNotNull(if (rec) t.session("leave.recordingStopsAndTheFile") else null, if (guests.isNotEmpty()) t.session("leave.sharingStops", "n" to who) else null).joinToString(" "),
                 // Un OK de trop ne coupe ni l'enregistrement, ni le partage.
-                listOf(Offer(t.session("leave.stay"), first = true) { ui.leaveAsk = false }, Offer(t.session("common.disconnect"), true) { ui.leaveAsk = false; ui.actions.quit() }),
+                listOf(Offer(t.session("leave.stay"), first = true) { ui.leaveAsk = false }, Offer(t.session("common.disconnect"), true) { ui.actions.quit(); ui.leaveAsk = false }),
             )
         }
         ui.giveBackConfirm && ui.borrower -> Question(
