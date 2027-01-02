@@ -66,9 +66,6 @@ extension AppModel {
             self?.endSession()
             if s.revealedAt != nil { self?.show(Ecran.link("titles.useAsDisplay.fin", ["n": s.host.name])) }
         }
-        #if DEBUG
-        if store.demo { session = controller; return controller.demo(.image) }
-        #endif
         begin(controller)
     }
 }

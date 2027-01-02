@@ -459,6 +459,9 @@ final class AppModel: ObservableObject {
     /// Une session d'un autre fichier de l'app (Cristal/NearTouch.swift).
     func begin(_ controller: SessionController) {
         session = controller
+        #if DEBUG
+        if store.demo, controller.near != nil { return controller.demo(.image) }
+        #endif
         controller.start()
     }
     func endSession() { session = nil }
