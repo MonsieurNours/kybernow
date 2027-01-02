@@ -305,6 +305,12 @@ impl Presence {
         self.wake.notify_all();
     }
 
+    /// Le signe de vie part sans attendre son tour.
+    pub(crate) fn hurry(&self) {
+        *self.answered.lock().unwrap() = true;
+        self.wake.notify_all();
+    }
+
     /// Attend `period`, ou moins si une action vient de lever l'avis.
     pub(crate) fn nap(&self, period: Duration) {
         let guard = self.answered.lock().unwrap();

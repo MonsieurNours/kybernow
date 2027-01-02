@@ -43,6 +43,9 @@ pub enum ConsoleError {
     /// Un ordinateur d'un compte KyberNow : pas de jeton d'accès du relais
     /// (session de l'appareil fermée, ordinateur retiré du compte, relais muet).
     Account(crate::account::AccountError),
+    /// La session de cet appareil est passée à un autre : il ne la reprend
+    /// pas de lui-même (docs/envoyer.md).
+    Moved(crate::near::Moved),
 }
 
 impl ConsoleError {
@@ -67,6 +70,7 @@ impl ConsoleError {
             Self::Network(e) => tr(lang, "console.network", &[("error", e)]),
             Self::Invalid(e) => tr(lang, "console.invalid", &[("error", e)]),
             Self::Account(e) => e.text(lang),
+            Self::Moved(m) => tr(lang, "session.moved", &[("device", &m.to.label())]),
         }
     }
 }
@@ -89,6 +93,12 @@ pub(crate) fn http_error(status: u16, body: Option<serde_json::Value>) -> Consol
     let code = body.as_ref().and_then(|v| v.get("code")).and_then(|c| c.as_str()).unwrap_or_default();
     if status == 403 && code == "remote_access_off" {
         return ConsoleError::Relay(crate::relay::RelayError::AccessOff);
+    }
+    if status == 409
+        && code == "moved"
+        && let Some(moved) = body.as_ref().and_then(|v| serde_json::from_value(v["moved"].clone()).ok())
+    {
+        return ConsoleError::Moved(moved);
     }
     let message = body
         .as_ref()
@@ -638,6 +648,11 @@ pub struct PrepareRequest {
     /// devenir pendant la session. Une Station qui ne le connaît pas l'ignore.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub follow: Option<FollowAsk>,
+    /// Demandé par l'app toute seule, pour une session déjà ouverte : passée
+    /// entre-temps à un autre appareil, la Station la refuse
+    /// ([`ConsoleError::Moved`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub resume: bool,
 }
 
 /// La place à prévoir pour un écran qui suivra la fenêtre : sa plus grande
@@ -837,6 +852,11 @@ pub(crate) fn beat_body(field: &str, id: &str, idle: Option<crate::idle::IdleRep
     body
 }
 
+/// La réponse de `POST /api/stream/near/take` : celle de `prepare`.
+pub(crate) fn taken(v: serde_json::Value) -> Result<Prepared> {
+    serde_json::from_value::<PreparedWire>(v).map(PreparedWire::prepared).map_err(|e| ConsoleError::Invalid(e.to_string()))
+}
+
 /// Une réponse de `prepare` telle qu'une session la lit.
 #[cfg(test)]
 pub(crate) fn prepared_from(json: &str) -> Prepared {
@@ -919,6 +939,9 @@ pub struct HeartbeatReply {
     /// Le titre choisi à l'accueil (docs/titres.md) ; absent sans titre.
     #[serde(default, deserialize_with = "crate::titles::progress")]
     pub title: Option<crate::titles::Progress>,
+    /// Avec `end` : la session est passée à un autre appareil.
+    #[serde(default, deserialize_with = "crate::near::lenient_moved")]
+    pub moved: Option<crate::near::Moved>,
 }
 
 /// Réponse de `GET /api/stream/foreground`.
@@ -2156,6 +2179,7 @@ pub(crate) mod tests {
             hdr: false,
             luminance: None,
             follow: None,
+            resume: false,
         }
     }
 

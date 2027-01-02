@@ -52,6 +52,7 @@
     "image_refused": "l'ordinateur refuse l'image",
     "pipeline": "erreur de la chaîne d'image ({kind})",
     "not_responding": "l'ordinateur ne répond plus",
+    "moved": "La session continue sur {device}.",
     "interrupted": "session interrompue ({reason})",
     "no_display": "aucun écran utilisable sur l'ordinateur",
     "start_image": "démarrage de l'image : {error}",
@@ -633,6 +634,17 @@
     "ask_live_text": "Son accueil en montrera l’image en direct, sans le son ni les commandes.",
     "busy": "Déjà occupé",
     "never": "Ne plus demander",
+    "stops_share": "Le partage en cours s’arrêtera.",
+    "stops_recording": "L’enregistrement en cours s’arrêtera ; la vidéo est gardée.",
+    "take_failed": "La session reste ici : {device} n’a pas affiché l’image.",
+    "take_failed_here": "L’image de {computer} n’est pas arrivée. La session continue sur {from}.",
+    "take_format": "Cet appareil ne lit pas l’image en cours. « Reprendre la main » l’ouvrira autrement, avec une courte coupure.",
+    "session_gone": "La session s’est terminée avant de passer ici.",
+    "nobody_session": "Ouvrez KyberNow Link sur l’appareil où continuer.",
+    "bring_sent": "Demande envoyée à l’appareil en session.",
+    "on_hold": "La session n’est pas passée ici",
+    "continue_help": "Votre session passe sur un autre appareil. Rien ne se ferme sur l’ordinateur.",
+    "on": "En session sur {device}",
     "accepted_never": "Sur {computer}, toujours refusé"
   }
 }

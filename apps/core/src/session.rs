@@ -108,6 +108,10 @@ pub enum SessionRole {
     /// [`Console::near_open`] ; clavier, souris, toucher et stylet, sans son,
     /// manettes ni presse-papiers. L'appareil s'authentifie avec son compte.
     Near(Box<crate::near::Opened>),
+    /// La session d'un autre appareil vient à celui-ci (docs/envoyer.md) :
+    /// son image d'abord ; affichée, c'est une session d'hôte ordinaire
+    /// ([`SessionParams::passage`]).
+    Passage(Box<crate::near::Opened>),
 }
 
 /// Ce qu'une session d'emprunt tient de [`crate::lend::borrow`] (ou de
@@ -320,6 +324,26 @@ impl SessionParams {
         }
     }
 
+    /// Prendre la suite de la session qu'un autre appareil envoie ou laisse
+    /// (docs/envoyer.md) : une session d'hôte (`host` : les réglages
+    /// ordinaires de cet ordinateur sur cet appareil), qui commence par
+    /// l'image de l'autre. Où elle en est : [`Platform::on_passage`].
+    pub fn passage(host: SessionParams, opened: crate::near::Opened) -> Self {
+        SessionParams { title: None, role: SessionRole::Passage(Box::new(opened)), ..host }
+    }
+
+    /// Le spectateur du passage `opened` : l'image de l'hôte telle qu'elle est.
+    fn look(host: &SessionParams, opened: crate::near::Opened, codec: Codec, yuv444: bool) -> Self {
+        let hdr = opened.display.hdr && opened.image.as_ref().is_some_and(|i| i.hdr);
+        let mut p = SessionParams::near(host.clone(), opened);
+        (p.settings.codec, p.settings.yuv444, p.settings.hdr) = (codec, yuv444, hdr);
+        p.screen_hdr = host.screen_hdr;
+        p.screen_luminance = host.screen_luminance;
+        // Les veilles sont celles de la session ; un échec se dit, et rien ne se répare.
+        p.recovery = Recovery { watch_image: false, restart_station: false, ..p.recovery };
+        p
+    }
+
     pub fn is_near(&self) -> bool {
         matches!(self.role, SessionRole::Near(_))
     }
@@ -361,7 +385,7 @@ impl SessionParams {
                 Mode { width: d.width, height: d.height, refresh: d.refresh }
             }
             (None, _) if near.is_some() => near.as_ref().map(|o| Mode { width: o.display.width, height: o.display.height, refresh: o.display.refresh }).unwrap(),
-            (None, SessionRole::Host | SessionRole::Near(_)) => return Err("mode absent".into()),
+            (None, _) => return Err("mode absent".into()),
         };
         let route = match (wire.route.as_deref(), wire.relay) {
             (Some("relay"), Some(r)) => Route::Relay(r),
@@ -401,6 +425,7 @@ impl SessionParams {
             direct: wire.direct,
         };
         Ok(match near {
+            Some(opened) if opened.moves() => (SessionParams::passage(params, opened), None),
             Some(opened) => (SessionParams::near(params, opened), None),
             None => (params, wire.screens),
         })
@@ -656,6 +681,13 @@ pub trait Platform: Send + Sync {
     /// L'écran en plus est fini, et l'ordinateur l'a voulu (docs/ecran-en-plus.md) :
     /// l'image se referme, sans message d'échec.
     fn on_near_end(&self, _end: crate::near::End) {}
+    /// Un passage vers cet appareil ([`SessionParams::passage`]) avance. Après
+    /// `Failed`, la session finit, sans rien avoir changé chez l'autre.
+    fn on_passage(&self, _step: &crate::passage::Step) {}
+    /// La session continue sur un autre appareil : dit avant que l'image
+    /// s'arrête (l'app garde la dernière). Elle finit ensuite, sans échec, et
+    /// ne se reconnecte pas.
+    fn on_moved(&self, _moved: &crate::near::Moved) {}
     /// Juste avant [`Status::Ending`] : la raison de la fin quand elle
     /// n'était pas voulue (la même que celle de [`Status::Ended`], qui suit
     /// après la fin dite à Admin), `None` sinon. Une app y voit tout de suite
@@ -960,6 +992,8 @@ enum Msg {
     /// Réponse du signe de vie d'un écran en plus ; `None` : la Station ne le
     /// connaît plus.
     NearBeat(Option<crate::near::NearBeat>),
+    /// Le spectateur d'un passage s'est arrêté ; pourquoi, si la Station l'a dit.
+    LookEnded(Option<crate::near::End>),
     /// Autre profil pendant la session.
     Settings(StreamSettings),
     /// Plafond de débit (fenêtre occultée) ; `None` : plus de plafond.
@@ -1781,6 +1815,8 @@ pub struct Session {
     extra_display: Arc<AtomicU32>,
     /// La personne est là (docs/sessions-inactives.md), partagé avec la session.
     presence: Arc<crate::input::Presence>,
+    /// L'image affichée est encore celle du spectateur d'un passage.
+    borrowed: Arc<crate::passage::Borrowed>,
 }
 
 impl Session {
@@ -1824,6 +1860,7 @@ impl Session {
         let extra_display = worker.extra_display.clone();
         keyboard.set_enabled(worker.platform.opens_keyboard());
         let presence = worker.presence.clone();
+        let borrowed = worker.borrowed.clone();
         let here = tx.clone();
         presence.on_here(move || {
             let _ = here.send(Msg::Here);
@@ -1866,6 +1903,7 @@ impl Session {
             keyboard,
             extra_display,
             presence,
+            borrowed,
         })
     }
 
@@ -2336,7 +2374,9 @@ impl Session {
     /// [`crate::latency::now_micros`]) : latence, et première image du flux.
     /// Multi-écrans : seulement pour l'écran principal.
     pub fn frame_displayed(&self, pts: u64, received: i64, decoded: i64, at: i64) {
-        self.has_image.store(true, Ordering::Relaxed);
+        if !self.borrowed.shown() {
+            self.has_image.store(true, Ordering::Relaxed);
+        }
         self.presence.image_shown();
         self.latency.frame_displayed(pts, received, decoded, at);
     }
@@ -2365,6 +2405,49 @@ enum NearPause {
 
 /// Suspendu, l'app redemande à la Station à ce rythme.
 const NEAR_PAUSE_ASK: Duration = Duration::from_millis(400);
+
+/// Le spectateur d'un passage ne donne à l'app que son image.
+struct LookPlatform {
+    app: Arc<dyn Platform>,
+    gate: Arc<crate::passage::Gate>,
+    tx: Mutex<Sender<Msg>>,
+    end: Mutex<Option<crate::near::End>>,
+}
+
+impl Platform for LookPlatform {
+    fn window_handle(&self) -> WindowHandle {
+        self.app.window_handle()
+    }
+    fn video_handler(&self) -> Arc<dyn PacketHandler> {
+        self.gate.look()
+    }
+    fn audio_handler(&self) -> Option<Arc<dyn PacketHandler>> {
+        None
+    }
+    fn input_pipeline(&self) -> Pipeline {
+        unreachable!("un spectateur n'a pas de chaîne d'entrées")
+    }
+    fn on_display(&self, display: &Display) {
+        self.app.on_display(display);
+    }
+    fn on_hdr(&self, hdr: &[bool]) {
+        self.app.on_hdr(hdr);
+    }
+    fn on_near_end(&self, end: crate::near::End) {
+        *self.end.lock().unwrap() = Some(end);
+    }
+    fn on_status(&self, status: &Status) {
+        if let Status::Ended { .. } = status {
+            let _ = self.tx.lock().unwrap().send(Msg::LookEnded(*self.end.lock().unwrap()));
+        }
+    }
+}
+
+/// `take` sans réponse se redemande : la session est peut-être déjà passée.
+const TAKE_TRIES: u32 = 3;
+const TAKE_WITHIN: Duration = Duration::from_secs(4);
+/// La connexion d'hôte commence par une image clé : sans elle, redemandée à ce rythme.
+const FIRST_KEYFRAME: Duration = Duration::from_millis(400);
 
 struct Worker {
     params: SessionParams,
@@ -2555,6 +2638,15 @@ struct Worker {
     near_waits: bool,
     /// Il revient : l'app reste sur « Reconnexion » jusqu'à son image.
     quiet_start: bool,
+    /// Le spectateur d'un passage, jusqu'à l'image de la connexion d'hôte.
+    look: Option<crate::passage::Look>,
+    borrowed: Arc<crate::passage::Borrowed>,
+    /// Annulé pendant que la session passait : elle ne finit pas avec nous.
+    leaves_it: bool,
+    /// Après un passage : l'écran prendra la taille de cet appareil.
+    fits: bool,
+    /// Écoute « la session est partie ailleurs » ([`crate::near::listen`]).
+    ear: Option<Arc<crate::near::Ear>>,
     /// Le préavis en cours, la fin dite par le prêt (et son texte), et si
     /// l'ami rend l'ordinateur.
     lend_notice: Option<crate::lend::LendNotice>,
@@ -2726,7 +2818,7 @@ impl Worker {
         let profile_label = Arc::new(Mutex::new((params.settings.label().to_string(), params.settings.mode_policy().to_string())));
         let guest = match &params.role {
             SessionRole::Guest(g) => Some((**g).clone()),
-            SessionRole::Host | SessionRole::Borrower(_) | SessionRole::Near(_) => None,
+            _ => None,
         };
         let borrow = match &params.role {
             SessionRole::Borrower(b) => Some(b.borrowed.clone()),
@@ -2865,6 +2957,11 @@ impl Worker {
             near,
             near_end: None,
             near_waits: false,
+            look: None,
+            borrowed: Arc::default(),
+            leaves_it: false,
+            fits: false,
+            ear: None,
             quiet_start: false,
             lend_notice: None,
             lend_end: None,
@@ -3079,10 +3176,15 @@ impl Worker {
         self.guest.is_some() || self.borrow.is_some() || self.near.is_some()
     }
 
+    /// Le spectateur d'un passage : l'image, et rien d'autre.
+    fn looks(&self) -> bool {
+        self.near.as_ref().is_some_and(crate::near::Opened::moves)
+    }
+
     /// L'image demande une chaîne d'entrées : un hôte, ou un invité joueur
     /// (un spectateur n'en a aucune).
     fn wants_input(&self) -> bool {
-        self.guest.is_none() || self.share_role.plays()
+        !self.looks() && (self.guest.is_none() || self.share_role.plays())
     }
 
     /// Le presse-papiers partagé, jamais pour un invité.
@@ -3319,6 +3421,8 @@ impl Worker {
             luminance: self.luminance_for(plan.first().map_or_else(|| self.primary_screen(), |p| p.device)),
             title: p.title.clone().filter(|_| !self.title_asked),
             title_opened: self.title_asked,
+            // La personne n'a demandé que la première.
+            resume: self.prepared_ok || self.station_restarted,
             follow: self.follow_ask.lock().unwrap().filter(|_| plan.is_empty()),
         }
     }
@@ -3337,8 +3441,14 @@ impl Worker {
         self.prepare_no = prepare_started(&self.admin_key());
         let prepared = self
             .step("préparation de l'écran (prepare)", PREPARE_WITHIN + STEP_MARGIN, move || console.prepare(&req))
-            .map_err(|cut| self.cut_failure(cut))?
-            .map_err(|e| self.console_failure(e))?;
+            .map_err(|cut| self.cut_failure(cut))?;
+        // Partie ailleurs pendant une coupure ou une veille : une fin, pas un échec.
+        if let Err(ConsoleError::Moved(moved)) = &prepared {
+            self.moved(moved);
+            self.cancelled = true;
+            let _ = self.tx.send(Msg::Stop);
+        }
+        let prepared = prepared.map_err(|e| self.console_failure(e))?;
         info!(
             "console : écran {:?}, son {:?}, port {:?}",
             prepared.applied, prepared.audio_channels, prepared.kyber_port
@@ -3728,6 +3838,10 @@ impl Worker {
             return self.open_near();
         }
         self.status(Status::Preparing);
+        // L'image de l'autre appareil se prépare pendant que le chemin s'ouvre.
+        if let SessionRole::Passage(o) = self.params.role.clone() {
+            self.start_look(*o)?;
+        }
         let p = self.params.clone();
         // Un ordinateur d'un compte KyberNow : le jeton d'accès du relais,
         // partagé par la sonde et la console de la session.
@@ -3774,7 +3888,11 @@ impl Worker {
         self.console = Some(console.clone());
         self.open_relay(&console)?;
         self.read_station_hdr(&console)?;
-        self.prepare()?;
+        match self.params.role.clone() {
+            SessionRole::Passage(o) => self.take_over(&console, &o)?,
+            _ => self.prepare()?,
+        }
+        self.listen_moves(&console);
         let prepared = self.prepared.clone().expect("prepare");
 
         self.status(Status::Connecting);
@@ -3811,6 +3929,169 @@ impl Worker {
         self.spawn_heartbeat(prepared.heartbeat_seconds);
         self.spawn_foreground();
         Ok(())
+    }
+
+    /// Le spectateur d'un passage ; rien ne s'ouvre si cet appareil ne lit pas
+    /// l'image en cours.
+    fn start_look(&mut self, o: crate::near::Opened) -> Result<(), Failure> {
+        info!("la session de {} vient ici : son image d'abord", o.computer);
+        self.platform.on_passage(&crate::passage::Step::Watching);
+        let caps = self.capabilities().unwrap_or(Capabilities { hevc: true, ..Capabilities::default() });
+        let read = o.image.as_ref().map_or(Some((Codec::Hevc, false)), |i| i.read_by(caps));
+        let Some((codec, yuv444)) = read else {
+            return Err(self.passage_failed(t("near.take_format", &[])));
+        };
+        // La connexion d'hôte demandera le même format : un seul encodage.
+        (self.params.settings.codec, self.params.settings.yuv444) = (codec, yuv444);
+        let gate = crate::passage::Gate::new(self.platform.video_handler());
+        self.borrowed.begin(gate.clone());
+        let platform = LookPlatform { app: self.platform.clone(), gate: gate.clone(), tx: Mutex::new(self.tx.clone()), end: Mutex::default() };
+        let until = Instant::now() + Duration::from_secs(o.take_within.unwrap_or(10));
+        let session = Session::start(SessionParams::look(&self.params, o, codec, yuv444), Arc::new(platform));
+        self.look = Some(crate::passage::Look { session, gate, until, over: false, asked: Instant::now() });
+        Ok(())
+    }
+
+    fn passage_failed(&mut self, text: String) -> Failure {
+        self.look = None;
+        self.borrowed.end();
+        self.platform.on_passage(&crate::passage::Step::Failed(text.clone()));
+        text.into()
+    }
+
+    /// L'image est affichée : la session passe à cet appareil. Avant cela,
+    /// rien n'a changé chez l'autre.
+    fn take_over(&mut self, console: &Arc<Console>, o: &crate::near::Opened) -> Result<(), Failure> {
+        let gone = || t("near.session_gone", &[]);
+        let late = || t("near.take_failed_here", &[("computer", &o.computer), ("from", &o.from)]);
+        let (mut held, mut unreadable) = (Vec::new(), false);
+        let lost = loop {
+            let Some(look) = &self.look else { break Some(late()) };
+            if self.borrowed.seen() {
+                break None;
+            }
+            if Instant::now() >= look.until {
+                break Some(late());
+            }
+            match self.rx.recv_timeout(Duration::from_millis(10)) {
+                Ok(Msg::Stop) | Err(RecvTimeoutError::Disconnected) => {
+                    self.cancelled = true;
+                    self.look = None;
+                    return Err(self.cut_failure(Cut::Cancelled));
+                }
+                Ok(Msg::LookEnded(end)) => break Some(if end == Some(crate::near::End::Session) { gone() } else { late() }),
+                Ok(Msg::KeyframeNeeded) => look.session.request_keyframe(),
+                Ok(Msg::KeyframeLost) => look.session.keyframe_lost(),
+                Ok(Msg::KeyframeRecovered) => look.session.keyframe_recovered(),
+                Ok(Msg::DecoderFailed(_) | Msg::PyroWaveFailed | Msg::DecoderFallback(_)) => {
+                    unreadable = true;
+                    break Some(t("near.take_format", &[]));
+                }
+                Ok(msg) => held.push(msg),
+                Err(RecvTimeoutError::Timeout) => {}
+            }
+        };
+        for msg in held {
+            let _ = self.tx.send(msg);
+        }
+        if let Some(text) = lost {
+            if unreadable && let Err(e) = console.near_unreadable(&o.near) {
+                warn!("passage : format refusé, pas dit ({})", e.text(Lang::Fr));
+            }
+            return Err(self.passage_failed(text));
+        }
+        let req = PrepareRequest { title: None, title_opened: false, resume: false, ..self.prepare_request(self.requested, None) };
+        self.prepare_no = prepare_started(&self.admin_key());
+        let (c, ask) = (console.clone(), o.clone());
+        let taken = self.step("passage de la session (take)", TAKE_WITHIN * TAKE_TRIES + STEP_MARGIN, move || {
+            let mut tries = 1;
+            loop {
+                match c.near_take(&ask, &req, TAKE_WITHIN) {
+                    Err(crate::near::NearError::Other(e)) if tries < TAKE_TRIES => {
+                        warn!("passage : {} (nouvel essai)", e.text(Lang::Fr));
+                        tries += 1;
+                        std::thread::sleep(Duration::from_millis(300));
+                    }
+                    other => return other,
+                }
+            }
+        });
+        let prepared = match taken {
+            Ok(Ok(p)) => p,
+            Ok(Err(e)) => {
+                warn!("passage refusé : {}", e.text(Lang::Fr));
+                return Err(self.passage_failed(if e.kind() == "no_session" { gone() } else { late() }));
+            }
+            // Elle est peut-être déjà ici : ne pas la finir pour autant. Sans
+            // signe de vie, l'autre appareil peut la reprendre, tout encore ouvert.
+            Err(Cut::Cancelled) => {
+                self.leaves_it = true;
+                return Err(self.cut_failure(Cut::Cancelled));
+            }
+            Err(_) => {
+                self.leaves_it = true;
+                return Err(self.passage_failed(late()));
+            }
+        };
+        info!("la session est à cet appareil : écran {:?}, son {:?}", prepared.applied, prepared.audio_channels);
+        self.params.role = SessionRole::Host;
+        self.prepared_ok = true;
+        // Ce qui est ouvert sur l'ordinateur le reste ; rien ne se rouvre.
+        self.title_asked = true;
+        self.fits = prepared.virtual_display;
+        self.apply_prepared(prepared);
+        self.platform.on_passage(&crate::passage::Step::Taken);
+        // L'image est déjà là : la connexion d'hôte s'ouvre sans rien montrer.
+        self.status(Status::Streaming);
+        self.quiet_start = true;
+        Ok(())
+    }
+
+    /// La connexion d'hôte a l'image : le spectateur se ferme, et l'écran
+    /// prend la taille de cet appareil s'il le peut sans être refait.
+    fn settle_passage(&mut self) {
+        if self.look.as_ref().is_some_and(|l| l.gate.turned()) {
+            info!("l'image vient de la connexion de cet appareil");
+            self.look = None;
+            self.borrowed.end();
+            self.quiet_start = false;
+        }
+        // Sa première image clé s'est perdue en route : rien d'autre ne le dirait.
+        if self.streaming.is_some()
+            && let Some(look) = self.look.as_mut().filter(|l| l.asked.elapsed() >= FIRST_KEYFRAME)
+        {
+            look.asked = Instant::now();
+            self.ask_keyframe();
+        }
+        let ready = self.fits && self.look.is_none() && self.streaming.is_some() && !self.adapting && self.has_image.load(Ordering::Relaxed);
+        if !ready {
+            return;
+        }
+        self.fits = false;
+        let Some(p) = self.prepared.as_ref().filter(|_| self.follow_ask.lock().unwrap().is_none()) else { return };
+        let size = Size { width: self.requested.width, height: self.requested.height };
+        let known = p.resize == ResizeAbility::Live || p.sizes.contains(&(size.width, size.height));
+        if known && self.prepared_size() != Some((size.width, size.height)) {
+            self.single_mode.refresh = self.requested.refresh;
+            self.follow_to(size, false, false);
+        }
+    }
+
+    /// Une attente d'appareils proches qui apprend le départ de la session
+    /// avance le signe de vie : c'est lui qui le confirme.
+    fn listen_moves(&mut self, console: &Arc<Console>) {
+        let Some(fingerprint) = console.fingerprint_seen() else { return };
+        let presence = self.presence.clone();
+        let ear: Arc<crate::near::Ear> = Arc::new(move || presence.hurry());
+        crate::near::listen(&fingerprint, &ear);
+        self.ear = Some(ear);
+    }
+
+    /// La session est chez un autre : dit à l'app avant que l'image s'arrête.
+    fn moved(&mut self, moved: &crate::near::Moved) {
+        info!("la session continue sur {}", moved.to.label());
+        self.end_requested = true;
+        self.platform.on_moved(moved);
     }
 
     /// Session d'invité : rien n'est préparé sur l'ordinateur. Le format de
@@ -4009,6 +4290,9 @@ impl Worker {
             direct: None,
             displays_on: false,
         });
+        if self.looks() {
+            self.apply_borrowed_hdr(o.display.hdr);
+        }
         self.status(Status::Connecting);
         let (kyber_host, kyber_port) = self.kyber_endpoint(&console, None, o.kyber.port, o.kyber.holder.clone())?;
         let mut config = ConnectConfig {
@@ -5315,6 +5599,12 @@ impl Worker {
                         return None;
                     }
                 }
+                // Après le passage : la connexion d'hôte donne ou donnera l'image.
+                Ok(Msg::LookEnded(_)) => {
+                    if let Some(look) = &mut self.look {
+                        look.over = true;
+                    }
+                }
                 Ok(Msg::GiveBack) if self.borrow.is_some() => {
                     info!("« Rendre l'ordinateur »");
                     self.giving_back = true;
@@ -5340,6 +5630,7 @@ impl Worker {
                 Err(RecvTimeoutError::Disconnected) => return None,
             }
             let now = Instant::now();
+            self.settle_passage();
             self.watch_restart(now);
             self.settle_mode();
             self.follow_window(now);
@@ -5437,6 +5728,14 @@ impl Worker {
     }
 
     fn request_keyframe(&mut self) {
+        if let Some(look) = self.look.as_ref().filter(|l| !l.gate.turned() && !l.over) {
+            return look.session.request_keyframe();
+        }
+        self.ask_keyframe();
+    }
+
+    /// L'image clé de cette connexion-ci.
+    fn ask_keyframe(&mut self) {
         // Un invité aussi : permise sur son image à part, espacée par Kyber
         // sur l'image de l'hôte (voir `keyframe_timing`).
         // Plusieurs flux : Kyber demande l'image clé à tous à la fois, et une
@@ -5697,9 +5996,8 @@ impl Worker {
             pilot.allow(info.allowed());
         }
         // Un compte KyberNow : un jeton de Kyber neuf, qui prolonge la session.
-        if let Some(k) = r.kyber_token.as_ref().filter(|k| !k.token.is_empty())
-            && self.params.account.is_some()
-        {
+        // Une session reçue d'un autre appareil aussi : son nom n'a pas de mot de passe.
+        if let Some(k) = r.kyber_token.as_ref().filter(|k| !k.token.is_empty()) {
             self.renew_kyber(k.token.clone());
         }
         // KyberNow Share : les invités de cet hôte, quand ils changent.
@@ -5725,6 +6023,9 @@ impl Worker {
         }
         self.on_idle_reply(r.idle);
         if r.end {
+            if let Some(moved) = &r.moved {
+                self.moved(moved);
+            }
             info!("la console met fin à la session");
             self.end_requested = true;
             let _ = self.tx.send(Msg::Stop);
@@ -6922,6 +7223,8 @@ impl Worker {
             .map(|(((screen, first_data), &hdr), life)| {
                 let handler: Arc<dyn PacketHandler> = if multi {
                     Arc::new(ScreenSink { inner: self.platform.screen_video_handler(screen.screen), first_data: first_data.clone() })
+                } else if let Some(look) = self.look.as_ref().filter(|l| !l.gate.turned()) {
+                    look.gate.host()
                 } else {
                     self.platform.video_handler()
                 };
@@ -6976,7 +7279,7 @@ impl Worker {
         };
         // Micro de l'appareil (docs/micro.md) : demandé à chaque départ, même
         // coupé et aussi pour un invité (la Station décide de son droit).
-        if crate::micro::device_has_microphone() {
+        if crate::micro::device_has_microphone() && !self.looks() {
             kinds.push(crate::micro::KIND.to_owned());
             let guest = self.params.is_guest() || self.params.is_borrower();
             self.microphone.set_identity(&self.params.device.name, guest);
@@ -7080,6 +7383,9 @@ impl Worker {
     /// `None` sans console.
     fn release(&mut self, failed: bool) -> Option<(EndReport, bool)> {
         self.ending = true;
+        self.ear = None;
+        self.look = None;
+        self.borrowed.end();
         self.alive.store(false, Ordering::Relaxed);
         // Rien ne reste enfoncé sur l'ordinateur.
         if let Some(pipeline) = &self.pipeline {
@@ -7094,6 +7400,10 @@ impl Worker {
         self.pipeline = None;
         self.streaming = None;
         let console = self.console.clone()?;
+        // Jamais devenue la nôtre, ou peut-être à l'instant : rien à finir.
+        if self.leaves_it || matches!(self.params.role, SessionRole::Passage(_)) {
+            return None;
+        }
         // Un appel de la mise en route abandonné (« Annuler », Admin muet), ou
         // une préparation lancée en cours de session encore en vol :
         // la fin est dite à Admin après eux, sur un fil à part (sinon Admin
@@ -7139,6 +7449,8 @@ impl Worker {
             if let Some(o) = &self.near
                 && self.near_end.is_none()
                 && !self.near_waits
+                // Un spectateur qui échoue n'annule rien : la Station le dit elle-même.
+                && !(failed && o.moves())
             {
                 match console.near_stop(&o.near) {
                     Ok(()) => info!("écran en plus retiré"),
@@ -7594,6 +7906,12 @@ mod tests {
     }
 
     impl Platform for Recorder {
+        fn on_passage(&self, step: &crate::passage::Step) {
+            self.events.lock().unwrap().push(format!("passage {step:?}"));
+        }
+        fn on_moved(&self, moved: &crate::near::Moved) {
+            self.events.lock().unwrap().push(format!("partie sur {}", moved.to.label()));
+        }
         fn on_stream_lost(&self, text: &str) {
             self.lost.lock().unwrap().push(text.to_owned());
         }
@@ -9126,6 +9444,172 @@ mod tests {
         assert!(matches!(w.near_pause(), NearPause::Stopped));
         let (mut w, ..) = with(vec![challenge, (200, "", r#"{"token":"jwt-2","end":null}"#)]);
         assert!(matches!(w.near_pause(), NearPause::None));
+    }
+
+    // --- Une session passe d'un appareil à l'autre (docs/envoyer.md) -------------
+
+    fn passage(codec: &str) -> crate::near::Opened {
+        crate::near::Opened {
+            what: crate::near::What::Bring,
+            from: "Mac".into(),
+            take_within: Some(10),
+            image: serde_json::from_value(serde_json::json!({ "codec": codec, "yuv444": false, "hdr": false })).unwrap(),
+            ..serde_json::from_value(crate::near::tests::opened()).unwrap()
+        }
+    }
+
+    fn heir(codec: &str) -> (Worker, Arc<Recorder>) {
+        let json = serde_json::json!({
+            "console_host": "127.0.0.1", "console_port": closed_port(), "user": "u", "password": "p", "console_fingerprint": "sha256:ad",
+            "device": { "id": "ipad", "name": "iPad", "kind": "tablet", "os": "iPadOS", "app": "test" }, "mode": { "width": 2752, "height": 2064, "refresh": 120 },
+            "audio_channels": 2, "clipboard": true, "virtual_display": true, "settings": { "profile": "max", "codec": "av1", "mbps": 80 },
+            "capabilities": { "hevc": true }, "title": "jeu", "near": passage(codec),
+        });
+        let (params, screens) = SessionParams::from_json(&json.to_string()).unwrap();
+        assert!(screens.is_none() && !params.is_near() && params.title.is_none());
+        let recorder = Arc::new(Recorder::default());
+        let (tx, rx) = mpsc::channel();
+        let w = Worker::new(params, None, recorder.clone(), tx, rx, Arc::new(LatencyTracker::new()), Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)), FocusState::new());
+        (w, recorder)
+    }
+
+    /// Le spectateur tourne (face à personne) ; `shown` : son image est affichée.
+    fn looking(w: &mut Worker, shown: bool) -> Arc<crate::passage::Gate> {
+        struct Nothing;
+        impl PacketHandler for Nothing {
+            fn packet(&self, _: Packet<'_>) {}
+        }
+        let gate = crate::passage::Gate::new(Arc::new(Nothing));
+        w.borrowed.begin(gate.clone());
+        if shown {
+            w.borrowed.shown();
+        }
+        let session = Session::start(SessionParams::look(&w.params, passage("hevc"), Codec::Hevc, false), Arc::new(Recorder::default()));
+        w.look = Some(crate::passage::Look { session, gate: gate.clone(), until: Instant::now() + Duration::from_secs(10), over: false, asked: Instant::now() });
+        gate
+    }
+
+    const TAKEN: &str = r#"{"taken":true,"virtual_display":true,"applied":{"width":2560,"height":1440,"refresh":120},"audio":{"routed":true,"channels":2},"kyber_port":8080,"kyber_fingerprint":"sha256:ky","heartbeat_seconds":5,"resize":"live","hdr":[false],"kyber_token":{"user":"kn-suite-1","token":"jwt-suite","expires":120}}"#;
+
+    fn take(w: &mut Worker, answers: Vec<(u16, &'static str, &'static str)>) -> (Result<(), Failure>, Vec<(String, String)>) {
+        kybernow_tunnel::device::set_local(&[3; 32], "essai");
+        let mut all = vec![(200, "", r#"{"challenge":"un"}"#)];
+        all.extend(answers);
+        let (port, seen, print) = crate::console::tests::fake_admin_pinned(all);
+        let console = Arc::new(Console::new("127.0.0.1", port, "u", "p", Some(print)));
+        let done = w.take_over(&console, &passage("hevc"));
+        let asked = seen.lock().unwrap().clone();
+        (done, asked)
+    }
+
+    fn said(r: &Recorder) -> Vec<String> {
+        r.events.lock().unwrap().clone()
+    }
+
+    #[test]
+    fn l_image_affichee_la_session_passe_ici() {
+        let (mut w, r) = heir("hevc");
+        assert!(!w.visitor() && matches!(w.params.role, SessionRole::Passage(_)));
+        looking(&mut w, true);
+        // Ce que l'app a dit pendant l'attente n'est pas perdu.
+        w.tx.send(Msg::BitrateCap(Some(5))).unwrap();
+        let (done, asked) = take(&mut w, vec![(200, "", TAKEN)]);
+        assert!(done.is_ok());
+        let (line, body) = asked.last().unwrap().0.split_once('\n').unwrap();
+        assert!(line.starts_with("POST /api/stream/near/take"), "{line}");
+        let body: serde_json::Value = serde_json::from_str(body).unwrap();
+        assert_eq!((&body["session"]["width"], &body["session"]["device"]["name"]), (&2752.into(), &"iPad".into()), "{body}");
+        assert!(body["session"].get("resume").is_none() && body["secret"].is_string());
+        assert_eq!(said(&r), ["passage Taken", "Streaming"]);
+        // C'est une session d'hôte ordinaire, sans mot de passe pour Kyber.
+        assert!(matches!(w.params.role, SessionRole::Host) && w.prepared_ok);
+        assert_eq!(w.prepared.as_ref().unwrap().kyber_token.as_ref().unwrap().token, "jwt-suite");
+        assert_eq!((w.stream_mode.width, w.fits), (2560, true), "d'abord la taille de l'autre");
+        let again = w.prepare_request(w.requested, None);
+        assert!(again.resume && again.title_opened, "l'app la redemande d'elle-même, sans rien rouvrir");
+        // Sa connexion s'ouvre sans rien montrer ; l'image du spectateur ne compte pas pour elle.
+        w.status(Status::Connecting);
+        w.status(Status::FirstImages);
+        assert_eq!(said(&r).len(), 2);
+        w.settle_passage();
+        assert!(w.look.is_some() && w.borrowed.shown());
+        w.look.as_ref().unwrap().gate.host().packet(Packet::Media { is_config: false, is_key: true, pts: 1, data: &[], resume: None });
+        w.settle_passage();
+        assert!(w.look.is_none() && !w.borrowed.shown() && !w.quiet_start);
+    }
+
+    #[test]
+    fn un_passage_manque_ne_change_rien_et_le_dit() {
+        let gone = t("near.session_gone", &[]);
+        let late = t("near.take_failed_here", &[("computer", &passage("hevc").computer), ("from", "Mac")]);
+        // L'image n'arrive pas à temps.
+        let (mut w, r) = heir("hevc");
+        looking(&mut w, false);
+        w.look.as_mut().unwrap().until = Instant::now();
+        let (done, asked) = take(&mut w, vec![]);
+        assert_eq!((done.unwrap_err().text, asked.len()), (late.clone(), 0), "rien n'est demandé");
+        assert_eq!(said(&r), [format!("passage Failed({late:?})")]);
+        assert!(w.look.is_none() && !w.prepared_ok);
+        // L'autre a fini sa session, avant ou pendant.
+        let (mut w, _) = heir("hevc");
+        looking(&mut w, false);
+        w.tx.send(Msg::LookEnded(Some(crate::near::End::Session))).unwrap();
+        assert_eq!(take(&mut w, vec![]).0.unwrap_err().text, gone);
+        let (mut w, _) = heir("hevc");
+        looking(&mut w, true);
+        assert_eq!(take(&mut w, vec![(409, "", r#"{"code":"no_session","error":"finie"}"#)]).0.unwrap_err().text, gone);
+        // « Annuler » : sans avis.
+        let (mut w, r) = heir("hevc");
+        looking(&mut w, false);
+        w.tx.send(Msg::Stop).unwrap();
+        let (done, asked) = take(&mut w, vec![]);
+        assert!(done.is_err() && w.cancelled && asked.is_empty() && said(&r).is_empty());
+    }
+
+    #[test]
+    fn un_format_illisible_ne_s_ouvre_pas() {
+        let (mut w, r) = heir("av1");
+        assert!(w.start_look(passage("av1")).is_err());
+        assert!(w.look.is_none());
+        assert_eq!(said(&r), ["passage Watching".to_string(), format!("passage Failed({:?})", t("near.take_format", &[]))]);
+        // Le décodeur qui renonce : l'autre appareil apprend pourquoi.
+        let (mut w, _) = heir("hevc");
+        looking(&mut w, false);
+        w.tx.send(Msg::DecoderFailed(false)).unwrap();
+        let (done, asked) = take(&mut w, vec![(200, "", "{}")]);
+        assert_eq!(done.unwrap_err().text, t("near.take_format", &[]));
+        assert!(asked.last().unwrap().0.contains("/stop") && asked.last().unwrap().0.contains("format"), "{asked:?}");
+    }
+
+    /// Le spectateur n'a que l'image : ni commandes, ni son, ni micro.
+    #[test]
+    fn le_spectateur_d_un_passage_ne_fait_que_regarder() {
+        let (w, _) = heir("hevc");
+        let p = SessionParams::look(&w.params, passage("hevc"), Codec::Hevc, false);
+        assert_eq!((p.audio_channels, p.clipboard, p.settings.codec, p.recovery.watch_image), (0, false, Codec::Hevc, false));
+        let (tx, rx) = mpsc::channel();
+        let look = Worker::new(p, None, Arc::new(Recorder::default()), tx, rx, Arc::new(LatencyTracker::new()), Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)), FocusState::new());
+        assert!(look.looks() && look.visitor() && !look.wants_input());
+    }
+
+    #[test]
+    fn la_session_partie_ailleurs_finit_sans_echec_et_ne_revient_pas() {
+        let (mut w, r) = heir("hevc");
+        w.params.role = SessionRole::Host;
+        let reply: HeartbeatReply = serde_json::from_str(r#"{"active":false,"end":true,"moved":{"near":"a1","to":{"id":"x","name":"iPad"}}}"#).unwrap();
+        w.tx.send(Msg::Beat(reply)).unwrap();
+        assert!(w.event_loop().is_none() && w.end_requested);
+        assert_eq!(said(&r), ["partie sur iPad"]);
+        // Après une veille, l'app redemande sa session d'elle-même : refusée, sans échec.
+        let (mut w, r) = heir("hevc");
+        w.params.role = SessionRole::Host;
+        w.prepared_ok = true;
+        let (port, seen) = crate::console::tests::fake_admin_replies(vec![(409, br#"{"error":"non","code":"moved","moved":{"near":"a1","to":{"id":"x","name":"iPad"}}}"#.to_vec())]);
+        w.console = Some(Arc::new(Console::new("127.0.0.1", port, "u", "p", None)));
+        assert!(w.prepare().is_err() && w.cancelled);
+        assert!(seen.lock().unwrap()[0].0.contains(r#""resume":true"#));
+        assert_eq!(said(&r), ["partie sur iPad"]);
+        assert!(w.event_loop().is_none());
     }
 
     #[test]
