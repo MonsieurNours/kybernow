@@ -101,6 +101,9 @@ mod mouse;
 // Verrous repris même empoisonnés (se teste sur le Mac).
 #[cfg_attr(not(windows), allow(dead_code))]
 mod sync;
+// Ce PC comme écran en plus d'un autre ordinateur (se teste sur le Mac).
+#[cfg_attr(not(windows), allow(dead_code))]
+mod near;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod notice;
 // Ce que l'app trace dans l'image d'une session : verre, témoins (se teste sur le Mac).

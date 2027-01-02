@@ -1,9 +1,9 @@
 <!-- « Ce PC » : ce que sa carte graphique décode, son micro, la batterie. -->
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { Button, Choice, Dot } from '$cristal'
+  import { Button, Choice, Dot, Icon } from '$cristal'
   import { available } from '../cristal/available.svelte'
-  import { invoke, type Battery, type MicSettings, type ThisPc } from '../lib/api'
+  import { invoke, type Battery, type MicSettings, type NearLine, type NearWords, type ThisPc } from '../lib/api'
   import { t } from '../lib/i18n/index.svelte'
   import Dropdown from './Dropdown.svelte'
   import { page } from './page.svelte'
@@ -14,6 +14,10 @@
   let mic = $state<MicSettings | null>(null)
   let error = $state('')
   onMount(() => void invoke<MicSettings>('mic_settings').then((m) => (mic = m), () => {}))
+  /** « Appareils acceptés » : ceux dont les demandes passent sans question ; rien tant qu'il n'y en a pas. */
+  let near = $state<NearWords | null>(null)
+  onMount(() => void invoke<NearWords>('near_accepted').then((l) => (near = l), () => {}))
+  const drop = (l: NearLine) => invoke<NearWords>('near_drop', { key: l.key }).then((x) => (near = x), (e) => (error = String(e)))
   // Un micro choisi puis débranché reste choisi : il revient quand on le rebranche.
   const mics = $derived(mic ? [{ id: '', name: T('value.quelmicro.0') }, ...mic.devices, ...(mic.device && !mic.devices.some((d) => d.id === mic!.device) ? [{ id: mic.device, name: t('appsheet.mic_unplugged') }] : [])] : [])
   const at = $derived(mics.findIndex((m) => m.id === (mic?.device ?? '')))
@@ -63,4 +67,9 @@
     <Row id="echo" on={mic.voice} onchange={voice} />
   {/if}
   <Row id="batterie"><Choice label={T('setting.batterie.label')} options={(['alleger', 'garder'] as const).map((value, i) => ({ value, label: T(`value.batterie.${i}`) }))} value={battery} onpick={(b) => (onbattery(b), onsaved())} /></Row>
+  {#if near?.lines.length}
+    <Row id="acceptes" title={near.title} help={near.help} large>
+      <ul class="rg-psn">{#each near.lines as l (l.key)}<li><Icon name={l.here ? 'displays' : 'ecranplus'} /><b>{l.name}</b><span>{l.detail}</span><Button size="small" aria-label="{near.drop}, {l.name}" onclick={() => drop(l)}>{near.drop}</Button></li>{/each}</ul>
+    </Row>
+  {/if}
 </ul>
