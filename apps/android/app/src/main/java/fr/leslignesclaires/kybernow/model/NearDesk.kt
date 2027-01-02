@@ -50,7 +50,6 @@ class NearDesk(private val app: KyberNowApp) {
     private var seen = emptyList<Seen>()
     private var screen: JSONObject? = null
     private var front = false
-    private var leaving: Job? = null
     private var refreshing: Job? = null
     /** Une console par ordinateur et par chemin : la même tant que rien ne change. */
     private val links = HashMap<String, Pair<String, NearLink>>()
@@ -114,19 +113,20 @@ class NearDesk(private val app: KyberNowApp) {
         screen = JSONObject().put("width", w).put("height", h).put("refresh", r).put("hdr", false)
     }
 
-    /** L'app devant, d'un écran à l'autre : une activité part quand la suivante est déjà là, sauf recréée. */
+    /** L'app devant : une activité s'arrête quand la suivante est déjà là, sauf recréée. Cachée, ou l'appareil verrouillé, plus rien ne s'annonce. */
     private inner class Front : Application.ActivityLifecycleCallbacks {
         private var started = 0
         override fun onActivityStarted(a: Activity) {
             started++
-            leaving?.cancel()
             runCatching { measure(a) }
             front = true
             soon()
         }
         override fun onActivityStopped(a: Activity) {
-            if (--started > 0) return
-            leaving = scope.launch { delay(800); front = false; center.stop() }
+            if (--started > 0 || a.isChangingConfigurations) return
+            front = false
+            refreshing?.cancel()
+            center.stop()
         }
         override fun onActivityCreated(a: Activity, b: Bundle?) {}
         override fun onActivityResumed(a: Activity) {}

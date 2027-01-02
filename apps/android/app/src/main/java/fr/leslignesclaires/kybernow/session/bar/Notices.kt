@@ -148,7 +148,7 @@ fun Notices(ui: SessionUi, modifier: Modifier = Modifier) = CompositionLocalProv
         Box(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = if (tv) 44.dp else 14.dp).padding(end = if (asks) aside else 0.dp).then(if (tv && answers) Modifier.focusRequester(ui.notice).focusGroup() else Modifier), if (low && !asks) Alignment.BottomCenter else Alignment.TopCenter) { when {
             // C'est à qui se sert de l'ordinateur d'y répondre, sans que l'image soit couverte.
             near != null -> Held(near.id) {
-                val say = { a: fr.leslignesclaires.kybernow.model.NearCenter.Answer -> ui.near?.center?.answer(a); Unit }
+                val say = { a: fr.leslignesclaires.kybernow.model.NearCenter.Answer -> ui.near?.center?.answer(near.id, a); Unit }
                 NoticeCard(near.title, icon = if (near.what == fr.leslignesclaires.kybernow.core.NearWhat.SCREEN) Icons.ecranplus else Icons.suite, detail = near.text, offers = listOf(Offer(t.session("common.decline")) { say(fr.leslignesclaires.kybernow.model.NearCenter.Answer.NO) }, Offer(t.session("common.accept"), true) { say(fr.leslignesclaires.kybernow.model.NearCenter.Answer.ONCE) }))
             }
             capsule is Capsule.ShareRequest -> Held(capsule) { NoticeCard(capsuleText(capsule), icon = Icons.guests, offers = answers(t, ui.state.share.collectAsState().value?.requests?.firstOrNull { it.name == capsule.name }?.let { r -> { ok: Boolean -> if (ok) ui.actions.shareAccept(r) else ui.actions.shareRefuse(r); ui.state.dismiss() } }) { ui.shareOpen = true }) }

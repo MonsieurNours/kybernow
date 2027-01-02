@@ -68,6 +68,7 @@ import fr.leslignesclaires.kybernow.ui.add.Target
 import fr.leslignesclaires.kybernow.ui.connection.PasswordRoute
 import fr.leslignesclaires.kybernow.ui.connection.ReinstalledRoute
 import fr.leslignesclaires.kybernow.ui.cristal.LocalCristal
+import fr.leslignesclaires.kybernow.ui.cristal.Texts
 import fr.leslignesclaires.kybernow.ui.gamepads.GamepadsScreen
 import fr.leslignesclaires.kybernow.ui.gamepads.PadMonitor
 import fr.leslignesclaires.kybernow.ui.home.HomeActions
@@ -242,6 +243,7 @@ class MainActivity : AppCompatActivity() {
                 app.near.center.events.collect { e ->
                     when (e) {
                         is NearCenter.Event.Open -> opened(e.opened)
+                        is NearCenter.Event.Kept -> Toast.makeText(this@MainActivity, Texts.of(this@MainActivity).link("titles.request.acquis", "n" to e.who), Toast.LENGTH_LONG).show()
                         is NearCenter.Event.Problem -> if (route == Route.Home) model.say(TitleSaid.Refused(e.text)) else Toast.makeText(this@MainActivity, e.text, Toast.LENGTH_LONG).show()
                         else -> {}
                     }
@@ -423,11 +425,13 @@ class MainActivity : AppCompatActivity() {
                         val able by app.near.able.collectAsState()
                         val mine by app.hosts.hosts.collectAsState()
                         val request by app.near.center.request.collectAsState()
+                        val opening by app.near.center.opening.collectAsState()
                         NearPages(
                             request, offering && able.isNotEmpty(), mine.filter { it.id in able }.map { NearHost(it.id, it.name, it.tint()) }, app.hosts.selectedId, app.near.place,
                             answer = app.near.center::answer,
                             go = { id, place -> offering = false; app.near.place = place; model.select(id); route = Route.Home; app.near.center.offer(id, place) },
                             cancel = { offering = false },
+                            opening = opening, stop = app.near.center::cancel,
                         )
                         // Après une mise à jour de l'app : l'avis des Stations à mettre à jour aussi (docs/link-ui.md, « Mise à jour des Stations »).
                         val notice by model.notice.collectAsState()
