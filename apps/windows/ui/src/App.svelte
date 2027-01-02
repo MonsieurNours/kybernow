@@ -312,9 +312,15 @@
       const x = computers.find((y) => y.id === c.id)
       if (!x) return
       select(c.id)
-      if (x.online !== false) void connect(c.id)
-      else if ((x.wake?.length ?? 0) > 0) void wake(c.id)
-      else void retry(c.id)
+      if (c.act === 'show') void show(c.id)
+      else if (c.act === 'connect') void connect(c.id)
+      else if (c.act === 'watch') void watch(c.id)
+      else if (c.act === 'wake') void ((x.wake?.length ?? 0) > 0 ? wake(c.id) : retry(c.id))
+    } else if (c.do === 'friend') {
+      const f = friends.find((y) => y.id === c.id)
+      if (!f) return
+      select(c.id)
+      if (c.borrow) void borrow({ friend: f.id }, f.owner, f.state === 'busy')
     } else if (c.do === 'console') {
       select(c.id)
       play(c.id)
@@ -1518,6 +1524,8 @@
       <div class="menus"><pages.Palette
         open={palette}
         {computers}
+        {friends}
+        {sessions}
         selected={selected ?? computers[0] ?? null}
         consoles={ps.consoles}
         listOf={(c) => (c.account?.owner.kind === 'organization' ? c.account.owner.name : t('home.at_home'))}

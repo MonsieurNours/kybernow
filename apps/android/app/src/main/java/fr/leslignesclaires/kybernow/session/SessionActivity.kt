@@ -461,6 +461,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         state.onInputConnected = { pads.reconnected() }
         state.onKeyboard = ::autoKeyboard
         // L'image refusée par l'encodeur de l'ordinateur : son plafond, gardé avec lui (docs/profil-auto.md).
+        state.onAdapted = ::adapted
         state.onEncoderCeiling = { mbps -> saveSettings { it.copy(encoderMax = mbps) } }
         start()
         observe()
@@ -1501,21 +1502,37 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         // Le son, lui, se prépare avec la session : il change à la prochaine connexion.
         if (now.profile != was.profile || now.codec != was.codec || now.mbps != was.mbps || now.sharp != was.sharp || now.adaptive != was.adaptive || now.transport != was.transport) Native.sessionSetSettings(handle, settingsJson(ui.profile).toString())
         updateColours()
-        if (now.resolution != was.resolution) { if (resize()) ui.later -= "def" else if ("def" !in ui.later) ui.later += "def" }
+        if (now.resolution != was.resolution) { if (resize()) ui.later -= "def" else ui.keepLater("def") }
     }
 
     /**
      * Une autre définition, tout de suite : l'ordinateur refait l'écran de la session et l'image repart. Faux : elle attend la
-     * prochaine connexion (les écrans de l'ordinateur tels quels, ou une cadence que cet écran ne tient pas à cette taille).
+     * prochaine connexion (les écrans de l'ordinateur tels quels, une cadence que cet écran ne tient pas à cette taille, ou une coupure).
      */
     private fun resize(): Boolean {
-        if (handle == 0L || !host.virtualDisplay || !host.settings.virtualDisplay || !state.virtualDisplay.value) return false
+        val able = handle != 0L && host.virtualDisplay && host.settings.virtualDisplay && state.virtualDisplay.value
         val mode = SessionMode.plan(host, app.decoders, Screen.of(screenDisplay ?: return false), ui.profile).mode
-        if (mode.third != sessionMode.third) return false
-        if (mode == (state.mode.value ?: sessionMode)) return true
+        when (SessionMode.resize(mode, sessionMode, state.mode.value, able, state.cut)) {
+            SessionMode.Resize.LATER -> return false
+            SessionMode.Resize.DONE -> return true
+            SessionMode.Resize.ASK -> {}
+        }
         sessionMode = mode
+        resizing = true
         Native.sessionSetMode(handle, mode.first, mode.second, mode.third)
         return true
+    }
+
+    /** Une définition choisie en session attend la réponse de l'ordinateur. */
+    private var resizing = false
+
+    /** L'ordinateur a refait l'écran, ou refusé : la définition choisie vaut alors à la prochaine connexion, et sa ligne le dit. */
+    private fun adapted(done: Boolean) {
+        if (!done) {
+            state.mode.value?.let { sessionMode = it }
+            if (resizing) ui.keepLater("def")
+        }
+        resizing = false
     }
 
     override fun tryAgain() {

@@ -10,7 +10,7 @@ use kybernow_core::console::DeviceInfo;
 use kybernow_ui::near_core::{Desk, Followed, Heard};
 
 use super::Event;
-use crate::app::{Action, App, Online};
+use crate::app::{Action, App};
 
 thread_local! {
     static DESK: RefCell<Option<(Desk, Instant)>> = const { RefCell::new(None) };
@@ -33,8 +33,9 @@ pub fn turn(app: &mut App, device: impl FnOnce(&App) -> DeviceInfo) -> Vec<Actio
         let Some((desk, at)) = d.as_mut().filter(|d| d.1.elapsed() >= READS) else { return };
         *at = Instant::now();
         if app.near_hidden { return desk.leave() }
-        let l = app.near_computers().into_iter().map(|h| {
-            let away = app.live.get(&h.id).is_some_and(|l| l.online == Online::Away);
+        let hosts: Vec<crate::model::Host> = app.near_computers().into_iter().cloned().collect();
+        let l = hosts.into_iter().map(|h| {
+            let away = app.near_far(&h.id);
             let (host, path) = (h.clone(), format!("{}:{}:{}:{:?}:{away}:{}", h.address, h.port, h.user, h.fingerprint, super::accounts::access(&h.id).is_some()));
             Followed { id: h.id.clone(), path, make: Box::new(move || if away { super::accounts::admin(&host, true) } else { super::accounts::console_of(&host) }) }
         }).collect();

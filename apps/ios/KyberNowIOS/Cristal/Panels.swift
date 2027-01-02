@@ -59,7 +59,8 @@ struct Sheet<Content: View>: View {
             .offset(y: pulled)
             .padding(.bottom, scrolls ? keyboard : 0)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // En bas aussi pendant qu'elle se ferme, son voile déjà parti.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: low ? .bottom : .center)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
             guard scrolls, let f = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue else { return }
             withAnimation(.easeOut(duration: 0.25)) { keyboard = f.height < 80 ? 0 : max(0, layout.size.height - f.minY) }

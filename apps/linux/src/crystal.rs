@@ -321,14 +321,14 @@ fn console(app: &App, c: &PsConsole) -> Machine {
 }
 
 /// Les réglages que la recherche sait ouvrir, avec leur rubrique.
-fn search(app: &App) -> Vec<(&'static str, &'static str, &'static str)> {
+fn places(app: &App) -> Vec<(&'static str, &'static str, &'static str)> {
     const COMPUTER: [(&str, &str); 10] = [
         ("image", "codec debit couleurs transport adaptatif def agrandir nettete hz sync vus garder"),
         ("son", "voies micro camera"),
         ("commandes", "souris stylet immersif menu presse"),
         ("connexion", "reconnexion"),
         ("ecrans", "virtuel jeudef hdrpc gamma sonpc qualite essai"),
-        ("veille", "reveil reveilpar reveille eveille inactif demarrer"),
+        ("veille", "reveil reveilpar reveille eveille inactives demarrer"),
         ("apps", "ouvrir fermer saufbureau titres titresinv"),
         ("invites", "partage"),
         ("videos", "enreg gardervid dossier"),
@@ -341,9 +341,28 @@ fn search(app: &App) -> Vec<(&'static str, &'static str, &'static str)> {
     l
 }
 
+/// Ceux que l'ordinateur choisi et cet appareil ont : les lignes de leurs pages, et rien d'autre. Tant que sa Station n'a pas
+/// été lue, ce qu'elle seule connaît se propose ; le gamma du HDR, seulement face à Windows. Si elle ne peut pas l'être, non.
+pub(crate) fn search(app: &App) -> Vec<(&'static str, &'static str, &'static str)> {
+    let rows = |l: &[kybernow_ui::vues::reglages::Section]| l.iter().flat_map(|s| s.rows.iter().map(|r| (s.key, r.key))).collect::<std::collections::HashSet<_>>();
+    let host = app.selected();
+    let theirs = host.map(|h| rows(&crate::crystal_settings::computer(app, h).sections)).unwrap_or_default();
+    let ours = rows(&crate::crystal_app::settings(app).sections);
+    let desk = host.and_then(|h| app.desks.get(&h.id));
+    let read = desk.is_some_and(|d| d.read());
+    let shut = host.is_some_and(|h| kybernow_ui::computer_page::unreadable(app.live.get(&h.id).and_then(|l| l.rights.as_ref()), desk.unwrap_or(&Default::default())));
+    let windows = host.is_some_and(|h| h.os.as_deref().is_none_or(|o| o.starts_with("Windows")));
+    places(app).into_iter().filter(|(page, section, key)| match *page {
+        "computer" if shut && matches!(*section, "ecrans" | "veille" | "apps" | "invites" | "videos") || shut && *key == "canal" => false,
+        "computer" if !read && matches!(*section, "ecrans" | "veille" | "apps" | "invites" | "videos" | "maj") => *key != "gamma" || windows,
+        "computer" => theirs.contains(&(*section, *key)),
+        _ => ours.contains(&(*section, *key)),
+    }).collect()
+}
+
 /// Une rubrique que la recherche connaît.
 fn known(app: &App, key: &str) -> &'static str {
-    search(app).into_iter().map(|s| s.1).find(|s| *s == key).unwrap_or("")
+    places(app).into_iter().map(|s| s.1).find(|s| *s == key).unwrap_or("")
 }
 
 /// Ce qui désigne un ordinateur du réseau : son empreinte et son adresse, jamais son rang.
@@ -362,7 +381,7 @@ pub fn world(app: &App) -> World {
         machines.extend(app.new_found().iter().map(|f| near(format!("trouve:{}", neighbour(f)), &f.name, false)));
         machines.extend(app.new_ps_found().iter().map(|f| near(format!("console:{}", f.host_id), &f.name, true)));
     }
-    // Les réglages ne se calculent que page ouverte ; la recherche en connaît les noms.
+    // Les réglages ne se calculent que page ouverte, ou recherche ouverte (`sync`).
     let open = crate::crystal_settings::open(app);
     let own = (open && app.settings_global).then(|| crate::crystal_app::settings(app)).unwrap_or_else(|| crate::crystal_app::names(app));
     let sheets = app.selected().filter(|_| open && !app.settings_global).map(|h| (h.id.clone(), crate::crystal_settings::computer(app, h))).into_iter().collect();
@@ -371,7 +390,7 @@ pub fn world(app: &App) -> World {
         crate::app::UpdateState::Available { version, .. } => Some(version.clone()),
         _ => None,
     };
-    World { machines, lists: Vec::new(), console: None, account: app.store.accounts.first().map(|a| (a.account.name.clone(), a.account.email.clone())), more_accounts: app.store.accounts.iter().skip(1).map(|a| (a.label(), a.relay_label())).collect(), recent: app.store.app.recent.clone(), settings: search(app), update, card: app.account_card_visible(), notice: notice(app), playstation: crate::crystal_ps::world(app), sheets, app: own, handheld, pads: crate::crystal_pads::pads(app), ..World::default() }
+    World { machines, lists: Vec::new(), console: None, account: app.store.accounts.first().map(|a| (a.account.name.clone(), a.account.email.clone())), more_accounts: app.store.accounts.iter().skip(1).map(|a| (a.label(), a.relay_label())).collect(), recent: app.store.app.recent.clone(), update, card: app.account_card_visible(), notice: notice(app), playstation: crate::crystal_ps::world(app), sheets, app: own, handheld, pads: crate::crystal_pads::pads(app), ..World::default() }
 }
 
 /// Ce qui change l'accueil, en une ligne : sans changement, rien n'est refait.
@@ -448,6 +467,7 @@ impl Crystal {
         let boxed = !away && crate::crystal_os::sync(&mut self.ui, app, &mut self.boxed);
         if !away {
             let mut w = world(app);
+            if self.ui.searches() { w.settings = search(app) }
             if let Some((id, said)) = crate::crystal_lend::said(app, &self.lend) && let Some(m) = w.machines.iter_mut().find(|m| m.id == id) { m.said = Some(said) }
             let m = mark(&w);
             if m != self.world {
