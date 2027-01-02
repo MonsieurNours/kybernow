@@ -880,7 +880,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                     }
                 }
                 launch {
-                    ui.followOverlay { visible -> overlay.visibility = if (visible && !left) View.VISIBLE else View.GONE }
+                    ui.followOverlay { visible -> overlay.visibility = if (visible && !left && !gone) View.VISIBLE else View.GONE }
                 }
                 if (ui.watch?.screens?.isNotEmpty() == true) launch {
                     // Qui regarde : l'écran regardé, relu chaque seconde (il suit aussi le choix d'un autre spectateur).
@@ -1244,6 +1244,13 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     /** Plus de session ici : l'appareil peut de nouveau recevoir. */
     private fun over() { if (counted) { counted = false; KyberNowApp.instance.sessions.update { it - 1 } } }
 
+    /** Retour sur une page : ce qui se pose dessus d'abord (la demande d'un ordinateur : refusée), la page ensuite. */
+    private fun closePage() {
+        val center = app.near.center
+        val asked = center.request.value
+        if (gone && asked != null) center.answer(asked.id, NearCenter.Answer.NO) else if (gone && center.opening.value != null) center.cancel() else quit()
+    }
+
     private fun toast(text: String) = android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show()
 
     /** La session est partie : il ne reste que sa page. */
@@ -1251,6 +1258,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     /** Elle continue sur un autre appareil : l'image se referme dans le bloc, et se reprend d'ici. Une demande s'y voit comme à l'accueil. */
     private fun moved(e: Ended) {
         gone = true
+        // Plus rien de la session ne se pose ici : ses avis diraient deux fois la même demande.
+        overlay.visibility = View.GONE
         stage.over = {
             val center = app.near.center
             val request by center.request.collectAsState()
@@ -2451,7 +2460,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         // Une touche n'est pas un clic de souris (voir `share`).
         if (down) mouseClick = false
         // Avant l'image, après elle, sur une page d'échec : rien ne part à l'ordinateur, tout va à la page (les étapes, « Annuler »).
-        if (!stage.done && code !in SYSTEM_KEYS) return pageKey(event, uiKeys, ::quit) { super.dispatchKeyEvent(it) }
+        if (!stage.done && code !in SYSTEM_KEYS) return pageKey(event, uiKeys, ::closePage) { super.dispatchKeyEvent(it) }
         // Volume, alimentation : au système.
         if (down && (ui.anythingModal() || pads.captured || !ui.keyboardMouseAllowed())) stay()
         if (code in SYSTEM_KEYS) {

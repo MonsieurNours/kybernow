@@ -17,6 +17,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -25,8 +27,11 @@ import fr.leslignesclaires.kybernow.core.Near
 import fr.leslignesclaires.kybernow.core.NearAsk
 import fr.leslignesclaires.kybernow.core.NearCall
 import fr.leslignesclaires.kybernow.core.NearListener
+import fr.leslignesclaires.kybernow.core.NearPlace
+import fr.leslignesclaires.kybernow.core.NearRequest
 import fr.leslignesclaires.kybernow.core.NearSession
 import fr.leslignesclaires.kybernow.core.NearWhat
+import fr.leslignesclaires.kybernow.core.NearWho
 import fr.leslignesclaires.kybernow.model.DecoderInfo
 import fr.leslignesclaires.kybernow.model.Decoders
 import fr.leslignesclaires.kybernow.model.Host
@@ -52,6 +57,7 @@ import fr.leslignesclaires.kybernow.ui.cristal.Appearance
 import fr.leslignesclaires.kybernow.ui.home.HomeActions
 import fr.leslignesclaires.kybernow.ui.home.HomeContent
 import fr.leslignesclaires.kybernow.ui.home.HomeState
+import fr.leslignesclaires.kybernow.ui.near.NearPages
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.json.JSONArray
@@ -73,6 +79,7 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = Application::class, qualifiers = "fr-w390dp-h844dp-port-xhdpi")
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
 class PassageUiTest {
     @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
     private val real = Near.call
@@ -187,6 +194,19 @@ class PassageUiTest {
         assertEquals(listOf(words.getString("on_hold"), "L’image d’Atelier n’est pas arrivée.", "Reprendre la main"), listOf(p!!.title, p!!.lead, p!!.acts[0].title))
         assertNull(ui.state.moved)
     }
+
+    /** « Continuer la session ici ? » : ce qui s'arrêtera se lit, et le bouton mis en avant n'accorde pas pour toujours. */
+    private fun demande(form: FormFactor, name: String) {
+        val said = mutableListOf<NearCenter.Answer>()
+        val r = NearRequest("q", NearWhat.SESSION, NearPlace.RIGHT, NearWho("m", "Mac", null, null), false, "a", "Atelier", android.os.SystemClock.elapsedRealtime() + 42_000, words.getString("ask_session"), "Atelier s’affiche sur Mac.", "Demande envoyée depuis Mac.", stops = listOf(words.getString("stops_recording")))
+        rule.setContent { if (form == FormFactor.TV) LocalInputModeManager.current.requestInputMode(InputMode.Keyboard); KnTheme(form) { AppFrame(form, Appearance.DARK) { Box(Modifier.fillMaxSize().background(Color(0xFF05070A))) { NearPages(r, false, emptyList(), null, NearPlace.RIGHT, { _, a -> said += a }, { _, _ -> }, {}) } } } }
+        rule.mainClock.advanceTimeBy(1500); rule.waitForIdle(); afterHold(); shot(name)
+        text(words.getString("stops_recording")).assertExists()
+        if (form == FormFactor.TV) rule.onNode(androidx.compose.ui.test.isFocused()).performKeyInput { pressKey(androidx.compose.ui.input.key.Key.DirectionCenter) } else rule.onNodeWithText("Accepter une fois").performClick()
+        assertEquals(listOf(NearCenter.Answer.ONCE), said)
+    }
+    @Test fun continuer_ici_se_demande() = demande(FormFactor.PHONE, "demande-tel")
+    @Test @Config(qualifiers = "fr-w960dp-h540dp-land-television-xhdpi") fun continuer_ici_a_la_tele() = demande(FormFactor.TV, "demande-tele")
 
     // En session
 

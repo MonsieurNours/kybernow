@@ -72,6 +72,7 @@ import fr.leslignesclaires.kybernow.ui.cristal.LocalFrozen
 import fr.leslignesclaires.kybernow.ui.cristal.LocalReduced
 import fr.leslignesclaires.kybernow.ui.cristal.LocalTv
 import fr.leslignesclaires.kybernow.ui.cristal.MiniBlock
+import fr.leslignesclaires.kybernow.ui.cristal.Picto
 import fr.leslignesclaires.kybernow.ui.cristal.Pressable
 import fr.leslignesclaires.kybernow.ui.cristal.TvButton
 import fr.leslignesclaires.kybernow.ui.cristal.TvLook
@@ -125,6 +126,17 @@ private fun DrawScope.here(x: Float, u: Float, p: Cristal) {
     foot(x + 20, u, p.textSecond)
 }
 
+/** L'image qui passe d'un appareil à l'autre. */
+@Composable
+private fun Passing(height: Dp) {
+    val p = LocalCristal.current
+    Row(Modifier.height(height).clearAndSetSemantics {}, Arrangement.spacedBy(height * 0.18f), Alignment.CenterVertically) {
+        MiniBlock(height * 0.94f)
+        Canvas(Modifier.size(height * 0.9f, 2.dp)) { drawRect(p.beam) }
+        Picto(KnTokens.Icons.ecran, (height.value * 0.8f).dp)
+    }
+}
+
 /** La demande d'un ordinateur. Elle garde ses mots pendant qu'elle se referme ; un appui déjà parti ne l'accepte pas. */
 @Composable
 fun BoxScope.NearAsking(request: NearRequest?, form: Form, bottom: Dp = 0.dp, answer: (String, Answer) -> Unit) {
@@ -140,8 +152,10 @@ fun BoxScope.NearAsking(request: NearRequest?, form: Form, bottom: Dp = 0.dp, an
     Held(r.id) {
         Dialog(
             request != null, r.title, { answer(Answer.NO) }, form, bottom = bottom, tight = true,
-            acts = listOf(JourneyAct(say("toujours"), Kind.Primary) { answer(Answer.ALWAYS) }, JourneyAct(say("une")) { answer(Answer.ONCE) }, JourneyAct(say("non"), Kind.Bare) { answer(Answer.NO) }),
-            head = { NearDrawing(r.place, t.link("titles.useAsDisplay.ici"), height = if (form == Form.Tv) 140.dp else 80.dp) },
+            // Une session qui passe ici : Entrée n'accorde jamais pour toujours.
+            acts = (if (r.what.moves) listOf(JourneyAct(say("une"), Kind.Primary) { answer(Answer.ONCE) }, JourneyAct(say("toujours")) { answer(Answer.ALWAYS) })
+            else listOf(JourneyAct(say("toujours"), Kind.Primary) { answer(Answer.ALWAYS) }, JourneyAct(say("une")) { answer(Answer.ONCE) })) + JourneyAct(say("non"), Kind.Bare) { answer(Answer.NO) },
+            head = { if (r.what.moves) Passing(if (form == Form.Tv) 120.dp else 76.dp) else NearDrawing(r.place, t.link("titles.useAsDisplay.ici"), height = if (form == Form.Tv) 140.dp else 80.dp) },
             foot = {
                 Column(Modifier.fillMaxWidth().drawBehind { drawRect(p.line, size = Size(this.size.width, 1.dp.toPx())) }.padding(top = 14.dp), Arrangement.spacedBy(4.dp)) {
                     KText(say("toujoursT", "n" to r.who), KnStyle.body(size), color = p.muted)
@@ -157,6 +171,7 @@ fun BoxScope.NearAsking(request: NearRequest?, form: Form, bottom: Dp = 0.dp, an
             },
         ) {
             KText(r.text, KnStyle.body(if (form == Form.Tv) 28f else 16f), color = p.textSecond)
+            r.stops.forEach { KText(it, KnStyle.body(if (form == Form.Tv) 28f else 16f), Modifier.padding(top = 4.dp), p.warn) }
             KText(r.origin, KnStyle.body(if (form == Form.Tv) 28f else 16f), Modifier.padding(top = 4.dp), p.muted)
         }
     }
