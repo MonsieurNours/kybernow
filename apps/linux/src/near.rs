@@ -20,7 +20,7 @@ impl App {
     /// relevé échoue : le réseau de la maison n'y mènerait pas.
     pub fn near_far(&mut self, id: &str) -> bool {
         let now = self.live.get(id).is_some_and(|l| l.online == Online::Away);
-        let held = self.sessions.iter().any(|s| (s.near.is_some() || s.gone_to.is_some()) && s.host == id);
+        let held = self.sessions.iter().any(|s| s.near.is_some() && s.host == id);
         let far = self.near_paths.entry(id.into()).or_insert(now);
         if !held { *far = now }
         *far
@@ -46,7 +46,7 @@ impl App {
         let l = self.near.leave();
         let mut acts = self.near_do(l);
         // La session qui venait n'a pas encore pris la suite : elle reste à l'autre.
-        acts.extend(self.sessions.iter().filter(|s| s.near.is_some() || s.passing).map(|s| Action::Disconnect(s.id)));
+        acts.extend(self.sessions.iter().filter(|s| s.near.is_some() || s.passing).map(|s| if s.passing { Action::NearGiveUp(s.id) } else { Action::Disconnect(s.id) }));
         acts
     }
     /// Les gestes de cette session vont à l'ordinateur. Un écran en plus : de sa première image à son départ.
@@ -70,6 +70,8 @@ impl App {
         // Retiré de l'app, un ordinateur perd ses accords.
         let mut l = self.near.known(&self.store.hosts.iter().filter_map(|h| h.fingerprint.as_deref()).collect());
         l.extend(self.near.owed());
+        // Une session ouverte ici : on n'attend plus celle d'un autre.
+        if self.sessions.iter().any(|s| !s.passed()) { l.extend(self.near.stop_brings()) }
         l.extend(self.near.tick(Instant::now()));
         self.near_do(l)
     }
@@ -294,6 +296,13 @@ mod tests {
         open(&mut t, true);
         t.app.live.get_mut("a").unwrap().online = Online::Offline;
         assert_eq!(t.app.near_computers().len(), 1);
+        // La session partie ailleurs ne fige pas le chemin : on quitte la maison, le relais prend la suite.
+        let mut t = ready(Layout::Desktop);
+        let id = play(&mut t);
+        assert!(!t.app.near_far("a"));
+        goes(&mut t, id);
+        t.app.live.get_mut("a").unwrap().online = Online::Away;
+        assert!(t.app.near_far("a"));
     }
 
     /// Ouvert par le relais, un relevé échoue : le chemin reste celui du départ, jusqu'à la fin de l'écran.
@@ -437,7 +446,17 @@ mod tests {
             }
             t.app.live.get_mut("a").unwrap().online = Online::Offline;
             assert!(t.app.near_turn().is_empty() && t.run(300.0).is_empty());
-            assert!(since(&t) == at && t.text().contains("La session continue sur iPad") && t.text().contains("Reprendre la main") && !t.text().contains("Reprendre ici"), "{l:?} : {}", t.text());
+            let turned = since(&t);
+            assert!(turned > at && turned.unwrap() < at.unwrap() + 2000.0 && t.text().contains("La session continue sur iPad") && t.text().contains("Reprendre la main") && !t.text().contains("Reprendre ici"), "{l:?} : {}", t.text());
+            // Revenu, puis parti chez un troisième : le nom suit, et un appui déjà parti ne fait pas l'autre geste.
+            t.app.live.get_mut("a").unwrap().online = Online::Online;
+            t.app.near_turn();
+            t.app.near_heard("a", Some(&json!({ "session": { "id": "m", "name": "Salon" } })));
+            t.run(50.0);
+            assert!(t.text().contains("La session continue sur Salon") && t.text().contains("Reprendre ici"), "{l:?} : {}", t.text());
+            assert!(t.choose("[data-a=reprendreici]").is_empty(), "{l:?} : trop tôt");
+            t.app.near_heard("a", Some(&json!({})));
+            t.run(900.0);
             let acts = t.choose("[data-a=reprendreici]");
             assert!(acts.iter().any(|a| matches!(a, Action::Connect { host, .. } if host == "a")) && call(&acts).is_empty(), "{l:?} : {acts:?}");
         }
@@ -502,10 +521,20 @@ mod tests {
         let id = play(&mut t);
         t.app.session_by_mut(id).unwrap().passing = true;
         assert!(t.app.near_idle());
-        assert_eq!(t.app.near_hide(true), [Action::Disconnect(id)]);
+        assert_eq!(t.app.near_hide(true), [Action::NearGiveUp(id)]);
         t.app.near_hide(false);
         t.app.near_passage(id, false);
         assert!(!t.app.near_idle() && t.app.near_hide(true).is_empty());
+    }
+
+    #[test]
+    fn une_session_ouverte_n_attend_plus_celle_d_un_autre() {
+        let mut t = ready(Layout::Desktop);
+        t.app.near_bring("a");
+        t.app.near.answered("a", Then::Brought { serial: 1 }, &json!({ "code": 0, "value": { "id": "b", "what": "bring", "state": "waiting" } }));
+        assert!(t.app.near_turn().is_empty() && t.app.near.bringing("a"));
+        play(&mut t);
+        assert_eq!(call(&t.app.near_turn()), [&json!({ "call": "stop", "ask": "b" })]);
     }
 
     #[test]

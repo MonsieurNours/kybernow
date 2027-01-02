@@ -65,6 +65,8 @@ pub struct Shared {
     pub shown: AtomicBool,
     /// Le titre ouvert avec la session et l'ordinateur, pour dire où il en est.
     title: Option<(String, String)>,
+    /// La session d'un autre appareil est à celui-ci : su ici avant l'interface.
+    pub taken: AtomicBool,
 }
 
 /// Ce que l'image d'une partie sur une console dit à la partie (le fil de l'image de NDL est le même que pour un
@@ -175,6 +177,7 @@ impl Shared {
             local: Mutex::new(crate::journal::Local::default()),
             console: OnceLock::new(),
             shown: AtomicBool::new(false),
+            taken: AtomicBool::new(false),
             title: None,
         });
         let _ = s.console.set(hooks);
@@ -433,6 +436,7 @@ impl Platform for WebOsPlatform {
     fn on_passage(&self, step: &kybernow_core::passage::Step) {
         use kybernow_core::passage::Step;
         // La raison d'un passage manqué est celle de la fin, qui suit.
+        if *step == Step::Taken { self.0.taken.store(true, Ordering::Release) }
         if *step != Step::Watching { self.0.send(Event::Passage { failed: matches!(step, Step::Failed(_)) }) }
     }
 
@@ -704,14 +708,16 @@ pub fn start(title: Option<kybernow_ui::titles::TitleRow>, host: &Host, profile:
     // ne connaît pas le système de l'ordinateur : Ctrl reste Ctrl.
     let control_as_command = guest.is_none() && loan.is_none() && keymap::control_as_command(host.settings.ctrl_command, host.os.as_deref().unwrap_or(""));
     let stream = settings(host, profile, codec, mode, cap_mbps, hdr);
+    // Le décodeur s'ouvre à la taille de l'image qui arrive : celle de l'autre appareil, pour un passage.
+    let first = kybernow_ui::near_core::first_mode(display.as_ref(), mode);
     let shared = Arc::new(Shared {
         tx: Mutex::new(tx),
         session: OnceLock::new(),
         pointer: pointer.clone(),
         clock,
         input: Mutex::new(None),
-        display: Mutex::new((0, w, h)),
-        mode: Mutex::new(Mode { width: w, height: h, refresh: fps }),
+        display: Mutex::new((0, first.0, first.1)),
+        mode: Mutex::new(Mode { width: first.0, height: first.1, refresh: first.2 }),
         refresh: AtomicU32::new(refresh),
         has_audio: audio_channels > 0,
         surround,
@@ -726,6 +732,7 @@ pub fn start(title: Option<kybernow_ui::titles::TitleRow>, host: &Host, profile:
         local: Mutex::new(crate::journal::Local::default()),
         console: OnceLock::new(),
             shown: AtomicBool::new(false),
+            taken: AtomicBool::new(false),
         title: title.as_ref().map(|t| (t.name.clone(), host.name.clone())),
     });
     // Le pointeur de l'ordinateur, dessiné par l'app : position et forme.
@@ -815,4 +822,31 @@ pub fn start(title: Option<kybernow_ui::titles::TitleRow>, host: &Host, profile:
     let session = Session::start(params, Arc::new(WebOsPlatform(shared.clone())));
     let _ = shared.session.set(Arc::downgrade(&session));
     Handle { shared, session }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Un passage ouvre le décodeur à la taille de l'image de l'autre appareil, pas à celle du téléviseur ; puis il suit.
+    #[test]
+    fn le_decodeur_prend_la_taille_de_l_image_qui_arrive() {
+        struct Nothing;
+        impl ConsoleHooks for Nothing {
+            fn keyframe(&self, _: bool) {}
+            fn frame_shown(&self) {}
+        }
+        let s = Shared::for_console(std::sync::mpsc::channel().0, 120, false, Arc::new(Nothing));
+        let o = kybernow_ui::near_core::opened(&serde_json::json!({
+            "near": "q", "secret": "s", "what": "session", "display": { "id": 101, "width": 2752, "height": 2064, "refresh": 60, "hdr": false },
+            "kyber": { "port": 8080, "fingerprint": "f", "token": "t", "expires": 120 }
+        })).unwrap();
+        for (opened, size) in [(Some(&o), (2752, 2064)), (None, (3840, 2160))] {
+            let (width, height, refresh) = kybernow_ui::near_core::first_mode(opened, (3840, 2160, 120));
+            *s.mode.lock().unwrap() = Mode { width, height, refresh };
+            assert_eq!(s.video_size(), size);
+        }
+        WebOsPlatform(s.clone()).on_mode(Mode { width: 1920, height: 1080, refresh: 60 }, true);
+        assert_eq!(s.video_size(), (1920, 1080));
+    }
 }

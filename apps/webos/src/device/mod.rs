@@ -1874,6 +1874,8 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
         Action::FriendProbe { address, port } => jobs::friend_probe(address, port, tx.clone()),
         Action::Near(a) => near::ask(a),
         Action::NearLook(on) => near::look(on),
+        // Prise entre-temps : l'arrêter la finirait pour de bon.
+        Action::NearGiveUp => if live.as_ref().is_some_and(|l| !l.handle.shared.taken.load(Ordering::Acquire)) { perform(Action::Disconnect, app, pads, live, tx, pairing, quit) },
         Action::NearRelease => if let Some(p) = live.as_ref().and_then(|l| l.handle.shared.current_input()) { p.release_all() },
         Action::OpenPassage { computer, opened } => {
             app.near.opened();

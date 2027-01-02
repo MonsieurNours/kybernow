@@ -20,7 +20,7 @@ impl App {
     /// relevé échoue : le réseau de la maison n'y mènerait pas.
     pub fn near_far(&mut self, id: &str) -> bool {
         let now = self.live.get(id).is_some_and(|l| l.online == Online::Away);
-        let held = self.session.iter().any(|s| (s.near.is_some() || s.gone_to.is_some()) && s.host == id);
+        let held = self.session.iter().any(|s| s.near.is_some() && s.host == id);
         let far = self.near_paths.entry(id.into()).or_insert(now);
         if !held { *far = now }
         *far
@@ -46,7 +46,7 @@ impl App {
         let l = self.near.leave();
         let mut acts = self.near_do(l);
         // La session qui venait n'a pas encore pris la suite : elle reste à l'autre.
-        acts.extend(self.session.iter().filter(|s| s.near.is_some() || s.passing).map(|_| Action::Disconnect));
+        acts.extend(self.session.iter().filter(|s| s.near.is_some() || s.passing).map(|s| if s.passing { Action::NearGiveUp } else { Action::Disconnect }));
         acts
     }
     /// Les gestes de cette session vont à l'ordinateur. Un écran en plus : de sa première image à son départ.
@@ -70,6 +70,8 @@ impl App {
         // Retiré de l'app, un ordinateur perd ses accords.
         let mut l = self.near.known(&self.store.hosts.iter().filter_map(|h| h.fingerprint.as_deref()).collect());
         l.extend(self.near.owed());
+        // Une session ouverte ici : on n'attend plus celle d'un autre.
+        if self.session.iter().any(|s| !s.passed()) { l.extend(self.near.stop_brings()) }
         l.extend(self.near.tick(Instant::now()));
         self.near_do(l)
     }
@@ -312,7 +314,8 @@ mod tests {
                 assert!(t.run(200.0).is_empty());
             }
         }
-        assert!(t.c.ui.step_since() == at && t.text().contains("Reprendre la main") && !t.text().contains("Reprendre ici"), "{}", t.text());
+        let turned = t.c.ui.step_since();
+        assert!(turned > at && turned.unwrap() < at.unwrap() + 2000.0 && t.text().contains("Reprendre la main") && !t.text().contains("Reprendre ici"), "{}", t.text());
         assert!(t.choose("[data-a=reprendreici]").iter().any(|a| matches!(a, Action::Connect { .. })));
     }
 
@@ -331,7 +334,7 @@ mod tests {
         assert!(call(&acts)[0]["reply"] == "once" && t.c.ui.mode == Mode::Connecting, "{acts:?}");
         open(&mut t, None);
         t.app.session.as_mut().unwrap().passing = true;
-        assert_eq!(t.app.near_hide(true), [Action::Disconnect]);
+        assert_eq!(t.app.near_hide(true), [Action::NearGiveUp]);
         t.app.near_hide(false);
         t.app.near_passage(true);
         t.app.session.as_mut().unwrap().phase = Phase::Ended { error: Some("Elle n’est pas arrivée.".into()) };

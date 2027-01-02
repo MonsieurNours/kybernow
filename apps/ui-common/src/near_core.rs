@@ -119,6 +119,12 @@ pub fn opened(v: &Value) -> Option<near::Opened> {
     serde_json::from_value(v.clone()).ok()
 }
 
+/// La taille à laquelle le décodeur s'ouvre : celle de l'image qui arrive. Un passage commence par l'image de l'autre appareil ;
+/// la session prend la taille d'ici ensuite, et l'app l'apprend comme d'habitude.
+pub fn first_mode(opened: Option<&near::Opened>, own: (u32, u32, u32)) -> (u32, u32, u32) {
+    opened.map_or(own, |o| (o.display.width, o.display.height, o.display.refresh))
+}
+
 /// Ce qu'annonce une Station.
 pub fn able(info: &kybernow_core::console::Info) -> crate::near::Able {
     info.near.as_ref().map_or(Default::default(), |n| crate::near::Able { screen: n.can(What::Screen), during: n.during(What::Screen), session: n.can(What::Session), passes: n.during(What::Session) })
@@ -146,5 +152,16 @@ mod tests {
         assert_eq!(run(&call(json!({ "codec": "av1" })), true).0, ["open"]);
         assert_eq!(run(&call(Value::Null), false).0, ["open"], "inconnu, il se regarde");
         assert_eq!(run(&json!({ "call": "open", "ticket": "t" }), false).0, ["open"], "un écran a le format de cet appareil");
+    }
+
+    /// Un passage ouvre le décodeur à la taille de l'image de l'autre appareil ; tout le reste, à celle d'ici.
+    #[test]
+    fn un_passage_s_ouvre_a_la_taille_de_l_image_recue() {
+        let o = opened(&json!({
+            "near": "q", "secret": "s", "what": "bring", "display": { "id": 101, "width": 2752, "height": 2064, "refresh": 60, "hdr": false },
+            "kyber": { "port": 8080, "fingerprint": "f", "token": "t", "expires": 120 }
+        })).unwrap();
+        assert!(o.moves() && first_mode(Some(&o), (3840, 2160, 120)) == (2752, 2064, 60));
+        assert_eq!(first_mode(None, (3840, 2160, 120)), (3840, 2160, 120));
     }
 }

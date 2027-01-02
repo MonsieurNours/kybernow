@@ -139,6 +139,8 @@ pub struct Shared {
     pub key_hook: Mutex<Option<Arc<dyn Fn(bool) + Send + Sync>>>,
     /// Le nom du titre choisi et celui de l'ordinateur, pour dire ce qu'il devient.
     title: Mutex<Option<(String, String)>>,
+    /// La session d'un autre appareil est à celui-ci : su ici avant l'interface.
+    pub taken: AtomicBool,
 }
 
 /// Multi-écrans : ce que la plateforme a reçu de `Platform::on_screens`.
@@ -182,6 +184,7 @@ impl Shared {
             clipboard: None,
             audio: Mutex::new(None),
             silenced: Arc::new(AtomicBool::new(false)),
+            taken: AtomicBool::new(false),
             title: Mutex::new(None),
             key_hook: Mutex::new(None),
         })
@@ -672,6 +675,7 @@ impl Platform for LinuxPlatform {
     fn on_passage(&self, step: &kybernow_core::passage::Step) {
         use kybernow_core::passage::Step;
         // La raison d'un passage manqué est celle de la fin, qui suit.
+        if *step == Step::Taken { self.0.taken.store(true, Ordering::Release) }
         if *step != Step::Watching { self.0.send(SessionEvent::Passage { failed: matches!(step, Step::Failed(_)) }) }
     }
 
@@ -978,6 +982,7 @@ pub fn start(title: Option<crate::titles::TitleRow>, id: SessionId, host: &Host,
         clipboard: (host.settings.clipboard && guest.is_none() && loan.is_none() && display.as_ref().is_none_or(|o| o.moves())).then(|| Arc::new(Clipboard::new())),
         audio: Mutex::new(None),
         silenced: Arc::new(AtomicBool::new(false)),
+        taken: AtomicBool::new(false),
         key_hook: Mutex::new(None),
         title: Mutex::new(title.as_ref().map(|t| (t.name.clone(), host.name.clone()))),
     });
@@ -1155,6 +1160,7 @@ mod tests {
             clipboard: None,
             audio: Mutex::new(None),
             silenced: Arc::new(AtomicBool::new(false)),
+            taken: AtomicBool::new(false),
             key_hook: Mutex::new(None),
             title: Mutex::new(None),
         });

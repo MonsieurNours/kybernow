@@ -372,7 +372,6 @@ impl Center {
         for (id, c) in before.into_iter().filter(|c| !keep.contains_key(&c.0)) { self.silent.entry(id).or_insert((Instant::now(), c.0)); }
         self.devices.retain(|k, _| keep.contains_key(k));
         self.agreements.retain(|k, _| keep.contains_key(k));
-        self.there.retain(|k, _| keep.contains_key(k));
         if self.request.as_ref().is_some_and(|r| !keep.contains_key(&r.computer)) { self.request = None }
     }
     pub fn follows(&self, id: &str) -> bool {
@@ -457,6 +456,7 @@ impl Center {
         if r.what == What::Session {
             // Une seule chose à la fois : ce qui s'ouvrait s'arrête aussi chez son ordinateur.
             out.extend(self.drop_opening());
+            out.extend(self.stop_brings());
             self.own.insert(r.id.clone());
         }
         self.start(&r.computer);
@@ -516,6 +516,7 @@ impl Center {
         let lost: Vec<(String, String)> = self.silent.iter().filter(|s| past(s.1.0)).map(|s| (s.0.clone(), s.1.1.clone())).collect();
         for (c, name) in lost {
             self.silent.remove(&c);
+            self.there.remove(&c);
             if self.current(&c).is_some_and(|m| m.state == "waiting") { out.push(gone(&name)) }
             self.asked.remove(&c);
         }
@@ -611,11 +612,15 @@ impl Center {
     }
     /// L'app part (cachée, verrouillée, en veille) : rien de ce qui arrive ensuite ne s'ouvre, et les ordinateurs le savent.
     pub fn leave(&mut self) -> Vec<Do> {
+        // Qui est en session ailleurs se garde : au retour, les premières nouvelles le confirment ou le démentent.
         self.request = None;
-        self.there.clear();
         let mut out = self.drop_opening();
-        for c in self.brings.keys().cloned().collect::<Vec<_>>() { out.extend(self.stop_bring(&c, None)) }
+        out.extend(self.stop_brings());
         out
+    }
+    /// Une autre session s'ouvre ici : on n'attend plus celle-là.
+    pub fn stop_brings(&mut self) -> Vec<Do> {
+        self.brings.keys().cloned().collect::<Vec<_>>().into_iter().flat_map(|c| self.stop_bring(&c, None)).collect()
     }
     /// La réponse à un avis de session ([`notice`]).
     pub fn answer_notice(&mut self, computer: &str, value: &str) -> Vec<Do> {
@@ -759,6 +764,7 @@ impl Center {
         let Some((c, m)) = self.brings.iter().find_map(|(c, b)| Some((c.clone(), self.asked.get(c)?.iter().find(|m| b.id.as_ref() == Some(&m.id) && !m.ticket.is_empty())?.clone()))) else { return Vec::new() };
         self.brings.remove(&c);
         let mut out = self.drop_opening();
+        out.extend(self.stop_brings());
         self.start(&c);
         self.passes = true;
         self.mine = Some(m.id.clone());
@@ -1350,12 +1356,32 @@ mod tests {
         let then = called(&out[0]).1.clone();
         assert_eq!(calls(&c.leave()), [("stop", "b")]);
         assert_eq!(calls(&c.answered("a", then, &ok(json!({ "near": "b" })))), [("stop", "b")]);
+        // Qui était en session se garde jusqu'aux nouvelles du retour, ou une minute de silence.
+        let mut c = center();
+        c.heard("a", Some(&json!({ "session": { "id": "k", "name": "iPad" } })));
+        c.leave();
+        c.follow([]);
+        assert!(c.there("a").is_some());
+        c.tick(Instant::now() + Duration::from_secs(61));
+        assert!(c.there("a").is_none());
         // Une session acceptée ici, de même.
         let mut c = center();
         c.heard("a", Some(&json!({ "ask": { "id": "q", "what": "session" } })));
         let then = called(&c.answer("q", Reply::Once)[0]).1.clone();
         c.leave();
         assert_eq!(calls(&c.answered("a", then, &ok(session("q", "session", "accepted", json!({ "ticket": "t" }))))), [("stop", "q")]);
+    }
+
+    /// Une autre session s'ouvre : celle que l'on attendait est rendue.
+    #[test]
+    fn une_autre_session_arrete_reprendre_ici() {
+        let mut c = center();
+        c.follow([("a".into(), "Atelier".into(), "sha".into()), ("b".into(), "Bureau".into(), "autre".into())]);
+        let then = brought(&mut c);
+        c.answered("a", then, &ok(session("b", "bring", "waiting", json!({}))));
+        c.heard("b", Some(&json!({ "ask": { "id": "q", "what": "session" } })));
+        let out = c.answer("q", Reply::Once);
+        assert!(calls(&out) == [("stop", "b"), ("answer", "q")] && !c.bringing("a"), "{out:?}");
     }
 
     #[test]

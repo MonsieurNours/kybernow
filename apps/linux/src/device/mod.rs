@@ -4607,6 +4607,7 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         Action::FriendProbe { address, port } => jobs::friend_probe(address, port, tx.clone()),
         Action::Near(a) => near::ask(a),
         Action::NearLook(on) => near::look(on),
+        Action::NearGiveUp(id) => if lives.get(id).is_some_and(|l| !l.handle.shared.taken.load(Ordering::Acquire)) { disconnect(app, lives, wins, id) },
         Action::NearRelease => for s in app.sessions.iter().filter(|s| s.near.is_some()) {
             if let Some(p) = lives.get(s.id).and_then(|l| l.handle.shared.current_input()) { p.release_all() }
         },

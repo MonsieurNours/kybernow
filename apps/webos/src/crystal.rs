@@ -491,7 +491,7 @@ impl Crystal {
             let (v, f) = failure(app, s, e);
             let here = self.told.is_some() && self.session && self.ui.step() == Some(v);
             (self.told, self.session) = (Some(e.clone()), true);
-            if !here { self.ui.failed(v, f, false) } else if let Some(old) = self.ui.step_form() && old.told != f.told { old.told = f.told }
+            if !here { self.ui.failed(v, f, false) } else { self.ui.reword_step(f.told) }
             return;
         }
         if let Phase::Ended { error: Some(e) } = &s.phase {
@@ -699,7 +699,10 @@ fn failure(app: &App, s: &SessionUi, error: &str) -> (View, Form) {
     }
     // Partie ailleurs : elle se reprend d'un geste ; l'autre ne répond plus, il n'y a personne à qui demander.
     if let Some(to) = &s.gone_to {
-        let back = if app.near.there(&s.host).is_some() { kybernow_ui::near::word("bring", &[]) } else { tx("session.openElsewhere.takeBackControl").into() };
+        // Elle a pu passer depuis chez un troisième appareil.
+        let there = app.near.there(&s.host);
+        let to = there.and_then(|t| t.name.as_ref()).unwrap_or(to);
+        let back = if there.is_some() { kybernow_ui::near::word("bring", &[]) } else { tx("session.openElsewhere.takeBackControl").into() };
         return tell(f, txv("session.continueOn.theSessionContinuesOn", &[("n", to)]), said, vec![command("reprendreici", back, true), home()], false);
     }
     if s.not_passed {

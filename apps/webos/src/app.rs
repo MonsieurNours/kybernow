@@ -1209,12 +1209,12 @@ pub struct SessionUi {
     pub pads_seen: &'static str,
     pub pads_report: serde_json::Value,
     pub light: bool,
-    /// Finie d'ici : « Se déconnecter », « Annuler », « Rendre l'ordinateur ». Sinon, et depuis quand, d'ailleurs.
     /// La session d'un autre appareil vient ici (docs/envoyer.md) : elle est encore à lui, puis n'est pas venue.
     pub passing: bool,
     pub not_passed: bool,
     /// Elle est partie chez cet appareil.
     pub gone_to: Option<String>,
+    /// Finie d'ici : « Se déconnecter », « Annuler », « Rendre l'ordinateur ». Sinon, et depuis quand, d'ailleurs.
     pub quit: bool,
     pub elsewhere: Option<Instant>,
     /// Prêté, peut-être : sa page attend la réponse de la Station, au plus tard à cette heure.
@@ -1775,6 +1775,8 @@ pub enum Action {
     NearLook(bool),
     /// L'écran en plus se retire : ce qui est appuyé se relâche.
     NearRelease,
+    /// L'app part pendant qu'une session vient ici : elle reste à l'autre appareil. Déjà prise, elle continue comme une autre.
+    NearGiveUp,
     /// Invitations : le mot de passe pour le code d'invitation gardé par le pilote (`invite::redeem`), suivi sous ce
     /// numéro d'essai.
     RedeemInvite { attempt: u32, compared: String, password: String },
