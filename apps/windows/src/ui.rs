@@ -2464,6 +2464,8 @@ fn remove_computer(app: AppHandle, id: String) {
 
 struct UiEvents {
     app: AppHandle,
+    /// La session passe d'un appareil à l'autre (docs/envoyer.md).
+    passing: Mutex<near::Passing>,
     id: String,
     sent: Arc<Mutex<Sent>>,
     stats: Arc<Mutex<Option<Stats>>>,
@@ -2958,6 +2960,15 @@ impl HostEvents for UiEvents {
 
     /// La session à l'écran : la question au centre de l'image. Une autre de l'app à l'écran : la même question
     /// au-dessus d'elle. Une autre app devant : une notification, et le bouton de la barre des tâches qui clignote.
+    fn passage(&self, step: &kybernow_core::passage::Step) {
+        near::passage(&self.app, &self.id, &self.passing, step);
+    }
+
+    fn continues(&self, to: &str) {
+        *self.passing.locked() = near::Passing::Moved(to.to_string());
+        near::moved(&self.app, &self.id, to);
+    }
+
     fn idle(&self, notice: Option<&kybernow_core::idle::IdleNotice>) {
         let Some(n) = notice else {
             let _ = self.app.emit_to("bar", "bar-idle", desk::Idle { id: &self.id, notice: None });
@@ -3343,7 +3354,9 @@ impl HostEvents for UiEvents {
         let own = self.guest.is_none() && self.borrow.is_none() && self.near.is_none();
         // La session de l'hôte se ferme quand son ami arrive : l'accueil dit « Prêté à {prénom} ».
         let lent = if own && !quitting && !s.requested && s.error.is_none() && s.idle.is_none() { self.lent_now() } else { None };
-        let elsewhere = self.first && s.shown && remaining == 0 && !quitting && !s.requested && s.error.is_none() && own && lent.is_none() && s.idle.is_none() && shell::app_in_front() && desk::ask_elsewhere(&self.app, &self.id, &self.connexion.name, s);
+        // Partie sur un autre appareil, ou jamais venue : ni une panne ni une fin.
+        let aside = near::aside(&self.passing.locked(), &self.connexion.name).filter(|a| a.to.is_some() || !s.requested);
+        let elsewhere = self.first && aside.is_none() && s.shown && remaining == 0 && !quitting && !s.requested && s.error.is_none() && own && lent.is_none() && s.idle.is_none() && shell::app_in_front() && desk::ask_elsewhere(&self.app, &self.id, &self.connexion.name, s);
         if elsewhere {
             // L'accueil attend la réponse (`session_elsewhere`).
         } else if remaining == 0 {
@@ -3405,6 +3418,10 @@ impl HostEvents for UiEvents {
             let home = format!("kybernow://open?id={}", self.id);
             let again = format!("kybernow://connect?id={}", self.id);
             match &s.error {
+                _ if aside.is_some() => {
+                    let a = aside.as_ref().expect("présente");
+                    shell::notify_to(&home, &a.title, &a.text, None);
+                }
                 // Fermée faute d'activité : ce n'est ni une panne ni un autre appareil.
                 _ if s.idle.is_some() => shell::notify_to(&home, &name, s.idle.as_ref().and_then(|i| i["text"].as_str()).unwrap_or_default(), Some((&t("notify.resume", &[]), &again))),
                 _ if lent.is_some() => shell::notify_to(&home, &name, &t("lend.lent_to", &[("name", lent.as_deref().unwrap_or_default())]), None),
@@ -3427,13 +3444,15 @@ impl HostEvents for UiEvents {
             lent: bool,
             /// Ce PC n'est plus un écran : ce qu'on en dit, et sa dernière image.
             near: Option<near::EndView>,
+            /// La session continue sur un autre appareil, ou n'est pas venue ici.
+            aside: Option<near::Aside>,
             /// « Réessayer » sur une liaison coupée : l'accueil enchaîne sur la connexion.
             resume: bool,
         }
         // La nouvelle dernière image d'abord : l'accueil la montre en recevant la fin.
         emit_computers(&self.app);
         if !elsewhere {
-            let _ = self.app.emit("session-ended", Ended { id: &self.id, summary: s, lend: lend_end, near: near_end, lent: lent.is_some(), resume: self.again.load(std::sync::atomic::Ordering::Relaxed) && !quitting });
+            let _ = self.app.emit("session-ended", Ended { id: &self.id, summary: s, lend: lend_end, near: near_end, aside, lent: lent.is_some(), resume: self.again.load(std::sync::atomic::Ordering::Relaxed) && !quitting });
         }
         emit_sessions(&self.app);
         // L'app se fermait : la console est prévenue, on peut partir quand la
@@ -4160,6 +4179,12 @@ fn host_params(c: &Computer, path: Path, settings: kybernow_core::profile::Strea
 /// fenêtre ; un ordinateur déjà en session montre la sienne.
 #[tauri::command(async)]
 fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectInfo, String> {
+    open_session(&app, id, title, None)
+}
+
+/// La session de l'hôte. `passage` : celle d'un autre appareil qui vient ici (docs/envoyer.md), une session ordinaire sur un
+/// seul écran, dont la place est déjà prise.
+fn open_session(app: &AppHandle, id: String, title: Option<String>, passage: Option<(kybernow_core::near::Opened, Launching<'_>)>) -> Result<ConnectInfo, String> {
     let state = app.state::<UiState>();
     // L'app se ferme : rien de nouveau ne démarre.
     if state.quitting.load(Ordering::Relaxed) {
@@ -4173,7 +4198,10 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
     // ordinateur, et tous les contrôles avant de rien montrer (fonds des
     // autres écrans, accueil passé sur l'écran principal, fenêtre de
     // connexion) : une connexion refusée ne laisse rien derrière elle.
-    let first = {
+    let (passage, held) = passage.map_or((None, None), |(o, l)| (Some(o), Some(l)));
+    let first = if held.is_some() {
+        true
+    } else {
         let sessions = state.sessions.locked();
         let mut launching = state.launching.locked();
         if sessions.iter().any(|r| r.id == id) {
@@ -4201,9 +4229,9 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
         launching.push(id.clone());
         first
     };
-    let _launching = Launching { app: &app, id: id.clone() };
+    let _launching = held.unwrap_or_else(|| Launching { app, id: id.clone() });
     // Réglages synchronisés : ceux du compte, s'ils arrivent vite.
-    synced::before_session(&app, &id);
+    synced::before_session(app, &id);
     let c = state.with_store(|s| s.get(&id).cloned()).ok_or_else(|| t("errors.unknown_computer", &[]))?;
     // Sur lui-même, l'écran virtuel éteindrait les écrans où l'app s'affiche.
     let me = std::env::var("COMPUTERNAME").unwrap_or_default();
@@ -4214,7 +4242,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
     // passe. Un ordinateur appairé : son compte, sur le réseau d'abord, par le
     // relais sinon quand l'ordinateur y est connu (docs/relais.md) ; une
     // empreinte changée ne bascule jamais.
-    let path = route_params(&app, &c)?;
+    let path = route_params(app, &c)?;
     let host = path.host.clone();
     let local = !host.is_empty() && system::is_this_pc(&host);
     if local || (!me.is_empty() && (host_name.eq_ignore_ascii_case(&me) || c.name.eq_ignore_ascii_case(&me))) {
@@ -4239,7 +4267,10 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
     // l'accueil). « Cet écran » est relevé ici, avant que l'accueil passe sur
     // l'écran principal : la session le garde (comme la définition, ci-dessous).
     let info = state.live.locked().get(&id).and_then(|l| l.info.clone());
-    let spec = displays_spec(s, info.as_ref(), lighten, &pc);
+    let mut spec = displays_spec(s, info.as_ref(), lighten, &pc);
+    if passage.is_some() {
+        (spec.setting, spec.max_screens) = (DisplaysSetting::This, 1);
+    }
     // Plusieurs ordinateurs : une session ouverte pendant qu'une autre tourne
     // prend « Cet écran » en fenêtre, quel que soit le réglage « Écrans » —
     // l'écran de la fenêtre active —, dans une fenêtre centrée aux deux tiers
@@ -4249,7 +4280,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
     let (layout, follow) = if first {
         // « Comme la fenêtre » : la première session prend la place de l'accueil, sans plein écran.
         let layout = Layout::now(spec);
-        let place = s.window.then(|| home_place(&app, &layout));
+        let place = s.window.then(|| home_place(app, &layout));
         (layout, place)
     } else {
         let (layout, follow) = follow_layout(&state, spec);
@@ -4275,6 +4306,12 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
         screen_luminance,
         title: title.clone(),
         ..host_params(&c, path, settings.clone(), mode)
+    };
+    // Tout ce que ce PC lit compte : le format de l'image est celui de l'autre appareil.
+    let coming = passage.is_some();
+    let params = match passage {
+        Some(o) => SessionParams::passage(SessionParams { capabilities: Some(capabilities(&pc)), ..params }, o),
+        None => params,
     };
     let mouse = match s.mouse.as_str() {
         "jeu" => Some(true),
@@ -4307,7 +4344,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
             let mut sp = spot.locked();
             sp.primary = p.iter().find(|x| x.primary).map(|x| target(x.device));
             sp.others = others.clone();
-            sp.before = home_to_primary(&app, &layout.monitors);
+            sp.before = home_to_primary(app, &layout.monitors);
         }
         if let Some(f) = state.fonds.get() {
             f.show(&others);
@@ -4328,7 +4365,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
     let route = Arc::new(Mutex::new(None));
     if let Some(f) = follow.as_ref().filter(|_| !first) {
         log::info!("session suivante : fenêtre de {}×{} sur {} (plusieurs ordinateurs)", f.client.0, f.client.1, f.monitor);
-        open_connexion(&app, &connexion, f.at, (f.client.0 as u32, f.client.1 as u32), &c.name);
+        open_connexion(app, &connexion, f.at, (f.client.0 as u32, f.client.1 as u32), &c.name);
     }
     // Tenu jusqu'à l'inscription de la session : une fin très rapide (dans
     // `ended`) ne peut pas passer avant.
@@ -4366,6 +4403,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
         title: Mutex::new(title),
         title_text: Mutex::new(None),
         mic: Mutex::new(kybernow_core::micro::MicUi::new(s.microphone)),
+        passing: Mutex::new(if coming { near::Passing::Coming } else { near::Passing::No }),
     });
     // Face à un Mac, « Ctrl agit comme ⌘ » (avant de tenir la table des sessions).
     let control_as_command = kybernow_core::input::keymap::control_as_command(s.ctrl_command, &computer_os(&state, &id));
@@ -4396,7 +4434,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
             pad_view: s.pad_view(),
             // Une session de plus garde sa taille.
             follow_window: s.window && first,
-            upscale: Some(crate::host::UpscaleStart { choice: s.upscale, profile: s.profile.clone(), sharpness: s.sharpness, cuts: cuts(&app) }),
+            upscale: Some(crate::host::UpscaleStart { choice: s.upscale, profile: s.profile.clone(), sharpness: s.sharpness, cuts: cuts(app) }),
         },
         events.clone(),
     ) {
@@ -4414,8 +4452,8 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
     drop(_launching);
     // « Quitter » ou « Annuler » pendant le lancement : elle s'arrête tout de
     // suite (Admin prévenue) ; avec « Quitter », l'app part à sa fin.
-    after_launch(&app, session, cancelled);
-    emit_sessions(&app);
+    after_launch(app, session, cancelled);
+    emit_sessions(app);
     Ok(ConnectInfo { screens, windowed: !first })
 }
 
@@ -5248,6 +5286,11 @@ pub fn run(args: Vec<String>) {
             near::near_answer,
             near::near_accepted,
             near::near_cancel,
+            near::near_bring,
+            near::near_unbring,
+            near::near_look,
+            near::near_send,
+            near::near_stay,
             near::near_drop,
             sticks::sticks_open,
             sticks::sticks_close,

@@ -49,7 +49,7 @@
   import { applyLang } from './lib/lang'
   import { look } from './journey/look.svelte'
   import type { Start } from './journey/Add.svelte'
-  import type { AccountSignIn, AccountView, Action, AppInfo, Battery, BorrowOutcome, Candidate, Chosen, Computer, ConnectInfo, Settings as ComputerSettings, Found, Friend, LendEnd, LendInvite, LendSheetKind, LoanReady, NearAnswer, NearAsk, NearView, Phase, ScreensEvent, ShareJoined, Snapshot, StationRestarting, Summary, ThisPc, Update, WatchWords } from './lib/api'
+  import type { AccountSignIn, AccountView, Action, AppInfo, Battery, BorrowOutcome, Candidate, Chosen, Computer, ConnectInfo, Settings as ComputerSettings, Found, Friend, LendEnd, LendInvite, LendSheetKind, LoanReady, NearAnswer, NearAside, NearAsk, NearView, Phase, ScreensEvent, ShareJoined, Snapshot, StationRestarting, Summary, ThisPc, Update, WatchWords } from './lib/api'
   import { sounds, type Sound } from './lib/sounds'
   import type { PsFound, PsState, StationNotice as StationNoticeData } from './lib/api'
   import type { WelcomeView } from './lib/api'
@@ -89,6 +89,8 @@
     borrowing?: boolean
     /** Partie sur une console PlayStation : son nom ; `wakes` : « Réveil de la console » en première étape. */
     console?: { name: string; wakes: boolean }
+    /** La session d'un autre appareil vient ici : la demande qui l'apporte. */
+    coming?: string
     /** Ce PC devient un écran de cet ordinateur. */
     display?: { ask: string; name: string; image: string | null }
   } | null>(null)
@@ -277,7 +279,7 @@
   // MARK: - La page : le bloc, l'accueil, la connexion, la fin
 
   /** Une connexion qui n'a pas abouti, ou une session qui s'est arrêtée : la page dit pourquoi (`problem`). */
-  type Failed = { id: string; name: string; reason: string; shown: boolean; phase: Phase['phase']; cause?: string | null; /** Sa raison se lit telle quelle (invité, ami, console). */ said?: boolean; /** Qui partageait. */ host?: string; /** Fermée faute d'activité : la phrase du cœur, et « Revenir ». */ idle?: { text: string; come_back: string | null } }
+  type Failed = { id: string; name: string; reason: string; shown: boolean; phase: Phase['phase']; cause?: string | null; /** Sa raison se lit telle quelle (invité, ami, console). */ said?: boolean; /** Qui partageait. */ host?: string; /** Fermée faute d'activité : la phrase du cœur, et « Revenir ». */ idle?: { text: string; come_back: string | null }; /** Partie sur un autre appareil, ou jamais venue ici : ni panne ni refus. */ aside?: NearAside }
 
   /** Le dernier échec : ce PC est sur un autre réseau que l'ordinateur. */
   let elsewhere = $state(false)
@@ -430,6 +432,12 @@
       const comeBack = failed.idle.come_back
       return { name, dot: 'off', title: failed.idle.text.replace(/\.$/, ''), actions: [...(comeBack ? [{ label: comeBack, main: true, run: again }] : []), { ...back(), main: !comeBack }] }
     }
+    if (failed.aside) {
+      // Elle a pu passer depuis chez un troisième appareil. Plus personne en session là-bas, ou jamais venue : il n'y a qu'à reprendre la main.
+      const there = failed.aside.to !== null ? near.there?.find((x) => x.id === id) : undefined
+      const first: PageAction = there ? { label: there.bring, main: true, run: () => (goHome(), void bring(id)) } : { label: tx('session', 'openElsewhere.takeBackControl'), main: true, run: () => reconnect(id) }
+      return { name, dot: 'off', title: failed.aside.to !== null && there?.name ? tx('session', 'continueOn.theSessionContinuesOn', { n: there.name }) : failed.aside.title, lead: failed.aside.text, actions: [first, back()] }
+    }
     // Le partage est fini, ou continue sans vous : la page dit qui.
     if (cause === 'share_stopped' && failed.host) return page(f('shareStopped.stoppedSharing', { personne: failed.host }), f('shareStopped.askThemForANew'), [{ label: f('join.joinWithACode'), main: true, run: () => (goHome(), void join()) }, back()], { dot: 'off' })
     if (cause === 'share_removed' && failed.host) return page(f('removedFromShare.removedYouFromTheShare', { personne: failed.host }), f('removedFromShare.theShareGoesOnWithout'), [{ ...back(), main: true }], { dot: 'off' })
@@ -494,8 +502,8 @@
     fresh = !shown
     land()
     // Une session coupée par une panne ne rentre pas en silence : l'accroc prend la place du retour.
-    if (next.failed && !next.failed.idle) heard('snag', id)
-    else if (shown) heard('back', id)
+    if (next.failed && !next.failed.idle && !next.failed.aside) heard('snag', id)
+    else if (shown || next.failed?.aside) heard('back', id)
   }
 
   // Une session se cache derrière l'accueil rappelé par l'icône : il se montre tel quel.
@@ -652,16 +660,26 @@
       listen<string>('lang', (l) => applyLang(l)),
       listen<NearView>('near', (v) => (near = v)),
       // L'écran se prépare : le bloc va au bord qui touche l'ordinateur, les étapes commencent.
-      listen<{ id: string; ask: string; computer: string; name: string; place: 'left' | 'right' }>('near-open', (o) => {
+      listen<{ id: string; ask: string; computer: string; name: string; place: 'left' | 'right'; moves?: boolean }>('near-open', (o) => {
         makeWay()
         select(o.computer)
         edgeImage = null
+        // La session d'un autre appareil : une connexion ordinaire, rien de plus à l'écran.
+        if (o.moves) {
+          journey = false
+          return void (passage = { id: o.id, phase: 'preparing', opening: false, closing: false, restarting: false, many: false, coming: o.ask })
+        }
         edge = o.place === 'left' ? 'right' : 'left'
         passage = { id: o.id, phase: 'preparing', opening: false, closing: false, restarting: false, many: false, display: { ask: o.ask, name: o.name, image: null } }
       }),
       // `ask` : la demande qui n'aboutit pas ; l'écran d'une autre, en route, continue.
-      listen<{ id: string; ask: string | null; text: string | null }>('near-failed', ({ ask, text }) => {
-        if (passage?.display?.ask === ask && !passage?.opening) passage = null
+      listen<{ id: string; ask: string | null; computer?: string; text: string | null; aside?: NearAside | null }>('near-failed', ({ ask, computer, text, aside }) => {
+        if (ask !== null && (passage?.display?.ask === ask || passage?.coming === ask) && !passage.opening) passage = null
+        if (aside && computer && !passage) {
+          select(computer)
+          failed = { id: computer, name: '', reason: '', shown: false, phase: 'preparing', said: true, aside }
+          heard('back', computer)
+        }
         if (!passage) edge = null
         if (text) brief = { text, icon: 'non' }
       }),
@@ -738,7 +756,7 @@
         passage.opening = true
         dive.entered()
       }),
-      listen<{ id: string; summary: Summary; lend?: LendEnd | null; lent?: boolean; resume?: boolean; near?: { text: string; image: string | null; failed: boolean } | null }>('session-ended', ({ id, summary, lend, lent, resume, near: display }) => {
+      listen<{ id: string; summary: Summary; lend?: LendEnd | null; lent?: boolean; resume?: boolean; aside?: NearAside | null; near?: { text: string; image: string | null; failed: boolean } | null }>('session-ended', ({ id, summary, lend, lent, resume, aside, near: display }) => {
         // Une session d'emprunt : sa carte de fin (texte du prêt, ou « Revenir » pendant 15 min) ;
         // l'ordinateur rendu aussi. Rendu faute d'activité : la page de fin le dit.
         if (lend && !summary.idle) lendSheet = { kind: 'end', end: lend }
@@ -760,6 +778,7 @@
         const guest = !!(passage.guest || passage.borrow)
         // Un invité ou un ami : la raison du partage ou du prêt, telle quelle (« Léa a arrêté le partage. »).
         if (resume) finish(id, shown, { quiet: true }).then(() => connect(id))
+        else if (aside) finish(id, shown, { failed: { id, name, reason: '', shown, phase, said: true, aside } })
         else if (summary.idle) finish(id, shown, { failed: { id, name, reason: '', shown, phase, said: true, idle: summary.idle } })
         // Prêté : l'accueil le dit, à la place de « Session finie ».
         else if (lend || lent) finish(id, shown, { quiet: true })
@@ -901,6 +920,10 @@
     void i18n.lang
     waiting = near.waits === null ? null : { text: `${near.waits} · ${tx('link', 'connection.steps.display.text')}`, icon: 'ecranplus', ok: tx('link', 'titles.useAsDisplay.annuler'), key: near.rank }
   })
+  /** « Reprendre ici » : l'appareil en session doit dire oui ; l'accueil montre l'attente. */
+  async function bring(id: string) {
+    await invoke('near_bring', { id }).catch((e) => (brief = { text: String(e), icon: 'non' }))
+  }
   async function answerNear(a: NearAsk, answer: NearAnswer) {
     if (answer === 'no' || answer === 'never') brief = { text: tx('link', 'titles.request.refus'), icon: 'non' }
     await invoke('near_answer', { ask: a.id, answer }).catch((e) => (brief = { text: String(e), icon: 'non' }))
@@ -1556,6 +1579,9 @@
         onlist={pickList}
         onselect={select}
         onconnect={connect}
+        there={near.there?.find((x) => x.id === selected?.id) ?? null}
+        onbring={(id) => void bring(id)}
+        onunbring={(id) => void invoke('near_unbring', { id }).catch((e) => console.error('near_unbring :', e))}
         onwatch={watch}
         onshow={show}
         onretry={retry}

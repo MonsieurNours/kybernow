@@ -7,7 +7,7 @@
   import { onMount, tick } from 'svelte'
   import { Button, MenuItem, Surface, type IconName } from '$cristal'
   import { tx } from '$cristal/texts'
-  import type { AccountView, Battery, Computer, DisplaysInfo, Found, Friend, PsConsole, PsFound, SessionPlan, Settings, ThisPc, WatchWords, WelcomeView } from '../lib/api'
+  import type { AccountView, Battery, Computer, DisplaysInfo, Found, Friend, NearThere, PsConsole, PsFound, SessionPlan, Settings, ThisPc, WatchWords, WelcomeView } from '../lib/api'
   import { clock, friendStateText, invoke, listen, psAccountName, psStatusText, psTarget, stationBannerFor, values, watchRight } from '../lib/api'
   import { i18n, t } from '../lib/i18n/index.svelte'
   import AllTitles from './AllTitles.svelte'
@@ -23,6 +23,7 @@
   import StationBand from './StationBand.svelte'
   import { tintOf } from './tints.svelte'
   import TitleRow from './TitleRow.svelte'
+  import { Settled } from '../journey/settled'
   import { titles, type Title } from './titles.svelte'
 
   let {
@@ -42,6 +43,9 @@
     onlist,
     onselect,
     onconnect,
+    there = null,
+    onbring,
+    onunbring,
     onwatch,
     onshow,
     onretry,
@@ -110,6 +114,10 @@
     onlist: (v: string) => void
     onselect: (id: string, from?: HTMLElement) => void
     onconnect: (id: string) => void
+    /** Un autre appareil est en session sur l'ordinateur choisi. */
+    there?: NearThere | null
+    onbring?: (id: string) => void
+    onunbring?: (id: string) => void
     onwatch: (id: string) => void
     onshow: (id: string) => void
     onretry: (id: string) => void
@@ -276,6 +284,12 @@
     return asked && at > 0 ? { strong: text.slice(0, at), text: text.slice(at + 1) } : { text }
   }
 
+  /** Un autre appareil y est en session : la reprendre ici sans rien fermer, ou prendre la main. */
+  const elsewhere = $derived(selected && there && !inSession && selected.online && !selected.lend && !selected.problem && !watching?.only ? there : null)
+  /** « Annuler », « Reprendre ici » et « Se connecter » se remplacent au même endroit : un appui déjà parti ne fait pas l'autre
+   *  geste. Choisir un ordinateur, lui, ne fait pas attendre. */
+  const settled = new Settled()
+  $effect.pre(() => settled.watch(`${elsewhere?.waiting}`))
   const computerFacts = $derived.by((): HeroFacts | null => {
     const c = selected
     if (!c) return null
@@ -287,8 +301,10 @@
       actions.push({ id: 'wake', label: wake === 'silent' ? w('encore') : tx('link', 'titles.reveiller'), icon: 'power', main: true, disabled: waking, run: () => onwake(c.id) }, wake === 'silent' ? { id: 'computer', label: w('regler'), run: () => onsettings(c.id, 'network') } : settings)
     else if (c.online === false) actions.push({ id: 'retry', label: h('retry'), main: true, disabled: retrying, run: () => onretry(c.id) }, settings)
     else if (watching?.only) actions.push({ id: 'watch', label: watchWord, main: true, disabled: full || !watchWord, why: limit, run: () => onwatch(c.id) }, settings)
+    else if (elsewhere?.waiting) actions.push({ id: 'unbring', label: tx('link', 'titles.useAsDisplay.annuler'), main: true, run: settled.pick(() => onunbring?.(c.id)) }, settings)
+    else if (elsewhere) actions.push({ id: 'bring', label: elsewhere.bring, main: true, disabled: full, why: limit, run: settled.pick(() => onbring?.(c.id)) }, { id: 'connect', label: tx('session', 'openElsewhere.takeBackControl'), disabled: full, run: settled.pick(() => onconnect(c.id)) }, settings)
     else {
-      actions.push({ id: 'connect', label: h('connect'), main: true, disabled: full, why: limit, run: () => onconnect(c.id) })
+      actions.push({ id: 'connect', label: h('connect'), main: true, disabled: full, why: limit, run: settled.pick(() => onconnect(c.id)) })
       if (watching && watchWord) actions.push({ id: 'watch', label: watchWord, icon: 'oeil', disabled: full, run: () => onwatch(c.id) })
       actions.push(settings)
     }
@@ -300,7 +316,7 @@
       // D'où il vient, quand un compte est connecté (« Compte », « Ouvert par Léa », « Appairé »).
       system: [c.info?.os || c.os, c.origin].filter(Boolean).join(' · '),
       name: c.name,
-      line: watching?.only ? '' : line,
+      line: watching?.only ? '' : (elsewhere?.line || line),
       // Qui a envoyé la demande, puis quoi vérifier : les mots du cœur (`wake_note`), jamais « réveillé ».
       wake: wake === 'asked' && planned?.id === c.id ? { ...note(c.wake_note ?? w('moi'), true), text: tx('link', 'titles.prevu', { t: planned.title.name, n: c.name }) } : wake ? note(wake === 'asked' ? (c.wake_note ?? `${w('moi')} ${w('attente')}`) : (c.wake_note ?? w('rienT', { p: 'KyberNow', n: c.name })), wake === 'asked') : undefined,
       alert: c.problem ? t(`home.problem_${c.problem}`) : (error ?? undefined),

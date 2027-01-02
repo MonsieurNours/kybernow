@@ -1,4 +1,5 @@
-//! Ce PC comme écran en plus d'un autre ordinateur (docs/ecran-en-plus.md).
+//! Ce PC comme écran en plus d'un autre ordinateur (docs/ecran-en-plus.md), et une session qui passe d'un appareil à l'autre
+//! (« Continuer sur… », « Reprendre ici », docs/envoyer.md) : la session reçue est une session d'hôte ordinaire.
 //!
 //! Tant que l'app tourne, elle se présente à ceux de ses ordinateurs qui savent le faire (`kybernow_core::near::Watch`)
 //! et attend : une demande à montrer, ou déjà acceptée pour toujours. Un oui échange le jeton contre un écran à la
@@ -31,6 +32,8 @@ pub struct NearState {
     /// Un relevé des ordinateurs est déjà demandé.
     due: AtomicBool,
     shown: Mutex<Option<NearView>>,
+    /// Ce que la page de chaque session sait déjà.
+    desks: Mutex<HashMap<String, DeskView>>,
     /// La session de Windows est verrouillée.
     locked: AtomicBool,
 }
@@ -96,6 +99,85 @@ pub struct NearView {
     waits: Option<String>,
     /// Change à chaque attente, même pour le même ordinateur.
     rank: u64,
+    /// Les ordinateurs où un autre appareil est en session.
+    there: Vec<There>,
+}
+
+/// « En session sur iPad », à l'accueil.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct There {
+    id: String,
+    /// L'appareil, quand on peut le dire.
+    name: Option<String>,
+    /// Sous le nom de l'ordinateur ; vide quand on ne peut pas dire qui.
+    line: String,
+    /// « Reprendre ici ».
+    bring: String,
+    /// On attend sa réponse.
+    waiting: bool,
+}
+
+/// `near-desk` : ce que la page d'une session montre des autres appareils.
+#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+pub struct DeskView {
+    /// « Continuer sur… » se montre.
+    passes: bool,
+    devices: Vec<Taker>,
+    /// « Demande envoyée à … ».
+    going: Option<Taker>,
+    /// « iPad prend la suite ».
+    takes: Option<Takes>,
+    help: String,
+    nobody: String,
+    busy: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+struct Taker {
+    id: String,
+    name: String,
+    kind: String,
+    busy: bool,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+struct Takes {
+    id: String,
+    title: String,
+    text: String,
+}
+
+/// Où en est une session qui passe d'un appareil à l'autre.
+#[derive(Debug, Default)]
+pub(super) enum Passing {
+    #[default]
+    No,
+    /// Elle est encore à l'autre appareil.
+    Coming,
+    /// Elle n'est pas venue, et pourquoi.
+    Held(String),
+    /// Elle est partie sur cet appareil.
+    Moved(String),
+}
+
+/// La page d'après : la session continue ailleurs (`to`), ou n'est pas passée ici.
+#[derive(Debug, Clone, Serialize)]
+pub struct Aside {
+    pub to: Option<String>,
+    pub title: String,
+    pub text: String,
+}
+
+fn say_core(key: &str, params: &[(&str, &str)]) -> String {
+    kybernow_core::i18n::tr(i18n::lang(), key, params)
+}
+
+pub(super) fn aside(p: &Passing, computer: &str) -> Option<Aside> {
+    match p {
+        Passing::Moved(to) => Some(Aside { to: Some(to.clone()), title: crate::screens::session(i18n::lang(), "continueOn.theSessionContinuesOn", &[("n", to)]), text: say_core("near.moved_text", &[("computer", computer)]) }),
+        Passing::Held(why) => Some(Aside { to: None, title: say_core("near.on_hold", &[]), text: why.clone() }),
+        Passing::No | Passing::Coming => None,
+    }
 }
 
 /// `near-open` : l'écran se prépare, le bloc va au bord.
@@ -106,6 +188,8 @@ struct Opening<'a> {
     computer: &'a str,
     name: &'a str,
     place: Place,
+    /// La session d'un autre appareil vient ici : une connexion ordinaire.
+    moves: bool,
 }
 
 /// `near-failed` : rien ne s'est ouvert ; sans texte, la personne l'a voulu.
@@ -114,7 +198,10 @@ struct Failed<'a> {
     id: &'static str,
     /// La demande dont il s'agit : une autre, en route, continue. Rien : un mot à dire seulement.
     ask: Option<&'a str>,
+    computer: Option<&'a str>,
     text: Option<String>,
+    /// La session n'est pas passée ici : la page qui le dit.
+    aside: Option<Aside>,
 }
 
 fn now_ms() -> u64 {
@@ -173,8 +260,16 @@ fn attention(app: &AppHandle) {
         if display.is_some_and(|d| !here.keeps(d.visible.load(Ordering::Relaxed))) {
             end_session(&app, ID, "écran en plus : plus personne ne le regarde");
         }
+        // La session qui venait n'a pas encore pris la suite : elle reste à l'autre.
+        let coming: Vec<(String, bool)> = state.sessions.locked().iter().filter(|r| matches!(*r.events.passing.locked(), Passing::Coming)).map(|r| (r.id.clone(), r.events.spot.locked().shown)).collect();
+        for (id, shown) in coming {
+            if !here.keeps(shown) {
+                end_session(&app, &id, "passage : plus personne ne le regarde");
+            }
+        }
         if !here.watches() {
             state.near.desk.locked().nobody();
+            unbring(&app, None, false);
             abandon(&app, false);
         }
         refresh(&app);
@@ -220,7 +315,7 @@ fn resume(app: &AppHandle) {
 }
 
 /// Un écran se prépare : il se voit tout de suite, et l'attente a une fin même si l'ordinateur disparaît.
-fn prepares(app: &AppHandle, from: &Station, ask: Option<&str>) -> String {
+fn prepares(app: &AppHandle, from: &Station, ask: Option<&Asked>) -> String {
     let (key, before) = app.state::<UiState>().near.desk.locked().prepares(from, ask, now_ms());
     if let Some((computer, ask)) = before {
         give_back(app, &computer, &ask);
@@ -234,6 +329,7 @@ fn limit(app: &AppHandle) {
     let app = app.clone();
     background("kybernow-near-wait", move || {
         std::thread::sleep(Duration::from_millis(crate::near::WAITS_MS + 500));
+        unbring(&app, None, true);
         abandon(&app, true);
     });
 }
@@ -253,6 +349,155 @@ pub fn near_cancel(app: AppHandle) {
     abandon(&app, false);
 }
 
+// MARK: - Une session passe d'un appareil à l'autre
+
+/// « Reprendre ici » : l'appareil en session doit d'abord dire oui.
+#[tauri::command(async)]
+pub fn near_bring(app: AppHandle, id: String) -> Result<(), String> {
+    let state = app.state::<UiState>();
+    let (station, console) = console_named(&state, &id).ok_or_else(|| t("errors.unknown_computer", &[]))?;
+    let Some(key) = state.near.desk.locked().bring(&id, now_ms()) else { return Ok(()) };
+    publish(&app);
+    limit(&app);
+    match console.near_ask(None, What::Bring, Place::default(), None) {
+        Ok(mine) => {
+            log::info!("passage : « Reprendre ici » demandé à {} ({:?})", station.name, mine.state);
+            asked(&app, &station, Some(&key), mine);
+            Ok(())
+        }
+        Err(e) => {
+            let ours = state.near.desk.locked().missed(&id, &key);
+            publish(&app);
+            if ours { Err(refusal(&e, &station.name)) } else { Ok(()) }
+        }
+    }
+}
+
+#[tauri::command(async)]
+pub fn near_unbring(app: AppHandle, id: String) {
+    unbring(&app, Some(&id), false);
+}
+
+fn unbring(app: &AppHandle, computer: Option<&str>, late: bool) {
+    let given = app.state::<UiState>().near.desk.locked().unbring(computer, now_ms(), late);
+    for (computer, ask) in given {
+        if let Some(ask) = ask {
+            give_back(app, &computer, &ask);
+        }
+        if late && let Some(text) = End::Expired.text(i18n::lang(), &say_core("near.someone", &[])) {
+            tell(app, &computer, text);
+        }
+    }
+    publish(app);
+}
+
+/// L'ordinateur a nommé une demande faite à un autre appareil.
+fn asked(app: &AppHandle, station: &Station, key: Option<&str>, mine: Mine) {
+    let todo = app.state::<UiState>().near.desk.locked().asked(station, key, mine, now_ms(), i18n::lang());
+    for t in todo {
+        run(app, t);
+    }
+    publish(app);
+}
+
+/// La liste des appareils se regarde, ou plus.
+#[tauri::command(async)]
+pub fn near_look(app: AppHandle, on: bool) {
+    if let Some(w) = app.state::<UiState>().near.watch.locked().as_ref() {
+        w.look(on);
+    }
+}
+
+/// « Continuer sur… » : la session de cet ordinateur passe sur l'appareil `device`.
+#[tauri::command(async)]
+pub fn near_send(app: AppHandle, id: String, device: String) -> Result<(), String> {
+    let (station, console) = console_named(&app.state::<UiState>(), &id).ok_or_else(|| t("errors.unknown_computer", &[]))?;
+    let mine = console.near_ask(Some(&device), What::Session, Place::default(), None).map_err(|e| refusal(&e, &station.name))?;
+    log::info!("passage : la session de {} proposée à un autre appareil ({:?})", station.name, mine.state);
+    asked(&app, &station, None, mine);
+    Ok(())
+}
+
+/// « Annuler » : la demande (`ask`), ou l'appareil qui prenait la suite. La session reste ici.
+#[tauri::command(async)]
+pub fn near_stay(app: AppHandle, id: String, ask: Option<String>) {
+    let given = {
+        let state = app.state::<UiState>();
+        let mut desk = state.near.desk.locked();
+        match ask {
+            Some(a) => {
+                desk.forget_ask(&id, &a);
+                Some(a)
+            }
+            None => desk.stay(&id),
+        }
+    };
+    if let Some(a) = given {
+        give_back(&app, &id, &a);
+    }
+    publish(&app);
+}
+
+/// Un mot sur une demande faite d'ici : dans la session de cet ordinateur si elle est à l'écran, sinon à l'accueil.
+fn tell(app: &AppHandle, computer: &str, text: String) {
+    let here = app.state::<UiState>().with_session(computer, |r| r.events.spot.locked().shown).unwrap_or(false);
+    if here { desk::tell(app, computer, "near_said", text) } else { say(app, text) }
+}
+
+/// La session d'un autre appareil avance vers celui-ci.
+pub(super) fn passage(app: &AppHandle, id: &str, passing: &Mutex<Passing>, step: &kybernow_core::passage::Step) {
+    use kybernow_core::passage::Step;
+    log::info!("passage : {id}, {step:?}");
+    match step {
+        Step::Watching => {}
+        Step::Taken => *passing.locked() = Passing::No,
+        Step::Failed(why) => *passing.locked() = Passing::Held(why.clone()),
+    }
+    publish(app);
+}
+
+/// La session d'ici continue sur `to` : elle peut se reprendre aussitôt.
+pub(super) fn moved(app: &AppHandle, id: &str, to: &str) {
+    log::info!("passage : la session de {id} est partie sur un autre appareil");
+    app.state::<UiState>().near.desk.locked().moved(id, to);
+    publish(app);
+}
+
+/// La page d'une session, et l'avis « iPad prend la suite ».
+fn publish_desks(app: &AppHandle) {
+    let state = app.state::<UiState>();
+    let open: Vec<String> = state.sessions.locked().iter().filter(|r| r.guest.is_none() && r.borrow.is_none() && r.near.is_none()).map(|r| r.id.clone()).collect();
+    let passes: Vec<String> = {
+        let live = state.live.locked();
+        open.iter().filter(|id| live.get(*id).and_then(|l| l.info.as_ref()).and_then(|i| i.near.as_ref()).is_some_and(|n| n.during.contains(&What::Session))).cloned().collect()
+    };
+    let views: Vec<(String, DeskView)> = {
+        let desk = state.near.desk.locked();
+        let taker = |d: &kybernow_core::near::Device| Taker { id: d.id.clone(), name: d.code.as_ref().map_or_else(|| d.name.clone(), |c| format!("{} ({c})", d.name)), kind: d.kind.clone(), busy: d.busy };
+        open.iter().map(|id| {
+            let devices: Vec<Taker> = desk.takers(id).into_iter().map(taker).collect();
+            let going = desk.going(id).map(|m| Taker { id: m.to.clone(), name: m.to_name.clone(), kind: devices.iter().find(|d| d.id == m.to).map_or_else(|| "laptop".into(), |d| d.kind.clone()), busy: false });
+            let takes = desk.takes(id).map(|(ask, name)| Takes { id: ask.clone(), title: say_core("near.moves_title", &[("device", name)]), text: say_core("near.moves_text", &[]) });
+            (id.clone(), DeskView { passes: passes.contains(id), devices, going, takes, help: say_core("near.continue_help", &[]), nobody: say_core("near.nobody_session", &[]), busy: say_core("near.busy", &[]) })
+        }).collect()
+    };
+    let before = std::mem::replace(&mut *state.near.desks.locked(), views.iter().cloned().collect());
+    for (id, v) in views {
+        let old = before.get(&id);
+        if old == Some(&v) {
+            continue;
+        }
+        let was = old.and_then(|o| o.takes.as_ref());
+        if was != v.takes.as_ref() {
+            match &v.takes {
+                Some(x) => desk::tell(app, &id, "near", serde_json::json!({ "takes": x.id, "title": x.title, "text": x.text }).to_string()),
+                None => drop(app.emit_to("bar", "share-request", desk::Told { id: &id, text: "", panel: "near" })),
+            }
+        }
+        let _ = app.emit_to("bar", "near-desk", serde_json::json!({ "id": id, "near": v }));
+    }
+}
+
 // MARK: - Se présenter
 
 /// Les ordinateurs, l'écran de ce PC ou les sessions ont pu changer : l'attente suit, un instant plus tard.
@@ -269,13 +514,13 @@ pub fn refresh(app: &AppHandle) {
     });
 }
 
-/// Cet ordinateur sait se servir d'un appareil comme écran, et ce n'est pas ce PC.
+/// Cet ordinateur sait se servir d'un appareil, comme écran ou pour y continuer sa session, et ce n'est pas ce PC.
 fn able(l: Option<&Live>, c: &Computer, me: &str) -> bool {
     let Some(l) = l.filter(|l| l.online == Some(true) && l.problem.is_none()) else { return false };
     let Some(i) = &l.info else { return false };
     let watches = c.account.as_ref().is_some_and(|a| a.watch_only());
     let this = (!me.is_empty() && i.hostname.eq_ignore_ascii_case(me)) || (!c.host.is_empty() && system::is_this_pc(&c.host));
-    !watches && !this && i.near.as_ref().is_some_and(|n| n.can(What::Screen))
+    !watches && !this && i.near.as_ref().is_some_and(|n| n.can(What::Screen) || n.can(What::Session))
 }
 
 fn print_of(c: &Computer) -> Option<String> {
@@ -289,10 +534,20 @@ fn follow(app: &AppHandle) {
     }
     let me = std::env::var("COMPUTERNAME").unwrap_or_default();
     let computers = state.with_store(|s| s.computers.clone());
-    let list: Vec<(Computer, bool, String)> = {
+    let list = {
         let live = state.live.locked();
-        computers.into_iter().filter(|c| able(live.get(&c.id), c, &me)).filter_map(|c| print_of(&c).map(|p| (live.get(&c.id).is_some_and(|l| l.away), c, p))).map(|(away, c, p)| (c, away, p)).collect()
+        computers.into_iter().filter(|c| able(live.get(&c.id), c, &me)).filter_map(|c| print_of(&c).map(|p| (c, p))).collect::<Vec<_>>()
     };
+    // Le chemin du moment : celui de sa session, sinon celui du dernier relevé.
+    let list: Vec<(Computer, bool, String)> = list.into_iter().map(|(c, p)| {
+        let away = computer_via_relay(app, &c.id) || showing(&state, &c.id).is_some() && computer_via_relay(app, ID);
+        (c, away, p)
+    }).collect();
+    // Une session s'est ouverte ici : on n'attend plus celle d'un autre appareil, ni un écran.
+    if state.sessions.locked().iter().any(|r| r.near.is_none() && !matches!(*r.events.passing.locked(), Passing::Coming)) {
+        unbring(app, None, false);
+        abandon(app, false);
+    }
     let hello = hello(&state);
     // Une console par ordinateur et par chemin : la même tant que rien ne change, sinon l'attente repart.
     let (known, changed) = {
@@ -317,7 +572,7 @@ fn follow(app: &AppHandle) {
         match watch.as_ref() {
             _ if known.is_empty() || !presence(&state).watches() => {
                 // La demande à l'écran n'est plus pour personne.
-                state.near.desk.locked().keep(&[]);
+                state.near.desk.locked().hush();
                 *watch = None;
             }
             None => {
@@ -341,7 +596,7 @@ fn hello(state: &UiState) -> Hello {
         device: DeviceInfoEq(system::device_info()),
         screen: Some(Size { width: m.width, height: m.height, refresh: m.refresh, hdr: false }),
         // En session, ce PC ne reçoit rien : il répond seulement pour la sienne.
-        can: if presence(state).offers() { vec![What::Screen] } else { Vec::new() },
+        can: if presence(state).offers() { vec![What::Screen, What::Session] } else { Vec::new() },
     }
 }
 
@@ -352,12 +607,36 @@ fn publish(app: &AppHandle) {
         let desk = state.near.desk.locked();
         (desk.waits_for(), desk.rank())
     };
+    // Une session d'ici le dit elle-même.
+    let (screens, there) = {
+        let live = state.live.locked();
+        let desk = state.near.desk.locked();
+        let known = state.near.known.locked();
+        let screens: Vec<String> = known.iter().filter(|k| live.get(&k.0.id).and_then(|l| l.info.as_ref()).and_then(|i| i.near.as_ref()).is_some_and(|n| n.can(What::Screen))).map(|k| k.0.id.clone()).collect();
+        let there: Vec<There> = known.iter().filter_map(|(s, _, _)| {
+            let waiting = desk.bringing(&s.id);
+            let who = desk.in_session(&s.id);
+            if who.is_none() && !waiting {
+                return None;
+            }
+            let line = match who.flatten() {
+                Some(n) if waiting => crate::screens::session(i18n::lang(), "addDisplay.requestSentTo", &[("n", n)]),
+                Some(n) => say_core("near.on", &[("device", n)]),
+                None if waiting => say_core("near.bring_sent", &[]),
+                None => String::new(),
+            };
+            Some(There { id: s.id.clone(), name: who.flatten().map(str::to_string), line, bring: say_core("near.bring", &[]), waiting })
+        }).collect();
+        (screens, there)
+    };
     let view = NearView {
+        there,
         waits,
         rank,
         ask: state.near.desk.locked().request.as_ref().map(|r| AskView::new(r, i18n::lang())),
-        computers: if presence(&state).offers() { state.near.known.locked().iter().map(|k| k.0.id.clone()).collect() } else { Vec::new() },
+        computers: if presence(&state).offers() { screens } else { Vec::new() },
     };
+    publish_desks(app);
     let before = state.near.shown.locked().replace(view.clone());
     if before.as_ref() == Some(&view) {
         return;
@@ -427,7 +706,7 @@ fn run(app: &AppHandle, todo: Todo) {
                 }
             });
         }
-        Todo::Open { computer, ask, ticket, place } => background("kybernow-near-open", move || receive(&a, &computer, &ask, &ticket, place)),
+        Todo::Open { computer, ask, ticket, place, what, image } => background("kybernow-near-open", move || receive(&a, &computer, &ask, &ticket, place, what, image)),
         Todo::End(id) => {
             if showing(&state, &id).is_some() {
                 end_session(app, ID, "écran en plus : l'ordinateur y a mis fin");
@@ -444,12 +723,13 @@ fn run(app: &AppHandle, todo: Todo) {
             }
             background("kybernow-near-next", move || resume(&a));
         }
+        Todo::Told { computer, text } => tell(app, &computer, text),
         Todo::GiveBack { computer, ask } => give_back(app, &computer, &ask),
     }
 }
 
 fn say(app: &AppHandle, text: String) {
-    let _ = app.emit_to("main", "near-failed", Failed { id: ID, ask: None, text: Some(text) });
+    let _ = app.emit_to("main", "near-failed", Failed { id: ID, ask: None, computer: None, text: Some(text), aside: None });
 }
 
 /// Ce PC est l'écran de cet ordinateur.
@@ -608,7 +888,7 @@ pub fn near_answer(app: AppHandle, ask: String, answer: Reply) -> Result<(), Str
     let state = app.state::<UiState>();
     let Some(r) = state.near.desk.locked().answer(&ask) else { return Ok(()) };
     if matches!(answer, Reply::Always | Reply::Once) && opens(&r.ask) {
-        prepares(&app, &r.from, Some(&r.ask.id));
+        prepares(&app, &r.from, Some(&r.ask));
     } else {
         publish(&app);
     }
@@ -651,14 +931,18 @@ fn reply(app: &AppHandle, computer: &str, ask: &Asked, answer: Reply) -> Result<
 
 /// Échange le jeton contre l'écran, et le montre. L'accueil va au bord dès maintenant : créer l'écran prend une à huit
 /// secondes.
-fn receive(app: &AppHandle, computer: &str, ask: &str, ticket: &str, place: Place) {
+/// Une session qui vient (`what`) s'ouvre comme une session ordinaire de cet ordinateur.
+fn receive(app: &AppHandle, computer: &str, ask: &str, ticket: &str, place: Place, what: What, image: Option<kybernow_core::near::Image>) {
     let state = app.state::<UiState>();
     // La place est au suivant une fois cette préparation finie.
-    let over = |text: Option<String>| {
+    let end = |text: Option<String>, aside: Option<Aside>| {
         state.near.desk.locked().settle(ask);
-        let _ = app.emit_to("main", "near-failed", Failed { id: ID, ask: Some(ask), text });
+        let _ = app.emit_to("main", "near-failed", Failed { id: ID, ask: Some(ask), computer: Some(computer), text, aside });
         resume(app);
     };
+    let over = |text: Option<String>| end(text, None);
+    let moves = what != What::Screen;
+    let place_id = if moves { computer } else { ID };
     let Some((station, console)) = console_named(&state, computer) else { return over(None) };
     let give_up = |why: &str| {
         log::info!("écran en plus : {why}, rendu");
@@ -676,10 +960,17 @@ fn receive(app: &AppHandle, computer: &str, ask: &str, ticket: &str, place: Plac
             give_up("ce PC est déjà en session");
             return over(Some(kybernow_core::i18n::tr(i18n::lang(), "near.failed", &[("device", &station.name)])));
         }
-        launching.push(ID.to_string());
+        launching.push(place_id.to_string());
     }
-    let launching = Launching { app, id: ID.to_string() };
-    let _ = app.emit_to("main", "near-open", Opening { id: ID, ask, computer, name: &station.name, place });
+    let launching = Launching { app, id: place_id.to_string() };
+    // Un format que ce PC ne lit pas : rien ne s'ouvre, et rien ne change chez l'autre.
+    if moves && image.is_some_and(|i| i.read_by(capabilities(&share::this_pc_of(&state))).is_none()) {
+        log::info!("passage : ce PC ne lit pas l'image en cours");
+        let _ = console.near_unreadable(ask);
+        drop(launching);
+        return end(None, Some(Aside { to: None, title: say_core("near.on_hold", &[]), text: say_core("near.take_format", &[]) }));
+    }
+    let _ = app.emit_to("main", "near-open", Opening { id: place_id, ask, computer, name: &station.name, place, moves });
     publish(app);
     let opened = match console.near_open(ticket) {
         Ok(o) => o,
@@ -691,6 +982,23 @@ fn receive(app: &AppHandle, computer: &str, ask: &str, ticket: &str, place: Plac
             return over(Some(refusal(&e, &station.name)));
         }
     };
+    if moves {
+        // Partie ou annulée pendant la préparation : la session reste à l'autre.
+        if !state.near.desk.locked().awaits(ask) || !presence(&state).keeps(false) || take_cancelled_launch(&state, computer) || state.quitting.load(Ordering::Relaxed) {
+            give_up("passage annulé pendant sa préparation");
+            drop(launching);
+            return over(None);
+        }
+        state.near.desk.locked().came(computer, &opened.near);
+        if let Err(e) = open_session(app, computer.to_string(), None, Some((opened, launching))) {
+            give_up(&e);
+            return over(Some(e));
+        }
+        state.near.desk.locked().settle(ask);
+        // Cachée ou verrouillée juste avant : `attention` n'avait pas encore de session à arrêter.
+        attention(app);
+        return resume(app);
+    }
     state.near.desk.locked().opened(computer, &opened.near);
     let display = Arc::new(Display { computer: computer.to_string(), name: station.name.clone(), place, ask: opened.near.clone(), leaving: AtomicBool::new(false), visible: AtomicBool::new(false), end: Mutex::new(None) });
     *state.near.session.locked() = Some(display.clone());
@@ -754,6 +1062,7 @@ fn start(app: &AppHandle, opened: kybernow_core::near::Opened, display: &Arc<Dis
     let sent = Arc::new(Mutex::new(Sent { settings, mode, screens: 1, pixel_rate: 0.0, virtual_display: false }));
     let (stats, share, lend, route) = (Arc::default(), Arc::default(), Arc::default(), Arc::default());
     let events = Arc::new(UiEvents {
+        passing: Mutex::default(),
         app: app.clone(),
         id: ID.to_string(),
         sent: sent.clone(),

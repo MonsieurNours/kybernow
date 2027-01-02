@@ -120,7 +120,8 @@ export type ComputerFacts = {
   offers: { id: string; label: string }[]
   /** Un écran de plus : une page le propose ; `added` : l'appareil qui sert d'écran. */
   extra?: { devices: Device[]; waiting?: Device; added?: Device; side: 'left' | 'right' }
-  elsewhere?: { devices: Device[]; waiting?: Device; what: 'all' | 'window'; windows: Option<number>[]; window: number; sent?: { window: string; device: string } }
+  /** `what` absent : toute la session, sans choix. `help` : ce qui passe ; `nobody` : aucun appareil prêt. */
+  elsewhere?: { devices: Device[]; waiting?: Device; help?: string; nobody?: string; what?: 'all' | 'window'; windows: Option<number>[]; window: number; sent?: { window: string; device: string } }
   others: { id: string; name: string; state: string; tint: 'spectre' | 'glacier'; alive: boolean; action?: string }[]
   /** Quatre ordinateurs ouverts : la raison sous la liste. */
   full: boolean
@@ -128,7 +129,7 @@ export type ComputerFacts = {
   /** Le refus de la dernière demande (réveil, connexion). */
   refusal?: string
 }
-export type Device = { id: string; name: string; icon: 'laptop' | 'tv' | 'tablet' | 'phone' }
+export type Device = { id: string; name: string; icon: 'laptop' | 'tv' | 'tablet' | 'phone'; /** Pris : pourquoi, à la place du choix. */ busy?: string }
 
 export type Step = { place: 'computer' | 'network' | 'here'; name: string; ms: number | null; help: string }
 /** `crosses` : la mesure passe sur le repère (la latence) ; son nom se met alors dessous. */

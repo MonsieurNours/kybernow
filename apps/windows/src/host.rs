@@ -226,6 +226,10 @@ pub trait HostEvents: Send + Sync {
     /// Écran en plus : sa fenêtre est réduite, plus personne ne le regarde.
     fn hidden(&self) {}
     fn display_end(&self, _end: kybernow_core::near::End) {}
+    /// La session d'un autre appareil vient ici : où elle en est (docs/envoyer.md).
+    fn passage(&self, _step: &kybernow_core::passage::Step) {}
+    /// La session continue sur cet appareil ; elle finit ensuite, sans échec.
+    fn continues(&self, _to: &str) {}
     /// La fenêtre `_hwnd` a bougé ou changé de taille : la page de la barre la suit.
     fn moved(&self, _hwnd: isize) {}
     /// Ctrl+Alt+Maj+S sur une fenêtre de la session : la barre et son panneau
@@ -960,6 +964,12 @@ impl Platform for WinPlatform {
     }
     fn on_near_end(&self, end: kybernow_core::near::End) {
         self.events.display_end(end);
+    }
+    fn on_passage(&self, step: &kybernow_core::passage::Step) {
+        self.events.passage(step);
+    }
+    fn on_moved(&self, moved: &kybernow_core::near::Moved) {
+        self.events.continues(&moved.to.label());
     }
     fn on_status(&self, status: &Status) {
         if let Status::Ended { error: Some(e), .. } = status {

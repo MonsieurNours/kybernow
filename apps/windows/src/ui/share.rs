@@ -611,6 +611,7 @@ pub fn share_connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> 
     // Tenu jusqu'à l'inscription de la session : une fin très rapide (dans
     // `ended`) ne peut pas passer avant.
     let events = Arc::new(UiEvents {
+        passing: Mutex::default(),
         app: app.clone(),
         id: id.clone(),
         sent: sent.clone(),

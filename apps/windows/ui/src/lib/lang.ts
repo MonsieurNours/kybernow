@@ -2,7 +2,7 @@
 import { load, type Domain } from '$cristal/texts'
 import { i18n, setLang } from './i18n/index.svelte'
 
-const DOMAINS: Domain[] = ['link', 'games']
+const DOMAINS: Domain[] = ['link', 'games', 'session']
 
 /** Avant le montage, puis à chaque changement : la page garde l'ancienne langue le temps de lire la nouvelle. */
 export async function applyLang(tag: string = i18n.lang) {
