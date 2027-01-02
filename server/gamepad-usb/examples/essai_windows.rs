@@ -463,6 +463,7 @@ mod essai {
         use std::io::{Read, Write};
         use std::process::{Command, Stdio};
         let program = told("dossier", std::env::current_exe())?.with_file_name("kybernow-gamepad.exe");
+        let before = default_output();
         for turn in 0..2 {
             let mut child = told("aide", Command::new(&program).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn())?;
             let (mut to, mut from) = (child.stdin.take().ok_or("entrée")?, child.stdout.take().ok_or("sortie")?);
@@ -504,6 +505,15 @@ mod essai {
             told("rapport", say(2, &rest(0)))?;
             let (d, t) = until(Duration::from_secs(20), || card(eRender)).ok_or("aucune carte son par l'aide")?;
             println!("carte vue après {t:?}");
+            // Windows la choisit ; la sortie d'avant revient, et reste.
+            let taken = until(Duration::from_secs(5), || (default_output() != before).then_some(())).map(|t| t.1);
+            let back = until(Duration::from_secs(10), || (default_output() == before).then_some(())).map(|t| t.1);
+            println!("sortie par défaut {before} : prise après {taken:?}, rendue après {back:?}");
+            std::thread::sleep(Duration::from_secs(3));
+            let now = default_output();
+            if now != before {
+                return Err(format!("la sortie par défaut est devenue {now}"));
+            }
             play(&d, &AtomicBool::new(false), Duration::from_secs(3))?;
             let (frames, peak) = (heard.0.load(SeqCst), heard.2.load(SeqCst));
             println!("reçu de l'aide : {frames} images, vibration gauche au plus {peak}");
@@ -561,6 +571,18 @@ mod essai {
                 std::thread::sleep(Duration::from_millis(4));
             }
         });
+        // Un fil qui ne fait que se réveiller : ses retards sont ceux de l'ordinateur, pas les nôtres.
+        let (s, late) = (stop.clone(), Arc::new((AtomicU32::new(0), AtomicU64::new(0))));
+        let l = late.clone();
+        std::thread::spawn(move || {
+            while !s.load(SeqCst) {
+                let at = Instant::now();
+                std::thread::sleep(Duration::from_millis(5));
+                let us = at.elapsed().as_micros() as u64;
+                l.1.fetch_max(us, SeqCst);
+                l.0.fetch_add(u32::from(us > 45_000), SeqCst);
+            }
+        });
         println!("tenue");
         let begin = Instant::now();
         let mut minutes = 0;
@@ -575,7 +597,12 @@ mod essai {
                 }
             }
             minutes += 1;
-            println!("  {minutes} min : {}", sound_told(&live.got, begin.elapsed().as_secs_f64()));
+            println!(
+                "  {minutes} min : {} ; fil témoin : {} retards, le plus long {:.1} ms",
+                sound_told(&live.got, begin.elapsed().as_secs_f64()),
+                late.0.load(SeqCst),
+                late.1.load(SeqCst) as f64 / 1000.0
+            );
         }
         stop.store(true, SeqCst);
         let _ = feeder.join();

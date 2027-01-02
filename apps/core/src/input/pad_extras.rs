@@ -104,6 +104,9 @@ struct Pad {
     effect: bool,
     /// Son haut-parleur est allumé ([`speaker_effect`]).
     speaker: bool,
+    /// Le dernier son joué, vibrations HD puis haut-parleur : le son voyage
+    /// par paquets simples, un plus vieux peut arriver après.
+    sound_seq: [Option<u16>; 2],
 }
 
 impl Pad {
@@ -190,6 +193,8 @@ impl PadExtras {
     pub fn seen(&mut self, id: PadId, model: PadModel, features: u32) -> Vec<GamepadExtra> {
         let Some(pad) = self.pads.get_mut(&id) else { return vec![] };
         pad.seen = Some((model, features));
+        // Une manette recréée par l'ordinateur compte de nouveau depuis le début.
+        pad.sound_seq = [None; 2];
         let mut out: Vec<GamepadExtra> = self.battery_due(id).into_iter().collect();
         out.extend(self.touch_due(id));
         out
@@ -359,9 +364,16 @@ impl PadExtras {
     }
 
     /// Le son d'un jeu pour cette manette ([`feature::HD_HAPTICS`] ou
-    /// [`feature::SPEAKER`]) : `true` si elle le joue.
-    pub fn sounds(&self, id: PadId, feature: u32) -> bool {
-        self.pads.get(&id).is_some_and(|p| p.answered && p.sends(feature))
+    /// [`feature::SPEAKER`]) : `true` si elle le joue. Un son arrivé après un
+    /// plus récent ne se joue plus.
+    pub fn sounds(&mut self, id: PadId, feature: u32, seq: u16) -> bool {
+        let Some(pad) = self.pads.get_mut(&id).filter(|p| p.answered && p.sends(feature)) else { return false };
+        let last = &mut pad.sound_seq[usize::from(feature == feature::SPEAKER)];
+        let newer = last.is_none_or(|last| (seq.wrapping_sub(last) as i16) > 0);
+        if newer {
+            *last = Some(seq);
+        }
+        newer
     }
 
     /// Son haut-parleur va servir : `true` s'il faut d'abord l'allumer.

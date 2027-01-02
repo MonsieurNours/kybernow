@@ -1237,8 +1237,26 @@ struct Haptics {
     device: u32,
 }
 
+/// Une DualSense virtuelle est branchée à ce PC : celle de sa Station, pour quelqu'un qui joue ici à
+/// distance (`vhci_hcd`, docs/dualsense.md). Sa carte son porte le nom d'une vraie, et SDL ne dit rien
+/// d'autre : lui jouer le son d'une session le renverrait à l'appareil de l'autre. `usb` : `/sys/bus/usb/devices`.
+fn station_pad_here(usb: &std::path::Path) -> bool {
+    let sony = |d: &std::path::Path| {
+        let says = |file: &str| std::fs::read_to_string(d.join(file)).unwrap_or_default().trim().to_ascii_lowercase();
+        says("idVendor") == "054c" && matches!(says("idProduct").as_str(), "0ce6" | "0df2")
+    };
+    std::fs::read_dir(usb).into_iter().flatten().flatten().any(|d| {
+        let d = d.path();
+        sony(&d) && d.canonicalize().is_ok_and(|real| real.components().any(|c| c.as_os_str().to_string_lossy().starts_with("vhci_hcd")))
+    })
+}
+
 impl Haptics {
     fn open() -> Option<Haptics> {
+        if station_pad_here(std::path::Path::new("/sys/bus/usb/devices")) {
+            log::info!("DualSense : la Station de ce PC en présente une à ses jeux : vibrations simples");
+            return None;
+        }
         let n = unsafe { sdl::SDL_GetNumAudioDevices(0) };
         let name = (0..n.max(0)).filter_map(|i| unsafe {
             let p = sdl::SDL_GetAudioDeviceName(i, 0);
@@ -1373,6 +1391,27 @@ mod tests {
     use super::*;
     use crate::app::Layout;
     use crate::model::Store;
+
+    #[test]
+    fn la_dualsense_de_la_station_de_ce_pc() {
+        let root = std::env::temp_dir().join(format!("kn-usb-{}", std::process::id()));
+        let usb = root.join("bus");
+        std::fs::create_dir_all(&usb).unwrap();
+        let plug = |at: &str, name: &str, product: &str| {
+            let real = root.join(at).join(name);
+            std::fs::create_dir_all(&real).unwrap();
+            std::fs::write(real.join("idVendor"), "054c\n").unwrap();
+            std::fs::write(real.join("idProduct"), format!("{product}\n")).unwrap();
+            std::os::unix::fs::symlink(&real, usb.join(name)).unwrap();
+        };
+        plug("pci0000:00/usb1", "1-2", "0ce6");
+        plug("platform/vhci_hcd.0/usb3", "3-1", "1234");
+        assert!(!station_pad_here(&usb), "une vraie DualSense, et autre chose sur le contrôleur virtuel");
+        plug("platform/vhci_hcd.0/usb3", "3-2", "0ce6");
+        assert!(station_pad_here(&usb));
+        assert!(!station_pad_here(&root.join("rien")));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn default_layout_is_the_cores() {

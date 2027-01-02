@@ -254,6 +254,24 @@ fn ours(d: &SP_DEVINFO_DATA) -> bool {
     instance(d.DevInst).to_ascii_uppercase().starts_with(&format!("ROOT\\{NODE}\\"))
 }
 
+/// Ce périphérique (son identifiant) est-il au bout de notre contrôleur ?
+pub(crate) fn on_our_controller(id: &str) -> bool {
+    let mut node = 0u32;
+    // SAFETY: nom terminé par un zéro, réponse simple.
+    let mut rc = unsafe { CM_Locate_DevNodeW(&mut node, wide(id).as_ptr(), CM_LOCATE_DEVNODE_NORMAL) };
+    let ours = format!("ROOT\\{NODE}\\");
+    while rc == CR_SUCCESS {
+        if instance(node).to_ascii_uppercase().starts_with(&ours) {
+            return true;
+        }
+        let mut parent = 0u32;
+        // SAFETY: réponse simple.
+        rc = unsafe { CM_Get_Parent(&mut parent, node, 0) };
+        node = parent;
+    }
+    false
+}
+
 /// Ce que l'ordinateur a déjà.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Present {

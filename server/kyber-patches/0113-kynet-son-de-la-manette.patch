@@ -1,41 +1,371 @@
+diff --git a/kyproto/src/feedback/loopback.rs b/kyproto/src/feedback/loopback.rs
+index 5c90537..bffbec1 100644
+--- a/kyproto/src/feedback/loopback.rs
++++ b/kyproto/src/feedback/loopback.rs
+@@ -415,3 +415,44 @@ async fn a_group_of_pictures_never_stops_the_program() {
+     stream.write_all(&bytes).await.unwrap();
+     assert_eq!(whole(next().await), Some(5));
+ }
++
++/// KyberNow (0113): a gamepad's sound travels beside the inputs: a lost one is
++/// a hole, nothing waits for it, and every button arrives.
++#[tokio::test]
++async fn a_gamepads_sound_beside_its_buttons() {
++    use kymux_types::input::InputPacket;
++    let (a, b) = pair(5);
++    let (station, viewer) = tokio::join!(Connection::accept(a), Connection::connect(b));
++    let (station, viewer) = (station.unwrap(), viewer.unwrap());
++    let (id, host) = station.register_input_endpoint().await.unwrap();
++    let client = viewer.connect_input_endpoint(id).unwrap();
++    let (host, client) = tokio::join!(host.ready(), client.ready());
++    let ((mut to_client, _from_client), (_to_host, mut from_host)) = (host.unwrap(), client.unwrap());
++
++    let got = tokio::spawn(async move {
++        let (mut buttons, mut sounds) = (vec![], vec![]);
++        while let Ok(Ok(Some(p))) = tokio::time::timeout(Duration::from_secs(5), from_host.recv()).await {
++            match (p.type_, p.payload[0]) {
++                (7, n) => buttons.push(n),
++                _ => sounds.push(p.payload[1]),
++            }
++            if buttons.len() == 20 {
++                break;
++            }
++        }
++        (buttons, sounds)
++    });
++    for i in 0..200u8 {
++        let mut sound = vec![if i % 2 == 0 { 7 } else { 9 }, i];
++        sound.resize(250, 0);
++        to_client.send(InputPacket { type_: 12, payload: sound.into() }).await.unwrap();
++        tokio::time::sleep(Duration::from_millis(1)).await;
++        if i % 10 == 9 {
++            to_client.send(InputPacket { type_: 7, payload: vec![i / 10].into() }).await.unwrap();
++        }
++    }
++    let (buttons, sounds) = got.await.unwrap();
++    assert_eq!(buttons, (0..20).collect::<Vec<u8>>());
++    assert!((120..200).contains(&sounds.len()), "{} sounds: one in five is lost, and none comes back", sounds.len());
++    assert!(sounds.is_sorted());
++}
 diff --git a/kyproto/src/protocol/driver/input/reliable.rs b/kyproto/src/protocol/driver/input/reliable.rs
-index c10f3db..dee6837 100644
+index c10f3db..41eb9cb 100644
 --- a/kyproto/src/protocol/driver/input/reliable.rs
 +++ b/kyproto/src/protocol/driver/input/reliable.rs
-@@ -34,15 +34,21 @@ use tokio::io::AsyncReadExt;
- // after it waits for its retransmission. 250 motions per second there would
- // make a button wait for a motion. Only a host that announced the
- // `GamepadExtra` input type gets motions, so an older peer never sees this
--// second stream; without any motion it is never opened.
-+// second stream; without any motion it is never opened. Towards the client,
-+// the same goes for the sound of its gamepad (0113: HD haptics, speaker): a
-+// hundred packets per second, which the pointer and the rumble must not wait
-+// for.
+@@ -20,10 +20,11 @@
  
--/// kynput's `InputType::GamepadExtra` and, in it, a `Motion` and a `Slide`.
-+/// kynput's `InputType::GamepadExtra` and, in it, a `Motion`, a `Slide`,
-+/// `Haptics` and `Speaker`.
+ use crate::protocol::driver;
+ use crate::protocol::{ProtocolError, ProtocolRecvDriver, ProtocolSendDriver};
+-use crate::router::{KyChannelRecv, KyChannelSend};
++use crate::router::{Arrival, KyChannelRecv, KyChannelSend};
++use crate::runtime::{Duration, Instant};
+ 
+ use async_trait::async_trait;
+-use bytes::{Buf, BytesMut};
++use bytes::{Buf, BufMut, Bytes, BytesMut};
+ use kymux_types::input::*;
+ use kynet::{RecvStream, SendStream};
+ use kymux_util::KyAsyncRead;
+@@ -40,16 +41,62 @@ use tokio::io::AsyncReadExt;
  const GAMEPAD_EXTRA: u8 = 12;
  const MOTION: u8 = 3;
  const SLIDE: u8 = 8;
++/// KyberNow (0113): what a game plays on the gamepad, HD haptics and speaker,
++/// a hundred packets per second each, towards a client that asked for them.
++/// Datagrams: a lost one is a hole of 10 ms; on a stream, everything after it
++/// would come late, and a cut line would give back all its sound at once,
++/// before the pointer and the rumble.
 +const HAPTICS: u8 = 7;
 +const SPEAKER: u8 = 9;
++/// Sound that waited longer than this to leave is not worth sending.
++const LATE: Duration = Duration::from_millis(60);
  
  fn travels_apart(packet: &InputPacket) -> bool {
--    packet.type_ == GAMEPAD_EXTRA && matches!(packet.payload.first(), Some(&(MOTION | SLIDE)))
-+    packet.type_ == GAMEPAD_EXTRA && matches!(packet.payload.first(), Some(&(MOTION | SLIDE | HAPTICS | SPEAKER)))
+     packet.type_ == GAMEPAD_EXTRA && matches!(packet.payload.first(), Some(&(MOTION | SLIDE)))
  }
  
++fn is_sound(packet: &InputPacket) -> bool {
++    packet.type_ == GAMEPAD_EXTRA && matches!(packet.payload.first(), Some(&(HAPTICS | SPEAKER)))
++}
++
++/// Whether the line no longer takes what it is given: looked at before each
++/// sound. A healthy line empties its queue between two pictures.
++#[derive(Default)]
++struct Behind {
++    since: Option<Instant>,
++}
++
++impl Behind {
++    fn look(&mut self, now: Instant, queued: usize) -> bool {
++        self.since = if queued == 0 { None } else { self.since.or(Some(now)) };
++        self.since.is_some_and(|since| now.duration_since(since) > LATE)
++    }
++}
++
++/// A sound as a datagram, after the endpoint's number: the packet, whole.
++fn write_sound(packet: &InputPacket, to: &mut BytesMut) {
++    to.put_u8(packet.type_);
++    to.put_u16(packet.payload.len() as u16);
++    to.put_slice(&packet.payload);
++}
++
++/// `None`: nothing that travels this way, or cut short.
++fn read_sound(mut datagram: Bytes) -> Option<InputPacket> {
++    if datagram.len() < 5 {
++        return None;
++    }
++    datagram.advance(2);
++    let (type_, size) = (datagram.get_u8(), usize::from(datagram.get_u16()));
++    let packet = InputPacket { type_, payload: datagram };
++    (packet.payload.len() == size && is_sound(&packet)).then_some(packet)
++}
++
  pub(crate) struct ReliableProtocolSendDriver {
-@@ -202,8 +208,10 @@ mod tests {
-     fn only_motions_travel_apart() {
-         assert!(travels_apart(&packet(12, &[3, 0, 0, 0, 1])));
-         assert!(travels_apart(&packet(12, &[8, 0, 0, 0, 1])));
-+        assert!(travels_apart(&packet(12, &[7, 0, 0, 0, 1])));
-+        assert!(travels_apart(&packet(12, &[9, 0, 0, 0, 1])));
-         // What a gamepad has, a finger put down, a button, a key.
--        for p in [packet(12, &[1, 0]), packet(12, &[4, 0]), packet(12, &[]), packet(7, &[3, 0]), packet(0, &[3])] {
-+        for p in [packet(12, &[1, 0]), packet(12, &[4, 0]), packet(12, &[6, 0]), packet(12, &[]), packet(7, &[3, 0]), packet(0, &[3])] {
-             assert!(!travels_apart(&p));
+     // Keeps the channel open; see KyChannelDropper.
+     ky_channel: KyChannelSend,
+     send: SendStream,
+     motions: Option<SendStream>,
++    behind: Behind,
+ }
+ 
+ impl ReliableProtocolSendDriver {
+@@ -59,8 +106,23 @@ impl ReliableProtocolSendDriver {
+             ky_channel,
+             send,
+             motions: None,
++            behind: Behind::default(),
+         })
+     }
++
++    /// Now or never, without ever waiting: the buttons' streams come next.
++    async fn send_sound(&mut self, packet: &InputPacket) {
++        if self.behind.look(Instant::now(), self.ky_channel.datagrams_queued()) {
++            return;
++        }
++        // Room for the connection's number too (`send_datagram_`).
++        let mut datagram = BytesMut::with_capacity(packet.payload.len() + 16);
++        self.ky_channel.write_datagram_header(&mut datagram);
++        write_sound(packet, &mut datagram);
++        if self.ky_channel.max_datagram_size().is_some_and(|max| datagram.len() <= max) {
++            let _ = self.ky_channel.send_datagram(datagram.freeze()).await;
++        }
++    }
+ }
+ 
+ #[cfg_attr(target_family = "wasm", async_trait(?Send))]
+@@ -69,6 +131,10 @@ impl ProtocolSendDriver for ReliableProtocolSendDriver {
+     type Packet = InputPacket;
+ 
+     async fn send(&mut self, packet: InputPacket) -> Result<(), ProtocolError> {
++        if is_sound(&packet) {
++            self.send_sound(&packet).await;
++            return Ok(());
++        }
+         if travels_apart(&packet) {
+             if self.motions.is_none() {
+                 self.motions = Some(self.ky_channel.open_uni().await.map_err(ProtocolError::new)?);
+@@ -122,16 +188,20 @@ pub(crate) struct ReliableProtocolRecvDriver {
+     motions: Option<Lane<RecvStream>>,
+     /// The second stream may still come.
+     expecting: bool,
++    /// Nothing new will come from the router.
++    closed: bool,
+ }
+ 
+ impl ReliableProtocolRecvDriver {
+     pub(crate) async fn start(mut ky_channel: KyChannelRecv) -> Result<Self, ProtocolError> {
++        ky_channel.late_is_lost();
+         let recv = ky_channel.accept_uni().await.map_err(ProtocolError::new)?;
+         Ok(Self {
+             ky_channel,
+             main: Lane::new(recv),
+             motions: None,
+             expecting: true,
++            closed: false,
+         })
+     }
+ }
+@@ -174,10 +244,19 @@ impl ProtocolRecvDriver for ReliableProtocolRecvDriver {
+                 packet = next(&mut self.main, &mut self.motions) => {
+                     return packet.map(Some).map_err(ProtocolError::new);
+                 }
+-                stream = self.ky_channel.accept_uni(), if self.expecting => {
+-                    self.expecting = false;
+-                    self.motions = stream.ok().map(Lane::new);
+-                }
++                arrival = self.ky_channel.accept(self.expecting), if !self.closed => match arrival {
++                    Ok(Arrival::Stream(stream)) => {
++                        self.expecting = false;
++                        self.motions = Some(Lane::new(stream));
++                    }
++                    Ok(Arrival::Datagram(datagram)) => {
++                        if let Some(packet) = read_sound(datagram) {
++                            return Ok(Some(packet));
++                        }
++                    }
++                    // What was already received of the inputs is still read.
++                    Err(_) => self.closed = true,
++                },
+             }
          }
      }
+@@ -186,7 +265,6 @@ impl ProtocolRecvDriver for ReliableProtocolRecvDriver {
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+-    use bytes::Bytes;
+     use kymux_types::Serializable;
+     use tokio::io::{AsyncWriteExt, DuplexStream, duplex};
+ 
+@@ -208,6 +286,49 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn a_sound_is_a_datagram() {
++        for (p, sound) in [
++            (packet(12, &[7, 0, 0, 0, 1, 9]), true),
++            (packet(12, &[9, 0, 0, 0, 1]), true),
++            (packet(12, &[6, 0]), false),
++            (packet(12, &[3, 0]), false),
++            (packet(12, &[]), false),
++            (packet(7, &[7, 0]), false),
++        ] {
++            assert_eq!(is_sound(&p), sound);
++            assert!(!(sound && travels_apart(&p)));
++            let mut datagram = BytesMut::from(&[0, 5][..]);
++            write_sound(&p, &mut datagram);
++            let whole = datagram.freeze();
++            let got = read_sound(whole.clone());
++            assert_eq!(got.map(|g| (g.type_, g.payload)), sound.then(|| (p.type_, p.payload.clone())));
++            for n in 0..whole.len() {
++                assert!(read_sound(whole.slice(..n)).is_none(), "cut at {n}");
++            }
++        }
++    }
++
++    #[test]
++    fn late_sound_does_not_leave() {
++        let (begin, ms) = (Instant::now(), Duration::from_millis);
++        let mut line = Behind::default();
++        // A picture now and then in the queue.
++        for i in 0..20 {
++            assert!(!line.look(begin + ms(10 * i), if i % 3 == 0 { 0 } else { 90_000 }));
++        }
++        // The line is cut, then comes back.
++        let cut = begin + ms(1_000);
++        assert!(!line.look(cut, 0));
++        for i in 1..=7 {
++            assert!(!line.look(cut + ms(10 * i), 300));
++        }
++        for i in 8..200 {
++            assert!(line.look(cut + ms(10 * i), 300));
++        }
++        assert!(!line.look(cut + ms(2_000), 0));
++    }
++
+     #[tokio::test]
+     async fn a_button_passes_a_motion_cut_in_half() {
+         let (mut a, main) = duplex(256);
+diff --git a/kyproto/src/router.rs b/kyproto/src/router.rs
+index 606177d..1d7ea50 100644
+--- a/kyproto/src/router.rs
++++ b/kyproto/src/router.rs
+@@ -51,6 +51,8 @@ pub(crate) struct RouterClient {
+     tx_unistreams: mpsc::Sender<RecvStream>,
+     tx_bistreams: mpsc::Sender<(SendStream, RecvStream)>,
+     tx_datagrams: mpsc::Sender<Bytes>,
++    /// KyberNow (0113): see [`KyChannelRecv::late_is_lost`].
++    late_is_lost: bool,
+ }
+ 
+ pub(crate) struct Router {
+@@ -137,6 +139,7 @@ impl Router {
+                 tx_unistreams,
+                 tx_bistreams,
+                 tx_datagrams,
++                late_is_lost: false,
+             }),
+         };
+ 
+@@ -260,12 +263,14 @@ impl Router {
+                     endpoint_id &= !NUMBERED;
+                 }
+                 let tx = if let Some(client) = clients.lock().get_mut(&endpoint_id) {
+-                    Some(client.tx_datagrams.clone())
++                    Some((client.tx_datagrams.clone(), client.late_is_lost))
+                 } else {
+                     None
+                 };
+ 
+-                if let Some(tx) = tx {
++                if let Some((tx, true)) = tx {
++                    let _ = tx.try_send(datagram);
++                } else if let Some((tx, false)) = tx {
+                     tx.send(datagram).await.map_err(|err| {
+                         RouterError(format!("recv_datagram: channel closed: {err:?}"))
+                     })?;
+@@ -318,10 +323,15 @@ pub(crate) struct KyChannelRecv {
+     rx_bistreams: mpsc::Receiver<(SendStream, RecvStream)>,
+     rx_datagrams: mpsc::Receiver<Bytes>,
+     /// See [`KyChannelDropper`].
+-    #[expect(dead_code)]
+     dropper: KyArc<KyChannelDropper>,
+ }
+ 
++/// KyberNow (0113): see [`KyChannelRecv::accept`].
++pub(crate) enum Arrival {
++    Stream(RecvStream),
++    Datagram(Bytes),
++}
++
+ /// Removes the endpoint from the router on drop.
+ struct KyChannelDropper {
+     endpoint_id: u16,
+@@ -409,17 +419,19 @@ impl KyChannelSend {
+         Self::open_bi_(&self.conn, self.endpoint_id).await
+     }
+ 
+-    #[expect(dead_code)]
+     pub async fn send_datagram(&self, data: Bytes) -> Result<(), SendDatagramError> {
+         Self::send_datagram_(&self.conn, &self.transport, data).await
+     }
+ 
+-    #[expect(dead_code)]
++    /// KyberNow (0113): bytes of datagrams that did not leave yet.
++    pub fn datagrams_queued(&self) -> usize {
++        self.conn.datagrams_queued()
++    }
++
+     pub fn max_datagram_size(&self) -> Option<usize> {
+         Self::max_datagram_size_(&self.conn, &self.transport)
+     }
+ 
+-    #[expect(dead_code)]
+     pub fn write_datagram_header(&self, buf: &mut BytesMut) {
+         Self::write_datagram_header_(self.endpoint_id, buf);
+     }
+@@ -453,6 +465,24 @@ impl KyChannelRecv {
+         Self::recv_(&mut self.rx_bistreams).await
+     }
+ 
++    /// KyberNow (0113): this endpoint's datagrams are only worth something at
++    /// once. When it does not take them, they are lost: the router reads for
++    /// the whole connection, and the picture does not wait for them.
++    pub fn late_is_lost(&self) {
++        if let Some(client) = self.dropper.clients.lock().get_mut(&self.endpoint_id) {
++            client.late_is_lost = true;
++        }
++    }
++
++    /// KyberNow (0113): a stream (`uni`: one may still come) or a datagram.
++    /// Cancel safe.
++    pub async fn accept(&mut self, uni: bool) -> Result<Arrival, RouterError> {
++        tokio::select! {
++            stream = Self::recv_(&mut self.rx_unistreams), if uni => stream.map(Arrival::Stream),
++            datagram = Self::recv_(&mut self.rx_datagrams) => datagram.map(Arrival::Datagram),
++        }
++    }
++
+     #[expect(dead_code)]
+     pub async fn recv_datagram(&mut self) -> Result<Bytes, RouterError> {
+         Self::recv_(&mut self.rx_datagrams).await

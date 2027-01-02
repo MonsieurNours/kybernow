@@ -182,6 +182,7 @@ pub fn serve() -> io::Result<()> {
             let port = listener.port()?;
             let name = format!("kn-{:016x}", RandomState::new().hash_one((port, std::process::id())));
             let asked = name.clone();
+            crate::default_sound::keep();
             let attached = std::thread::spawn(move || attach(port, &asked, ""));
             let mut pipe = listener.accept(Duration::from_secs(5))?;
             crate::usbip::introduce(&mut pipe, &name)?;

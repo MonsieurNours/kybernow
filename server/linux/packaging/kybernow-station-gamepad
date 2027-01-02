@@ -12,6 +12,16 @@ set -euo pipefail
 ROOT="${KYBERNOW_SETUP_ROOT:-}"
 CONF="$ROOT/etc/modules-load.d/kybernow-station-gamepad.conf"
 SOCKET=kybernow-station-gamepad.socket
+# La règle de la carte son, pour PipeWire : là seulement quand la fonction est allumée.
+RULE="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)/share/60-kybernow-gamepad.conf"
+RULE_ON="$ROOT/etc/wireplumber/wireplumber.conf.d/60-kybernow-gamepad.conf"
+
+# WirePlumber ne lit ses règles qu'à son démarrage : celui de la personne qui
+# demande est relancé (le son s'interrompt un instant).
+reread() {
+    local uid="${PKEXEC_UID:-${SUDO_UID:-}}"
+    [ -z "$uid" ] || [ "$uid" = 0 ] || [ -n "$ROOT" ] || systemctl --user -M "$uid@" try-restart wireplumber.service 2>/dev/null || true
+}
 
 have_module() { [ -d "$ROOT/sys/devices/platform/vhci_hcd.0" ] || modinfo vhci_hcd >/dev/null 2>&1; }
 
@@ -26,12 +36,15 @@ case "${1:-}" in
         modprobe vhci_hcd
         mkdir -p "${CONF%/*}"
         printf '%s\n' "# DualSense complète de KyberNow Station (kybernow-station-gamepad off pour la retirer)" vhci_hcd > "$CONF"
+        install -D -m 644 "$RULE" "$RULE_ON"
+        reread
         systemctl enable --now "$SOCKET" ;;
     off)
         rm -f "$CONF"
         systemctl disable --now "$SOCKET" 2>/dev/null || true
         systemctl stop 'kybernow-station-gamepad@*.service' 2>/dev/null || true
         # Gardé si un autre programme s'en sert.
-        modprobe -r vhci_hcd 2>/dev/null || true ;;
+        modprobe -r vhci_hcd 2>/dev/null || true
+        [ ! -f "$RULE_ON" ] || { rm -f "$RULE_ON"; reread; } ;;
     *) sed -n '2,11s/^# \{0,1\}//p' "$0" >&2; exit 64 ;;
 esac

@@ -34,9 +34,7 @@ No setting is needed. In a session, “Controller seen by games: Auto, DualSense
 
 A DualShock 4 gives its gyroscope, touchpad and light the same way. An Xbox controller shown as a DualSense keeps what it has: its buttons and its rumble.
 
-**Sound.** A DualSense plugged in by cable is also a sound card: speaker (channels 1 and 2), HD haptics (channels 3 and 4), microphone, headphone jack. Neither uhid nor CoreHID creates a sound card.
-
-The way to the controller is written, for every Station (“The controller's sound”, below). It waits for a virtual controller with a sound card. Microphone and headphone jack do not go through: KyberNow already carries the device's microphone and sound.
+**Sound.** A DualSense plugged in by cable is also a sound card: speaker (channels 1 and 2), HD haptics (channels 3 and 4), microphone, headphone jack. Neither uhid nor CoreHID creates a sound card: the Linux Station therefore plugs in a whole USB controller, and the Mac Station shows the card apart (“The controller's sound”, below). On Windows it takes a driver, to be decided. Microphone and headphone jack do not go through: KyberNow already carries the device's microphone and sound.
 
 **Browser.** The web's controller interface gives neither sensors, touchpad nor triggers. WebHID would, in Chrome and Edge on a computer, after a permission given to each site; not in Safari, Firefox, nor on phones. Not written.
 
@@ -89,9 +87,9 @@ The Station takes what a game plays on its DualSense's sound card (48 kHz, four 
 | Speaker (channel 2) | `Speaker`: 48 kHz, 4 bits per sample (IMA ADPCM); each message reads on its own | 192 kbit/s |
 
 - **Silence**: nothing leaves. The speaker only gets sound when the game sends it there: on a real controller too, it is mute otherwise.
-- **Network**: these messages travel with the motions, on a stream of their own (`0113-kynet`): the pointer and plain rumble do not wait for them.
+- **Network**: plain packets, never sent again (`0113-kynet`). A lost one makes a 10 ms hole; a sound that has waited over 60 ms to leave is dropped. After a cut, nothing comes back all at once, and neither the pointer, the buttons nor the picture wait for that sound. The app does not play a packet that arrives after a newer one.
 - **A controller without a sound card** (Bluetooth, phone, another brand, and any 0.13.5 app): the Station draws a plain rumble from the HD haptics. A game that only speaks to the sound card is thus felt everywhere. If the game asks for a plain rumble itself, that one alone leaves.
-- **In the app**: Mac, Windows and Linux open the sound card of the DualSense plugged in over USB when the computer announces it has sound for it, and close it at the end of the session. It is the output PlayStation games already use. The app then tells the computer what the controller can play, and corrects itself if the cable is removed. 20 ms ahead, 60 at most.
+- **In the app**: Mac, Windows and Linux open the sound card of the DualSense plugged in over USB when the computer announces it has sound for it, and close it at the end of the session. A guest without the controllers does not open it; it follows that right during the session. If the PC is itself a Linux Station presenting a DualSense to its games, Link for Linux leaves that one alone. It is the output PlayStation games already use. The app then tells the computer what the controller can play, and corrects itself if the cable is removed. 20 ms ahead, 60 at most.
 - **Two DualSense on one device**: nothing says which one is the sound card. Neither plays, rather than the wrong one; both rumble plainly.
 - **Speaker**: the app turns it on at the first sound (`speaker_effect`), at the volume Linux gives it, and gives it back at the end. The game does not set its volume.
 - **“Rumble” off** in the Linux session menu: HD haptics stop too.
@@ -106,7 +104,7 @@ uhid only creates the controller, not its sound card. The kernel has a virtual U
 
 **Off by default.** Loading a kernel module takes administrator rights. `sudo /usr/lib/kybernow-station/bin/kybernow-station-gamepad on` loads it, now and at each start, and opens the helper's socket; `off` undoes everything; `state` says `on`, `off` or `missing`. From a window, the same command goes through `pkexec`, which shows the system's password prompt. The button in Admin is not written.
 
-**Without it** (never turned on, module missing, helper broken, immutable system): uhid, as before, without the sound. If the helper stops during a session, the controller comes back through uhid at once.
+**Without it** (never turned on, module missing, helper broken, immutable system): uhid, as before, without the sound. If the helper stops during a session, the controller comes back through uhid at once. A slow helper does not hold the other controllers: after 300 ms the plugging goes on apart; with no answer in 5 seconds, uhid.
 
 **Who does what.**
 
@@ -116,7 +114,7 @@ uhid only creates the controller, not its sound card. The kernel has a virtual U
 
 **Security.** Nothing listens on the network: a pair of sockets and a local socket, and the helper has no network (`PrivateNetwork`). Plugging in any USB device would give a drive or a network card to a program without rights: the helper can only present a DualSense, and only takes 64-byte reports. A message too large or a USB request out of bounds closes the connection.
 
-**Sound card.** A WirePlumber rule (`60-kybernow-gamepad.conf`) keeps the four channels together and puts this card last, so that the computer's sound never goes there by itself. It only targets the virtual controller, not a real DualSense. **To check**: that both rules apply, and what Proton sees.
+**Sound card.** A WirePlumber rule (`60-kybernow-gamepad.conf`) keeps the four channels together and puts this card last, so that the computer's sound never goes there by itself. It only targets a DualSense on the virtual controller: neither a real one, nor another device that went through that controller. `on` puts it in place and restarts WirePlumber (the sound stops for a moment); `off` removes it. **To check**: that both rules apply, and what Proton sees.
 
 ### Mac Station, the sound card apart
 
@@ -126,6 +124,7 @@ CoreHID's virtual controller stays; the Station's sound module (`server/macos/au
 
 - **For the length of a session.** kynput reads a hidden input, “KyberNow Manette (retour)” (Mac patch `0116`): that reading makes the card appear, its end removes it, even if the Station stops dead.
 - **Never the Mac's output**: the module refuses it, and Link does not take it for a real controller.
+- **Opened and closed on a thread apart**: Core Audio can take its time there, and the other controllers do not wait.
 - **One card only**, for the first DualSense of the first session: nothing says which controller a game speaks to. The others rumble as before.
 - **Older module** (Station updated, its module not yet replaced): no card, nothing else changes.
 
@@ -173,11 +172,13 @@ With its own stream, a button never waits longer than before, and less when the 
 
 - **Installed our way**, without the project's installer: 22 seconds, no restart; the filter is only listed on our virtual controller's hub, no other USB port moved. The receive mode behind the known blue screen is never asked for.
 - **The whole controller is seen**: game controller, speaker, microphone. 500 button presses out of 500 read back, 0.2 ms median; output and feature reports; the four sound channels arrive at the level played.
-- **Twenty plugs**, a cut in the middle of a sound, a hibernation with the controller plugged in: no blue screen.
-- **Windows makes it the default sound output** while it is plugged in, and protects the setting that would forbid it: the Station will have to put the former one back.
+- **Plugs**: twenty, three times in a row, and a cut in the middle of a sound. A hibernation, then a Windows shutdown, with the controller plugged in and a sound playing: clean. **No blue screen**, in two runs, the second from a fresh machine.
+- **An hour without stopping**, sound and buttons together. The sound had holes, up to 4 seconds: the virtual machine freezes at times (a witness thread that only wakes up stops with it). How steady the sound is remains to be measured on a real PC.
+- **Sound output**: Windows takes any card that arrives as its default output. The helper notes what was chosen, and puts it back at once (`default_sound.rs`): eleven plugs out of eleven. A real DualSense, or ours chosen by hand afterwards, is left alone.
+- **Removal**: controller, driver, filter and the traces of plugged controllers go without a restart. Windows keeps the driver's service key, marked for deletion, until the next restart; after it, the computer is identical to what it was. The driver can be installed again without waiting for that restart.
 - **Link**: the driver comes to us over TCP, on 127.0.0.1, a random port open for the length of a plug; the connection must be the system's, and know a name drawn at random.
 
-Left: shutting Windows down with the controller plugged in, removal, endurance, a second run, and a real PC (x64, ordinary sleep, games). The program that would hold it for kynput (`kybernow-gamepad.exe`) exists; without a driver installed by us, kynput does not look for it and the DualShock 4 stays.
+Left: a real PC (x64, ordinary sleep, steadiness of the sound, games). The program that would hold it for kynput (`kybernow-gamepad.exe`) exists; without a driver installed by us, kynput does not look for it and the DualShock 4 stays.
 
 Study of 29/12/2026, on documents only; **no driver was installed or tried**. Windows offers no way to create a controller without a driver. Everything else is written and tried against a fake driver (`kynput/src/dualsense_driver.rs`); with no driver chosen, nothing changes.
 

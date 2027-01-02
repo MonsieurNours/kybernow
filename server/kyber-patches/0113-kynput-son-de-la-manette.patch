@@ -537,10 +537,10 @@ index 0000000..6a4a24d
 +}
 diff --git a/kynput/src/dualsense_usb.rs b/kynput/src/dualsense_usb.rs
 new file mode 100644
-index 0000000..ffdf4c9
+index 0000000..ddb8716
 --- /dev/null
 +++ b/kynput/src/dualsense_usb.rs
-@@ -0,0 +1,266 @@
+@@ -0,0 +1,372 @@
 +// Project Kyber: dualsense_usb.rs
 +// Copyright © 2022-2026 Kyber SAS
 +// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
@@ -574,8 +574,8 @@ index 0000000..ffdf4c9
 +
 +use std::io::{self, ErrorKind, Read, Write};
 +use std::path::PathBuf;
-+use std::sync::mpsc;
-+use std::time::Duration;
++use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
++use std::time::{Duration, Instant};
 +
 +use log::info;
 +
@@ -583,7 +583,10 @@ index 0000000..ffdf4c9
 +use crate::dualsense::{INPUT_SIZE, feature_report};
 +use crate::dualsense_driver::{Driver, FromGame, OnGame, Plugged};
 +
-+/// Time left to the helper to plug the gamepad: all gamepads share one thread.
++/// All gamepads share one thread: it waits for the helper's answer no longer
++/// than this (a refusal comes at once), then the plugging goes on apart.
++const HELD: Duration = Duration::from_millis(300);
++/// Past this, the helper will not plug the gamepad.
 +const PATIENCE: Duration = Duration::from_secs(5);
 +
 +const HELLO: u8 = 1;
@@ -675,24 +678,85 @@ index 0000000..ffdf4c9
 +    Ok((h[2], body))
 +}
 +
++/// Where a gamepad stands with its helper.
++enum Talk {
++    /// Not answered yet; the last report, for when it is. Nobody reads the
++    /// gamepad before.
++    Calling { since: Instant, last: Option<Vec<u8>> },
++    Plugged(Box<dyn Write + Send>),
++    /// The helper refused, or stopped.
++    Lost(io::ErrorKind),
++}
++
++struct Call {
++    talk: Talk,
++    hang_up: Option<Box<dyn FnMut() + Send>>,
++}
++
++impl Call {
++    fn lose(&mut self, why: io::ErrorKind) {
++        self.talk = Talk::Lost(why);
++        if let Some(mut hang_up) = self.hang_up.take() {
++            hang_up();
++        }
++    }
++}
++
++fn lock(call: &Mutex<Call>) -> MutexGuard<'_, Call> {
++    call.lock().unwrap_or_else(PoisonError::into_inner)
++}
++
++/// Calls the helper and waits for its answer; what it then says, to be read.
++fn call(helper: &Helper, pad: u32, call: &Mutex<Call>) -> io::Result<Box<dyn Read + Send>> {
++    let Line { mut from, mut to, mut hang_up } = helper.call()?;
++    {
++        let mut call = lock(call);
++        if let Talk::Lost(why) = call.talk {
++            // Unplugged in the meantime.
++            hang_up();
++            return Err(why.into());
++        }
++        call.hang_up = Some(hang_up);
++    }
++    let mut hello = vec![VERSION];
++    for report in [0x05, 0x09, 0x20].into_iter().filter_map(|number| feature_report(number, pad)) {
++        hello.push(report.len() as u8);
++        hello.extend(report);
++    }
++    message(&mut to, HELLO, &hello)?;
++    match next(&mut from)? {
++        (READY, _) => {}
++        (FAILED, why) => return Err(io::Error::new(ErrorKind::NotFound, String::from_utf8_lossy(&why).into_owned())),
++        _ => return Err(ErrorKind::InvalidData.into()),
++    }
++    let mut call = lock(call);
++    if let Talk::Calling { last: Some(report), .. } = &call.talk {
++        message(&mut to, INPUT, report)?;
++        to.flush()?;
++    }
++    if let Talk::Lost(why) = call.talk {
++        return Err(why.into());
++    }
++    call.talk = Talk::Plugged(to);
++    Ok(from)
++}
++
 +impl Driver for Helper {
 +    fn plug(&self, pad: u32, mut on_game: OnGame) -> Result<Box<dyn Plugged>> {
-+        let Line { mut from, to, hang_up } = self.call()?;
-+        // From here on, leaving this function hangs up.
-+        let mut pad_line = Pad { to, hang_up };
-+        let mut hello = vec![VERSION];
-+        for report in [0x05, 0x09, 0x20].into_iter().filter_map(|number| feature_report(number, pad)) {
-+            hello.push(report.len() as u8);
-+            hello.extend(report);
-+        }
-+        message(&mut pad_line.to, HELLO, &hello)?;
-+        let (answer, answered) = mpsc::channel();
-+        std::thread::spawn(move || {
-+            let first = next(&mut from);
-+            let ready = matches!(first, Ok((READY, _)));
-+            if answer.send(first).is_err() || !ready {
-+                return;
-+            }
++        let shared = Arc::new(Mutex::new(Call { talk: Talk::Calling { since: Instant::now(), last: None }, hang_up: None }));
++        let (tell, told) = mpsc::channel();
++        let (helper, theirs) = (Helper { at: self.at.clone() }, shared.clone());
++        std::thread::Builder::new().name("kybernow-pad-usb".into()).spawn(move || {
++            let mut from = match call(&helper, pad, &theirs) {
++                Ok(from) => from,
++                Err(err) => {
++                    lock(&theirs).lose(err.kind());
++                    let _ = tell.send(Err(err));
++                    return;
++                }
++            };
++            info!("DualSense {pad} on USB, with its sound card");
++            let _ = tell.send(Ok(()));
 +            loop {
 +                match next(&mut from) {
 +                    Ok((OUTPUT, report)) => on_game(FromGame::Output(&report)),
@@ -702,20 +766,16 @@ index 0000000..ffdf4c9
 +                    Err(_) => break,
 +                }
 +            }
-+            // The helper is gone: its end of the line refuses the next report.
++            // The helper is gone: the next report is refused.
 +            on_game(FromGame::SoundClosed);
-+        });
-+        match answered.recv_timeout(PATIENCE) {
-+            Ok(Ok((READY, _))) => {}
-+            Ok(Ok((FAILED, why))) => {
-+                return Err(io::Error::new(ErrorKind::NotFound, String::from_utf8_lossy(&why).into_owned()).into());
-+            }
-+            Ok(Err(err)) => return Err(err.into()),
-+            Ok(_) => return Err(io::Error::from(ErrorKind::InvalidData).into()),
-+            Err(_) => return Err(io::Error::from(ErrorKind::TimedOut).into()),
++            lock(&theirs).lose(ErrorKind::BrokenPipe);
++        })?;
++        let plugged = Box::new(Pad { call: shared });
++        match told.recv_timeout(HELD) {
++            Ok(Err(err)) => Err(err.into()),
++            Ok(Ok(())) | Err(mpsc::RecvTimeoutError::Timeout) => Ok(plugged),
++            Err(mpsc::RecvTimeoutError::Disconnected) => Err(io::Error::from(ErrorKind::BrokenPipe).into()),
 +        }
-+        info!("DualSense {pad} on USB, with its sound card");
-+        Ok(Box::new(pad_line))
 +    }
 +
 +    fn has_sound(&self) -> bool {
@@ -724,21 +784,32 @@ index 0000000..ffdf4c9
 +}
 +
 +struct Pad {
-+    to: Box<dyn Write + Send>,
-+    hang_up: Box<dyn FnMut() + Send>,
++    call: Arc<Mutex<Call>>,
 +}
 +
 +impl Plugged for Pad {
 +    fn send(&mut self, report: &[u8]) -> Result<()> {
 +        debug_assert_eq!(report.len(), INPUT_SIZE);
-+        message(&mut self.to, INPUT, report)?;
-+        Ok(self.to.flush()?)
++        let mut call = lock(&self.call);
++        let sent = match &mut call.talk {
++            Talk::Calling { since, .. } if since.elapsed() > PATIENCE => Err(ErrorKind::TimedOut.into()),
++            Talk::Calling { last, .. } => {
++                *last = Some(report.to_vec());
++                Ok(())
++            }
++            Talk::Plugged(to) => message(to, INPUT, report).and_then(|()| to.flush()),
++            Talk::Lost(why) => Err((*why).into()),
++        };
++        if let Err(err) = &sent {
++            call.lose(err.kind());
++        }
++        Ok(sent?)
 +    }
 +}
 +
 +impl Drop for Pad {
 +    fn drop(&mut self) {
-+        (self.hang_up)();
++        lock(&self.call).lose(ErrorKind::NotConnected);
 +    }
 +}
 +
@@ -805,6 +876,41 @@ index 0000000..ffdf4c9
 +            pad.send(&[0; INPUT_SIZE]).is_err()
 +        });
 +        assert!(refused);
++    }
++
++    /// A slow helper does not hold the thread of the gamepads, and gets where
++    /// the gamepad stands when it answers.
++    #[test]
++    fn a_helper_that_takes_its_time() {
++        let socket = std::env::temp_dir().join(format!("kn-{}-lent.sock", std::process::id()));
++        let _ = std::fs::remove_file(&socket);
++        let listener = UnixListener::bind(&socket).unwrap();
++        let (answer, when) = mpsc::channel::<()>();
++        let served = std::thread::spawn(move || {
++            let (mut stream, _) = listener.accept().unwrap();
++            assert_eq!(next(&mut stream).unwrap().0, HELLO);
++            when.recv().unwrap();
++            stream.write_all(&[0, 0, READY]).unwrap();
++            next(&mut stream).unwrap()
++        });
++        let (tx, game) = mpsc::channel();
++        let slow = Helper { at: socket.clone() };
++        // Whatever it takes here, the helper has not answered.
++        let mut pad = slow.plug(0, Box::new(move |_| drop(tx.send(())))).unwrap();
++        pad.send(&[1; INPUT_SIZE]).unwrap();
++        pad.send(&[2; INPUT_SIZE]).unwrap();
++        answer.send(()).unwrap();
++        assert_eq!(served.join().unwrap(), (INPUT, vec![2; INPUT_SIZE]), "the last one only");
++        drop(pad);
++        // Unplugged before the answer: nothing is left behind.
++        let listener = { std::fs::remove_file(&socket).unwrap(); UnixListener::bind(&socket).unwrap() };
++        let pad = slow.plug(0, Box::new(|_| {})).unwrap();
++        let (mut stream, _) = listener.accept().unwrap();
++        drop(pad);
++        assert_eq!(next(&mut stream).unwrap().0, HELLO);
++        assert!(next(&mut stream).is_err());
++        std::fs::remove_file(&socket).unwrap();
++        assert!(game.recv_timeout(Duration::from_secs(5)).is_ok(), "and the sound is closed");
 +    }
 +}
 diff --git a/kynput/src/lib.rs b/kynput/src/lib.rs

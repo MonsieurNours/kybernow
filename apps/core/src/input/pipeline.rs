@@ -310,6 +310,8 @@ pub struct InputPipeline {
     extras: Mutex<PadExtras>,
     /// L'app a été priée d'ouvrir la carte son de la manette.
     sound_wanted: Mutex<bool>,
+    /// L'ordinateur a de quoi jouer sur la carte son d'une manette.
+    host_sound: AtomicBool,
     /// Effets joués et manettes rendues, l'un après l'autre : un effet qui
     /// arrive pendant qu'on rend la manette ne passe pas après. Sous le verrou
     /// du routeur de kynput : ne rien envoyer en le tenant.
@@ -445,6 +447,7 @@ impl InputPipeline {
                 rumbling: Mutex::new(HashSet::new()),
                 extras: Mutex::new(PadExtras::default()),
                 sound_wanted: Mutex::new(false),
+                host_sound: AtomicBool::new(false),
                 playing: Mutex::new(()),
                 extras_received: Mutex::new(VecDeque::new()),
                 plugged: Mutex::new(Plugged::default()),
@@ -914,6 +917,7 @@ impl InputPipeline {
             }
             regained_pads = !pads && rights.gamepads;
         }
+        self.want_sound();
         if regained_pads && self.connected.load(Ordering::SeqCst) {
             self.announce_gamepads();
         }
@@ -1024,7 +1028,7 @@ impl InputPipeline {
         self.stopped.store(true, Ordering::Relaxed);
         // Des gâchettes laissées dures le resteraient après la session.
         self.give_back_effects();
-        self.want_sound(false);
+        self.want_sound();
         self.release_sdl();
         self.wake();
     }
@@ -1582,7 +1586,8 @@ impl InputPipeline {
                     self.send_extras(caps, true);
                 }
                 self.reconnect_pads(changed);
-                self.want_sound(features & (feature::HD_HAPTICS | feature::SPEAKER) != 0);
+                self.host_sound.store(features & (feature::HD_HAPTICS | feature::SPEAKER) != 0, Ordering::SeqCst);
+                self.want_sound();
             }
             GamepadExtra::Model { id, model, features } => {
                 let (due, motion) = {
@@ -1599,10 +1604,11 @@ impl InputPipeline {
         }
     }
 
-    fn want_sound(&self, wanted: bool) {
+    /// La carte son de la manette est à ouvrir ou à rendre : si l'ordinateur a
+    /// de quoi y jouer, à qui a droit aux manettes, tant que la session dure.
+    fn want_sound(&self) {
         let mut now = self.sound_wanted.lock().unwrap();
-        // Arrêtée entre-temps : la carte son resterait ouverte.
-        let wanted = wanted && !self.is_stopped();
+        let wanted = self.host_sound.load(Ordering::SeqCst) && self.pads_allowed() && !self.is_stopped();
         if std::mem::replace(&mut *now, wanted) != wanted {
             self.platform.pad_sound(wanted);
         }
@@ -1612,10 +1618,10 @@ impl InputPipeline {
     /// session est devant.
     fn play_sound(&self, extra: GamepadExtra) {
         let hd = crate::playstation::dualsense::hd_haptics();
-        let plays = |id, feature| self.pads_ok() && !self.is_stopped() && self.extras.lock().unwrap().sounds(id, feature);
+        let plays = |id, feature, seq| self.pads_ok() && !self.is_stopped() && self.extras.lock().unwrap().sounds(id, feature, seq);
         match extra {
-            GamepadExtra::Haptics { id, pcm, .. } if plays(id, feature::HD_HAPTICS) => hd.play_haptics(&pcm),
-            GamepadExtra::Speaker { id, start, data, .. } if plays(id, feature::SPEAKER) => {
+            GamepadExtra::Haptics { id, seq, pcm } if plays(id, feature::HD_HAPTICS, seq) => hd.play_haptics(&pcm),
+            GamepadExtra::Speaker { id, seq, start, data } if plays(id, feature::SPEAKER, seq) => {
                 let _playing = self.playing.lock().unwrap();
                 if self.extras.lock().unwrap().speaker_on(id) {
                     self.play_effect(id, &pad_extras::speaker_effect(true));
@@ -2310,7 +2316,8 @@ mod tests {
     fn son_de_la_manette() {
         const SOUND: u32 = ALL_FEATURES | feature::HD_HAPTICS | feature::SPEAKER;
         let hd = crate::playstation::dualsense::hd_haptics();
-        let speaker = || GamepadExtra::Speaker { id: 0, seq: 0, start: Default::default(), data: vec![0; 240] };
+        let count = std::cell::Cell::new(0);
+        let speaker = || GamepadExtra::Speaker { id: 0, seq: count.replace(count.get() + 1), start: Default::default(), data: vec![0; 240] };
         let (b, e) = effects_bench();
         complete_pad(&b);
         // Une Station sans carte son : rien à ouvrir, rien de joué.
@@ -2330,8 +2337,9 @@ mod tests {
         b.pipeline.extra_received(speaker());
         b.pipeline.extra_received(speaker());
         assert_eq!(std::mem::take(&mut *e.0.lock().unwrap()), [(0, pad_extras::speaker_effect(true))], "allumé une fois");
-        for seq in 0..3 {
-            b.pipeline.extra_received(GamepadExtra::Haptics { id: 0, seq, pcm: [0, 0x40, 0, 0x40].repeat(30) });
+        // Le troisième arrive après le quatrième : trop tard pour lui.
+        for (seq, level) in [(0, 0x40), (1, 0x40), (3, 0x40), (2, 0x10)] {
+            b.pipeline.extra_received(GamepadExtra::Haptics { id: 0, seq, pcm: [0, level, 0, level].repeat(30) });
         }
         let mut out = vec![0.0; 4 * 480];
         hd.fill(&mut out, 480, 4, 2);
@@ -2350,6 +2358,24 @@ mod tests {
         b.pipeline.extra_received(GamepadExtra::Host { model: PadModel::DualSense, features: SOUND });
         b.pipeline.poll();
         assert_eq!(e.2.lock().unwrap().len(), 2);
+    }
+
+    /// Un invité sans les manettes n'ouvre pas la carte son de la sienne ; elle
+    /// s'ouvre et se ferme avec ce droit.
+    #[test]
+    fn la_carte_son_suit_le_droit_aux_manettes() {
+        let (b, e) = effects_bench();
+        let rights = |gamepads| b.pipeline.set_rights(InputRights { gamepads, keyboard_mouse: true, clipboard: true });
+        rights(false);
+        complete_pad(&b);
+        b.pipeline.extra_received(GamepadExtra::Host { model: PadModel::DualSense, features: ALL_FEATURES | feature::HD_HAPTICS });
+        b.pipeline.poll();
+        assert!(e.2.lock().unwrap().is_empty());
+        rights(true);
+        assert_eq!(*e.2.lock().unwrap(), [true]);
+        rights(false);
+        b.pipeline.stop();
+        assert_eq!(*e.2.lock().unwrap(), [true, false]);
     }
 
     #[test]

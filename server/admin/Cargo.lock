@@ -1225,6 +1225,8 @@ dependencies = [
 name = "kybernow-gamepad-usb"
 version = "0.1.0"
 dependencies = [
+ "windows",
+ "windows-core",
  "windows-sys 0.61.2",
 ]
 

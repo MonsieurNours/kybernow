@@ -3,6 +3,8 @@
 //! CoreHID ne savent créer (docs/dualsense.md, « Son de la manette »).
 
 mod alarm;
+#[cfg(windows)]
+mod default_sound;
 pub mod descriptors;
 pub mod usbip;
 pub mod helper;

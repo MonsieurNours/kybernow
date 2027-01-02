@@ -25,7 +25,7 @@ index 6a4a24d..6fbc331 100644
  use crate::types::gamepad_extra::{GamepadExtra, SpeakerCode, feature};
  
 diff --git a/kynput/src/macos/host_gamepad.rs b/kynput/src/macos/host_gamepad.rs
-index db2b0b5..fa7657f 100644
+index db2b0b5..be37fa2 100644
 --- a/kynput/src/macos/host_gamepad.rs
 +++ b/kynput/src/macos/host_gamepad.rs
 @@ -50,6 +50,8 @@ use std::time::{Duration, Instant};
@@ -33,7 +33,7 @@ index db2b0b5..fa7657f 100644
  
  use crate::dualsense::{self, DUALSENSE_FEATURES, Effects, PadState};
 +use crate::dualsense_sound::{Played, SOUND_FEATURES, Sound};
-+use crate::macos::pad_card::{self, Card};
++use crate::macos::pad_card::{self, Shown};
  use crate::pipeline::{InputConsumerHandle, InputHandler};
  use crate::types::gamepad_extra::{GamepadExtra, PadModel};
  use crate::utils::threaded_consumer::{ThreadedConsumer, ThreadedConsumerBackend};
@@ -50,19 +50,19 @@ index db2b0b5..fa7657f 100644
 +/// La carte son d'une DualSense, et ce qu'on en fait.
 +struct PadSound {
 +    sound: Arc<Mutex<Sound>>,
-+    _card: Card,
++    _card: Shown,
 +}
 +
 +impl PadSound {
-+    fn open(id: u32, consumer: &Weak<dyn InputConsumer>) -> Option<Self> {
++    fn show(id: u32, consumer: &Weak<dyn InputConsumer>) -> Self {
 +        let sound = Arc::new(Mutex::new(Sound::new(id)));
 +        let (heard, client) = (sound.clone(), consumer.clone());
-+        let card = Card::open(move |pcm| {
++        let card = pad_card::show(move |pcm| {
 +            if let Ok(mut sound) = heard.lock() {
 +                sound.pcm(pcm, &mut |played| send_played(&client, id, played));
 +            }
-+        })?;
-+        Some(Self { sound, _card: card })
++        });
++        Self { sound, _card: card }
 +    }
 +}
 +
@@ -144,7 +144,7 @@ index db2b0b5..fa7657f 100644
              p.forget(id);
              p.models.insert(id, model);
 +            if model == Model::DualSense && p.sound.is_none() {
-+                p.sound = PadSound::open(id, &self.consumer).map(|s| (id, s));
++                p.sound = Some((id, PadSound::show(id, &self.consumer)));
 +            }
          }
          self.devices.insert(id, Pad { model, state: PadState::default() });
@@ -182,10 +182,10 @@ index cb41572..958f2eb 100644
  pub use client_keyboard_mouse::ClientKeyboardMouseHandler;
 diff --git a/kynput/src/macos/pad_card.rs b/kynput/src/macos/pad_card.rs
 new file mode 100644
-index 0000000..86137e3
+index 0000000..784a0f9
 --- /dev/null
 +++ b/kynput/src/macos/pad_card.rs
-@@ -0,0 +1,324 @@
+@@ -0,0 +1,362 @@
 +// Project Kyber: macos/pad_card.rs
 +// Copyright © 2022-2026 Kyber SAS
 +// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
@@ -217,7 +217,7 @@ index 0000000..86137e3
 +//! s'ouvre, la manette reste sans son.
 +
 +use std::ffi::c_void;
-+use std::sync::Arc;
++use std::sync::{Arc, Mutex, PoisonError, mpsc};
 +use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 +use std::thread::{self, JoinHandle, Thread};
 +use std::time::Duration;
@@ -396,8 +396,36 @@ index 0000000..86137e3
 +    0
 +}
 +
++/// La carte montrée aux jeux, jusqu'à ce que ceci soit lâché. Tout se passe sur
++/// un fil à part : Core Audio peut mettre des centaines de millisecondes à
++/// ouvrir ou à fermer, et toutes les manettes partagent le fil qui branche.
++pub(crate) struct Shown(#[allow(dead_code)] mpsc::Sender<()>);
++
++/// Une carte à la fois : celle d'une manette débranchée finit de se fermer
++/// avant que la suivante ne s'ouvre.
++static TURN: Mutex<()> = Mutex::new(());
++
++pub(crate) fn show(heard: impl FnMut(&[u8]) + Send + 'static) -> Shown {
++    let (held, dropped) = mpsc::channel();
++    let apart = thread::Builder::new().name("kybernow-pad-card-open".into()).spawn(move || {
++        let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
++        // Débranchée pendant l'attente.
++        if matches!(dropped.try_recv(), Err(mpsc::TryRecvError::Disconnected)) {
++            return;
++        }
++        let card = Card::open(heard);
++        if card.is_some() {
++            let _ = dropped.recv();
++        }
++    });
++    if let Err(e) = apart {
++        warn!("Gamepads: no thread for the DualSense sound card ({e})");
++    }
++    Shown(held)
++}
++
 +/// La carte son, tant qu'on la tient.
-+pub(crate) struct Card {
++struct Card {
 +    device: AudioObjectID,
 +    io: IOProcID,
 +    shared: Arc<Shared>,
@@ -411,7 +439,7 @@ index 0000000..86137e3
 +    /// `None` : pas de module, ou la carte est à une autre session (rien n'y dit
 +    /// à quelle manette un jeu s'adresse : elle reste à la première).
 +    /// `heard` : 48 kHz, quatre voies, 16 bits.
-+    pub(crate) fn open(mut heard: impl FnMut(&[u8]) + Send + 'static) -> Option<Self> {
++    fn open(mut heard: impl FnMut(&[u8]) + Send + 'static) -> Option<Self> {
 +        let device = return_device()?;
 +        let (mut taken, mut size) = (0u32, 4u32);
 +        // SAFETY: réponse de 4 octets, vivante pendant l'appel.
@@ -502,11 +530,21 @@ index 0000000..86137e3
 +        assert_eq!(pcm.len(), 8, "four channels or nothing");
 +    }
 +
-+    /// Sans le nouveau module son (ce Mac compris), rien ne s'ouvre.
++    /// Sans le nouveau module son (ce Mac compris), rien ne s'ouvre ; et
++    /// montrer la carte n'attend jamais, même quand une autre se ferme.
 +    #[test]
 +    fn nothing_without_the_module() {
-+        if !available() {
-+            assert!(Card::open(|_| {}).is_none());
++        if available() {
++            return;
 +        }
++        assert!(Card::open(|_| {}).is_none());
++        let busy = TURN.lock().unwrap_or_else(PoisonError::into_inner);
++        let begin = std::time::Instant::now();
++        let (told, heard) = mpsc::channel::<()>();
++        let shown = show(move |_| drop(told.send(())));
++        drop(shown);
++        assert!(begin.elapsed() < Duration::from_secs(2), "the turn is still taken");
++        drop(busy);
++        assert!(heard.recv_timeout(Duration::from_secs(5)).is_err(), "the thread ends and gives back what it held");
 +    }
 +}
