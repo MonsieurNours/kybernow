@@ -6,7 +6,12 @@
 //! KN_USER=… KN_PASSWORD=… ecran_en_plus <adresse> <port> <empreinte> ecran left|right 1366x1024 <dossier>
 //! KN_USER=… KN_PASSWORD=… ecran_en_plus <adresse> <port> <empreinte> session - 1920x1080 <dossier>
 //! ecran_en_plus <adresse> <port> <empreinte> passage <ouvert.json> - <dossier>
+//! KN_USER=… KN_PASSWORD=… ecran_en_plus <adresse> <port> <empreinte> appareil <nom> 2752x2064 <dossier>
 //! ```
+//!
+//! `appareil` (docs/envoyer.md) : à l'accueil, il se présente et accepte tout.
+//! `ouvre` : sa session ; `reprendre` : celle d'un autre, ici ; `envoyer` : la
+//! sienne, au premier appareil prêt ; `ferme` : la finir, et rester là.
 //!
 //! `session` : un hôte ordinaire. `passage` : une seconde connexion, sous le nom
 //! et le jeton d'un fichier. Puis, une commande par ligne :
@@ -22,7 +27,7 @@ use kybernow_core::console::{Console, DeviceInfo, Mode};
 use kybernow_core::input::{Clock, InputPipeline, InputPlatform, MonotonicClock, Options, PenInput, PointerLayer};
 use kybernow_core::latency::now_micros;
 use kybernow_core::media::{Packet, PacketHandler};
-use kybernow_core::near::{DeviceInfoEq, Hello, Opened, Place, Size, What};
+use kybernow_core::near::{Computer, DeviceInfoEq, Hello, Listener, Mine, Moved, News, Opened, Place, Reply, Size, Watch, What};
 use kybernow_core::profile::{Capabilities, Codec, Profile, StreamSettings};
 use kybernow_core::session::{Notice, Platform, Recovery, Route, Session, SessionParams, SessionRole, Status};
 use kynput_rs::MouseButtonType;
@@ -46,6 +51,8 @@ struct Count {
 struct App {
     began: Instant,
     session: Mutex<Weak<Session>>,
+    held: Mutex<Option<Arc<Session>>>,
+    device: Mutex<Option<Home>>,
     display: Mutex<(u32, u32, u32)>,
     input: Mutex<Option<Arc<InputPipeline>>>,
     count: Mutex<Count>,
@@ -58,7 +65,7 @@ struct App {
 
 impl App {
     fn say(&self, text: impl std::fmt::Display) {
-        println!("{:8.3}  {text}", self.began.elapsed().as_secs_f64());
+        println!("{:8.3}  {:?}  {text}", self.began.elapsed().as_secs_f64(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis());
         let _ = std::io::stdout().flush();
     }
 
@@ -74,6 +81,107 @@ impl App {
             "bilan : {} images en {secs:.1} s ({:.1}/s), {} clés, {:.2} Mbit/s, {} trous, {} en-têtes ; écart médian {:.1} ms, 99 % {:.1} ms, pire {:.1} ms ; {sound} paquets de son",
             c.frames, f64::from(c.frames) / secs, c.keys, c.bytes as f64 * 8.0 / 1e6 / secs, c.holes, c.heads, at(0.5), at(0.99), at(1.0)
         ));
+    }
+}
+
+/// Un appareil à l'accueil ou en session, et ce qu'il sait de l'ordinateur.
+struct Home {
+    console: Arc<Console>,
+    params: SessionParams,
+    hello: Hello,
+    watch: Option<Watch>,
+    news: News,
+    done: Vec<String>,
+}
+
+impl App {
+    fn start(self: &Arc<Self>, params: SessionParams) {
+        self.first.store(false, Ordering::Relaxed);
+        self.ended.store(false, Ordering::Relaxed);
+        let session = Session::start(params, Arc::new(Shared(self.clone())));
+        *self.session.lock().unwrap() = Arc::downgrade(&session);
+        *self.held.lock().unwrap() = Some(session);
+        self.present();
+    }
+
+    /// Libre, il peut recevoir ; en session, il répond seulement pour la sienne.
+    fn present(&self) {
+        let busy = self.held.lock().unwrap().is_some() && !self.ended.load(Ordering::Relaxed);
+        if let Some(h) = self.device.lock().unwrap().as_ref() {
+            let hello = Hello { can: if busy { vec![] } else { vec![What::Session] }, ..h.hello.clone() };
+            if let Some(w) = &h.watch {
+                w.present(hello);
+            }
+        }
+    }
+
+    fn with<T>(&self, f: impl FnOnce(&mut Home) -> T) -> T {
+        f(self.device.lock().unwrap().as_mut().expect("rôle « appareil »"))
+    }
+
+    /// Acceptée : son jeton ouvre la session ici.
+    fn receive(self: &Arc<Self>, mine: &Mine) {
+        let Some(ticket) = &mine.ticket else { return };
+        if self.with(|h| h.done.contains(&mine.id)) {
+            return;
+        }
+        let (console, params) = self.with(|h| {
+            h.done.push(mine.id.clone());
+            (h.console.clone(), h.params.clone())
+        });
+        match console.near_open(ticket) {
+            Ok(opened) => {
+                self.say(format!("jeton échangé : {opened:?}, format {:?}", mine.image));
+                self.start(SessionParams::passage(params, opened));
+            }
+            Err(e) => self.say(format!("jeton refusé : {e:?}")),
+        }
+    }
+
+    fn ask(self: &Arc<Self>, what: What) {
+        let (console, to) = self.with(|h| {
+            let ready = h.news.devices.iter().flatten().find(|d| d.can.contains(&What::Session) && !d.busy);
+            (h.console.clone(), ready.map(|d| d.id.clone()))
+        });
+        self.say(format!("demande {what:?} à {to:?}"));
+        match console.near_ask(to.as_deref().filter(|_| what == What::Session), what, Place::Right, None) {
+            Ok(mine) => self.receive(&mine),
+            Err(e) => self.say(format!("demande refusée : {e:?}")),
+        }
+    }
+}
+
+struct Ears(Weak<App>);
+
+impl Listener for Ears {
+    fn on_near(&self, _: &str, news: Option<News>) {
+        let (Some(app), Some(news)) = (self.0.upgrade(), news) else { return };
+        let before = app.with(|h| std::mem::replace(&mut h.news, news.clone()));
+        if news.session != before.session {
+            app.say(format!("en session là-bas : {:?}", news.session));
+        }
+        for m in news.asked.iter().filter(|m| !before.asked.contains(m)) {
+            app.say(format!("demande {} : {:?} {:?}", m.id, m.state, m.end));
+        }
+        // Hors du fil de l'attente, qui doit repartir aussitôt.
+        std::thread::spawn(move || {
+            if let Some(ask) = news.ask.as_ref().filter(|a| app.with(|h| !h.done.contains(&a.id))) {
+                app.with(|h| h.done.push(ask.id.clone()));
+                let console = app.with(|h| h.console.clone());
+                app.say(format!("accepte {:?}, s'arrêtera : {:?}", ask.what, ask.stops));
+                // Un accord gardé : les deux appareils se voient ensuite dans leurs listes.
+                match console.near_answer(&ask.id, Reply::Always) {
+                    Ok(mine) => {
+                        app.with(|h| h.done.retain(|d| *d != ask.id));
+                        app.receive(&mine);
+                    }
+                    Err(e) => app.say(format!("réponse refusée : {e:?}")),
+                }
+            }
+            for m in &news.asked {
+                app.receive(m);
+            }
+        });
     }
 }
 
@@ -159,6 +267,9 @@ impl Platform for Shared {
     fn on_status(&self, status: &Status) {
         self.0.ended.fetch_or(matches!(status, Status::Ended { .. }), Ordering::Relaxed);
         self.0.say(format!("état : {status:?}"));
+        if matches!(status, Status::Ended { .. }) {
+            self.0.present();
+        }
     }
     fn on_display(&self, d: &kyclient::Display) {
         *self.0.display.lock().unwrap() = (d.id, d.width.unsigned_abs(), d.height.unsigned_abs());
@@ -169,6 +280,12 @@ impl Platform for Shared {
     }
     fn on_stream_stopped(&self) {
         self.0.say("image arrêtée");
+    }
+    fn on_passage(&self, step: &kybernow_core::passage::Step) {
+        self.0.say(format!("passage : {step:?}"));
+    }
+    fn on_moved(&self, moved: &Moved) {
+        self.0.say(format!("la session continue sur {}", moved.to.name));
     }
     fn on_notice(&self, notice: &Notice) {
         self.0.say(format!("avis : {notice:?}"));
@@ -227,11 +344,14 @@ fn main() {
     let [host, port, print, what, how, dims, folder] = args.as_slice() else { panic!("sept arguments attendus") };
     let port: u16 = port.parse().expect("port");
     let env = |k: &str| std::env::var(k).unwrap_or_default();
-    // Une clé à cet essai, une par rôle.
-    kybernow_tunnel::device::set_local(&[what.len() as u8; 32], "essai");
+    // Une clé à cet essai, une par rôle et par nom d'appareil.
+    let named = if what == "appareil" { how.as_str() } else { "" };
+    kybernow_tunnel::device::set_local(&[named.bytes().fold(what.len() as u8, |a, b| a.wrapping_mul(31).wrapping_add(b)); 32], "essai");
     let app = Arc::new(App {
         began: Instant::now(),
         session: Mutex::default(),
+        held: Mutex::default(),
+        device: Mutex::default(),
         display: Mutex::default(),
         input: Mutex::default(),
         count: Mutex::default(),
@@ -249,11 +369,11 @@ fn main() {
         user: env("KN_USER"),
         password: env("KN_PASSWORD"),
         console_fingerprint: Some(print.clone()),
-        device: DeviceInfo { id: format!("essai-{what}"), name: format!("Essai {what}"), kind: "linux".into(), os: "essai".into(), app: "essai".into() },
+        device: DeviceInfo { id: format!("essai-{what}{named}"), name: if named.is_empty() { format!("Essai {what}") } else { named.into() }, kind: "linux".into(), os: "essai".into(), app: "essai".into() },
         mode: Mode { width, height, refresh: 60 },
-        audio_channels: if what == "session" { 2 } else { 0 },
+        audio_channels: env("KN_SON").parse().unwrap_or(if what == "session" { 2 } else { 0 }),
         direct: false,
-        virtual_display: true,
+        virtual_display: env("KN_VIRTUEL") != "0",
         settings: StreamSettings { codec: Codec::Hevc, yuv444: false, ..StreamSettings::for_profile(Profile::Bureau, caps) },
         auto_reconnect: true,
         gamepad_xbox360: true,
@@ -269,6 +389,15 @@ fn main() {
         pad_view: None,
     };
     let params = match what.as_str() {
+        "appareil" => {
+            let console = Arc::new(Console::new(host, port, &env("KN_USER"), &env("KN_PASSWORD"), Some(print.clone())));
+            let hello = Hello { device: DeviceInfoEq(params.device.clone()), screen: None, can: vec![What::Session] };
+            *app.device.lock().unwrap() = Some(Home { console: console.clone(), params: params.clone(), hello: hello.clone(), watch: None, news: News::default(), done: vec![] });
+            let watch = Watch::start(vec![Computer { id: "1".into(), console }], hello, Arc::new(Ears(Arc::downgrade(&app))));
+            watch.look(true);
+            app.with(|h| h.watch = Some(watch));
+            params
+        }
         "ecran" => {
             let console = Console::new(host, port, &env("KN_USER"), &env("KN_PASSWORD"), Some(print.clone()));
             let place = if how == "left" { Place::Left } else { Place::Right };
@@ -277,8 +406,9 @@ fn main() {
         "passage" => SessionParams::near(params, serde_json::from_str(&std::fs::read_to_string(how).expect("fichier")).expect("ouvert.json")),
         _ => params,
     };
-    let session = Session::start(params, Arc::new(Shared(app.clone())));
-    *app.session.lock().unwrap() = Arc::downgrade(&session);
+    if what != "appareil" {
+        app.start(params);
+    }
 
     for line in std::io::stdin().lock().lines().map_while(Result::ok) {
         let words: Vec<&str> = line.split_whitespace().collect();
@@ -289,10 +419,23 @@ fn main() {
             (Some("attends"), _) => std::thread::sleep(Duration::from_secs_f64(number(1))),
             (Some("bilan"), _) => app.report(),
             (Some("stop"), _) => break,
+            (Some("ouvre"), _) => {
+                let params = app.with(|h| h.params.clone());
+                app.start(params);
+            }
+            (Some("reprendre"), _) => app.ask(What::Bring),
+            (Some("envoyer"), _) => app.ask(What::Session),
+            (Some("ferme"), _) => {
+                if let Some(s) = app.held.lock().unwrap().take() {
+                    s.stop();
+                }
+            }
             (Some("coupe"), _) => std::process::exit(9),
             (Some("taille"), _) => {
                 let (width, height) = size(words.get(1).copied().unwrap_or_default());
-                session.set_mode(Mode { width, height, refresh: 60 });
+                if let Some(session) = app.session.lock().unwrap().upgrade() {
+                    session.set_mode(Mode { width, height, refresh: 60 });
+                }
             }
             (Some("souris"), Some(i)) => i.mouse(number(1) as i16, number(2) as i16),
             (Some("clic"), Some(i)) => {
@@ -332,6 +475,7 @@ fn main() {
         }
     }
     app.report();
+    let Some(session) = app.held.lock().unwrap().take() else { return };
     session.stop();
     let until = Instant::now() + Duration::from_secs(10);
     while Instant::now() < until && !app.ended.load(Ordering::Relaxed) {

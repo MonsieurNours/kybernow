@@ -356,7 +356,7 @@ extension AppModel {
                     notifier.shareEnded(text, session: session.host.id, evenInForeground: others)
                 }
             } else {
-                notifier.sessionEnded(session.host, error: session.endError, evenInForeground: others)
+                notifier.sessionEnded(session.host, error: session.endError, moved: session.moved?.name, evenInForeground: others)
             }
         }
         afterSessionEnded?(session)

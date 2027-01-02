@@ -58,6 +58,9 @@ struct Cut {
     gone: bool,
     /// Pour un prêt : levé à sa fin.
     loan: bool,
+    /// Sa session est passée à un autre appareil : levé quand la personne en
+    /// ouvre une sous ce compte.
+    left: bool,
 }
 
 /// Qui n'a plus accès.
@@ -278,6 +281,43 @@ pub fn name(s: &AppState, name: &str) {
     order(s, name, REFUSED, false);
 }
 
+/// Sa session est passée à un autre appareil (docs/envoyer.md) : son dernier
+/// jeton n'y rouvre rien, mais la personne peut revenir ([`welcome`]).
+pub fn left(s: &AppState, name: &str) {
+    let fresh = !s.cuts.names.lock().unwrap().get(name).is_some_and(|c| c.until > Instant::now());
+    order(s, name, REFUSED, false);
+    // Un refus déjà donné pour une autre raison reste ce qu'il est.
+    if fresh && let Some(c) = s.cuts.names.lock().unwrap().get_mut(name) {
+        c.left = true;
+    }
+}
+
+/// Ferme ses sessions dans Kyber, sans l'en tenir dehors : il revient aussitôt.
+pub async fn once(s: &AppState, user: &str) {
+    let _turn = s.cuts.turn.lock().await;
+    for refuse in [Duration::from_secs(1), Duration::ZERO] {
+        rights::cut_in_kyber(s, user, ban_for(s, user, refuse)).await;
+    }
+}
+
+/// Un appareil de ce compte ouvre une session : le refus laissé par un passage
+/// est levé. Un accès retiré, lui, le reste.
+pub async fn welcome(s: &AppState, user: &str) {
+    // Presque toujours rien : une connexion ordinaire n'attend jamais Kyber ici.
+    if !s.cuts.names.lock().unwrap().get(user).is_some_and(|c| c.left) {
+        return;
+    }
+    let _turn = s.cuts.turn.lock().await;
+    let lifted = {
+        let mut cuts = s.cuts.names.lock().unwrap();
+        let mine = cuts.get(user).is_some_and(|c| c.left);
+        mine && cuts.remove(user).is_some()
+    };
+    if lifted && ban_for(s, user, Duration::ZERO) == 0 {
+        rights::cut_in_kyber(s, user, 0).await;
+    }
+}
+
 /// Suspendu : fermé dans Kyber comme à sa fin, et refusé, mais son écran reste
 /// en place. [`resume`] le rouvre.
 pub fn pause(s: &AppState, name: &str) {
@@ -300,7 +340,7 @@ fn order(s: &AppState, name: &str, refuse: Duration, loan: bool) {
         let old = cuts.get(name).filter(|c| c.until > now);
         let loan = loan && old.is_none_or(|c| c.loan);
         let until = old.map_or(now, |c| c.until).max(now + refuse);
-        cuts.insert(name.to_string(), Cut { number: s.cuts.last.fetch_add(1, Ordering::Relaxed), asked: s.service.run_id(), until, done: None, gone: false, loan });
+        cuts.insert(name.to_string(), Cut { number: s.cuts.last.fetch_add(1, Ordering::Relaxed), asked: s.service.run_id(), until, done: None, gone: false, loan, left: false });
     }
     let (s, name) = (s.clone(), name.to_string());
     tokio::spawn(async move { say(&s, &name).await });
@@ -438,5 +478,8 @@ async fn other_alone(s: &AppState, user: &str, entry: &str) -> bool {
     if other_live(s, user, entry).is_none() {
         return false;
     }
-    rights::kyber_sessions(s).await.is_some_and(|l| l.iter().filter(|(u, _)| u == user).count() <= 1)
+    // La session en cours peut porter un nom à elle : sous celui du compte, il
+    // n'y a alors que celle qu'on retire.
+    let own = s.activity.live().filter(|l| l.user == user && l.kyber_name != user).is_some();
+    rights::kyber_sessions(s).await.is_some_and(|l| l.iter().filter(|(u, _)| u == user).count() <= usize::from(!own))
 }

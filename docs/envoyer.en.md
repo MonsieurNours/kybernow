@@ -52,7 +52,7 @@ Reduced motion: a 220 ms fade. A TV does the same; focus goes to “Bring back h
 The news of `POST /api/stream/near` also carries, for a device allowed to see the old one (see “Who shows up” in the [extra display](ecran-en-plus.en.md)):
 
 ```json
-"session": { "id": "<the old one>", "name": "Mac", "code": null, "kind": "laptop", "since": 1798830000, "gives": true, "live": false }
+"session": { "id": "<the old one>", "name": "Mac", "code": null, "kind": "laptop", "gives": true, "live": false }
 ```
 
 `gives`: the agreement to bring it back already exists. `live`: so does the one to watch (part b). The device in session doesn't see itself. **An added device that may not see it** gets `"session": { "can_ask": true }`, with no name or identifier: “Bring back here” is how two devices added by code get to know each other. Without this field, the card keeps what it shows today.
@@ -71,7 +71,8 @@ The extra display's: `what` is `session` (the old one sends, the new one accepts
 | `ended`, any other `end` | nothing changed: the session still belongs to the old one | |
 
 - **Nothing extends the 10 seconds**, not even a heartbeat.
-- **A move opened then abandoned counts as an unanswered request**: the wait before asking again grows, for that device and for its account.
+- **A move opened then abandoned, or cancelled on either side, counts as an unanswered request**: the wait before asking again grows, for that device and for its account. A “yes” doesn't clear it; a session that really moved does. Opened then stopped with `format` counts too; before opening, it doesn't.
+- **“Bring back here” says nothing about the other device before it agrees**: in the request as its author sees it, `to` and `to_name` are empty and `stops` is missing. Once it has agreed, they name the device the session leaves. The app waits without a name, or with the one its home already shows (`News::session`).
 - **A session moves to one device at a time.** The ticket is only good for the session running when the request was made.
 - **The format comes before opening**: once accepted, the request carries, next to its ticket, `"image": { "codec": "hevc", "yuv444": false, "hdr": false }`, with PyroWave's header when needed. The app opens nothing it couldn't read: it stops the request and offers “Take back control” (`near.take_format`).
 - **The question says what will stop** (`stops`: `share`, `recording`), before the person answers.
@@ -83,7 +84,7 @@ The new one exchanges its ticket. The answer is the extra display's, with:
 
 ```json
 { "near": "…", "secret": "…", "what": "session", "display": { "id": 101, "width": 2560, "height": 1440, "refresh": 120, "hdr": false },
-  "take_within": 10,
+  "take_within": 10, "from": "Mac", "image": { "codec": "hevc", "yuv444": false, "hdr": false },
   "kyber": { "port": 8080, "fingerprint": "…", "token": "…", "expires": 120, "holder": null } }
 ```
 
@@ -94,7 +95,7 @@ The Kyber token is that of a **held spectator**, under a name that belongs to th
 - **the host's picture, or nothing**: never a second encoding for it, even when late or after losses. Too slow, it skips frames. One exception: a device without HDR facing an HDR session gets a picture of its own, for the time of the move;
 - its losses and delays change nothing to the old one's bitrate, resolution or frame rate.
 
-“The host's picture, or nothing” needs a small Kyber patch: today, a spectator that falls behind gets a picture of its own.
+“The host's picture, or nothing” is Kyber patch 0115 (`kn_only_host` in the token): without it, a spectator that falls behind gets a picture of its own.
 
 ### Taking over: `POST /api/stream/near/take`
 
@@ -107,6 +108,7 @@ As soon as its first picture is **shown**, the new one calls it, signed like the
 `session` follows a **list of allowed fields**, those of the example; any other field is ignored. The new host is **the one its key designates**: the name and identifier it announces are only for display.
 
 - **For apps only**: a web page, served by the Station or through the relay, has no access to it.
+- **“Cancel” during this call** doesn't end the session: it stays open on the computer, and the old one can take it back.
 - **Asked again**, it gives the same answer with a fresh token, for as long as this session lasts. With no answer, the new one asks again before concluding it failed.
 
 **The Station moves the session in a single gesture.** Two locks, always in this order: the requests, then the current session. Whatever needs computing (names, rights, events) is ready before taking them.
@@ -139,6 +141,7 @@ The old one can still call `POST /api/stream/end`: the session is no longer its 
 
 Kyber knows a name, not a device. The moved session has a name of its own, `kn-suite-…`, drawn at random for each move: cutting the old one therefore doesn't cut the new one, even under the same account.
 
+- **Two devices using the same device account** (access shared between one's own) stay two devices: on the first move between them, the Station gives the second an identifier of its own, from its key, and keeps it. Under an account typed by hand, two devices announcing the **same identifier** can't be told apart: the move is refused (`unable`), and the session stays where it is.
 - That name has no password. As long as the session bears it, `prepare` and every heartbeat give a fresh `kyber_token`, as for a KyberNow account. **The core uses it whenever it is there**, whatever the account.
 - **Wherever a Kyber name decides a right, this one stands for the account and the device of the current session**: settings at the desk, removal of a single device of an account.
 - Removing or blocking the device, or cutting its account, closes this name and the account's.
@@ -149,11 +152,11 @@ Kyber knows a name, not a device. The moved session has a name of its own, `kn-s
 
 | | In the same gesture | Then |
 |---|---|---|
-| Virtual display | it belongs to the new one; it is neither removed nor rebuilt | it takes its size as in [“The display follows the window”](ecran-fenetre.en.md) (`resize`: `live`, `on_request`, `none`) |
+| Virtual display | it belongs to the new one; it is neither removed nor rebuilt | it takes its size as in [“The display follows the window”](ecran-fenetre.en.md) (`resize`: `live`, `on_request`, `none`), at once if the computer can do it without rebuilding it; otherwise it keeps the old one's, and the person chooses in “Resolution” |
 | Sound | the virtual output stays in place, with its channels | the old one goes silent, the new one opens it with its host connection |
 | Sharing, **same personal account** | the host becomes the new one; guests and their requests stay | the new one gets `share` at the next heartbeat |
 | Recording, **same personal account** | it goes on | the new one can stop it |
-| Both, **another account or a shared one** | sharing stops, the recording closes and the video is kept | the question had said so |
+| Both, **another account or a shared one** | sharing stops, the recording closes and the video is kept | the question had said so; what started since stops too |
 | Extra display | it only stays if the new one is one of the two in its agreement; otherwise it leaves | a device acting as a display can't receive the session (`near.is_display`) |
 | Bitrate and picture settings | the old one's stay while it is there | the new one's as soon as the old one is cut |
 | App or title opened | it stays open, and will close at the end of the new one's session if it was set that way | the new one opens nothing by itself: its next `prepare` calls say `title_opened` |
@@ -211,7 +214,7 @@ Apps have **neither a second session nor a second decoder** to manage. The core 
 | say the picture is shown | `frame_displayed`, as today; the core calls `take` |
 | know how the move is going | `Platform::on_passage(step)`: `Watching`, `Taken`, `Failed(text)` |
 | say what will stop | `Asked::stops`, to show under the question |
-| know whether the format can be read | `Mine::image`, compared by the core with the `capabilities`; otherwise `Failed`, opening nothing |
+| know whether the format can be read | `Mine::readable(capabilities)`, **before** `near_open`; if not: `near_unreadable(request)`, and `near.take_format` to the person. If the format is only known once opened, the core does both itself |
 | not take the session back on its own | nothing: the core marks its automatic `prepare` calls itself |
 | the old one learns it has left | `Platform::on_moved(moved)`, then `Status::Ended { error: None }` |
 | the home card | `News::session`; `near_ask(Some(id), What::Bring, …)` |

@@ -95,6 +95,8 @@ fn refusal(no: No) -> Refusal {
         No::Never => (StatusCode::CONFLICT, "never", Msg::new("near.never")),
         No::CannotAnswer(name) if name.is_empty() => (StatusCode::CONFLICT, "cannot_answer", Msg::new("near.cannotAnswerSomeone")),
         No::CannotAnswer(name) => (StatusCode::CONFLICT, "cannot_answer", Msg::new("near.cannotAnswer").with("name", name)),
+        No::SeveralScreens => (StatusCode::CONFLICT, "several_screens", Msg::new("near.severalScreens")),
+        No::IsDisplay(name) => (StatusCode::CONFLICT, "is_display", Msg::new("near.isDisplay").with("name", name)),
         No::NoSession => (StatusCode::CONFLICT, "no_session", Msg::new("near.noSession")),
         No::Unknown => (StatusCode::NOT_FOUND, "unknown", Msg::new("near.unknown")),
     };
@@ -241,11 +243,22 @@ async fn ask_for(s: &AppState, from: Option<String>, body: AskBody) -> NearResul
         let name = crate::system::computer_name().unwrap_or_default();
         return Err(Refusal::new(StatusCode::LOCKED, "locked", Msg::new("near.locked").with("name", name)));
     }
+    let moves = needs == What::Session;
+    // Le retrait des autres écrans pendant une session n'est pas encore prouvé.
+    if moves && s.display.screens_in_use() > 1 {
+        return Err(refusal(No::SeveralScreens));
+    }
     let window = body.window.map(|w| clean(&w)).filter(|w| !w.is_empty());
     if (body.what == What::Window) != window.is_some() {
         return Err(refusal(No::Unable));
     }
-    let wish = Wish { what: body.what, from, to: body.to, place: body.place.unwrap_or(Place::Right), window };
+    let stops = if moves {
+        let receiver = if body.what == What::Bring { from.as_deref() } else { body.to.as_deref() };
+        crate::passage::stops(s, receiver.and_then(|id| s.near.present(id)).as_ref())
+    } else {
+        Vec::new()
+    };
+    let wish = Wish { what: body.what, from, to: body.to, place: body.place.unwrap_or(Place::Right), window, stops };
     s.near.ask(wish, &holder(s), Instant::now()).map(Json).map_err(refusal)
 }
 
@@ -272,6 +285,9 @@ struct ReplyBody {
     /// Ne plus demander.
     #[serde(default)]
     never: bool,
+    /// Pourquoi l'on arrête : `format`, celui de l'image n'est pas lu ici.
+    #[serde(default)]
+    why: Option<String>,
 }
 
 /// `POST /api/stream/near/asks/{id}/{action}` : `accept`, `refuse` (un appareil
@@ -286,9 +302,13 @@ pub async fn act(State(s): State<AppState>, Path((id, action)): Path<(String, St
         "accept" => Reply::Once,
         "refuse" if how.never => Reply::Never,
         "refuse" => Reply::No,
-        "stop" => return s.near.stop(&id, Some(&c.id), now).map(|_| Json(json!({ "ok": true }))).ok_or_else(|| refusal(No::Unknown)),
+        "stop" => return s.near.stop(&id, Some(&c.id), how.why.as_deref() == Some("format"), now).map(|_| Json(json!({ "ok": true }))).ok_or_else(|| refusal(No::Unknown)),
         _ => return Err(refusal(No::Unknown)),
     };
+    // Connu avant que le jeton le soit : l'app n'ouvre rien qu'elle ne saurait lire.
+    if matches!(reply, Reply::Once | Reply::Always) && s.near.moves(&id) {
+        s.near.describe(&id, crate::passage::image(&s).await);
+    }
     s.near.answer(&id, &c.id, reply, now_secs(), now).map(Json).map_err(refusal)
 }
 
@@ -305,6 +325,11 @@ fn kyber_token(s: &AppState, ask: &str, display: u32) -> Option<String> {
     // `kn_held` : le pointeur et le clavier restent dans cet écran (correctif 0100).
     let claims = json!({ "kn_role": "kbm", "kn_display": display, "kn_rev": 1, "kn_held": true });
     Some(crate::kyber_proxy::jwt_with(&secret, &kyber_user(ask), TOKEN_LIFETIME, claims))
+}
+
+/// Le jeton de ce que cette demande montre : un écran à soi, ou un regard tenu.
+fn token_for(s: &AppState, ask: &Ask, display: u32) -> Option<String> {
+    if ask.what == What::Screen { kyber_token(s, &ask.id, display) } else { crate::passage::spectator_token(s, &kyber_user(&ask.id), display, TOKEN_LIFETIME) }
 }
 
 /// Cet appareil aurait-il encore le droit d'appeler ces routes ? Relu à
@@ -377,8 +402,10 @@ pub async fn open(State(s): State<AppState>, method: Method, OriginalUri(uri): O
     })?;
     let opened = match ask.what {
         What::Screen => open_screen(&s, &ask, &who).await,
+        // L'écran de la session, tel qu'il est : rien ne se crée.
+        What::Session | What::Bring => crate::passage::watch(&s).await.ok_or_else(|| refusal(No::NoSession)),
         // Pas encore proposés ([`crate::near::Near::offer`]).
-        What::Session | What::Bring | What::Live | What::Window => Err(refusal(No::Unable)),
+        What::Live | What::Window => Err(refusal(No::Unable)),
     };
     let (display, mode) = match opened {
         Ok(d) => d,
@@ -395,7 +422,7 @@ pub async fn open(State(s): State<AppState>, method: Method, OriginalUri(uri): O
     if !s.near.is_open(&ask.id) {
         return Err(refusal(No::Unknown));
     }
-    let Some(token) = kyber_token(&s, &ask.id, display) else {
+    let Some(token) = token_for(&s, &ask, display) else {
         s.near.end(&ask.id, End::Failed, Instant::now());
         return Err(Refusal::new(StatusCode::SERVICE_UNAVAILABLE, "failed", Msg::new("near.failed")));
     };
@@ -405,9 +432,13 @@ pub async fn open(State(s): State<AppState>, method: Method, OriginalUri(uri): O
         close(&s, &ask.id);
         return Err(refusal(No::Unknown));
     }
+    let take_within = ask.moves().then_some(crate::near::TAKE_WITHIN.as_secs());
+    // Ce que l'hôte encode : le nouveau demande le même format, puis garde le même encodage.
+    let image = if ask.moves() { crate::passage::image(&s).await } else { Value::Null };
     Ok(Json(json!({
         "near": ask.id,
         "secret": ask.secret(),
+        "take_within": take_within,
         "what": ask.what,
         "place": ask.place,
         "computer": crate::system::computer_name().unwrap_or_default(),
@@ -418,7 +449,9 @@ pub async fn open(State(s): State<AppState>, method: Method, OriginalUri(uri): O
             "expires": TOKEN_LIFETIME,
             "holder": holder,
         },
-        "display": { "id": display, "width": mode.width, "height": mode.height, "refresh": mode.refresh, "hdr": false },
+        "display": { "id": display, "width": mode.width, "height": mode.height, "refresh": mode.refresh, "hdr": ask.moves() && s.display.display_hdr() },
+        "image": image,
+        "from": ask.leaver_name(),
         "beat": BEAT_SECONDS,
         "relay": req.via.is_some(),
     })))
@@ -466,11 +499,11 @@ pub async fn beat(State(s): State<AppState>, method: Method, OriginalUri(uri): O
     if s.near.is_suspended(&b.near) {
         return Ok(Json(json!({ "token": null, "expires": TOKEN_LIFETIME, "end": null, "wait": true })));
     }
-    let display = s.near.serving.lock().unwrap().iter().find(|x| x.0.id == b.near).map(|x| x.1);
+    let served = s.near.serving.lock().unwrap().iter().find(|x| x.0.id == b.near).cloned();
     if let Some(axum::Extension(via)) = &req.via {
         s.relay.grant_near(via, &kyber_user(&b.near), &c.proved.user);
     }
-    let token = display.and_then(|d| kyber_token(&s, &b.near, d));
+    let token = served.and_then(|(ask, d)| token_for(&s, &ask, d));
     // Finie ou suspendue pendant ce temps : ni autorisation ni jeton n'en restent.
     if s.near.is_suspended(&b.near) {
         s.relay.revoke_near(&kyber_user(&b.near));
@@ -481,6 +514,62 @@ pub async fn beat(State(s): State<AppState>, method: Method, OriginalUri(uri): O
         return Err(refusal(No::Unknown));
     }
     Ok(Json(json!({ "token": token, "expires": TOKEN_LIFETIME, "end": null })))
+}
+
+#[derive(Deserialize)]
+struct TakeBody {
+    #[serde(default)]
+    near: String,
+    #[serde(default)]
+    secret: String,
+    #[serde(default)]
+    session: crate::passage::Wanted,
+}
+
+/// `POST /api/stream/near/take` : la première image est affichée, la session
+/// passe à cet appareil (docs/envoyer.md). Redemandé, la même réponse.
+pub async fn take(State(s): State<AppState>, method: Method, OriginalUri(uri): OriginalUri, headers: HeaderMap, via: Option<axum::Extension<Via>>, body: Bytes) -> NearResult<Json<Value>> {
+    let req = Request { method, uri, headers, via, body };
+    let c = req.caller(&s)?;
+    let b: TakeBody = req.read()?;
+    let party = Party { id: c.id.clone(), user: c.proved.user.clone(), entry: c.proved.entry.clone(), away: c.away };
+    let on = |s: &AppState| s.near.offered().contains(&What::Session);
+    let hdr = b.session.hdr;
+    let passed = crate::passage::take(&s, &b.near, &b.secret, (&party, &c.proved.key), b.session, |p| on(&s) && still(&s, p)).map_err(refusal)?;
+    if let Some((old, together)) = &passed {
+        s.near.seat(&holder(&s));
+        crate::passage::after(&s, old, *together).await;
+        follow(&s).await;
+    }
+    // Relu une fois les verrous rendus : un retrait, un prêt ou le réglage a
+    // pu arriver pendant le geste. Un seul non, et cette session est coupée.
+    let live = s.activity.live().filter(|l| l.user == party.user && l.key.as_deref() == Some(&c.proved.key));
+    let Some(live) = live else { return Err(refusal(No::NoSession)) };
+    let may = || on(&s) && s.lend.borrower().is_none() && still(&s, &party) && s.activity.live().is_some_and(|l| l.kyber_name == live.kyber_name);
+    if may() {
+        if passed.is_some() && !hdr {
+            crate::passage::plain(&s, &live).await;
+        }
+        if let Some(axum::Extension(via)) = &req.via {
+            s.relay.grant_device(via, &live.device_id, &live.user);
+        }
+    }
+    // Et encore après l'attente de l'écran et l'accès au relais, donné en dernier.
+    if !may() {
+        crate::passage::undo(&s, &live).await;
+        return Err(refusal(No::NoSession));
+    }
+    let holder = req.via.as_ref().and_then(|axum::Extension(via)| s.relay.device_holder(via, &live.device_id));
+    Ok(Json(crate::passage::answer(&s, &live, holder)))
+}
+
+/// L'appareil en session a l'image de sa propre connexion : s'il vient de la
+/// prendre, l'ancien est coupé, et le regard qui l'a précédée se ferme.
+pub fn host_sees(s: &AppState, device: Option<&str>) {
+    crate::passage::part(s, device);
+    if let Some(id) = holder(s).id() {
+        s.near.settled(id, Instant::now());
+    }
 }
 
 /// Ce qui n'est plus ouvert se ferme : le relais et Kyber d'abord, puis
@@ -598,6 +687,18 @@ pub struct NearSettings {
     /// Coupé, la fonction ne se montre nulle part.
     #[serde(default = "yes")]
     pub displays: bool,
+    /// « Continuer sur un autre appareil » (docs/envoyer.md).
+    #[serde(default = "yes")]
+    pub sessions: bool,
+}
+
+/// Un réglage à la fois : ce qui n'est pas dit reste.
+#[derive(Debug, Deserialize)]
+pub struct NearChange {
+    #[serde(default)]
+    displays: Option<bool>,
+    #[serde(default)]
+    sessions: Option<bool>,
 }
 
 fn yes() -> bool {
@@ -606,32 +707,45 @@ fn yes() -> bool {
 
 impl Default for NearSettings {
     fn default() -> Self {
-        NearSettings { displays: true }
+        NearSettings { displays: true, sessions: true }
     }
 }
 
 /// Ce que l'ordinateur propose, d'après ce qu'il sait faire et le réglage.
 fn offer(s: &AppState) {
-    let on = s.display.extends() && s.settings.lock().unwrap().near.displays;
-    s.near.offer(if on { vec![What::Screen] } else { Vec::new() });
+    let set = s.settings.lock().unwrap().near.clone();
+    let mut can = Vec::new();
+    if s.display.extends() && set.displays {
+        can.push(What::Screen);
+    }
+    if set.sessions {
+        can.push(What::Session);
+    }
+    s.near.offer(can);
 }
 
 /// `GET /api/near/consents` : tous, pour Admin ; `displays` : le réglage,
 /// `null` si cet ordinateur ne sait pas.
 pub async fn all_consents(State(s): State<AppState>) -> Json<Value> {
-    let on = s.display.extends().then(|| s.settings.lock().unwrap().near.displays);
-    Json(json!({ "consents": s.near.consents(None), "displays": on }))
+    let set = s.settings.lock().unwrap().near.clone();
+    let on = s.display.extends().then_some(set.displays);
+    Json(json!({ "consents": s.near.consents(None), "displays": on, "sessions": set.sessions }))
 }
 
 /// `PUT /api/near/settings` : coupé, ce qui était ouvert se ferme tout de
 /// suite ; les accords restent, pour le jour où on le rallume.
-pub async fn admin_settings(State(s): State<AppState>, Json(body): Json<NearSettings>) -> Result<Json<Value>, ApiError> {
+pub async fn admin_settings(State(s): State<AppState>, Json(asked): Json<NearChange>) -> Result<Json<Value>, ApiError> {
+    let mut body = s.settings.lock().unwrap().near.clone();
+    body.displays = asked.displays.unwrap_or(body.displays);
+    body.sessions = asked.sessions.unwrap_or(body.sessions);
     s.update_settings(|set| set.near = body.clone())?;
     offer(&s);
-    if !body.displays {
-        s.near.cut(|_| true, false, Instant::now());
-        settle(&s).await;
+    for (on, screens) in [(body.displays, true), (body.sessions, false)] {
+        if !on {
+            s.near.switch_off(screens, Instant::now());
+        }
     }
+    settle(&s).await;
     Ok(all_consents(State(s)).await)
 }
 
@@ -664,7 +778,7 @@ pub async fn local_ask(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo
 /// `DELETE /api/local/near/asks/{id}` : annuler, ou retirer l'écran. Toujours possible.
 pub async fn local_stop(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, Path(id): Path<String>) -> NearResult<Json<Value>> {
     local_only(&s, peer, &headers)?;
-    s.near.stop(&id, None, Instant::now()).map(|_| Json(json!({ "ok": true }))).ok_or_else(|| refusal(No::Unknown))
+    s.near.stop(&id, None, false, Instant::now()).map(|_| Json(json!({ "ok": true }))).ok_or_else(|| refusal(No::Unknown))
 }
 
 /// Un accès retiré ([`crate::cut::access`]) : demandes, jetons et ce qui était
@@ -700,6 +814,7 @@ pub fn supervise(s: AppState) {
                 s.near.prepared(Instant::now());
             }
             follow(&s).await;
+            crate::passage::tidy(&s);
         }
     });
 }

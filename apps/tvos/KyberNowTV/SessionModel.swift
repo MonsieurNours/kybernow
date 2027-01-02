@@ -146,6 +146,14 @@ class SessionModel: ObservableObject {
     var isVisitor: Bool { isGuest || isBorrower || near != nil }
     /// Cet appareil est un écran de plus de l'ordinateur (docs/ecran-en-plus.md).
     let near: NearOpened?
+    /// La session d'un autre appareil vient ici (docs/envoyer.md) ; puis c'est une session ordinaire.
+    var passage: NearOpened?
+    /// Elle continue sur cet appareil.
+    private(set) var moved: NearWho?
+    /// Partie, il ne reste que sa page : l'appareil peut de nouveau recevoir.
+    var hasLeft: Bool { if moved != nil, case .failed = phase { true } else { false } }
+    /// Elle n'est pas venue : pourquoi.
+    private(set) var notPassed: String?
     /// L'emprunt en cours, jusqu'à l'accord (« En attente de {hôte}… »).
     let borrowFlow: BorrowFlow?
     var borrowWatch: AnyCancellable?
@@ -488,6 +496,8 @@ class SessionModel: ObservableObject {
         // Connexion directe hors de chez soi (docs/connexion-directe.md).
         engine.onDirect = { [weak self] in self?.directPath = $0 }
         engine.onDirectNotice = { [weak self] in self?.show(notice: $0, for: 4) }
+        engine.onPassage = { [weak self] in if case let .failed(why) = $0 { self?.notPassed = why } }
+        engine.onMoved = { [weak self] in self?.moved = $0 }
         self.engine = engine
         if !isVisitor {
             share.setConsole(store.console(for: host))
@@ -517,7 +527,7 @@ class SessionModel: ObservableObject {
             )
             params.relay = host.sessionRelay
             params.account = store.sessionAccount(for: host)
-            params.near = near
+            params.near = near ?? passage
         }
         // Par le relais, une fin faute de joindre l'ordinateur le dit avec son
         // nom (l'ordinateur du partage pour un invité).
@@ -591,6 +601,8 @@ class SessionModel: ObservableObject {
 
     /// La session se termine : `SessionFate` dit s'il faut en montrer la raison.
     private func over(reason: String?) {
+        // Passée à un autre appareil : l'image rentre dans le bloc, et se reprend d'ici.
+        if let moved, isLive { return fail(Ecran.session("continueOn.theSessionContinuesOn", ["n": moved.name])) }
         switch SessionFate.decide(phase.stage, idle: isBorrower ? nil : idleEnded?.text, share: isGuest ? shareEndText : nil, lend: isBorrower ? lendEndText : nil, reason: reason,
                                  givingBack: givingBack, visitor: isVisitor, comesBack: canComeBack) {
         case nil: break

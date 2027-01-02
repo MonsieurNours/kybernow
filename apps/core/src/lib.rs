@@ -35,6 +35,7 @@ pub mod media;
 pub mod micro;
 pub mod near;
 pub mod pairing;
+pub mod passage;
 pub mod plan;
 pub mod playstation;
 pub mod profile;

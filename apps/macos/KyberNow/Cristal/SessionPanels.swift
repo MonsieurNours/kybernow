@@ -772,6 +772,8 @@ struct ComputerFacts {
     var full = false
     /// « Ajouter un écran » : cet ordinateur sait le faire, et n'en a pas déjà un.
     var canAdd = false
+    /// « Continuer sur… » : cette session peut passer à un autre appareil.
+    var canContinue = false
     /// L'appareil qui en est un, et son côté.
     var added: (name: String, side: String)?
 }
@@ -806,15 +808,15 @@ struct ComputerPanel: View {
                 if !facts.offers.isEmpty {
                     Flow(spacing: 7.5 * u, line: 7.5 * u) { ForEach(facts.offers, id: \.id) { o in PanelButton(title: o.title) { act(.offer(o.id)) } } }.padding(.bottom, 9 * u).knRow()
                 }
-                if Available.handoff {
+                if facts.canContinue {
                     if touch != nil {
-                        PanelStack(name: t("continueOn.continueOn"), help: t("continueOn.yourSessionOrJustOne"), low: true) { PanelButton(title: t("continueOn.choose"), wide: true) { act(.elsewhere) } }
+                        PanelStack(name: t("continueOn.continueOn"), help: Near.word("continue_help"), low: true) { PanelButton(title: t("continueOn.choose"), wide: true) { act(.elsewhere) } }
                     } else {
-                        PanelRow(name: t("continueOn.continueOn"), help: t("continueOn.yourSessionOrJustOne")) { PanelButton(title: t("continueOn.choose")) { act(.elsewhere) } }
+                        PanelRow(name: t("continueOn.continueOn"), help: Near.word("continue_help")) { PanelButton(title: t("continueOn.choose")) { act(.elsewhere) } }
                     }
                 }
                 if !facts.others.isEmpty {
-                    KNText(t("displays.yourOtherComputers"), .part).knPiece().accessibilityAddTraits(.isHeader).padding(.top, Available.handoff ? 16.5 * u : 0)
+                    KNText(t("displays.yourOtherComputers"), .part).knPiece().accessibilityAddTraits(.isHeader).padding(.top, facts.canContinue ? 16.5 * u : 0)
                     VStack(spacing: 0) { ForEach(Array(facts.others.enumerated()), id: \.element.id) { i, o in other(o, ruled: i > 0).knPiece() } }.padding(.top, 5.25 * u)
                     if facts.full { KNText(t("displays.fourComputersAtMostAt"), .custom(13.2, leading: 1.35), color: SessionInk.quiet).padding(.top, 9.24 * u) }
                 }

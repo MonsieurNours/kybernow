@@ -462,7 +462,7 @@ final class AppModel: ObservableObject {
         hideHomeForFirstSession(first)
     }
 
-    private func openSession(_ host: Host, title: GameTitle? = nil, demo: String? = nil) {
+    func openSession(_ host: Host, title: GameTitle? = nil, demo: String? = nil, passage: NearOpened? = nil) {
         if let existing = sessions.session(for: host.id) {
             existing.bringToFront()
             if let title { existing.open(title) }
@@ -473,6 +473,7 @@ final class AppModel: ObservableObject {
         let opening: SessionController.Opening = first ? .first(home: homeWindow) : .next(anchor: sessions.anchorWindow)
         let session = SessionController(host: host, store: store, opening: opening) { [weak self] in self?.sessionFinished($0) }
         session.wantedTitle = title
+        session.passage = passage
         session.onWindowClosed = { [weak self] in self?.sessionWindowClosed($0) }
         session.onEnded = { [weak self] in self?.sessionEnded($0) }
         // L'accueil attend derrière, sur « Session terminée » (Cristal/HomePages.swift).

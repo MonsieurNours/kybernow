@@ -243,6 +243,65 @@ func count(_ call: String) -> Int { station.heard.filter { $0 == call }.count }
     b = Bench()
     await b.says(["asked": [mine("s1", "accepted", ticket: "t1", what: "bring")]])
     check(b.opened == ["n1"] && count("stop s1") == 0, "« Reprendre ici » accepté là-bas s'ouvre seul")
+    check(b.near.opening == nil, "et ne se fait pas passer pour un écran qui se prépare")
+
+    // La même, du bouton jusqu'à l'image : elle n'est pas un écran que l'on prépare, et rien ne l'arrête.
+    b = Bench()
+    var asked = mine("s1", "waiting", what: "bring")
+    (asked["to"], asked["to_name"]) = ("", "")
+    station.replies("ask", asked)
+    station.replies("open", ["near": "n1", "what": "bring", "display": ["width": 1920, "height": 1080, "refresh": 60]])
+    b.near.bring("a")
+    await b.rest()
+    check(b.near.opening == nil && count("ask") == 1, "« Reprendre ici » ne montre pas un écran qui se prépare")
+    await b.says(["asked": [asked]])
+    for _ in 0 ..< 2 { await b.says(["asked": [mine("s1", "accepted", ticket: "t1", what: "bring")]]) }
+    await b.sixty()
+    check(b.opened == ["n1"] && count("open t1") == 1 && !station.heard.contains { $0.hasPrefix("stop") }, "elle s'ouvre, et rien ne l'arrête : \(station.heard)")
+
+    // Refusée avant la première nouvelle : cela se dit quand même, une fois.
+    b = Bench()
+    var ends: [String] = []
+    b.near.onEnding = { _, text in ends.append(text) }
+    station.replies("ask", asked)
+    b.near.bring("a")
+    await b.rest()
+    for _ in 0 ..< 2 { await b.says(["asked": [mine("s1", "ended", end: "refused", what: "bring")]]) }
+    check(ends.count == 1, "un refus très rapide se dit, une fois : \(ends)")
+
+    // Déjà acceptée là-bas : le jeton vient avec la réponse.
+    b = Bench()
+    station.replies("ask", mine("s1", "accepted", ticket: "t1", what: "bring"))
+    b.near.bring("a")
+    await b.rest()
+    check(b.opened == ["n1"] && !station.heard.contains { $0.hasPrefix("stop") }, "accord gardé : elle s'ouvre tout de suite")
+
+    // L'app passe en arrière-plan pendant l'ouverture : rien ne s'ouvre, et l'ordinateur le sait.
+    b = Bench()
+    station.hold("open", true)
+    station.replies("ask", mine("s1", "accepted", ticket: "t1", what: "bring"))
+    b.near.bring("a")
+    await b.rest()
+    b.near.leave()
+    station.hold("open", false)
+    await b.rest()
+    check(b.opened.isEmpty && count("stop n1") == 1, "partie pendant l'ouverture : rien ne s'ouvre")
+
+    // Une session qui arrive pendant qu'un écran se prépare : elle prend la place, et l'écran est rendu.
+    b = Bench()
+    await b.waits()
+    await b.says(["asked": [mine("q1", "waiting"), mine("s1", "accepted", ticket: "t2", what: "bring")]])
+    check(b.opened == ["n1"] && b.near.opening == nil && count("stop q1") == 1, "la session passe devant l'écran attendu")
+
+    // Son image ne se lit pas ici : rien ne s'ouvre, l'ordinateur le sait, et la personne aussi.
+    b = Bench()
+    var said: [String] = []
+    b.near.onEnding = { _, text in said.append(text) }
+    var far = mine("s1", "accepted", ticket: "t1", what: "bring")
+    far["image"] = ["codec": "av1", "yuv444": false, "hdr": false]
+    for _ in 0 ..< 2 { await b.says(["asked": [far]]) }
+    await b.says(["asked": [mine("s1", "ended", end: "format", what: "bring")]])
+    check(b.opened.isEmpty && count("open t1") == 0 && count("unreadable s1") == 1 && said.count == 1, "un format illisible ne s'ouvre pas, et se dit une fois : \(said)")
 
     b = Bench()
     station.replies("answer", mine("r1", "ended", end: "stopped"))

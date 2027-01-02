@@ -308,7 +308,7 @@ struct TVAddDisplay: View {
         KNText(Self.s("addDisplay.anotherDeviceBecomesADisplay", ["n": facts.computer]), .custom(15, leading: 1.35), color: SessionInk.quiet)
         KNText(Self.s("addDisplay.whichDevice"), .part).padding(.top, 10 * u).accessibilityAddTraits(.isHeader)
         if let problem = facts.problem { KNText(problem, .custom(13.8, leading: 1.4), color: kn.warn).padding(.top, 6 * u) }
-        if facts.devices.isEmpty { KNText(NearText.nobody, .custom(13.8, leading: 1.4), color: SessionInk.quiet).padding(.top, 7 * u) } else {
+        if facts.devices.isEmpty { KNText(Near.word("nobody"), .custom(13.8, leading: 1.4), color: SessionInk.quiet).padding(.top, 7 * u) } else {
             VStack(spacing: 0) { ForEach(Array(facts.devices.enumerated()), id: \.element.id) { i, d in row(d, ruled: i > 0) } }.padding(.top, 4.5 * u)
         }
         PanelRow(name: Self.s("common.itsPlace")) {

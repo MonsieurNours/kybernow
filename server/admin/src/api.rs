@@ -208,6 +208,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/stream/near/asks", post(crate::near_api::ask))
         .route("/api/stream/near/asks/{id}/{action}", post(crate::near_api::act))
         .route("/api/stream/near/open", post(crate::near_api::open))
+        .route("/api/stream/near/take", post(crate::near_api::take))
         .route("/api/stream/near/beat", post(crate::near_api::beat))
         .route("/api/stream/near/consents", get(crate::near_api::consents))
         .route("/api/stream/near/consents/{id}", axum::routing::delete(crate::near_api::revoke))
@@ -1143,6 +1144,10 @@ struct PrepareBody {
     /// d'une session seulement. Il s'ouvre à la place de l'app du début.
     #[serde(default)]
     title: Option<String>,
+    /// L'app redemande sa session d'elle-même (réseau revenu, veille, Admin
+    /// redémarré) : si elle est passée à un autre appareil, elle ne la reprend pas.
+    #[serde(default)]
+    resume: bool,
     /// Reprise d'une session commencée par un titre : rien ne s'ouvre.
     #[serde(default)]
     title_opened: bool,
@@ -1706,9 +1711,18 @@ async fn stream_prepare(
     headers: HeaderMap,
     via: Option<axum::Extension<crate::relay::Via>>,
     Json(body): Json<PrepareBody>,
-) -> ApiResult<Json<Value>> {
+) -> ApiResult<Response> {
     let user = stream_user(&s, &headers)?;
-    prepare_for(s, peer, headers, via, user, None, body).await
+    // L'app la redemande d'elle-même, mais la session est passée à un autre
+    // appareil : elle n'y revient que si la personne le veut (docs/envoyer.md).
+    if let Some(d) = body.device.as_ref().filter(|_| body.resume)
+        && let Some(moved) = crate::passage::moved(&s, &rights::device_key(&s, &user, &d.id), &user)
+    {
+        let to = moved["to"]["name"].as_str().unwrap_or_default().to_string();
+        let error = Msg::new("near.moved").with("name", to).text();
+        return Ok((StatusCode::CONFLICT, Json(json!({ "error": error, "code": "moved", "moved": moved }))).into_response());
+    }
+    prepare_for(s, peer, headers, via, user, None, body).await.map(IntoResponse::into_response)
 }
 
 /// `prepare` d'une session d'écran ([`crate::screen`]) : l'appareil est celui de la session, pas celui que
@@ -1777,6 +1791,10 @@ async fn prepare_for(
     let _preparing = Preparing::new(&s.preparing);
     let port = s.kyber.port();
     let (device_id, device_name) = activity::identity(body.device.as_ref(), &user);
+    // Comptée, cette préparation retient tout passage : il a pu avoir lieu juste avant.
+    if body.resume && let Some(moved) = crate::passage::moved(&s, &device_id, &user) {
+        return Err(ApiError::msg(StatusCode::CONFLICT, Msg::new("near.moved").with("name", moved["to"]["name"].as_str().unwrap_or_default())));
+    }
     let (entry, key) = crate::accounts::session_owner(&s, &headers);
     // Par le relais : ce client joint Kyber, et le fil le dit une fois.
     let relay_session = via.map(|axum::Extension(v)| (v, device_id.clone(), device_name.clone()));
@@ -1859,6 +1877,13 @@ async fn prepare_for(
         share_api::close_share(&s).await;
     }
 
+    // L'ancien a rendu la main, mais sa fin peut durer encore une seconde : elle
+    // arrêterait l'écran et le son que l'on prépare ici.
+    let deadline = tokio::time::Instant::now() + TAKEOVER_WAIT;
+    while s.ending.load(Ordering::SeqCst) > 0 && tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
     // Le son d'abord : la sortie d'origine (souvent l'HDMI d'un écran)
     // disparaît quand les écrans physiques s'éteignent.
     let a = s.audio.clone();
@@ -1879,8 +1904,10 @@ async fn prepare_for(
             _ => vec![false],
         };
         not_lent()?;
+        crate::passage::opens(&s, &device_id, &user).await;
         s.activity.begin(body.device.clone(), &user, Some(mode_info), body.profile.clone());
         s.activity.owned_by(&device_id, entry, key);
+        crate::passage::resumed(&s, &device_id, &user);
         crate::near_api::session_began(&s).await;
         let title = start(&s, device_id, device_name, title, launch, body.profile.clone());
         relay_ready(&s);
@@ -1892,6 +1919,7 @@ async fn prepare_for(
             "hdr": hdr,
         });
         account_kyber_token(&s, &headers, &user, &mut answer);
+        named_kyber_token(&s, &user, &mut answer);
         name_flows(&s, &mut answer);
         if gate.is_none() {
             near_session(&s, &user, &mut answer);
@@ -1963,8 +1991,10 @@ async fn prepare_for(
         }
         return Err(lent);
     }
+    crate::passage::opens(&s, &device_id, &user).await;
     s.activity.begin_screens(body.device.clone(), &user, Some(mode_info), taken, body.profile.clone());
     s.activity.owned_by(&device_id, entry, key);
+    crate::passage::resumed(&s, &device_id, &user);
     crate::near_api::session_began(&s).await;
     // Son partage suit son écran principal (recréé, il a pu changer de nom).
     share_api::refresh_host_display(&s, &device_id).await;
@@ -1995,6 +2025,7 @@ async fn prepare_for(
         answer["screens"] = json!(screens);
     }
     account_kyber_token(&s, &headers, &user, &mut answer);
+    named_kyber_token(&s, &user, &mut answer);
     name_flows(&s, &mut answer);
     if gate.is_none() {
         near_session(&s, &user, &mut answer);
@@ -2039,6 +2070,14 @@ fn account_kyber_token(s: &AppState, headers: &HeaderMap, user: &str, answer: &m
     if let Some(secret) = s.kyber.jwt_secret() {
         let lifetime = crate::accounts::KYBER_TOKEN_LIFETIME;
         answer["kyber_token"] = json!({ "token": crate::kyber_proxy::jwt(&secret, user, lifetime), "user": user, "expires": lifetime });
+    }
+}
+
+/// Une session passée d'un appareil à l'autre porte un nom à elle dans Kyber,
+/// sans mot de passe : son jeton, quel que soit le compte (docs/envoyer.md).
+fn named_kyber_token(s: &AppState, user: &str, answer: &mut Value) {
+    if let Some(token) = s.activity.live().filter(|l| l.user == user).and_then(|l| crate::passage::kyber_token(s, &l)) {
+        answer["kyber_token"] = token;
     }
 }
 
@@ -2191,6 +2230,7 @@ async fn stream_heartbeat(
     let mut said: HeartbeatBody = serde_json::from_slice(&body).unwrap_or_default();
     said.device_id = said.device_id.map(|id| rights::device_key(&s, &user, &id));
     let client = via.as_ref().map(|v| v.client.clone());
+    let device = said.device_id.clone();
     let mut answer = heartbeat_for(&s, &user, said, via.map(|v| v.0));
     if let Some(client) = client {
         s.relay.dated(&client, crate::accounts::token_left(&s, &headers));
@@ -2205,6 +2245,13 @@ async fn stream_heartbeat(
     // Un compte KyberNow : un jeton de Kyber neuf à chaque signe de vie (Kyber
     // le relit quand il se reconnecte, après l'échéance de celui de `prepare`).
     account_kyber_token(&s, &headers, &user, &mut answer);
+    if answer["moved"].is_null() {
+        if s.activity.live().is_some_and(|l| activity::Activity::is_live(&l, &user, device.as_deref())) {
+            named_kyber_token(&s, &user, &mut answer);
+        }
+    } else if let Some(v) = answer.as_object_mut() {
+        v.remove("kyber_token");
+    }
     Ok(Json(answer))
 }
 
@@ -2247,6 +2294,12 @@ fn heartbeat_for(s: &AppState, user: &str, body: HeartbeatBody, via: Option<crat
         s.display.picture(device, body.picture, std::time::Instant::now());
     }
     let observed = if active { s.display.observed() } else { None };
+    // Sa session vient de passer à un autre appareil : il s'arrête, sans rien rendre.
+    let moved = device.filter(|_| who.is_none()).and_then(|d| crate::passage::moved(s, d, user));
+    if who.is_some() && body.picture == Some(true) {
+        crate::near_api::host_sees(s, device);
+    }
+    let end = end || moved.is_some();
     let mut answer = json!({
         "active": active,
         "end": end,
@@ -2254,6 +2307,9 @@ fn heartbeat_for(s: &AppState, user: &str, body: HeartbeatBody, via: Option<crat
         "displays": observed.as_ref().map(|o| o.displays),
         "mode_policy": if active { s.display.policy() } else { None },
     });
+    if let Some(moved) = moved {
+        answer["moved"] = moved;
+    }
     // Le partage de cet appareil (KyberNow Share), absent sans partage.
     if let Some(share) = share_api::for_host(s, device) {
         answer["share"] = share;
@@ -2334,6 +2390,8 @@ async fn stream_end(State(s): State<AppState>, headers: HeaderMap, body: Bytes) 
 
 /// Finit la session de cet appareil : son partage, son écran, son son.
 pub(crate) async fn end_stream(s: &AppState, user: &str, device_id: Option<String>, latency_ms: Option<f64>) -> ApiResult<Value> {
+    // Tant que l'écran et le son ne sont pas rendus, personne ne prépare les siens.
+    let _ending = Preparing::new(&s.ending);
     let owned = s.activity.end(user, device_id.as_deref(), latency_ms);
     // Un appareil qui a été remplacé par un autre se déconnecte à son tour :
     // il ne doit pas emporter l'écran et le son de celui qui a pris la main.
@@ -3330,6 +3388,14 @@ mod tests {
         // `POST /api/stream/hdr` : `luminance` à côté de `hdr`, `null` permis.
         let body: HdrBody = serde_json::from_value(json!({ "device_id": "mac-1", "hdr": [true, true], "luminance": [null, { "sdr_white": 300 }] })).unwrap();
         assert_eq!(body.luminance, vec![None, Some(ScreenLuminance { sdr_white: 300.0, ..ScreenLuminance::default() })]);
+    }
+
+    /// La réponse de la vraie route, lue comme le fait une app.
+    async fn stream_prepare(s: State<AppState>, peer: ConnectInfo<SocketAddr>, headers: HeaderMap, via: Option<axum::Extension<crate::relay::Via>>, body: Json<PrepareBody>) -> ApiResult<Json<Value>> {
+        let answer = super::stream_prepare(s, peer, headers, via, body).await?;
+        assert_eq!(answer.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(answer.into_body(), usize::MAX).await.unwrap();
+        Ok(Json(serde_json::from_slice(&bytes).unwrap()))
     }
 
     fn hdr_body(device: &str, hdr: Vec<bool>) -> Json<HdrBody> {

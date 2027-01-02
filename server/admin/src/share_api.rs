@@ -473,6 +473,20 @@ async fn host_display(s: &AppState) -> ShareResult<ShareDisplay> {
     Ok(ShareDisplay { id, index: 1, width: d.width, height: d.height, refresh: d.refresh, name: d.name })
 }
 
+/// L'écran que montre la session, pour qui la reçoit (docs/envoyer.md).
+pub(crate) async fn host_screen(s: &AppState) -> Option<(u32, crate::display::Mode)> {
+    let d = host_display(s).await.ok()?;
+    Some((d.id, crate::display::Mode { width: d.width, height: d.height, refresh: d.refresh }))
+}
+
+/// Ce que Kyber encode pour l'hôte sur cet écran.
+pub(crate) async fn host_image(s: &AppState, display: u32) -> Option<Value> {
+    let (status, v) = crate::kyber_proxy::kyber_call(s, Method::GET, "/kybernow/sessions", None).await.ok()?;
+    let of = |st: &&Value| st["display"].as_u64() == Some(u64::from(display)) && st["kind"].as_str().is_none_or(|k| k == "host");
+    let st = v["streams"].as_array().filter(|_| status.is_success())?.iter().find(of)?.clone();
+    Some(json!({ "codec": st["codec"], "yuv444": st["yuv444"] == true, "hdr": st["hdr"] == true }))
+}
+
 /// L'hôte s'est préparé de nouveau (`prepare` du même appareil) : son écran
 /// principal a pu changer d'identifiant ; le partage le suit.
 pub async fn refresh_host_display(s: &AppState, device_id: &str) {
@@ -1606,6 +1620,8 @@ async fn supervise_tick(s: &AppState) {
     if !s.share.is_open() {
         return;
     }
+    // Relu : l'hôte a pu passer sa session pendant que Kyber répondait.
+    let Some(snapshot) = s.share.snapshot() else { return };
     match snapshot.origin {
         Origin::Host { device_id, name, .. } if s.activity.live().is_none_or(|l| l.device_id != device_id) => {
             tracing::info!("partage de {name} arrêté : sa session est finie");

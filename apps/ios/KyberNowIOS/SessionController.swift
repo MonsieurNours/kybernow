@@ -108,6 +108,8 @@ final class SessionController: SessionModel {
     /// « Ajouter un écran » a pris la place du panneau de l'ordinateur.
     @Published var addingDisplay = false
     @Published var addPlace = NearPlace.right
+    /// Le même panneau, pour « Continuer sur… ».
+    @Published var continuing = false
     /// Une demande est partie d'ici : son échec se dit.
     @Published var asking = false
     /// Écrans de l'ordinateur (choix dans la barre, sans écran virtuel).
@@ -551,19 +553,39 @@ final class SessionController: SessionModel {
                                       actions: [HomeAction(id: "back", title: said("comeBack"), kind: .primary) { [weak self] in self?.comeBack() }, close]), farewell)
     }
 
+    /// L'appareil qui a la session ne répond plus, ou de nouveau : le bouton le suit.
+    /// Rien d'autre ne bouge : le bloc est déjà en place, il ne se referme pas une seconde fois.
+    func movedChanged() {
+        if let moved, case .failed = phase, problem != nil { problem = movedPage(moved) }
+    }
+
+    private func movedPage(_ moved: NearWho) -> SessionProblem {
+        movedPage(moved, again: { [weak self] in self?.again() }, close: { [weak self] in self?.dismissFailure() }, home: SessionProblem.backHome(true) { [weak self] in self?.dismissFailure() })
+    }
+
+    /// La même connexion, dans une nouvelle session.
+    private func again() {
+        let host = host
+        dismissFailure()
+        AppModel.shared?.reconnect(host)
+    }
+
     /// Un échec : ce que l'on sait tout de suite, puis ce que l'ordinateur en dit, une fois interrogé.
     private func showProblem(_ message: String) {
         let home = SessionProblem.backHome(true) { [weak self] in self?.dismissFailure() }
-        let again: () -> Void = { [weak self] in
-            guard let self else { return }
-            let host = self.host
-            self.dismissFailure()
-            AppModel.shared?.reconnect(host)
-        }
+        let again: () -> Void = { [weak self] in self?.again() }
         let reason = message.prefix(1).uppercased() + message.dropFirst(), name = isVisitor ? title : host.name
         steps.stop()
         // Une session oubliée n'est pas une panne : rien ne sonne.
-        stage?.trouble(quiet: idleEnded != nil)
+        stage?.trouble(quiet: idleEnded != nil || moved != nil || notPassed != nil)
+        if let moved {
+            problem = movedPage(moved)
+            return
+        }
+        if let notPassed {
+            problem = .notPassed(name, why: notPassed, again: again, home: home)
+            return
+        }
         if let idleEnded, !isBorrower {
             let back = idleEnded.comeBack.map { HomeAction(id: "back", title: $0, kind: .primary) { [weak self] in self?.comeBackIdle() } }
             problem = .ended(name, sentence: idleEnded.text, lead: nil, actions: [back, home].compactMap { $0 })

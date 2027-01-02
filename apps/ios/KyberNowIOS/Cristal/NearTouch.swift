@@ -15,11 +15,17 @@ extension NearDesk {
             let n = DeviceDisplay.native()
             return .init(width: n.width, height: n.height, refresh: n.refresh)
         }
-        free = { [weak app] in app?.inSession == false }
+        free = { [weak app] in app?.inSession == false || app?.session?.hasLeft == true }
         center.objectWillChange.sink { [weak app] _ in
             if let s = app?.session, !s.isVisitor { s.objectWillChange.send() }
+            // L'accueil dit qui est en session, et où en est « Reprendre ici ».
+            app?.objectWillChange.send()
         }.store(in: &watchers)
-        center.onOpen = { [weak app] in app?.openAsDisplay($0) }
+        center.onOpen = { [weak app] in $0.moves ? app?.openPassage($0) : app?.openAsDisplay($0) }
+        ended = { [weak app] id, text in
+            if let s = app?.session, !s.isVisitor, s.phase == .streaming, s.host.id.uuidString == id { s.show(notice: text, for: 6) } else { app?.show(text, warning: true) }
+        }
+        center.$sessions.dropFirst().receive(on: DispatchQueue.main).sink { [weak app] _ in app?.session?.movedChanged() }.store(in: &watchers)
         center.onLeaving = { [weak app] id in if app?.session?.near?.computerID == id { app?.session?.withdraw() } }
         center.onEnd = { [weak app] id in if app?.session?.near?.computerID == id { app?.session?.end() } }
         center.$problem.compactMap { $0 }.sink { [weak app] in app?.show($0, warning: true) }.store(in: &watchers)
@@ -48,7 +54,7 @@ struct NearSheets: View {
     @State private var memory = NearMemory<NearRequest>()
 
     var body: some View {
-        let page = NearPage.now(session: app.inSession, busy: app.asks || auto.panel != nil, opening: near.center.opening, offering: near.offering, request: near.center.request?.id)
+        let page = NearPage.now(session: app.inSession && app.session?.hasLeft != true, busy: app.asks || auto.panel != nil, opening: near.center.opening, offering: near.offering, request: near.center.request?.id)
         let _ = memory.sees(page, near.center.request)
         Sheet(shown: page != nil, layout: layout, gap: 0, card: true, close: { near.close(page, memory.gate) }) {
             KNNearPages(near: near, page: page, memory: memory, chosen: app.selected?.uuidString, stacked: layout.isPhone)
@@ -60,7 +66,9 @@ struct NearSheets: View {
 extension AppModel {
     /// L'écran est fait : l'image vient du côté où l'appareil est posé.
     func openAsDisplay(_ opened: NearOpened) {
-        guard let id = UUID(uuidString: opened.computerID), let host = store.host(id), !inSession else { return near.center.end(opened.computerID, opened.id) }
+        guard let id = UUID(uuidString: opened.computerID), let host = store.host(id), !inSession || session?.hasLeft == true else { return near.center.end(opened.computerID, opened.id) }
+        // « La session continue sur… » se lisait encore ici : elle laisse la place.
+        session?.dismissFailure()
         near.offering = false
         (settingsPage, panel, menu) = (nil, nil, nil)
         selected = id
@@ -68,6 +76,20 @@ extension AppModel {
             self?.endSession()
             if s.revealedAt != nil { self?.show(Ecran.link("titles.useAsDisplay.fin", ["n": s.host.name])) }
         }
+        begin(controller)
+    }
+}
+
+extension AppModel {
+    /// La session d'un autre appareil vient ici : une session ordinaire, qui commence par son image.
+    func openPassage(_ opened: NearOpened) {
+        guard let id = UUID(uuidString: opened.computerID), let host = store.host(id), !inSession || session?.hasLeft == true else { return near.center.end(opened.computerID, opened.id) }
+        // « La session continue sur… » se lisait encore ici : elle laisse la place.
+        session?.dismissFailure()
+        (settingsPage, panel, menu) = (nil, nil, nil)
+        selected = id
+        let controller = SessionController(host: host, store: store) { [weak self] _ in self?.endSession() }
+        controller.passage = opened
         begin(controller)
     }
 }
