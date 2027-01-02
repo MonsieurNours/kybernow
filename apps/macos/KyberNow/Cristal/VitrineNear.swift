@@ -80,7 +80,7 @@ enum VitrineNear {
         case "session.suite": return notice(NearNotice.moves(to: tablet) {})
         case "session.regarde": return notice(NearNotice.watches(tablet) {})
         case "session.ailleurs": return stage(.moved(name, to: tablet, back: {}, home: SessionProblem.backHome(true) {}))
-        case "direct": app.demoLive = other; return home()
+        case "direct": app.near.center.show(sessions: [d.id("main").uuidString: NearSession(device: other, sees: true)]); return home()
         case "reglages": return VitrineReglages.accepted([
             .init(id: "1", name: name, detail: Near.word("accepted_here"), icon: .displays),
             .init(id: "2", name: other, detail: Near.word("accepted_from", ["computer": name]), icon: .laptop),

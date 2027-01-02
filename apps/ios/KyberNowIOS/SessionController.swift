@@ -1205,7 +1205,7 @@ final class SessionController: SessionModel {
     /// l'image elle-même, sans rien poser au-dessus d'elle.
     private var signals: SignalFacts {
         guard phase == .streaming, !barOpen else { return SignalFacts() }
-        return SignalFacts(recording: recordingActive ? isGuest ? "" : recording?.clock() : nil, camera: cameraState == .sending, microphone: micShown && micOn && mic.reason == nil)
+        return SignalFacts(recording: recordingActive ? isGuest ? "" : recording?.clock() : nil, camera: cameraState == .sending, microphone: micShown && micOn && mic.reason == nil, watchers: watcherNames)
     }
     private var drawnSignals = SignalFacts()
     private var signalsClock: Timer?
@@ -1218,7 +1218,7 @@ final class SessionController: SessionModel {
             signalsClock = ticks ? Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refreshSignals() } } : nil
         }
         guard now != drawnSignals, let engine else { return }
-        if now.any, now.camera != drawnSignals.camera || now.microphone != drawnSignals.microphone || (now.recording == nil) != (drawnSignals.recording == nil) {
+        if now.any, now.camera != drawnSignals.camera || now.microphone != drawnSignals.microphone || now.watchers != drawnSignals.watchers || (now.recording == nil) != (drawnSignals.recording == nil) {
             UIAccessibility.post(notification: .announcement, argument: now.spoken)
         }
         drawnSignals = now

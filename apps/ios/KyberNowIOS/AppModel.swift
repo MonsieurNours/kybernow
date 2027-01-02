@@ -530,7 +530,7 @@ final class AppModel: ObservableObject {
     /// Données mobiles, ou partage de connexion d'un iPhone (Wi-Fi « coûteux »
     /// pour le système) : c'est le forfait qui paie la session. Ethernet et
     /// Wi-Fi ordinaire ne demandent rien.
-    private var onMobileData: Bool {
+    var onMobileData: Bool {
         let p = path.currentPath
         return p.status == .satisfied && (p.usesInterfaceType(.cellular) || p.isExpensive)
     }

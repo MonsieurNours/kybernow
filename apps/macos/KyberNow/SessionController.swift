@@ -1331,7 +1331,7 @@ final class SessionController: NSObject, ObservableObject {
     /// Ce qui part de cet appareil ou s'enregistre, montré barre fermée.
     var signals: SignalFacts {
         guard phase == .streaming, !barVisible, !menuButton else { return SignalFacts() }
-        return SignalFacts(recording: recordingShown.flatMap { $0.active ? $0.clock() : nil }, camera: cameraState == .sending, microphone: micShown && micOn && mic.reason == nil)
+        return SignalFacts(recording: recordingShown.flatMap { $0.active ? $0.clock() : nil }, camera: cameraState == .sending, microphone: micShown && micOn && mic.reason == nil, watchers: watcherNames)
     }
     /// Les mêmes, accolés à la pastille quand le menu est en bouton flottant.
     private var signs: [SessionSign] {
@@ -1340,6 +1340,7 @@ final class SessionController: NSObject, ObservableObject {
         if recordingShown?.active == true { out.append(.init(id: "rec", icon: .rond, tone: .live, label: Ecran.session("recording.recording"))) }
         if networkWeak { out.append(.init(id: "weak", icon: .sessionStats, tone: .warn, label: Ecran.session("state.weakNetwork"))) }
         if micShown, micOn, mic.reason == nil { out.append(.init(id: "mic", icon: .micro, label: Ecran.session("micro.microphoneSentToTheComputer"))) }
+        if let who = watcherNames { out.append(.init(id: "eye", icon: .oeil, label: Near.word("watches", ["device": who]))) }
         if cameraState == .sending { out.append(.init(id: "cam", icon: .cam, tone: .live, label: Ecran.session("common.camera"))) }
         return out
     }
@@ -1369,7 +1370,7 @@ final class SessionController: NSObject, ObservableObject {
         let top = 14 + (isFullScreen ? 0 : streamView.safeAreaInsets.top)
         guard now != drawnSignals || now.any && top != signalsTop, let engine else { return }
         signalsTop = top
-        if now.camera != drawnSignals.camera || now.microphone != drawnSignals.microphone || (now.recording == nil) != (drawnSignals.recording == nil), now.any {
+        if now.camera != drawnSignals.camera || now.microphone != drawnSignals.microphone || now.watchers != drawnSignals.watchers || (now.recording == nil) != (drawnSignals.recording == nil), now.any {
             Self.announce(now.spoken)
         }
         drawnSignals = now

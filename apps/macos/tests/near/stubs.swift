@@ -83,5 +83,6 @@ final class Station: @unchecked Sendable {
 }
 @_cdecl("kn_near_watch_free") func fakeFree(_ w: OpaquePointer?) { if w == OpaquePointer(bitPattern: Station.shared.watch) { Station.shared.said = (nil, nil) } }
 @_cdecl("kn_near_watch_present") func fakePresent(_ w: OpaquePointer?, _ hello: UnsafePointer<CChar>?) {}
+@_cdecl("kn_near_watch_shows_watchers") func fakeEye(_ w: OpaquePointer?) {}
 @_cdecl("kn_near_watch_look") func fakeLook(_ w: OpaquePointer?, _ on: Bool) {}
 @_cdecl("kn_near_watch_computers") func fakeComputers(_ w: OpaquePointer?, _ ids: UnsafeRawPointer?, _ consoles: UnsafeRawPointer?, _ n: UInt) {}

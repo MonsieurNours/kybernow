@@ -50,6 +50,9 @@ final class StageDirector: ObservableObject {
         entry = nil
     }
 
+    /// L'image en direct de la session d'un autre appareil ; nulle : la dernière gardée revient.
+    func live(_ image: CGImage?) { if !inside, launch == nil { driver.live(image) } }
+
     /// L'accueil dit où il garde la place du bloc.
     func homePlace(_ p: CrystalBlock.Place, moving: Bool = false) {
         guard p.side > 1 else { return }
@@ -400,6 +403,11 @@ struct TouchPages: View {
             if stage.launching { Color.clear.contentShape(Rectangle()).onTapGesture { stage.skip() }.accessibilityHidden(true) }
         }
         .onChange(of: scene, initial: true) { _, s in stage.show(s) }
+        // L'image en direct va droit au bloc ; rien pendant une session, ni sous une autre page.
+        .onChange(of: stage.homeShown && !app.inSession && !app.journeying && !app.windowOpen ? board.host?.id : nil, initial: true) { _, id in
+            app.near.live.show = { [stage] in stage.live($0) }
+            app.near.live.aim(id)
+        }
         // Une partie commencée depuis la bienvenue : elle est vue.
         .onChange(of: app.inSession) { _, on in if on, app.welcome.showing { app.welcome.finish() } }
         // Le bandeau après un appairage sans compte, dès que la place est libre (Welcome.swift).

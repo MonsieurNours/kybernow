@@ -88,6 +88,7 @@ private struct HomeStage: View {
     @ObservedObject var journey: JourneyModel
     @ObservedObject private var updates = UpdateChannels.shared
     @StateObject private var driver = BlockDriver()
+    @State private var hidden = false
     @ObservedObject var found: FoundComputers
     @ObservedObject private var startup = HomeStartup.shared
     @Environment(\.accessibilityReduceMotion) private var calm
@@ -135,11 +136,7 @@ private struct HomeStage: View {
     private var hero: HomeHero? {
         if let c = featuredBorrowed { return HomeHero(borrowed: c, app: app, dark: dark) }
         if let h = featured {
-            var hero = HomeHero(host: h, app: app, dark: dark)
-            #if DEBUG
-            if let device = app.demoLive { hero.live(on: device) {} }
-            #endif
-            return hero
+            return HomeHero(host: h, app: app, dark: dark)
         }
         return nil
     }
@@ -189,6 +186,15 @@ private struct HomeStage: View {
                     .onChange(of: scene(hero), initial: true) { old, s in
                         driver.show(s, at: place(layout), animated: true)
                         startup.begin(driver.block, wakes: s.beam > 0 || s.opening > 0 || s.glow != nil ? nil : s.life == 1, at: place(layout), reduced: calm)
+                    }
+                    // L'image en direct va droit au bloc ; rien quand l'accueil est caché, ou sur une autre page.
+                    .onChange(of: watched(hero), initial: true) { _, id in
+                        app.near.live.show = { [driver] in driver.live($0) }
+                        app.near.live.aim(id)
+                    }
+                    .onDisappear { app.near.live.aim(nil) }
+                    .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { n in
+                        if let w = n.object as? NSWindow, w === app.homeWindow { hidden = !w.occlusionState.contains(.visible) }
                     }
                     .onChange(of: layout) { _, l in driver.show(scene(hero), at: place(l), animated: false) }
                     // Plus rien à montrer (prêté, autre page) : « Tout voir » ne se rouvre pas tout seul.
@@ -294,6 +300,12 @@ private struct HomeStage: View {
     private func place(_ l: HomeLayout) -> CrystalBlock.Place { featuredConsole != nil && journey.page == nil && !welcome.showing ? l.stele : l.block }
 
     /// Les textes sont posés sur une image : traits et gris plus francs.
+    /// L'ordinateur dont l'accueil peut montrer l'image en direct.
+    private func watched(_ hero: HomeHero?) -> UUID? {
+        guard !hidden, !welcome.showing, journey.page == nil, app.homePage == .home, app.sessions.isEmpty, hero?.id == featured?.id else { return nil }
+        return featured?.id
+    }
+
     private func overPicture(_ hero: HomeHero?) -> Bool { scene(hero).picture != nil }
 
     /// Le nom de l'app, au centre de la barre de titre.

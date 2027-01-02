@@ -21,11 +21,13 @@ extension NearDesk {
             // L'accueil dit qui est en session, et où en est « Reprendre ici ».
             app?.objectWillChange.send()
         }.store(in: &watchers)
-        center.onOpen = { [weak app] in $0.moves ? app?.openPassage($0) : app?.openAsDisplay($0) }
+        center.onOpen = { [weak app] in $0.what == .live ? app?.near.live.start($0) : $0.moves ? app?.openPassage($0) : app?.openAsDisplay($0) }
         ended = { [weak app] id, text in
             if let s = app?.session, !s.isVisitor, s.phase == .streaming, s.host.id.uuidString == id { s.show(notice: text, for: 6) } else { app?.show(text, warning: true) }
         }
         center.sessionChanges.receive(on: DispatchQueue.main).sink { [weak app] _ in app?.session?.movedChanged() }.store(in: &watchers)
+        live.affordable = { [weak app] in app?.onMobileData == false }
+        live.$host.removeDuplicates().receive(on: DispatchQueue.main).sink { [weak app] _ in app?.objectWillChange.send() }.store(in: &watchers)
         center.onLeaving = { [weak app] id in if app?.session?.near?.computerID == id { app?.session?.withdraw() } }
         center.onEnd = { [weak app] id in if app?.session?.near?.computerID == id { app?.session?.end() } }
         center.$problem.compactMap { $0 }.sink { [weak app] in app?.show($0, warning: true) }.store(in: &watchers)
@@ -86,6 +88,7 @@ extension AppModel {
         guard let id = UUID(uuidString: opened.computerID), let host = store.host(id), !inSession || session?.hasLeft == true else { return near.center.end(opened.computerID, opened.id) }
         // « La session continue sur… » se lisait encore ici : elle laisse la place.
         session?.dismissFailure()
+        near.keepLive(for: host)
         (settingsPage, panel, menu) = (nil, nil, nil)
         selected = id
         let controller = SessionController(host: host, store: store) { [weak self] _ in self?.endSession() }

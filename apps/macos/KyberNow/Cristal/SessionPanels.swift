@@ -772,13 +772,15 @@ struct ComputerFacts {
     var full = false
     /// « Ajouter un écran » : cet ordinateur sait le faire, et n'en a pas déjà un.
     var canAdd = false
+    /// Qui la regarde de son accueil, chacun avec « Arrêter ».
+    var watchers: [NearLeaving] = []
     /// « Continuer sur… » : cette session peut passer à un autre appareil.
     var canContinue = false
     /// L'appareil qui en est un, et son côté.
     var added: (name: String, side: String)?
 }
 
-enum ComputerAction { case display(UInt32), offer(String), addDisplay, removeDisplay, elsewhere, other(UUID), settings }
+enum ComputerAction { case display(UInt32), offer(String), addDisplay, removeDisplay, elsewhere, stopWatcher(String), other(UUID), settings }
 
 struct ComputerPanel: View {
     let facts: ComputerFacts
@@ -801,6 +803,9 @@ struct ComputerPanel: View {
                         if facts.canAdd { addDisplay }
                     }
                     .padding(.top, 9 * u).padding(.bottom, 15 * u).knRow().knPiece()
+                }
+                ForEach(facts.watchers, id: \.id) { w in
+                    PanelRow(name: w.name, help: Near.word("watches_help")) { PanelButton(title: Near.word("watches_stop")) { act(.stopWatcher(w.id)) } }
                 }
                 if let a = facts.added {
                     PanelRow(name: a.name, help: a.side) { PanelButton(title: t("displays.remove")) { act(.removeDisplay) } }

@@ -104,7 +104,7 @@ enum NearText {
 enum NearNotice {
     /// Une demande à cet ordinateur : c'est à qui s'en sert d'y répondre.
     static func asks(_ r: NearRequest, answer: @escaping (NearCenter.Answer) -> Void) -> NoticeFacts {
-        if r.what == .bring {
+        if r.what == .bring || r.what == .live {
             func q(_ k: String) -> String { Ecran.link("titles.request.\(k)") }
             return NoticeFacts(id: "near." + r.id, icon: .suite, title: r.title, text: ([r.text] + r.stops).joined(separator: " "), actions: [
                 NoticeAction("no", t("common.decline")) { answer(.no) }, NoticeAction("always", q("toujours")) { answer(.always) }, NoticeAction("once", q("une"), primary: true) { answer(.once) },
@@ -137,15 +137,6 @@ extension SessionProblem {
     }
 }
 
-extension HomeHero {
-    /// La session tourne sur un autre appareil : son image en direct, et la reprendre.
-    mutating func live(on device: String, bring: @escaping () -> Void) {
-        detail = .line(Near.word("live_line", ["device": device]))
-        profile = nil
-        actions = [HomeAction(id: "bring", title: Near.word("bring"), kind: .primary, run: bring)] + actions.filter { $0.id == "settings" }
-    }
-}
-
 @MainActor
 extension HomeHero {
     /// Un autre appareil est en session sur cet ordinateur : le reprendre ici
@@ -159,8 +150,15 @@ extension HomeHero {
             actions = [HomeAction(id: "stopbring", title: t("addDisplay.cancel"), kind: .primary) { center.end(computer, mine.id) }] + actions.filter { $0.id == "settings" }
             return
         }
-        if let device = s.device { detail = .line(Near.word("on", ["device": device])) }
-        actions = [HomeAction(id: "bring", title: Near.word("bring"), kind: .primary) { center.bring(computer) }] + actions.map { a in
+        #if os(tvOS)
+        let live = false
+        #else
+        let live = NearDesk.shared?.live.host == id
+        #endif
+        if let device = s.device { detail = .line(Near.word(live ? "live_line" : "on", ["device": device])) }
+        // La première fois, l'autre appareil dit s'il veut bien être regardé.
+        let watch = s.sees && !s.live ? s.id.map { device in HomeAction(id: "watch", title: Near.word("watch_live")) { center.ask(computer, to: device, .live) } } : nil
+        actions = [HomeAction(id: "bring", title: Near.word("bring"), kind: .primary) { center.bring(computer) }, watch].compactMap { $0 } + actions.map { a in
             guard a.id == "connect" else { return a }
             return HomeAction(id: a.id, title: t("openElsewhere.takeBackControl"), enabled: a.enabled, help: a.help, run: a.run)
         }
@@ -178,6 +176,12 @@ extension SessionController {
 
     /// « Continuer sur… » de même ; une session à plusieurs écrans ne passe pas encore.
     var canContinue: Bool { NearWhat.offered.contains(.session) && !isVisitor && desk?.able(host, .session, during: true) == true }
+
+    /// Qui la regarde de son accueil.
+    var nearWatchers: [NearLeaving] { isVisitor ? [] : desk?.center.watchers[computerID] ?? [] }
+    /// « iPad », « iPad, Télé » : à côté de l'œil.
+    var watcherNames: String? { nearWatchers.isEmpty ? nil : nearWatchers.map(\.name).joined(separator: ", ") }
+    func stopWatcher(_ id: String) { desk?.center.end(computerID, id) }
 
     /// Un autre appareil demande quelque chose à l'ordinateur de cette session, ou en prend la suite.
     var nearNotice: NoticeFacts? {
