@@ -178,6 +178,7 @@ class SessionUi(
     var audioChanged by mutableStateOf(false)
     /** Les autres réglages changés en session et gardés pour la prochaine connexion. */
     val later = androidx.compose.runtime.mutableStateListOf<String>()
+    fun keepLater(id: String) { if (id !in later) later += id }
     /** Une souris est branchée : son choix se montre. */
     var mousePlugged by mutableStateOf(false)
     /** « Garder à l'écran » : trois chiffres, en bas à droite. */

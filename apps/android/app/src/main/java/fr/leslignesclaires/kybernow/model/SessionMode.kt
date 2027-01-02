@@ -66,6 +66,20 @@ object SessionMode {
         return Plan(settings, fitDecoder(planned, settings.optString("codec"), decoders))
     }
 
+    /** Une autre définition choisie en session : la demander, rien à faire, ou la garder pour la prochaine connexion. */
+    enum class Resize { ASK, DONE, LATER }
+
+    /**
+     * [wanted] : le mode à obtenir ; [asked] : le dernier demandé à l'ordinateur ; [shown] : celui qu'il affiche, nul s'il ne l'a pas
+     * dit. Tant qu'un changement est en route, les deux diffèrent : revenir à la taille affichée se demande aussi. [able] : la
+     * session a son écran virtuel. [cut] : la liaison est coupée ; un changement demandé là prendrait la place de la question.
+     */
+    fun resize(wanted: Triple<Int, Int, Int>, asked: Triple<Int, Int, Int>, shown: Triple<Int, Int, Int>?, able: Boolean, cut: Boolean): Resize = when {
+        !able || cut || wanted.third != asked.third -> Resize.LATER
+        wanted == asked && wanted == (shown ?: asked) -> Resize.DONE
+        else -> Resize.ASK
+    }
+
     /** Le texte net que la session demandera avec ce plan ([now]), celui du profil sans le choix fait à la main, et pourquoi il manque. */
     class Colours(val sharp: Boolean, val byProfile: Boolean, val refused: Refused?) {
         enum class Refused { H264, AV1, DEVICE }
