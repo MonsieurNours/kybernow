@@ -654,6 +654,7 @@ fn apply(app: &AppHandle, fresh: Vec<AccountComputer>) {
     // Un compte oublié pendant le relevé ne revient pas.
     let fresh: Vec<AccountComputer> = fresh.into_iter().filter(|c| keys.contains(&c.account)).collect();
     let in_session = state.session_ids();
+    let before = state.with_store(|s| super::near::prints(&s.computers));
     let removed: Vec<String> = state.with_store(|s| {
         s.account_computers = fresh.clone();
         s.save_account_computers();
@@ -683,6 +684,7 @@ fn apply(app: &AppHandle, fresh: Vec<AccountComputer>) {
     if !removed.is_empty() {
         log::info!("comptes : {} ordinateur(s) quittent l'accueil", removed.len());
     }
+    super::near::forget(app, &before);
     emit_computers(app);
     poll_soon(app);
 }

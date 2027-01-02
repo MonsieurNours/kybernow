@@ -6,7 +6,7 @@
   import type { IconName } from '../../../brand/v3/produits/web/symboles.js'
 
   /** `ok` : l'avis reste jusqu'à ce bouton (« OK »). */
-  export type NoticeText = { text: string; icon?: IconName; ok?: string }
+  export type NoticeText = { text: string; icon?: IconName; ok?: string; /** Distingue deux avis au même texte, l'un après l'autre. */ key?: number }
 </script>
 
 <script lang="ts">
@@ -24,6 +24,8 @@
   let el: HTMLElement | null = $state(null)
   let tint = $state<string>()
   let turn = 0
+  /** Son bouton arrive sous un appui déjà parti : rien pendant une demi-seconde, chaque fois qu'il apparaît. */
+  let since = 0
   /** L'entrée a été jouée et la sortie n'a pas commencé. */
   let up = false
 
@@ -41,6 +43,7 @@
 
   async function say(next: NoticeText) {
     const n = ++turn
+    if (!up || shown?.ok !== next.ok || shown?.text !== next.text || shown?.key !== next.key) since = performance.now()
     shown = next
     tint = (zone.closest('[data-tint]') as HTMLElement | null)?.dataset.tint
     await tick()
@@ -63,7 +66,7 @@
   <!-- La zone vit toujours : un lecteur d'écran n'annonce qu'un changement dans une zone déjà là. -->
   <div class="kn-sr" role="status">{shown?.text ?? ''}</div>
   <div class="kn-layer say" popover="manual" data-theme="dark" data-tint={tint} aria-hidden={shown?.ok ? undefined : 'true'} bind:this={layerEl}>
-    {#if shown}<p class:asks={!!shown.ok} bind:this={el}><Icon name={shown.icon ?? 'ok'} /><span aria-hidden="true">{shown.text}</span>{#if shown.ok}<Button size="small" onclick={onend}>{shown.ok}</Button>{/if}</p>{/if}
+    {#if shown}<p class:asks={!!shown.ok} bind:this={el}><Icon name={shown.icon ?? 'ok'} /><span aria-hidden="true">{shown.text}</span>{#if shown.ok}<Button size="small" onclick={() => performance.now() - since >= 500 && onend()}>{shown.ok}</Button>{/if}</p>{/if}
   </div>
 </div>
 

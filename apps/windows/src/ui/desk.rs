@@ -345,6 +345,8 @@ pub(super) enum Open<'a> {
     Cut,
     /// « Vous êtes toujours là ? » au centre. Le clavier et les manettes restent à l'ordinateur : tout geste répond.
     Idle,
+    /// Ce PC est un écran en plus : « Arrêter » et de qui, un moment. La souris et le clavier restent à l'ordinateur.
+    Display,
     /// Un avis bref, seul : il ne prend pas le clavier. `kind` : ce qu'il propose (`share`, `pyrowave_wifi`…).
     Notice { text: &'a str, kind: &'static str, icon: Option<&'static str> },
 }
@@ -352,7 +354,7 @@ pub(super) enum Open<'a> {
 /// La page se montre pour la session `id`, sur la fenêtre `hwnd`. Une seule page : elle sert une session à la fois.
 pub(super) fn open(app: &AppHandle, id: &str, hwnd: isize, what: Open) {
     let state = app.state::<UiState>();
-    let Some((title, label, multi, keep_sound, session, guest, share, route, borrow, lend_view)) = state.with_session(id, |r| {
+    let Some((title, label, multi, keep_sound, session, guest, share, route, borrow, lend_view, near)) = state.with_session(id, |r| {
         (
             r.name.clone(),
             r.bar.locked().clone(),
@@ -364,6 +366,7 @@ pub(super) fn open(app: &AppHandle, id: &str, hwnd: isize, what: Open) {
             r.route.locked().clone(),
             r.borrow.clone(),
             r.lend.locked().clone(),
+            r.near.as_ref().map(|d| d.bar()),
         )
     }) else {
         log::warn!("barre : session {id} introuvable, rien montré");
@@ -375,7 +378,7 @@ pub(super) fn open(app: &AppHandle, id: &str, hwnd: isize, what: Open) {
         return;
     }
     let guest = guest.map(|g| GuestBar { role: g.role.locked().as_str(), host: g.host.clone(), quality: g.quality.locked().as_str(), image: g.image.locked().clone(), watch: g.watch.clone() });
-    let host = guest.is_none() && borrow.is_none();
+    let host = guest.is_none() && borrow.is_none() && near.is_none();
     let mouse = match host {
         true => state.with_store(|s| s.get(id).map(|c| c.settings.mouse.clone())),
         false => None,
@@ -385,7 +388,7 @@ pub(super) fn open(app: &AppHandle, id: &str, hwnd: isize, what: Open) {
     if let Some(prev) = before.filter(|p| p != id && crate::consoles::host_of(p).is_some()) {
         playstation::bar_hidden(app, &prev, false);
     }
-    let open = !matches!(what, Open::Notice { .. } | Open::Idle);
+    let open = !matches!(what, Open::Notice { .. } | Open::Idle | Open::Display);
     let keys = open && what != Open::Pointer;
     // Avant qu'elle prenne le clavier : ouverte par Ctrl+Alt+Maj, le mode immersif croirait à un Alt+Tab pris par Windows.
     window::set_bar_shown(Some(session), BarHold { open, keys, pads: matches!(what, Open::Pad | Open::Cut) });
@@ -418,6 +421,7 @@ pub(super) fn open(app: &AppHandle, id: &str, hwnd: isize, what: Open) {
         pen: pen::bar_view(app, id),
         wired: state.with_session(id, |r| r.sent.locked().settings.wired),
         console: None,
+        near,
         handle: window::button_spot(hwnd),
         panel: match what {
             Open::Panel(p) => Some(p),
@@ -595,6 +599,7 @@ fn plain(id: &str, name: &str, panel: Option<&'static str>) -> BarShown {
         pen: None,
         wired: None,
         console: None,
+        near: None,
         handle: None,
         panel,
         view: view_width(),

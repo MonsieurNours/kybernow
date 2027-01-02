@@ -166,6 +166,84 @@ const lent = (phase: 'slow' | 'long', beam: number): Ecran => ({
   },
 })
 
+// ── Cet appareil comme écran ────────────────────────────────────────────────
+const choisit = async (g: Gestes, ...clics: string[]) => {
+  for (const c of ['.plus button', '.plus-menu [role=menuitem]:last-child', ...clics]) {
+    g.clic(c)
+    await g.attend(700)
+  }
+}
+const recue = (g: Gestes, screen: boolean, reste = 60_400) => {
+  const n = g.modele.computers[0].name as string
+  const [quoi, a] = [screen ? 'ecran' : 'suite', document.documentElement.lang === 'fr' ? 'l’iPhone de Camille' : 'Camille’s iPhone']
+  const D = (k: string) => tx('link', `titles.request.${k}`, { n, a })
+  g.dit('near', { ask: { id: '1', computer: 'main', name: n, screen, place: 'right', title: D(quoi), text: D(`${quoi}T`), origin: D('par'), until: Date.now() + reste, adds: false, never: 'Ne plus demander' }, computers: ['main', 'montage', 'studio'] })
+}
+/** L'écran s'ouvre ; la barre « Arrêter » est celle de la session, posée par-dessus. */
+async function devient(g: Gestes, cote: 0 | 1) {
+  const n = g.modele.computers[0].name as string
+  // Vite : l'accueil est caché pendant la session, et l'avis ne dure que 3,4 s.
+  g.dit('near-open', { id: 'near', computer: 'main', name: n, place: cote ? 'right' : 'left' })
+  await g.attend(400)
+  g.dit('near-picture', image('pro2'))
+  g.dit('session-picture', 'near')
+  await g.attend(300)
+  g.dit('session-shown', 'near')
+  const { mount } = await import('svelte')
+  const { default: AsDisplay } = await import('../session/AsDisplay.svelte')
+  const sur = document.body.appendChild(document.createElement('div'))
+  sur.style.cssText = 'position:fixed;inset:0;z-index:0;pointer-events:none;background:#000 center/cover'
+  sur.style.backgroundImage = `url(${image('pro2')})`
+  // La page de l'accueil est cachée pendant la session.
+  document.querySelector<HTMLElement>('#app .kn')!.style.visibility = 'hidden'
+  mount(AsDisplay, { target: sur, props: { text: tx('link', `titles.useAsDisplay.shown.${cote}`, { n }), stop: tx('link', 'titles.useAsDisplay.stop'), leaving: false, stirred: 0, onstop: () => {}, onrect: () => {}, onidle: () => {} } })
+  await g.attend(700)
+  return () => sur.remove()
+}
+Object.assign(ECRANS, {
+  'link.ecran': { gestes: (g) => choisit(g) },
+  'link.ecran.gauche': { gestes: (g) => choisit(g, '.near-offer .side [role=radio]') },
+  'link.ecran.mac': { gestes: (g) => choisit(g, '.near-offer [data-id=studio]') },
+  'link.ecran.actif': { gestes: async (g) => void (await devient(g, 1)) },
+  'link.ecran.actif.gauche': { gestes: async (g) => void (await devient(g, 0)) },
+  'link.ecran.fini': {
+    gestes: async (g) => {
+      ;(await devient(g, 1))()
+      document.querySelector<HTMLElement>('#app .kn')!.style.visibility = ''
+      g.dit('session-ended', { id: 'near', summary: { error: null }, near: { text: tx('link', 'titles.useAsDisplay.fin', { n: g.modele.computers[0].name as string }), image: image('pro2'), failed: false } })
+      await g.attend(1500)
+    },
+  },
+  'link.demande.ecran': { gestes: async (g) => (recue(g, true), await g.attend(700)) },
+  'link.demande.suite': { gestes: async (g) => (recue(g, false), await g.attend(700)) },
+  'link.demande.refus': {
+    gestes: async (g) => {
+      recue(g, false)
+      await g.attend(700)
+      g.clic('.near-ask .no button')
+      await g.attend(700)
+    },
+  },
+  'link.demande.expire': {
+    gestes: async (g) => {
+      recue(g, false, 1000)
+      await g.attend(1000)
+      g.dit('near', { ask: null, computers: [] })
+      await g.attend(700)
+    },
+  },
+  'link.demande.toujours': {
+    gestes: async (g) => {
+      recue(g, true)
+      await g.attend(700)
+      g.clic('.near-ask .acts button:nth-of-type(2)')
+      await g.attend(0)
+      g.dit('near-kept', g.modele.computers[0].name)
+      await devient(g, 1)
+    },
+  },
+} satisfies Record<string, Ecran>)
+
 const eteint = { choisi: 'attic' }
 const tout = (suite?: (g: Gestes) => void | Promise<void>): Ecran => ({
   gestes: async (g) => {
@@ -294,6 +372,7 @@ export async function prepare(q: URLSearchParams): Promise<(app: unknown) => voi
     welcome_state: { show: false, card: false, card_final: false, relay: '' },
     app_info: { version: '', channel: 'stable', language: fr ? 'fr' : 'en', lang: fr ? 'fr' : 'en', update: null, battery: 'alleger' },
     home_hdr: false,
+    near_state: { ask: null, computers: modele.computers.filter((c) => c.online).map((c) => c.id), waits: null },
     connect: { screens: 1, windowed: false },
   }
   // Ces planches montrent l'accueil sans la recherche ni les listes d'équipe, comparées avec `link.*`.
@@ -328,7 +407,7 @@ export async function prepare(q: URLSearchParams): Promise<(app: unknown) => voi
   })
 
   // Les parcours, lus d'avance : ici, leur première lecture n'est pas ce qu'on compare.
-  if (/^(ajouter|bienvenue|compte|pret|console)/.test(id)) await import('../journey')
+  if (/^(ajouter|bienvenue|compte|pret|console|link\.(ecran|demande))/.test(id)) await import('../journey')
   if (id.startsWith('link.palette')) {
     // Les pages des réglages et leurs textes d'abord : la vitrine n'attend pas leur première lecture.
     const { page } = await import('../settings/page.svelte')

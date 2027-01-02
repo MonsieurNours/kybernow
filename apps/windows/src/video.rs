@@ -168,6 +168,8 @@ pub struct Shared {
     pub watch: Mutex<Option<(Instant, u64)>>,
     /// Dernière image de la session (JPEG), écrite à la fin du fil de l'image.
     pub last_image: Mutex<Option<Vec<u8>>>,
+    /// La première image se garde aussi, tout de suite (un écran en plus : l'accueil s'ouvre sur elle).
+    pub early: AtomicBool,
     /// La chaîne d'échange de l'écran principal, gardée après l'arrêt : sans elle, Windows vide la fenêtre, qui
     /// doit garder sa dernière image jusqu'à ce que l'accueil la montre (`App::let_go`).
     pub chain: Mutex<Option<windows::Win32::Graphics::Dxgi::IDXGISwapChain1>>,
@@ -197,6 +199,7 @@ impl Shared {
             decoder: Mutex::new(String::new()),
             watch: Mutex::new(None),
             last_image: Mutex::new(None),
+            early: AtomicBool::new(false),
             chain: Mutex::new(None),
             edge_hint: AtomicU32::new(0),
             overlay: Arc::default(),
@@ -732,7 +735,12 @@ fn run(
                                 renderer.set_screen(*shared.screen_hdr.locked());
                                 renderer.set_snapshots(shared.is_primary());
                                 match renderer.draw(frame, shared.edge_hint.load(Ordering::Relaxed), shared.stream_hdr.load(Ordering::Relaxed)) {
-                                    Ok(()) => shown(&shared, hwnd, &arrivals, pts, decoded),
+                                    Ok(()) => {
+                                        if shared.early.swap(false, Ordering::Relaxed) {
+                                            keep(&mut renderer, &shared);
+                                        }
+                                        shown(&shared, hwnd, &arrivals, pts, decoded);
+                                    }
                                     // Carte perdue : pas un repli sur le processeur, la
                                     // carte est recréée en haut de la boucle.
                                     Err(DrawError::Lost(_)) => break,
@@ -774,16 +782,21 @@ fn run(
             }
         }
     }
+    keep(&mut renderer, &shared);
+    if shared.is_primary() {
+        *shared.chain.locked() = Some(renderer.chain());
+    }
+    log::info!("fil de l'image arrêté");
+}
+
+/// L'image gardée en petit devient un JPEG pour l'accueil.
+fn keep(renderer: &mut Renderer, shared: &Shared) {
     if let Some((px, w, h)) = renderer.take_snapshot() {
         match crate::snapshot::jpeg(&px, w, h) {
             Ok(j) => *shared.last_image.locked() = Some(j),
             Err(e) => log::warn!("dernière image : {e}"),
         }
     }
-    if shared.is_primary() {
-        *shared.chain.locked() = Some(renderer.chain());
-    }
-    log::info!("fil de l'image arrêté");
 }
 
 /// Une image vient d'être montrée : les mesures de l'écran principal

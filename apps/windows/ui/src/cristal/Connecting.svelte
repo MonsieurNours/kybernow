@@ -14,6 +14,7 @@
     journey = false,
     stele = false,
     cancellable = true,
+    side = null,
     oncancel,
     onstep,
     onwake,
@@ -29,13 +30,15 @@
     /** Une console : à côté de sa stèle. */
     stele?: boolean
     cancellable?: boolean
+    /** Le bloc est à cheval sur ce bord (écran en plus) : le texte prend le côté libre. */
+    side?: 'left' | 'right' | null
     oncancel: () => void
     onstep?: (n: number, of: number) => void
     onwake?: (wake: () => void) => void
   } = $props()
 </script>
 
-<div class="connecting" class:acts={journey} class:titles class:journey class:stele>
+<div class="connecting" class:acts={journey} class:titles class:journey class:stele class:free={side === 'right'}>
   <b class="name">{name}</b>
   {#if sub}<small>{sub}</small>{/if}
   <Steps {steps} {first} {onstep} {onwake} />
@@ -58,6 +61,9 @@
     left: calc(var(--left) * 1px + 536px);
     top: calc(var(--top) * 1px + 206px);
     width: 704px;
+  }
+  .free {
+    left: calc(var(--left) * 1px + 96px);
   }
   .name {
     display: block;
