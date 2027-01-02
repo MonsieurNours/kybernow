@@ -20,6 +20,7 @@ tient $VUES "near.answer(\$0, for: r.id)" "une réponse vaut pour la demande qui
 tient $MAC/NearDesk.swift "{ gate.run { center.answer(a, for: id) } }" "une demande répond à un appui parti avant elle"
 tient $IOS/Cristal/Panels.swift "alignment: low ? .bottom : .center)" "la feuille saute au milieu de l'écran en se fermant"
 tient $IOS/SessionController.swift "guard revealedAt == nil else { return .none }" "iPhone : plus moyen d'annuler entre l'attente et la première image"
+tient $MAC/SessionController.swift "if visible, near != nil { return stir() }" "Mac : un raccourci ouvre une barre invisible sur un écran de plus"
 tient $VUES "{ gate.run(stop) }" "« Arrêter » répond à un appui parti avant lui"
 tient $VUES 'gate.show(on ? ["stop"] : [])' "« Arrêter » revenu répond tout de suite"
 for f in $MAC/SessionController.swift $IOS/SessionController.swift; do

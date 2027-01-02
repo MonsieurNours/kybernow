@@ -2199,6 +2199,8 @@ final class SessionController: NSObject, ObservableObject {
     }
 
     func setBar(_ visible: Bool) {
+        // Un écran de l'ordinateur n'a pas de barre : un raccourci montre « Arrêter ».
+        if visible, near != nil { return stir() }
         cancelBarTimers()
         if !visible { closePanel(); leaveKeyMode() }
         if !visible, padMode {

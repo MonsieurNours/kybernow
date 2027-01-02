@@ -1641,7 +1641,7 @@ Fait sur Mac le 29/12/2026 ; les autres apps suivent avec leur lot. Textes : `se
 Le contrat est dans [ecran-en-plus.md](ecran-en-plus.md). Textes : `titles.useAsDisplay`, `titles.request` (domaine `link`) et `near.*`, dans les catalogues. Les mêmes règles dans toutes les apps :
 
 - **Une seule fenêtre à l'accueil** : se proposer (« Utiliser cet appareil comme écran »), répondre à un ordinateur, puis attendre. Une demande qui arrive pendant que l'on se propose attend son tour.
-- **L'attente se voit** : le nom de l'ordinateur, « Préparation de l'écran » et « Annuler », 60 s au plus. Annulée, rien ne s'ouvre, même si l'ordinateur répond ensuite.
+- **L'attente se voit** : le nom de l'ordinateur, « Préparation de l'écran » et « Annuler », 60 s au plus ; puis les trois étapes de la connexion, le bloc au bord par où l'image entre, et toujours « Annuler ». Annulée, rien ne s'ouvre, même si l'ordinateur répond ensuite.
 - **La réponse vaut pour la demande lue**, jamais pour celle qui l'aurait remplacée entre-temps.
 - **« Toujours accepter » se confirme** une fois arrivé à l'ordinateur : « Les prochaines demandes de {ordinateur} seront acceptées ». Demandé d'un autre appareil, son nom suit : « {ordinateur} ({appareil}) ».
 - **Un appui déjà parti ne compte pas** : la demande, l'« Annuler » de l'attente et « Arrêter » ne répondent pas pendant une demi-seconde, chaque fois qu'ils apparaissent.

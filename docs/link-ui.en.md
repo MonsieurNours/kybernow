@@ -1641,7 +1641,7 @@ Done on Mac on 29/12/2026; the other apps follow with their own lot. Texts: `set
 The contract is in [ecran-en-plus.en.md](ecran-en-plus.en.md). Texts: `titles.useAsDisplay`, `titles.request` (`link` domain) and `near.*`, in the catalogues. The same rules in every app:
 
 - **A single window on the home screen**: offering the device (“Use this device as a display”), answering a computer, then waiting. A request that arrives while the device is being offered waits its turn.
-- **The wait shows**: the computer's name, “Preparing the display” and “Cancel”, 60 s at most. Once cancelled, nothing opens, even if the computer answers later.
+- **The wait shows**: the computer's name, “Preparing the display” and “Cancel”, 60 s at most; then the three connection steps, with the block at the edge the picture enters by, and still “Cancel”. Once cancelled, nothing opens, even if the computer answers later.
 - **The answer is for the request being read**, never for one that may have replaced it meanwhile.
 - **“Always accept” is confirmed** once it has reached the computer: “Future requests from {computer} will be accepted”. When another device asked, its name follows: “{computer} ({device})”.
 - **A press already under way does not count**: the request, the “Cancel” of the wait and “Stop” do not answer for half a second, each time they appear.
