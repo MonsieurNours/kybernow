@@ -690,6 +690,29 @@ impl Platform for AndroidPlatform {
         });
     }
 
+    /// La session d'un autre appareil vient ici (docs/envoyer.md) : `SessionListener.onPassage(étape, texte)`.
+    fn on_passage(&self, step: &kybernow_core::passage::Step) {
+        use kybernow_core::passage::Step;
+        let (step, text) = match step {
+            Step::Watching => (0, None),
+            Step::Taken => (1, None),
+            Step::Failed(text) => (2, Some(text.as_str())),
+        };
+        self.0.listener.with(|env, obj| {
+            let s = jstring_or_null(env, text)?;
+            env.call_method(obj, "onPassage", "(ILjava/lang/String;)V", &[JValue::Int(step), JValue::Object(&s)]).map(|_| ())
+        });
+    }
+
+    /// Elle continue sur un autre appareil : `SessionListener.onMoved(json)`, avant que l'image s'arrête.
+    fn on_moved(&self, moved: &kybernow_core::near::Moved) {
+        let json = serde_json::to_string(moved).unwrap_or_default();
+        self.0.listener.with(|env, obj| {
+            let s = env.new_string(&json)?;
+            env.call_method(obj, "onMoved", "(Ljava/lang/String;)V", &[JValue::Object(&s)]).map(|_| ())
+        });
+    }
+
     fn on_idle_end(&self, end: &kybernow_core::idle::IdleEnd) {
         let json = end.ui_json(kybernow_core::i18n::current()).to_string();
         self.0.listener.with(|env, obj| {

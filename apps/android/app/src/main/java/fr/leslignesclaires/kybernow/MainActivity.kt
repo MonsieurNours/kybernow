@@ -242,9 +242,10 @@ class MainActivity : AppCompatActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 app.near.center.events.collect { e ->
                     when (e) {
-                        is NearCenter.Event.Open -> opened(e.opened)
+                        is NearCenter.Event.Open -> if (e.claim()) opened(e.opened)
+                        is NearCenter.Event.Ending -> refused(e.text)
                         is NearCenter.Event.Kept -> Toast.makeText(this@MainActivity, Texts.of(this@MainActivity).link("titles.request.acquis", "n" to e.who), Toast.LENGTH_LONG).show()
-                        is NearCenter.Event.Problem -> if (route == Route.Home) model.say(TitleSaid.Refused(e.text)) else Toast.makeText(this@MainActivity, e.text, Toast.LENGTH_LONG).show()
+                        is NearCenter.Event.Problem -> refused(e.text)
                         else -> {}
                     }
                 }
@@ -313,6 +314,8 @@ class MainActivity : AppCompatActivity() {
                             password = { h -> route = Route.Password(h.id) },
                             reinstalled = { h -> route = Route.Reinstalled(h.id) },
                             display = { offering = true },
+                            bring = { h -> bring(h.id) },
+                            stopBring = { h, ask -> app.near.center.end(h.id, ask.id) },
                             join = { route = Route.Join() },
                             signIn = { signIn(app.accounts.signInRelay(), Route.Home) },
                             // Sans compte : « Créer un compte », la carte du compte, le bandeau après un appairage.
@@ -578,20 +581,31 @@ class MainActivity : AppCompatActivity() {
     /** Ce que l'ordinateur vient d'ouvrir pour cet appareil : le seul endroit qui choisit la suite. */
     private fun opened(o: NearOpened) = when (o.what) {
         NearWhat.SCREEN -> asDisplay(o)
+        NearWhat.SESSION, NearWhat.BRING -> passage(o)
         // Jamais annoncés par cette version (`NearWhat.offered`) : rendus tout de suite.
-        NearWhat.SESSION, NearWhat.BRING, NearWhat.LIVE, NearWhat.WINDOW -> KyberNowApp.instance.near.center.end(o.computerId, o.id)
+        NearWhat.LIVE, NearWhat.WINDOW -> KyberNowApp.instance.near.center.end(o.computerId, o.id)
+    }
+
+    /** Un ordinateur ou un autre appareil n'a pas donné suite : l'accueil le dit, ou l'écran du moment. */
+    private fun refused(why: String) { if (route == Route.Home) model.say(TitleSaid.Refused(why)) else Toast.makeText(this, why, Toast.LENGTH_LONG).show() }
+
+    /** La session d'un autre appareil vient ici (docs/envoyer.md) : une session ordinaire, qui commence par son image. */
+    private fun passage(opened: NearOpened) = near(opened) {
+        openSession(Intent(this, SessionActivity::class.java).putExtra(SessionActivity.EXTRA_HOST, opened.computerId).putExtra(SessionActivity.EXTRA_PASSAGE, true))
     }
 
     /** L'écran de cet appareil est fait : l'image vient du côté où il est posé. */
-    private fun asDisplay(opened: NearOpened) {
+    private fun asDisplay(opened: NearOpened) = near(opened) { openSession(Intent(this, fr.leslignesclaires.kybernow.session.DisplayActivity::class.java)) }
+
+    private fun near(opened: NearOpened, open: () -> Unit) {
         val app = KyberNowApp.instance
         offering = false
-        // L'app partie, une session ouverte entre-temps, ou l'ordinateur retiré : il reprend son écran tout de suite.
+        // L'app partie, une session ouverte entre-temps, ou l'ordinateur retiré : il reprend tout de suite ce qu'il avait ouvert.
         if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) || app.sessions.value > 0 || app.hosts.get(opened.computerId) == null) return app.near.center.end(opened.computerId, opened.id)
         model.select(opened.computerId)
         route = Route.Home
         app.handOverDisplay(opened)
-        openSession(Intent(this, fr.leslignesclaires.kybernow.session.DisplayActivity::class.java))
+        open()
     }
 
     /**
@@ -719,6 +733,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun wake(h: Host) = model.wake(h.id)
 
+    /** « Reprendre ici » : la session d'un autre appareil, demandée à celui-ci. C'est une session qui s'ouvre : les données mobiles s'y demandent aussi. */
+    private fun bring(id: String) = onMobile { KyberNowApp.instance.near.center.bring(id) }
+
     /** Un titre attendait son ordinateur, qui répond : la session s'ouvre avec lui si l'accueil le montre encore. */
     private suspend fun openPlanned() = repeatOnLifecycle(Lifecycle.State.STARTED) {
         model.titleReady.collect { p -> KyberNowApp.instance.hosts.get(p.computer)?.takeIf { route == Route.Home && it.id == KyberNowApp.instance.hosts.selectedId }?.let { connect(it, p.id) } }
@@ -747,6 +764,8 @@ class MainActivity : AppCompatActivity() {
             Handovers.Then.AGAIN -> if (host != null) connect(host, r.title) else KyberNowApp.instance.ps.store.console(r.host)?.let(::playConsole)
             // Depuis la session : l'autre ordinateur s'ouvre à la suite.
             Handovers.Then.OPEN -> r.next?.let { KyberNowApp.instance.hosts.get(it) }?.let { h -> model.select(h.id); connect(h) }
+            Handovers.Then.BRING -> bring(r.host)
+            Handovers.Then.NEAR -> KyberNowApp.instance.takeDisplay()?.let(::opened)
             Handovers.Then.NOTHING -> {}
         }
     }

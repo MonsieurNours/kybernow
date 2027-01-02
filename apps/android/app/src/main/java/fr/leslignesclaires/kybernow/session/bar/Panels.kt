@@ -39,6 +39,8 @@ import fr.leslignesclaires.kybernow.model.Profile
 import fr.leslignesclaires.kybernow.session.SessionUi
 import fr.leslignesclaires.kybernow.session.Shortcut
 import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
+import fr.leslignesclaires.kybernow.core.Near
+import fr.leslignesclaires.kybernow.core.NearWhat
 import fr.leslignesclaires.kybernow.ui.cristal.Available
 import fr.leslignesclaires.kybernow.ui.cristal.CutShape
 import fr.leslignesclaires.kybernow.ui.cristal.KText
@@ -449,7 +451,7 @@ internal fun ComputerPanel(ui: SessionUi) {
                         }
                     }
                 }
-                if (if (near != null) near.canAdd && near.added(asked)?.stage != fr.leslignesclaires.kybernow.core.NearAsk.Stage.OPEN else Available.everything && watch == null) Command({ near?.adding = true }, Modifier.weight(0.9f), 6.dp) {
+                if (if (near != null) near.canAdd && near.added(asked)?.stage != fr.leslignesclaires.kybernow.core.NearAsk.Stage.OPEN else Available.everything && watch == null) Command({ near?.open(NearWhat.SCREEN) }, Modifier.weight(0.9f), 6.dp) {
                     Column(Modifier.drawBehind { drawRoundRect(Color(0x73E3EDF0), Offset(0.5.dp.toPx(), 0.5.dp.toPx()), Size(size.width - 1.dp.toPx(), size.height - 1.dp.toPx()), CornerRadius(6.dp.toPx()), Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))) }.heightIn(min = (if (tv) 4.416f else 4.8f).em).padding(horizontal = 0.4f.em), Arrangement.Center, Alignment.CenterHorizontally) {
                         Sign(Icons.plus, 1.1f)
                         KText(t.session("displays.addADisplay"), KnStyle.body(e * (if (tv) 0.92f else 0.94f), if (tv) 560 else 400, 1.2f), color = ink(Glass.soft), align = 0, wrap = Wrap.Balance, shaded = false)
@@ -458,7 +460,7 @@ internal fun ComputerPanel(ui: SessionUi) {
             }
         }
         if (near != null) AddedDisplay(near)
-        if (Available.handoff && watch == null) Line(t.session("continueOn.continueOn"), t.session("continueOn.yourSessionOrJustOne"), under = !LocalTv.current) { Act(t.session("continueOn.choose"), {}, if (LocalTv.current) Modifier else Modifier.fillMaxWidth()) }
+        if (Available.handoff && watch == null && (near?.canContinue ?: Available.everything)) Line(t.session("continueOn.continueOn"), if (near == null) t.session("continueOn.yourSessionOrJustOne") else Near.word("continue_help"), under = !LocalTv.current) { Act(t.session("continueOn.choose"), { near?.open(NearWhat.SESSION) }, if (LocalTv.current) Modifier else Modifier.fillMaxWidth()) }
         if (ui.others.isNotEmpty() && watch == null) {
             Heading(t.session("displays.yourOtherComputers"), Modifier.padding(top = 1f.em, bottom = (if (tv) 0.37f else 0.3f).em))
             ui.others.forEachIndexed { i, o ->

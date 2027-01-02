@@ -10,6 +10,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import fr.leslignesclaires.kybernow.core.NearAsk
+import fr.leslignesclaires.kybernow.core.NearSession
+import fr.leslignesclaires.kybernow.model.brought
 import fr.leslignesclaires.kybernow.KyberNowApp
 import fr.leslignesclaires.kybernow.R
 import fr.leslignesclaires.kybernow.core.AccountSummary
@@ -130,6 +133,9 @@ class HomeActions(
     val reinstalled: (Host) -> Unit = {},
     /** « Utiliser cet appareil comme écran » (docs/ecran-en-plus.md). */
     val display: () -> Unit = {},
+    /** « Reprendre ici » la session d'un autre appareil, et « Annuler » cette demande (docs/envoyer.md). */
+    val bring: (Host) -> Unit = {},
+    val stopBring: (Host, NearAsk) -> Unit = { _, _ -> },
 )
 
 /**
@@ -212,6 +218,9 @@ data class HomeState(
     val yours: Set<String> = emptySet(),
     /** Un ordinateur en ligne sait se servir de cet appareil comme écran. */
     val display: Boolean = false,
+    /** L'appareil en session sur chaque ordinateur ([NearSession]), et « Reprendre ici » qui attend sa réponse. */
+    val elsewhere: Map<String, NearSession> = emptyMap(),
+    val bringing: Map<String, NearAsk> = emptyMap(),
 )
 
 @Composable
@@ -223,6 +232,9 @@ fun HomeScreen(model: AppModel, actions: HomeActions, block: HomeBlock?) {
     val planned by model.titles.planned.collectAsState()
     val yours by model.yours.collectAsState()
     val able by app.near.able.collectAsState()
+    val elsewhere by app.near.center.sessions.collectAsState()
+    val asked by app.near.center.asked.collectAsState()
+    val bringing = remember(asked) { asked.keys.mapNotNull { id -> brought(asked, id)?.let { id to it } }.toMap() }
     var said by remember { mutableStateOf<TitleSaid?>(null) }
     LaunchedEffect(model) { model.titleSaid.collectLatest { said = it; delay(3600); said = null } }
     val selectedId by model.selected.collectAsState()
@@ -297,7 +309,7 @@ fun HomeScreen(model: AppModel, actions: HomeActions, block: HomeBlock?) {
         HomeState(
             hosts, selectedId, status, images, announced, screen, app.decoders, pads.count { !it.onScreen }, update.offered, waking, wakeNotes, connecting, refusals,
             borrowed, friends, borrowing, borrowErrors, known, lend, lendErrors, psState, hdr, origins, signingIn, watch, watchWord,
-            offers, stationTasks, fromOffer, hasAccount, accountCard, accountCardFinal, pairedBanner, pairedPending, accountSummaries, woken, titles, planned, said, yours, able.isNotEmpty(),
+            offers, stationTasks, fromOffer, hasAccount, accountCard, accountCardFinal, pairedBanner, pairedPending, accountSummaries, woken, titles, planned, said, yours, able.isNotEmpty(), elsewhere, bringing,
         ),
         actions, block,
     )

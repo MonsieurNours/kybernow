@@ -741,6 +741,10 @@ interface SessionListener {
     fun onIdleEnd(json: String) {}
     /** Écran en plus : l'ordinateur y a mis fin (`session`, `stopped`…), juste avant le dernier état. L'image se referme, sans échec. */
     fun onNearEnd(end: String) {}
+    /** La session d'un autre appareil vient ici (docs/envoyer.md) : 0 son image se prépare, 1 elle est à cet appareil, 2 rien n'a changé là-bas et la session finit, [text] dit pourquoi. */
+    fun onPassage(step: Int, text: String?) {}
+    /** La session continue sur un autre appareil (`{near, to: {id, name}}`), avant que l'image s'arrête ; la fin qui suit n'a pas d'erreur. */
+    fun onMoved(json: String) {}
     /**
      * Par le relais, la session finit faute de joindre l'ordinateur, juste avant la fin : `code` 32 accès coupé dans
      * Admin, 31 éteint ou en veille, 30 relais muet ; `text` : la raison de la fin (link-ui). Choisir l'état de

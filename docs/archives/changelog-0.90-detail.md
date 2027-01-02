@@ -119,4 +119,5 @@ Les nouveautés écrites au fil des fusions depuis la 0.13.5. Les notes publiée
 - **Android 10 à 12 : la langue choisie dans l'app est gardée**, partout et après un redémarrage.
 - **Android : l'app demande avant une session en données mobiles**, comme sur iPhone, et les réglages de l'ordinateur montrent tous ses jeux et apps : favoris, et ce que l'accueil affiche.
 - **Android et Android TV : réessayer tout de suite après une coupure**, et la définition change sans quitter la session.
+- **Android et Android TV : votre session continue sur un autre appareil.** « Continuer sur… », dans le panneau de l'ordinateur, la fait passer sur un autre appareil ajouté ; « Reprendre ici » la ramène. Rien ne se ferme sur l'ordinateur.
 - **Android et Android TV : tous les réglages sans quitter la session.** « Tous les réglages », dans le panneau Image, ouvre ceux de l'ordinateur par-dessus l'image. Le texte net se choisit avec tous les profils, et un profil choisi en session est gardé.

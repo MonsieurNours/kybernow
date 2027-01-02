@@ -274,6 +274,168 @@ class NearTest {
         assertTrue(center.opening.value != null)
     }
 
+    // La session passe d'un appareil à l'autre (docs/envoyer.md)
+
+    private fun mine(id: String, state: String, more: String = "", what: String = "bring") = """{"id":"$id","what":"$what","to":"","to_name":"","state":"$state"$more}"""
+    private fun says(vararg asked: String) = news("""{"asked":[${asked.joinToString(",")}]}""")
+    private fun replies(call: String, json: String) { answers[call] = Result.success(JSONObject(json)) }
+    private fun session(id: String = "n1") = """{"near":"$id","secret":"s","what":"bring","display":{"id":4,"width":1920,"height":1080,"refresh":60},"kyber":{}}"""
+    private fun opens() = events.filterIsInstance<NearCenter.Event.Open>().map { it.opened.id }
+    private fun endings() = events.filterIsInstance<NearCenter.Event.Ending>().map { it.text }
+    private fun count(name: String) = calls.count { it.first == name }
+
+    /** Du bouton jusqu'à l'image : sans `to`, ce n'est pas un écran que l'on prépare, et rien ne l'arrête. */
+    @Test fun reprendre_ici_s_ouvre_seul_et_rien_ne_l_arrete() {
+        val short = NearCenter(scope, { "" }, {}, { 0 }, { _, n, f -> calls += n to f; answers[n] ?: Result.success(null) }, waiting, Dispatchers.Unconfined, patience = 30)
+        scope.launch { short.events.collect { events += it } }
+        replies("ask", mine("s1", "waiting")); replies("open", session())
+        short.start(listOf(atelier), "{}")
+        short.bring("a")
+        assertEquals(mapOf<String, Any?>("what" to "bring"), calls.single { it.first == "ask" }.second)
+        assertNull("pas un écran qui se prépare", short.opening.value)
+        assertEquals("l'attente se voit avant toute nouvelle", "s1", fr.leslignesclaires.kybernow.model.brought(short.asked.value, "a")!!.id)
+        short.bring("a")
+        assertEquals("un second appui ne redemande rien", 1, count("ask"))
+        says(mine("s1", "waiting"))
+        // Plus long que l'attente d'un écran.
+        Thread.sleep(120)
+        repeat(2) { says(mine("s1", "accepted", ",\"ticket\":\"t1\"")) }
+        assertEquals(listOf("n1"), opens())
+        assertEquals(1, count("open"))
+        assertTrue(stopped().isEmpty() && endings().isEmpty())
+    }
+
+    @Test fun un_accord_garde_ouvre_des_la_reponse() {
+        replies("ask", mine("s1", "accepted", ",\"ticket\":\"t1\"")); replies("open", session())
+        start(); center.bring("a")
+        says(mine("s1", "accepted", ",\"ticket\":\"t1\""))
+        assertEquals(listOf("n1"), opens())
+        assertTrue(count("open") == 1 && stopped().isEmpty())
+    }
+
+    /** Après la réponse, avant elle, ou dedans : un refus se dit, une fois, avec les mots d'une session. */
+    @Test fun un_refus_tres_rapide_se_dit_une_fois() {
+        answers["end"] = Result.success("La demande a été refusée.")
+        val no = mine("s1", "ended", ",\"end\":\"refused\"")
+        for (when_ in listOf("après", "avant", "dedans", "vue, puis avant")) {
+            val c = NearCenter(scope, { "" }, {}, { 0 }, { _, n, f -> calls += n to f; during.remove(n)?.invoke(); answers[n] ?: Result.success(null) }, waiting, Dispatchers.Unconfined)
+            events.clear(); calls.clear()
+            scope.launch { c.events.collect { events += it } }
+            replies("ask", if (when_ == "dedans") no else mine("s1", "waiting"))
+            c.start(listOf(atelier), "{}")
+            if (when_ == "avant") during["ask"] = { says(no) }
+            if (when_ == "vue, puis avant") during["ask"] = { says(mine("s1", "waiting")); says(no) }
+            c.bring("a")
+            repeat(2) { says(no) }
+            assertEquals(when_, listOf("La demande a été refusée."), endings())
+            assertEquals(when_, "Atelier", calls.first { it.first == "end" }.second["computer"])
+            assertEquals(when_, "bring", (calls.first { it.first == "end" }.second["mine"] as JSONObject).getString("what"))
+        }
+    }
+
+    /** L'app en arrière-plan, ou l'appareil verrouillé, à chaque moment : rien ne s'ouvre, et la demande est rendue. */
+    @Test fun partir_rend_la_session_demandee() {
+        start()
+        replies("open", session())
+        // Avant que l'ordinateur ne réponde.
+        replies("ask", mine("s1", "accepted", ",\"ticket\":\"t1\""))
+        during["ask"] = { center.leave() }
+        center.bring("a")
+        assertEquals(listOf("s1"), stopped()); assertEquals(0, count("open"))
+        // Pendant que l'autre appareil réfléchit.
+        replies("ask", mine("s2", "waiting"))
+        calls.clear(); start(); center.bring("a"); center.leave()
+        assertEquals(listOf("s2"), stopped())
+        start(); says(mine("s2", "accepted", ",\"ticket\":\"t2\""))
+        assertEquals("revenue, elle ne s'ouvre pas", 0, count("open"))
+        // Pendant l'ouverture.
+        replies("ask", mine("s3", "accepted", ",\"ticket\":\"t3\""))
+        calls.clear(); during["open"] = { center.leave() }
+        center.bring("a")
+        assertTrue("n1" in stopped())
+        // Acceptée ici, puis partie avant la réponse.
+        start(); news("""{"ask":{"id":"r1","what":"session","from":{"id":"m","name":"Mac"},"expires_in":60}}""")
+        replies("answer", mine("r1", "accepted", ",\"ticket\":\"t4\"", "session"))
+        calls.clear(); during["answer"] = { center.leave() }
+        center.answer("r1", NearCenter.Answer.ONCE)
+        assertTrue("r1" in stopped() && count("open") == 0)
+        assertTrue(opens().isEmpty())
+    }
+
+    @Test fun un_format_illisible_ne_s_ouvre_pas_et_se_dit_une_fois() {
+        val asks = mutableListOf<JSONObject>()
+        val c = NearCenter(scope, { "" }, {}, { 0 }, { _, n, f -> calls += n to f; if (n == "reads") asks += f["mine"] as JSONObject; Result.success(when (n) { "reads" -> false; "word" -> "Cet appareil ne lit pas l'image."; else -> null }) }, waiting, Dispatchers.Unconfined, decodes = { JSONObject("""{"hevc":true}""") })
+        scope.launch { c.events.collect { events += it } }
+        c.start(listOf(atelier), "{}")
+        repeat(2) { says(mine("s1", "accepted", ",\"ticket\":\"t1\",\"image\":{\"codec\":\"av1\"}")) }
+        says(mine("s1", "ended", ",\"end\":\"format\""))
+        assertEquals(0, count("open")); assertEquals(1, count("unreadable"))
+        assertEquals("av1", asks.single().getJSONObject("image").getString("codec"))
+        assertEquals(listOf("Cet appareil ne lit pas l'image."), endings())
+    }
+
+    /** « Continuer la session ici ? » : acceptée, elle prend la place d'un écran que l'on attendait. */
+    @Test fun la_session_acceptee_passe_devant_l_ecran_attendu() {
+        start()
+        answers["ask"] = Result.success(JSONObject("""{"id":"q1","what":"screen","to":"moi","state":"waiting"}"""))
+        center.offer("a", NearPlace.LEFT)
+        answers["stops"] = Result.success(JSONArray(listOf("Le partage en cours s'arrêtera.")))
+        news("""{"ask":{"id":"r1","what":"session","from":{"id":"m","name":"Mac"},"stops":["share"],"expires_in":60}}""")
+        assertEquals(listOf("Le partage en cours s'arrêtera."), center.request.value!!.stops)
+        replies("answer", mine("r1", "accepted", ",\"ticket\":\"t4\"", "session")); replies("open", session("r1"))
+        center.answer("r1", NearCenter.Answer.ONCE)
+        assertEquals(listOf("r1"), opens())
+        assertNull(center.opening.value)
+        assertEquals(listOf("q1"), stopped())
+        // Elle finit d'elle-même : ce n'est pas un écran que l'ordinateur retire.
+        news("""{"receiving":["r1"]}"""); news("{}")
+        assertTrue(events.none { it is NearCenter.Event.End })
+    }
+
+    @Test fun rendre_sa_session_n_ouvre_rien_ici() {
+        start(); news("""{"ask":{"id":"r1","what":"bring","from":{"id":"i","name":"iPad"},"expires_in":60}}""")
+        center.answer("r1", NearCenter.Answer.ONCE)
+        assertTrue(count("answer") == 1 && count("open") == 0 && center.opening.value == null)
+        news("""{"watched":[{"id":"x","what":"live","name":"Télé"},{"id":"r1","what":"bring","name":"iPad"}]}""")
+        assertEquals("iPad", center.leaving.value.getValue("a").name)
+        news("{}")
+        assertTrue(center.leaving.value.isEmpty())
+    }
+
+    @Test fun continuer_ailleurs_dit_pourquoi_elle_reste() {
+        answers["end"] = Result.success("La session reste ici.")
+        replies("ask", mine("s1", "waiting", what = "session"))
+        start(); center.ask("a", "i", NearWhat.SESSION)
+        says(mine("s1", "open", what = "session")); says(mine("s1", "passed", what = "session"))
+        assertTrue(endings().isEmpty())
+        repeat(2) { says(mine("s1", "ended", ",\"end\":\"failed\"", "session")) }
+        assertEquals(listOf("La session reste ici."), endings())
+        // L'app cachée pendant l'attente ne retire pas cette demande-là : la session d'ici continue, l'autre appareil peut la prendre.
+        replies("ask", mine("s2", "waiting", what = "session"))
+        center.ask("a", "i", NearWhat.SESSION); center.leave()
+        assertTrue(stopped().isEmpty())
+    }
+
+    @Test fun qui_est_en_session_se_sait_ou_se_devine() {
+        start()
+        news("""{"session":{"id":"k","name":"iPad","code":"KQ7M"}}"""); assertEquals("iPad (KQ7M)", center.sessions.value.getValue("a").device)
+        news("""{"session":{"can_ask":true}}"""); assertNull(center.sessions.value.getValue("a").device)
+        news("""{"session":{"can_ask":false}}"""); assertTrue(center.sessions.value.isEmpty())
+        news("""{"session":{"id":"k","name":"iPad"}}"""); center.alone()
+        assertTrue("plus aucun ordinateur ne répond", center.sessions.value.isEmpty())
+    }
+
+    /** Une autre session s'est ouverte entre-temps : personne ne prend celle-ci, l'ordinateur la reprend. */
+    @Test fun ce_que_personne_n_ouvre_est_rendu() {
+        replies("ask", mine("s1", "accepted", ",\"ticket\":\"t1\"")); replies("open", session())
+        start(); center.bring("a")
+        val e = events.filterIsInstance<NearCenter.Event.Open>().single()
+        assertTrue(stopped().isEmpty())
+        repeat(400) { if (stopped().isEmpty()) Thread.sleep(10) }
+        assertEquals(listOf("n1"), stopped())
+        assertFalse("trop tard", e.claim())
+    }
+
     @Test fun une_lecture_ratee_ne_fait_pas_partir_l_ordinateur() {
         var now = 0L
         val trust = fr.leslignesclaires.kybernow.model.Trust<Pair<String, Boolean>>({ now })

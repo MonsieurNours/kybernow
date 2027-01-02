@@ -75,7 +75,7 @@ open class KyberNowApp : Application() {
     lateinit var near: fr.leslignesclaires.kybernow.model.NearDesk
         private set
 
-    /** L'écran que la Station vient de faire pour cet appareil, remis à `DisplayActivity`. Porte un secret : en mémoire seulement. */
+    /** L'écran que la Station vient de faire pour cet appareil, remis à `DisplayActivity`, ou la session qui vient ici, à `SessionActivity`. Porte un secret : en mémoire seulement. */
     @Volatile private var pendingDisplay: fr.leslignesclaires.kybernow.core.NearOpened? = null
 
     fun handOverDisplay(opened: fr.leslignesclaires.kybernow.core.NearOpened) { pendingDisplay = opened }

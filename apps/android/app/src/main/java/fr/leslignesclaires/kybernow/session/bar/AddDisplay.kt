@@ -33,14 +33,20 @@ import fr.leslignesclaires.kybernow.ui.cristal.LocalTv
 import fr.leslignesclaires.kybernow.ui.cristal.texts
 
 /**
- * Les appareils proches pendant une session (docs/ecran-en-plus.md) : « Ajouter un écran » dans le panneau de
- * l'ordinateur, et la demande d'un autre appareil, en avis. [computer] : l'ordinateur de la session.
+ * Les appareils proches pendant une session (docs/ecran-en-plus.md, docs/envoyer.md) : « Ajouter un écran » et « Continuer
+ * sur… » dans le panneau de l'ordinateur, et la demande d'un autre appareil, en avis. [computer] : l'ordinateur de la session.
  */
 class SessionNear(val center: NearCenter, val computer: String) {
     /** Cet ordinateur sait ajouter un écran pendant une session (`near.during` de son `info`). */
     var canAdd by mutableStateOf(false)
+    /** Cette session peut passer à un autre appareil. */
+    var canContinue by mutableStateOf(false)
     /** Le panneau montre les appareils. */
     var adding by mutableStateOf(false)
+    /** Ce qu'on leur demande : devenir un écran, ou prendre la suite de la session. */
+    var what by mutableStateOf(NearWhat.SCREEN)
+        private set
+    fun open(w: NearWhat) { what = w; adding = true }
     var place by mutableStateOf(NearPlace.RIGHT)
     /** Une demande partie d'ici depuis l'ouverture du panneau : sa fin se dit. */
     var asking by mutableStateOf(false)
@@ -52,13 +58,13 @@ class SessionNear(val center: NearCenter, val computer: String) {
 
     fun request(r: NearRequest?) = r?.takeIf { it.computerId == computer }
 
-    fun ask(d: NearDevice) { problem = null; asking = true; center.ask(computer, d.id, NearWhat.SCREEN, place) }
+    fun ask(d: NearDevice) { problem = null; asking = true; center.ask(computer, d.id, what, place) }
     fun cancel(a: NearAsk) { asking = false; center.end(computer, a.id) }
 }
 
 private fun sign(kind: String) = when (kind) { "tablet" -> Icons.tablet; "phone" -> Icons.phone; "tv" -> Icons.tv; else -> Icons.ecran }
 
-/** À quel appareil le demander, de quel côté, puis où en est la demande. */
+/** À quel appareil le demander (et de quel côté, pour un écran), puis où en est la demande. */
 @Composable
 internal fun AddDisplay(near: SessionNear, name: String) {
     val t = texts()
@@ -67,23 +73,25 @@ internal fun AddDisplay(near: SessionNear, name: String) {
     val asked by near.center.asked.collectAsState()
     // Les appareils prêts ne se demandent à l'ordinateur que tant que cette liste est à l'écran.
     DisposableEffect(near) { near.center.look(true); onDispose { near.center.look(false); near.adding = false; near.asking = false; near.problem = null } }
-    val mine = asked[near.computer]?.lastOrNull { it.what == NearWhat.SCREEN }
-    val list = devices[near.computer].orEmpty().filter { NearWhat.SCREEN in it.can }
-    if (mine != null && (mine.stage == NearAsk.Stage.WAITING || mine.stage == NearAsk.Stage.ACCEPTED)) return Column(Modifier.fillMaxWidth().padding(vertical = 1.4f.em).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(0.4f.em), Alignment.CenterHorizontally) {
+    val moves = near.what == NearWhat.SESSION
+    val mine = asked[near.computer]?.lastOrNull { it.what == near.what }
+    val list = devices[near.computer].orEmpty().filter { near.what in it.can }
+    if (mine?.waits == true) return Column(Modifier.fillMaxWidth().padding(vertical = 1.4f.em).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(0.4f.em), Alignment.CenterHorizontally) {
         Sign(sign(list.firstOrNull { it.id == mine.to }?.kind.orEmpty()), 2.6f, Glass.text)
         KText(t.session("addDisplay.requestSentTo", "n" to mine.name), KnStyle.body(e * 1.1f, 620, 1.3f), Modifier.padding(top = 0.4f.em), Glass.text, align = 0, shaded = false)
         KText(t.session("addDisplay.acceptItOnThatDevice"), KnStyle.body(e * 0.94f, leading = 1.4f), color = Glass.soft, align = 0, shaded = false)
         Act(t.session("addDisplay.cancel"), { near.cancel(mine) }, Modifier.padding(top = 0.8f.em))
     }
     Column(Modifier.fillMaxWidth()) {
-        Note(t.session("addDisplay.anotherDeviceBecomesADisplay", "n" to name), Modifier.padding(bottom = 0.6f.em), 0.96f)
-        Line(t.session("common.itsPlace"), under = true) {
+        if (moves) Heading(t.session("continueOn.continueOn"), Modifier.padding(bottom = 0.4f.em))
+        Note(if (moves) Near.word("continue_help") else t.session("addDisplay.anotherDeviceBecomesADisplay", "n" to name), Modifier.padding(bottom = 0.6f.em), 0.96f)
+        if (!moves) Line(t.session("common.itsPlace"), under = true) {
             Segments(t.session("common.itsPlace"), listOf(NearPlace.LEFT to t.session("side.left"), NearPlace.RIGHT to t.session("side.right")), near.place) { near.place = it }
         }
         Heading(t.session("addDisplay.whichDevice"), Modifier.padding(top = 0.8f.em))
-        val why = near.problem ?: mine?.end?.takeIf { near.asking }?.let { endText(near, it, mine.name) }
+        val why = near.problem ?: mine?.end?.takeIf { near.asking }?.let { if (moves) near.center.why(mine, name) else endText(near, it, mine.name) }
         if (why != null) Note(why, Modifier.padding(top = 0.4f.em).semantics { liveRegion = LiveRegionMode.Polite }, 0.92f, LocalCristal.current.warn)
-        if (list.isEmpty()) Note(Near.word("nobody"), Modifier.padding(top = 0.5f.em), 0.92f)
+        if (list.isEmpty()) Note(Near.word(if (moves) "nobody_session" else "nobody"), Modifier.padding(top = 0.5f.em), 0.92f)
         list.forEach { d ->
             val busy = Near.word("busy")
             Command({ near.ask(d) }, Modifier.fillMaxWidth(), 7.dp, enabled = !d.busy, label = if (d.busy) "${d.label}, $busy" else d.label) {

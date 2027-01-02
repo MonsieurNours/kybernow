@@ -68,7 +68,8 @@ object Handovers {
         private set
 
     /** Ce que l'accueil doit faire en plus : le mot de passe à redonner, l'empreinte à comparer, l'ordinateur à réveiller, un code à taper, recommencer, ou le journal à envoyer (à la télé, son QR code). */
-    enum class Then { NOTHING, ACCOUNT, PASSWORD, REINSTALLED, WAKE, JOIN, AGAIN, JOURNAL, OPEN }
+    /** BRING : reprendre ici la session partie ailleurs ; NEAR : ce qu'un ordinateur vient d'ouvrir pour cet appareil (`takeDisplay`). */
+    enum class Then { NOTHING, ACCOUNT, PASSWORD, REINSTALLED, WAKE, JOIN, AGAIN, JOURNAL, OPEN, BRING, NEAR }
     /** [title] : le titre choisi, quand l'image n'est jamais venue : « Réessayer » le veut encore. */
     /** [display] : l'appareil était un écran de cet ordinateur ; l'accueil dit que ses fenêtres y sont revenues. */
     class Return(val host: String, val picture: Bitmap?, val then: Then = Then.NOTHING, val title: String? = null, val display: Boolean = false, /** L'ordinateur à ouvrir ensuite ([Then.OPEN]). */ val next: String? = null)
@@ -139,6 +140,8 @@ class SessionStage(private val activity: Activity, private val root: FrameLayout
     private var moved by mutableStateOf(false)
     private val view = ComposeView(activity).apply { setContent { Pages() } }
     private var gone: (() -> Unit)? = null
+    /** Par-dessus la page d'une fin : la demande d'un ordinateur s'y voit aussi. */
+    var over by mutableStateOf<(@Composable () -> Unit)?>(null)
     private var inside = false
     private var left: (() -> Unit)? = null
     private var placed = false
@@ -314,6 +317,7 @@ class SessionStage(private val activity: Activity, private val root: FrameLayout
                         is Page.Failed -> ProblemPage(p.problem(), form, journal = journal, top = top, bottom = bottom, start = start, width = maxWidth)
                         Page.Empty -> {}
                     }
+                    if (page is Page.Failed) over?.invoke()
                 }
             }
         }

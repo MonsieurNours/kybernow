@@ -6,6 +6,7 @@ import fr.leslignesclaires.kybernow.core.Lend
 import fr.leslignesclaires.kybernow.ui.home.duration
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -13,6 +14,7 @@ import androidx.compose.ui.res.stringResource
 import fr.leslignesclaires.kybernow.R
 import fr.leslignesclaires.kybernow.core.Core
 import fr.leslignesclaires.kybernow.core.HostInfo
+import fr.leslignesclaires.kybernow.core.Near
 import fr.leslignesclaires.kybernow.core.RelayFailure
 import fr.leslignesclaires.kybernow.core.Reply
 import fr.leslignesclaires.kybernow.ui.connection.Problem
@@ -61,7 +63,9 @@ fun otherNetwork(address: String, mine: List<Pair<String, Int>>, vpn: Boolean): 
 private const val UNREACHABLE = 1
 
 /** Ce que la page demande à l'activité. */
-class ProblemActions(val home: () -> Unit, val again: () -> Unit, val join: () -> Unit = {}, val password: () -> Unit = {}, val compare: () -> Unit = {}, val wake: () -> Unit = {}, val account: () -> Unit = {})
+class ProblemActions(val home: () -> Unit, val again: () -> Unit, val join: () -> Unit = {}, val password: () -> Unit = {}, val compare: () -> Unit = {}, val wake: () -> Unit = {}, val account: () -> Unit = {}, val bring: () -> Unit = {})
+
+private val none = kotlinx.coroutines.flow.MutableStateFlow(emptyMap<String, fr.leslignesclaires.kybernow.core.NearSession>())
 
 /** L'état de la page d'échec : [diagnosis] arrive après la réponse de l'ordinateur. */
 class ProblemState { var diagnosis by mutableStateOf(Diagnosis.UNKNOWN); var restarted = false; /** Fermée par un autre appareil, ou depuis Admin. */ var elsewhere = false }
@@ -80,6 +84,14 @@ fun sessionProblem(ui: SessionUi, e: Ended, s: ProblemState, a: ProblemActions):
     val reason = listOf(sentence(e.error.orEmpty()), left).filter { it.isNotBlank() }.joinToString(" ")
     val seen = ui.state.firstImageAt.get() != 0L
     if (ui.borrower && ui.state.idleEnd == null) return borrowProblem(ui, e, a)
+    // Partie sur un autre appareil, ou pas venue d'un autre : rien ne s'est arrêté (docs/envoyer.md).
+    ui.state.moved?.let { to ->
+        val here by (ui.near?.center?.sessions ?: none).collectAsState()
+        // L'autre ne répond plus : il n'y a personne à qui demander.
+        val asks = here[ui.near?.computer] != null
+        return p.ended(t.session("continueOn.theSessionContinuesOn", "n" to to), Near.word("moved_text", "computer" to name), JourneyAct(if (asks) Near.word("bring") else t.session("openElsewhere.takeBackControl"), Kind.Primary, go = if (asks) a.bring else a.again))
+    }
+    ui.state.notPassed?.let { return p.ended(Near.word("on_hold"), it, JourneyAct(t.session("openElsewhere.takeBackControl"), Kind.Primary, go = a.again)) }
     // Fermée faute d'activité : ce n'est pas une panne, « Revenir » refait la même connexion.
     ui.state.idleEnd?.let { x -> return p.ended(x.text, "", x.comeBack?.takeIf { !ui.guest }?.let { JourneyAct(it, Kind.Primary, go = a.again) }) }
     ui.state.shareEndText?.let { return p.ended(it, "", JourneyAct(t.link("home.join"), Kind.Primary, go = a.join)) }

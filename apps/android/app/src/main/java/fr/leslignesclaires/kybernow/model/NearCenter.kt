@@ -7,12 +7,14 @@ import fr.leslignesclaires.kybernow.core.NearCall
 import fr.leslignesclaires.kybernow.core.NearConsent
 import fr.leslignesclaires.kybernow.core.NearDevice
 import fr.leslignesclaires.kybernow.core.NearExtra
+import fr.leslignesclaires.kybernow.core.NearLeaving
 import fr.leslignesclaires.kybernow.core.NearListener
 import fr.leslignesclaires.kybernow.core.NearNative
 import fr.leslignesclaires.kybernow.core.NearNews
 import fr.leslignesclaires.kybernow.core.NearOpened
 import fr.leslignesclaires.kybernow.core.NearPlace
 import fr.leslignesclaires.kybernow.core.NearRequest
+import fr.leslignesclaires.kybernow.core.NearSession
 import fr.leslignesclaires.kybernow.core.NearWhat
 import fr.leslignesclaires.kybernow.core.NearWho
 import kotlinx.coroutines.CoroutineDispatcher
@@ -29,6 +31,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+
+/** « Reprendre ici » qui attend sa réponse. */
+fun brought(asked: Map<String, List<NearAsk>>, computer: String): NearAsk? = asked[computer]?.lastOrNull { it.what == NearWhat.BRING && it.waits }
 
 /** La console d'un ordinateur, prêtée le temps d'un appel : rendue, elle se ferme quand le dernier appel en cours revient. */
 class NearLink(private val client: ConsoleClient) {
@@ -86,8 +91,8 @@ interface NearWaiting {
 
 /**
  * Ce que l'app montre des appareils proches (docs/ecran-en-plus.md) : les demandes reçues, celles qu'elle fait, les accords
- * gardés. Un seul par app, sur le fil principal. Rien ici ne dépend de ce qui est demandé (un écran aujourd'hui) :
- * « Continuer sur… » s'en servira tel quel.
+ * gardés. Un seul par app, sur le fil principal. Un écran se prépare et s'attend ([opening]) ; une session qui passe d'un
+ * appareil à l'autre (docs/envoyer.md), elle, ne se prépare pas : elle arrive ([follow]).
  */
 class NearCenter(
     private val scope: CoroutineScope,
@@ -102,12 +107,19 @@ class NearCenter(
     private val patience: Long = 60_000,
     /** « Atelier ne répond plus. », dans la langue de l'app. */
     private val silent: (String) -> String = { "" },
+    /** Ce que cet appareil décode, face à cet ordinateur (`{hevc, hevc444, av1, hdr, pyrowave}`) ; nul : tout s'essaie. */
+    private val decodes: (String) -> JSONObject? = { null },
 ) {
     enum class Answer(val id: String) { ALWAYS("always"), ONCE("once"), NO("no"), NEVER("never") }
 
     sealed interface Event {
-        /** L'écran est fait : la session à ouvrir. */
-        class Open(val opened: NearOpened) : Event
+        /** L'écran est fait, ou la session d'un autre appareil vient ici : à ouvrir par le premier qui la prend ([claim]). */
+        class Open(val opened: NearOpened) : Event {
+            private var taken = false
+            fun claim(): Boolean = !taken.also { taken = true }
+        }
+        /** Une session demandée d'ici n'a pas changé d'appareil : pourquoi. */
+        class Ending(val computer: String, val text: String) : Event
         /** Cet ordinateur a mis fin à ce que l'appareil recevait. */
         class End(val computer: String) : Event
         /** Une session commence sur cet ordinateur : l'app le dit, puis se referme d'elle-même. */
@@ -130,6 +142,12 @@ class NearCenter(
     private val _extras = MutableStateFlow<Map<String, NearExtra>>(emptyMap())
     /** L'écran en plus de chaque ordinateur, de qui qu'il vienne : une session y fait passer le pointeur. */
     val extras: StateFlow<Map<String, NearExtra>> = _extras.asStateFlow()
+    private val _sessions = MutableStateFlow<Map<String, NearSession>>(emptyMap())
+    /** L'appareil en session sur chaque ordinateur ; absent : personne, ou rien à lui demander. */
+    val sessions: StateFlow<Map<String, NearSession>> = _sessions.asStateFlow()
+    private val _leaving = MutableStateFlow<Map<String, NearLeaving>>(emptyMap())
+    /** L'appareil qui prend la suite de la session d'ici : elle y reste jusqu'à sa première image. */
+    val leaving: StateFlow<Map<String, NearLeaving>> = _leaving.asStateFlow()
     private val _opening = MutableStateFlow<Opening?>(null)
     /** L'écran de cet appareil se prépare : l'attente se montre, avec « Annuler ». */
     val opening: StateFlow<Opening?> = _opening.asStateFlow()
@@ -150,6 +168,17 @@ class NearCenter(
     private val over = HashMap<String, NearAsk>()
     private val receiving = HashMap<String, Set<String>>()
     private val warned = HashSet<String>()
+    /** Les sessions venues ici : elles finissent d'elles-mêmes, ce ne sont pas des écrans que l'ordinateur retire. */
+    private val passages = HashSet<String>()
+    /** Les demandes de session vues en cours, dont la fin se dira ; et celles dont elle est dite. */
+    private val pending = HashSet<String>()
+    private val told = HashSet<String>()
+    /** Les demandes rendues ou annulées d'ici. */
+    private val returned = HashSet<String>()
+    /** « Reprendre ici » parti, sans réponse encore : un second appui ne demande rien. */
+    private val bringing = HashSet<String>()
+    /** Combien de fois l'app est partie : ce qui s'ouvrait pendant ce temps est rendu. */
+    private var departures = 0
     /** Ce que chaque Station garde, une fois lu ([loadAgreements]). */
     private val agreements = HashMap<String, List<NearConsent>>()
 
@@ -180,6 +209,7 @@ class NearCenter(
     private fun leaveGone(here: Set<String>) {
         if (_request.value?.let { it.computerId !in here } == true) _request.value = null
         _devices.value = _devices.value.filterKeys { it in here }
+        _sessions.value = _sessions.value.filterKeys { it in here }
         val o = _opening.value?.takeIf { it.computer !in here } ?: return
         cancel()
         silent(o.name).takeIf { it.isNotEmpty() }?.let { _events.tryEmit(Event.Problem(it)) }
@@ -188,7 +218,14 @@ class NearCenter(
     /** Plus aucun ordinateur ne répond, l'app toujours devant. */
     fun alone() { leaveGone(emptySet()); stop() }
 
-    /** L'app n'est plus au premier plan, ou l'appareil est verrouillé : plus rien ne s'annonce, et rien ne s'ouvrira. */
+    /** L'app n'est plus au premier plan, ou l'appareil est verrouillé : « Reprendre ici » est retiré, et rien de ce qui arrive ensuite ne s'ouvre. */
+    fun leave() {
+        departures++
+        for ((computer, list) in _asked.value) list.filter { it.what == NearWhat.BRING && it.waits }.forEach { end(computer, it.id) }
+        stop()
+    }
+
+    /** Plus personne à écouter : plus rien ne s'annonce. Ce que l'appareil reçoit continue. */
     fun stop() {
         cancel()
         turn++
@@ -196,6 +233,8 @@ class NearCenter(
         watch = 0L
         _request.value = null
         _devices.value = emptyMap()
+        _sessions.value = emptyMap()
+        _leaving.value = emptyMap()
     }
 
     /** La liste des appareils est à l'écran, ou ne l'est plus. */
@@ -211,11 +250,14 @@ class NearCenter(
         if (news == null) _devices.value -= id else news.devices?.let { _devices.value += id to it }
         // Un ordinateur qui se tait un instant ne fait pas disparaître ce qui est en cours.
         if (news != null) {
-            _asked.value += id to news.asked
+            // Rendue d'ici, une demande n'attend plus, même si l'ordinateur la redit un instant.
+            _asked.value += id to news.asked.filter { !(it.waits && it.id in returned) }
             if (_extras.value[id] != news.extra) _extras.value = if (news.extra == null) _extras.value - id else _extras.value + (id to news.extra)
+            _sessions.value = if (news.session == null) _sessions.value - id else _sessions.value + (id to news.session)
+            _leaving.value = if (news.next == null) _leaving.value - id else _leaving.value + (id to news.next)
             val was = receiving[id].orEmpty()
             if (was.isNotEmpty() && was.none { it in news.receiving }) _events.tryEmit(Event.End(id))
-            receiving[id] = news.receiving
+            receiving[id] = news.receiving - passages
             val leaving = news.leaving intersect news.receiving
             if (!warned.containsAll(leaving)) { warned += leaving; _events.tryEmit(Event.Leaving(id)) }
         }
@@ -229,7 +271,8 @@ class NearCenter(
         // Accepté ailleurs (l'appareil en session) : le billet arrive à celui qui demande. Abandonnée, la demande est retirée.
         val opening = _opening.value?.takeIf { it.computer == id }
         for (a in news?.asked.orEmpty()) {
-            if (a.stage == NearAsk.Stage.ACCEPTED && a.ticket != null && a.id !in answered) {
+            if (a.what.moves) moving(a, computer)
+            else if (a.stage == NearAsk.Stage.ACCEPTED && a.ticket != null && a.id !in answered) {
                 answered += a.id
                 if (opening != null && (opening.ask == null || opening.ask == a.id)) scope.launch { open(a, computer, opening) } else end(id, a.id)
             } else if (a.stage == NearAsk.Stage.ENDED && opening != null) {
@@ -251,6 +294,53 @@ class NearCenter(
         _opening.value = o
         scope.launch { delay(patience); if (_opening.value === o) { cancel(); ending("expired", c.name)?.let { _events.tryEmit(Event.Problem(it)) } } }
         return o
+    }
+
+    /** Une session demandée d'ici, telle que l'ordinateur la dit. « Reprendre ici » accepté là-bas arrive seul, sans écran qui se prépare. */
+    private fun moving(a: NearAsk, computer: NearComputer) {
+        if (a.stage == NearAsk.Stage.ENDED) { if (a.id in pending) tell(a, computer); return }
+        if (a.id !in answered) pending += a.id
+        if (a.stage != NearAsk.Stage.ACCEPTED || a.ticket == null || !answered.add(a.id)) return
+        val since = departures
+        scope.launch { follow(a, computer, since) }
+    }
+
+    /** Sa fin se dit une fois ; rien si c'était voulu. */
+    private fun tell(a: NearAsk, computer: NearComputer) {
+        pending -= a.id
+        if (told.add(a.id)) why(a, computer.name)?.let { _events.tryEmit(Event.Ending(computer.id, it)) }
+    }
+
+    /**
+     * La session d'un autre appareil vient ici : rien ne se prépare, l'image arrive. Un écran attendu n'a plus de place.
+     * [since] : les départs comptés au geste de la personne ; l'app partie depuis, elle est rendue.
+     */
+    private suspend fun follow(a: NearAsk, computer: NearComputer, since: Int) {
+        // Dès qu'elle s'ouvre, c'est sa page qui dit comment elle finit.
+        pending -= a.id
+        told += a.id
+        if (departures != since) return end(computer.id, a.id)
+        val mine = a.image?.let { JSONObject().put("id", a.id).put("what", a.what.id).put("state", "accepted").put("image", JSONObject(it)) }
+        val caps = decodes(computer.id)
+        if (mine != null && caps != null && call(0, "reads", mapOf("mine" to mine, "capabilities" to caps)).getOrNull() == false) {
+            _events.tryEmit(Event.Ending(computer.id, Near.word("take_format", call = call)))
+            ask(computer, "unreadable", "ask" to a.id)
+            return
+        }
+        val said = ask(computer, "open", "ticket" to a.ticket)
+        val opened = (said.getOrNull() as? JSONObject)?.let { NearOpened(it, computer.id, computer.name) }?.takeIf { it.id.isNotEmpty() }
+        if (departures != since) return end(computer.id, opened?.id ?: a.id)
+        if (opened == null) return said.exceptionOrNull()?.let(::said) ?: Unit
+        cancel()
+        passages += opened.id
+        opens(opened)
+    }
+
+    /** À ouvrir ; si personne ne le prend (une autre session s'est ouverte entre-temps), l'ordinateur le reprend. */
+    private fun opens(o: NearOpened) {
+        val e = Event.Open(o)
+        _events.tryEmit(e)
+        scope.launch { delay(2000); if (e.claim()) end(o.computerId, o.id) }
     }
 
     /** La demande de cette attente est finie, sans rien ouvrir. */
@@ -283,6 +373,7 @@ class NearCenter(
         val yes = answer == Answer.ALWAYS || answer == Answer.ONCE
         // Rendre sa session, ou laisser un autre appareil s'ajouter, n'ouvre rien ici.
         val opening = if (yes && r.what == NearWhat.SCREEN && !r.adds) begin(computer).also { it.ask = r.id } else null
+        val since = departures
         scope.launch {
             val said = ask(computer, "answer", "ask" to r.id, "reply" to answer.id)
             // « Toujours » ne se garde, et ne se dit, qu'une fois l'ordinateur d'accord.
@@ -291,7 +382,7 @@ class NearCenter(
                 _events.tryEmit(Event.Kept(r.who))
             }
             val ready = (said.getOrNull() as? JSONObject)?.let(NearAsk::of)?.takeIf { it.ticket != null }
-            if (opening == null) { if (yes) said.exceptionOrNull()?.let(::said) }
+            if (opening == null) { if (yes) { said.exceptionOrNull()?.let(::said); if (ready != null && r.what == NearWhat.SESSION) follow(ready, computer, since) } }
             else if (ready != null) open(ready, computer, opening)
             else if (_opening.value === opening) { done(opening); said.exceptionOrNull()?.let(::said) }
         }
@@ -302,7 +393,33 @@ class NearCenter(
     /** Demande à un appareil ; [window] : la fenêtre à envoyer. */
     fun ask(computer: String, to: String, what: NearWhat, place: NearPlace = NearPlace.RIGHT, window: String? = null) {
         val c = computers[computer] ?: return
-        scope.launch { ask(c, "ask", "to" to to, "what" to what.id, "place" to place.id, "window" to window).exceptionOrNull()?.let(::said) }
+        val since = departures
+        scope.launch { asked(ask(c, "ask", "to" to to, "what" to what.id, "place" to place.id, "window" to window), c, since) }
+    }
+
+    /** « Reprendre ici » : à l'appareil en session, quel qu'il soit. Ce n'est pas un écran que l'on prépare. */
+    fun bring(computer: String) {
+        val c = computers[computer] ?: return
+        if (brought(_asked.value, computer) != null || !bringing.add(computer)) return
+        val since = departures
+        scope.launch {
+            val said = ask(c, "ask", "what" to NearWhat.BRING.id)
+            bringing -= computer
+            asked(said, c, since)
+        }
+    }
+
+    /** La réponse à une demande d'ici. Elle compte dès maintenant : un refus arrivé avant toute nouvelle, ou avant elle, se dit aussi. */
+    private suspend fun asked(said: Result<Any?>, c: NearComputer, since: Int) {
+        said.exceptionOrNull()?.let(::said)
+        val mine = (said.getOrNull() as? JSONObject)?.let(NearAsk::of)?.takeIf { it.what.moves } ?: return
+        val seen = _asked.value[c.id]?.firstOrNull { it.id == mine.id }
+        val a = seen ?: mine
+        if (a.stage == NearAsk.Stage.ENDED) return tell(a, c)
+        if (mine.what == NearWhat.BRING && departures != since) return end(c.id, mine.id)
+        if (seen == null) _asked.value += c.id to (_asked.value[c.id].orEmpty() + mine)
+        if (mine.id !in answered) pending += mine.id
+        if (mine.stage == NearAsk.Stage.ACCEPTED && mine.ticket != null && answered.add(mine.id)) follow(mine, c, since)
     }
 
     /** « Utiliser cet appareil comme écran » : rien à accepter ici ; si un autre appareil est en session, c'est lui qui accepte. */
@@ -323,10 +440,16 @@ class NearCenter(
     /** Ce qu'on dit d'une demande finie, par son mot (`refused`, `gone`…) ; nul si c'était voulu. */
     fun ending(end: String, device: String): String? = call(0, "end", mapOf("end" to end, "device" to device)).getOrNull() as? String
 
+    /** De même d'une demande entière : une session ne finit pas avec les mots d'un écran, et son appareil n'a pas toujours de nom. */
+    fun why(a: NearAsk, computer: String): String? = a.whole?.let { call(0, "end", mapOf("mine" to JSONObject(it), "computer" to computer)).getOrNull() as? String }
+
     /** Annuler sa demande, retirer l'écran, ou s'arrêter. */
     fun end(computer: String, ask: String) {
         val c = computers[computer] ?: return
         answered += ask
+        pending -= ask
+        returned += ask
+        _asked.value[computer]?.let { l -> if (l.any { it.id == ask && it.waits }) _asked.value += computer to l.filter { it.id != ask } }
         receiving[computer] = receiving[computer].orEmpty() - ask
         scope.launch { ask(c, "stop", "ask" to ask) }
     }
@@ -341,7 +464,7 @@ class NearCenter(
         done(opening)
         if (opened == null) return said.exceptionOrNull()?.let(::said) ?: Unit
         receiving[computer.id] = receiving[computer.id].orEmpty() + opened.id
-        _events.tryEmit(Event.Open(opened))
+        opens(opened)
     }
 
     private fun said(e: Throwable) {

@@ -37,8 +37,11 @@ enum class NearWhat(val id: String) {
         fun of(id: String?) = entries.firstOrNull { it.id == id }
         fun list(a: JSONArray?) = a.words().mapNotNull(::of)
         /** Ce que l'app sait vraiment recevoir aujourd'hui : rien de plus ne s'annonce, d'autres appareils l'enverraient. */
-        val offered = listOf(SCREEN)
+        val offered = listOf(SCREEN, SESSION)
     }
+
+    /** La session passe d'un appareil à l'autre, dans un sens ou dans l'autre. */
+    val moves get() = this == SESSION || this == BRING
 }
 
 enum class NearPlace(val id: String) {
@@ -66,6 +69,8 @@ data class NearRequest(
     val title: String, val text: String, val origin: String,
     /** La Station garde déjà cet accord : avec celui de l'app, la demande s'accepte sans se montrer. */
     val known: Boolean = false,
+    /** Ce qui s'arrêtera si la session passe ; une phrase par chose. */
+    val stops: List<String> = emptyList(),
 ) {
     fun json(): JSONObject = json(id, what, place, from, adds).put("known", known)
 
@@ -86,22 +91,32 @@ data class NearRequest(
             return NearRequest(
                 id, what, place, from, adds, computerId, computer, now + o.optLong("expires_in", 60) * 1000,
                 words.getOrNull(0) ?: computer, words.getOrNull(1).orEmpty(), words.getOrNull(2).orEmpty(), o.optBoolean("known"),
+                if (o.optJSONArray("stops").words().isEmpty()) emptyList() else (call(0, "stops", mapOf("ask" to json(id, what, place, from, adds).put("stops", o.optJSONArray("stops")))).getOrNull() as? JSONArray).words(),
             )
         }
     }
 }
 
-/** Une demande faite par cet appareil. */
-data class NearAsk(val id: String, val what: NearWhat, val to: String, val name: String, val place: NearPlace, val stage: Stage, val end: String?, val ticket: String?) {
-    enum class Stage { WAITING, ACCEPTED, OPEN, ENDED }
+/** Une demande faite par cet appareil. [to] et [name] vides : « Reprendre ici », tant que l'autre n'a pas dit oui. */
+data class NearAsk(
+    val id: String, val what: NearWhat, val to: String, val name: String, val place: NearPlace, val stage: Stage, val end: String?, val ticket: String?,
+    /** À côté du billet d'une session : le format de son image, en JSON. */
+    val image: String? = null,
+    /** Finie : la demande entière, telle que le cœur la lit pour dire pourquoi. */
+    val whole: String? = null,
+) {
+    enum class Stage { WAITING, ACCEPTED, OPEN, PASSED, ENDED }
+
+    /** On attend encore l'autre appareil. */
+    val waits get() = stage == Stage.WAITING || stage == Stage.ACCEPTED
 
     // Le billet ouvre l'image : jamais dans un journal.
     override fun toString() = "NearAsk($id, $stage)"
 
     companion object {
         fun of(o: JSONObject?): NearAsk? {
-            val stage = when (o?.word("state")) { "waiting" -> Stage.WAITING; "accepted" -> Stage.ACCEPTED; "open" -> Stage.OPEN; else -> Stage.ENDED }
-            return NearAsk(o?.word("id") ?: return null, NearWhat.of(o.word("what")) ?: return null, o.optString("to"), o.optString("to_name"), NearPlace.of(o.word("place")), stage, o.word("end"), o.word("ticket"))
+            val stage = when (o?.word("state")) { "waiting" -> Stage.WAITING; "accepted" -> Stage.ACCEPTED; "open" -> Stage.OPEN; "passed" -> Stage.PASSED; else -> Stage.ENDED }
+            return NearAsk(o?.word("id") ?: return null, NearWhat.of(o.word("what")) ?: return null, o.optString("to"), o.optString("to_name"), NearPlace.of(o.word("place")), stage, o.word("end"), o.word("ticket"), o.optJSONObject("image")?.toString(), o.takeIf { o.word("end") != null }?.toString())
         }
     }
 }
@@ -117,6 +132,20 @@ data class NearDevice(val id: String, val name: String, val code: String?, val k
 /** L'écran en plus d'un ordinateur : son numéro chez Kyber, et sa place. */
 data class NearExtra(val display: Int, val place: NearPlace)
 
+/** L'appareil en session sur un ordinateur, vu d'un autre. [device] nul : on ne peut pas savoir lequel, seulement demander. */
+data class NearSession(val device: String?) {
+    companion object {
+        fun of(o: JSONObject?): NearSession? {
+            val name = o?.word("name")?.takeIf { o.word("id") != null }
+            if (name == null) return if (o?.optBoolean("can_ask") == true) NearSession(null) else null
+            return NearSession(o.word("code")?.let { "$name ($it)" } ?: name)
+        }
+    }
+}
+
+/** L'appareil qui prend la suite de la session d'ici : sa demande [id], son nom. */
+data class NearLeaving(val id: String, val name: String)
+
 /** Ce qu'un ordinateur dit des appareils proches (`News` du cœur). */
 class NearNews(o: JSONObject) {
     val ask: JSONObject? = o.optJSONObject("ask")
@@ -124,11 +153,13 @@ class NearNews(o: JSONObject) {
     val receiving: Set<String> = o.optJSONArray("receiving").words().toSet()
     val leaving: Set<String> = o.optJSONArray("leaving").words().toSet()
     val extra: NearExtra? = o.optJSONObject("extra")?.let { NearExtra(it.optInt("display"), NearPlace.of(it.word("place"))) }
+    val session: NearSession? = NearSession.of(o.optJSONObject("session"))
+    val next: NearLeaving? = o.optJSONArray("watched").each { w -> if (NearWhat.of(w.word("what"))?.moves == true) w.word("id")?.let { NearLeaving(it, w.optString("name")) } else null }.firstOrNull()
     /** Nul : la liste n'était pas demandée. */
     val devices: List<NearDevice>? = o.optJSONArray("devices")?.let { a -> a.each(NearDevice::of) }
 }
 
-/** L'écran fait pour cet appareil, à donner à la session (`near` de `sessionStart`). Porte un secret : jamais dans un journal. */
+/** L'écran fait pour cet appareil, ou la session qui vient ici, à donner à la session (`near` de `sessionStart`). Porte un secret : jamais dans un journal. */
 class NearOpened(val json: JSONObject, val computerId: String, val computer: String) {
     val id: String = json.optString("near")
     val what = NearWhat.of(json.word("what")) ?: NearWhat.SCREEN

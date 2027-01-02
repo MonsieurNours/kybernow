@@ -632,6 +632,7 @@ internal fun capsuleText(c: Capsule): String = when (c) {
     is Capsule.RecordingNotice -> c.text
     is Capsule.MicNotice -> c.text
     is Capsule.PathNotice -> c.text
+    is Capsule.NearNotice -> c.text
     is Capsule.PyroWaveFallback -> c.text
     is Capsule.UpscaleCut -> c.text
     is Capsule.DecoderFallback -> c.text
