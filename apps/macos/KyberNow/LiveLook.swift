@@ -81,6 +81,7 @@ final class LiveLook: ObservableObject {
         p.account = store.sessionAccount(for: h)
         p.near = o
         p.computerName = h.name
+        p.offscreen = true
         // Sans fenêtre : les images se décodent, et l'accueil en prend une de temps en temps.
         let engine = SessionEngine(view: StreamView(frame: CGRect(x: 0, y: 0, width: 640, height: 360)))
         engine.onPhase = { [weak self, weak engine] phase in

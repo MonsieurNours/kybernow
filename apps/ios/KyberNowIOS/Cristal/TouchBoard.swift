@@ -90,8 +90,10 @@ struct TouchBoard: View {
 
     // MARK: Le tiroir
 
+    private var drawerWidth: CGFloat { form == .sheet ? size.width : min(size.width, (form == .card ? 390 : 360) * u + edge) }
+
     private var drawer: some View {
-        let open = session.barOpen, width = form == .sheet ? size.width : min(size.width, (form == .card ? 390 : 360) * u + edge)
+        let open = session.barOpen, width = drawerWidth
         let high = form == .sheet ? 0.76 * size.height : form == .card ? size.height - 40 : size.height
         let below = form == .sheet ? max(16, insets.bottom) : form == .side ? insets.bottom : 0
         return KNSurface(shown: open, from: handlePlace, space: Self.space, radius: 0, gone: { session.drawerGone() }) {
@@ -180,17 +182,21 @@ struct TouchBoard: View {
 
     private func notices(_ kn: KNPalette) -> some View {
         let now = session.noticeShown, side: CGFloat = 14
+        // Le tiroir ouvert sur le côté ne cache pas une question : elle se pose à côté de lui.
+        let free = session.barOpen && form != .sheet ? max(size.width - drawerWidth, 300) : size.width
+        let room = free - 2 * (form == .side ? insets.trailing : 0)
         return ZStack {
             if let n = now ?? last {
                 KNSurface(shown: now != nil, space: Self.space, radius: 8, chamfer: 12, gone: { last = nil }) {
                     SessionNotice(icon: n.icon, tint: n.warns ? kn.warn : nil, title: n.title, combo: n.combo, text: n.text, actions: n.actions.map { a in NoticeAction(a.id, a.title, primary: a.primary) { noticeGate.run(a.run) } }, close: n.close,
-                                  room: size.width - 2 * (form == .side ? insets.trailing : 0), wraps: form == .sheet, paired: n.paired)
+                                  room: room, wraps: form == .sheet || room < 560, paired: n.paired)
                 }
                 .id(n.id)
             }
         }
         .padding(.top, max(form == .sheet ? 54 : side, insets.top + (form == .sheet ? 7 : 0)))
-        .frame(width: size.width, height: size.height, alignment: .top)
+        .frame(width: free, height: size.height, alignment: .top)
+        .frame(width: size.width, alignment: .leading)
         .allowsHitTesting(!(now?.actions.isEmpty ?? true) || now?.close != nil)
         .onChange(of: now?.id, initial: true) { _, _ in
             guard let now else { noticeGate.show([]); return }

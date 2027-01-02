@@ -260,6 +260,8 @@ public final class SessionEngine: @unchecked Sendable {
         /// La session d'un autre appareil vient ici (docs/envoyer.md) : une
         /// session d'hôte ordinaire, qui commence par son image (`onPassage`).
         public var near: NearOpened?
+        /// Aucune fenêtre ne montre la session : l'accueil en prend des images (`snapshot`).
+        public var offscreen = false
         /// Hors de chez soi (docs/relais.md) : la route de l'ordinateur par son
         /// relais (`Relay.route`). La session passe d'abord par le réseau (Admin
         /// répond-il en 1,5 s ?), sinon par le relais ; une empreinte changée ne
@@ -1986,6 +1988,7 @@ public final class SessionEngine: @unchecked Sendable {
             pipeline.renderer.sdrWhite = white
         }
         pipeline.renderer.paused = waits(screen)
+        pipeline.renderer.offscreen = params?.offscreen == true
         if primaryScreen != nil { pipeline.renderer.label = "écran \(screen)" }
         pipeline.renderer.topMarker = topMarker
         if let upscale { pipeline.renderer.setUpscale(upscale, screen: screen) }

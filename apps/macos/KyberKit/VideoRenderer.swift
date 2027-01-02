@@ -199,6 +199,11 @@ final class VideoRenderer {
         }
     }
     private var isPaused = false
+
+    /// Aucune fenêtre ne montre ce flux : l'accueil en prend une image de temps
+    /// en temps (`snapshot`). Chaque image est gardée et compte comme montrée ;
+    /// rien ne se dessine, et rien n'attend une surface qui n'existe pas.
+    var offscreen = false
     /// Dernière image arrivée pendant la pause.
     private var held: DecodedFrame?
 
@@ -1026,6 +1031,13 @@ final class VideoRenderer {
 
     /// Nouvelle image (fil du décodeur) : elle remplace celle qui attendait.
     func submit(_ frame: DecodedFrame) {
+        if offscreen {
+            guard let layout = Self.layout(CVPixelBufferGetPixelFormatType(frame.buffer)) else { return }
+            lock.lock()
+            shown = (frame.buffer, layout)
+            lock.unlock()
+            return presented(at: CACurrentMediaTime(), committed: CACurrentMediaTime(), received: frame.received, decoded: frame.decoded, pts: frame.pts, estimated: true)
+        }
         lock.lock()
         if isPaused {
             if let replaced = held {

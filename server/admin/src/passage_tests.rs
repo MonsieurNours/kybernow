@@ -437,6 +437,15 @@ async fn regarder_ne_passe_jamais_par_le_relais() {
     assert_eq!(far(ASKS, live).await.1["code"], "unable");
 }
 
+/// Le HDR se demande à Kyber, jamais à l'écran : sous Windows, ce serait un
+/// programme lancé à chaque fois, chaque seconde et au moment de passer.
+#[test]
+fn le_hdr_ne_lance_aucun_programme() {
+    for source in [include_str!("passage.rs"), include_str!("near_api.rs")] {
+        assert!(!source.contains(".display_hdr"), "crate::passage::image le dit");
+    }
+}
+
 /// Une session en HDR ne se regarde pas.
 #[tokio::test]
 async fn regarder_ne_se_propose_pas_en_hdr() {

@@ -246,8 +246,7 @@ struct SessionDrawer: View {
             KNPressable(action: { act(.open(.computer)) }, radius: 9, focusGap: -3) { s in
                 HStack(spacing: 9.3 * u) {
                     KNIcon(.oeil, side: 21.306 * u, color: kn.text)
-                    KNText(Near.word("watches").replacingOccurrences(of: "{device}", with: who), .custom(14.1, weight: 560, leading: 1.25), maxLines: large ? 3 : 2)
-                    Spacer(minLength: 0)
+                    KNText(Near.word("watches").replacingOccurrences(of: "{device}", with: who), .custom(14.1, weight: 560, leading: 1.25), maxLines: large ? 3 : 2).frame(maxWidth: .infinity, alignment: .leading)
                     KNIcon(.suite, side: 16 * u, color: SessionInk.quiet)
                 }
                 .padding(.horizontal, 12 * u)

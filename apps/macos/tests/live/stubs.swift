@@ -30,7 +30,7 @@ final class SessionEngine: @unchecked Sendable {
     struct Settings { var profile: String?; var codec: Codec; var yuv444: Bool; var mbps: Int; var reliable: Bool }
     struct Params {
         var host: String, consolePort: UInt16, username: String, password: String, consoleFingerprint: String?, mode: Mode, audioChannels: Int, virtualDisplay: Bool, settings: Settings
-        var relay: String?, account: String?, near: NearOpened?, computerName: String?
+        var relay: String?, account: String?, near: NearOpened?, computerName: String?, offscreen = false
     }
     enum Phase { case streaming, ended }
     nonisolated(unsafe) static var last: SessionEngine?
@@ -41,6 +41,8 @@ final class SessionEngine: @unchecked Sendable {
     func start(_ p: Params) throws { params = p }
     func stop() { stopped = true }
     func snapshot(maxWidth: Int) -> CGImage? {
-        CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()
+        // Sans fenêtre, le rendu ne garde une image que si on le lui dit.
+        guard params?.offscreen == true else { return nil }
+        return CGContext(data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()
     }
 }

@@ -344,8 +344,9 @@ pub async fn opens(s: &AppState, device_id: &str, user: &str) {
     crate::cut::welcome(s, user).await;
 }
 
-/// Ce que reçoit le nouveau : la réponse de `prepare` pour une session déjà là.
-pub fn answer(s: &AppState, live: &Live, holder: Option<String>) -> Value {
+/// Ce que reçoit le nouveau : la réponse de `prepare` pour une session déjà
+/// là. `hdr` : son écran sait le montrer.
+pub async fn answer(s: &AppState, live: &Live, holder: Option<String>, hdr: bool) -> Value {
     use crate::display::Ability;
     let (resize, sizes) = match s.display.ability(&live.device_id) {
         Ability::Live => ("live", Vec::new()),
@@ -364,7 +365,7 @@ pub fn answer(s: &AppState, live: &Live, holder: Option<String>) -> Value {
         "heartbeat_seconds": 5,
         "resize": resize,
         "sizes": sizes,
-        "hdr": [s.display.display_hdr()],
+        "hdr": [hdr && image(s).await["hdr"] == true],
         "kyber_token": kyber_token(s, live),
     });
     if let Some(holder) = holder {
@@ -383,8 +384,11 @@ pub async fn undo(s: &AppState, live: &Live) {
 
 /// L'écran du nouveau n'a pas le HDR : la session repasse en SDR.
 pub async fn plain(s: &AppState, live: &Live) {
+    if image(s).await["hdr"] != true {
+        return;
+    }
     let (d, id) = (s.display.clone(), live.device_id.clone());
-    let _ = tokio::task::spawn_blocking(move || if d.display_hdr() { d.set_session_hdr(&id, &[None]) } else { None }).await;
+    let _ = tokio::task::spawn_blocking(move || d.set_session_hdr(&id, &[None])).await;
 }
 
 /// Chaque seconde : l'ancien à couper, et un nom que plus personne ne tient.

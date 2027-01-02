@@ -236,8 +236,9 @@ pub struct AskBody {
 
 /// L'image en cours se regarde-t-elle depuis un autre appareil ? Jamais en
 /// HDR : Kyber en ferait une seconde, tout le temps du regard (correctif 0115).
+/// C'est lui qui le dit : lire l'écran lancerait un programme sous Windows.
 async fn watchable(s: &AppState) -> bool {
-    !s.display.display_hdr() && crate::passage::image(s).await["hdr"] != true
+    crate::passage::image(s).await["hdr"] != true
 }
 
 async fn ask_for(s: &AppState, from: Option<String>, body: AskBody) -> NearResult<Json<Value>> {
@@ -483,7 +484,7 @@ pub async fn open(State(s): State<AppState>, method: Method, OriginalUri(uri): O
             "expires": TOKEN_LIFETIME,
             "holder": holder,
         },
-        "display": { "id": display, "width": mode.width, "height": mode.height, "refresh": mode.refresh, "hdr": ask.looks() && s.display.display_hdr() },
+        "display": { "id": display, "width": mode.width, "height": mode.height, "refresh": mode.refresh, "hdr": image["hdr"] == true },
         "image": image,
         "from": ask.leaver_name(),
         "beat": BEAT_SECONDS,
@@ -601,7 +602,7 @@ pub async fn take(State(s): State<AppState>, method: Method, OriginalUri(uri): O
         return Err(refusal(No::NoSession));
     }
     let holder = req.via.as_ref().and_then(|axum::Extension(via)| s.relay.device_holder(via, &live.device_id));
-    Ok(Json(crate::passage::answer(&s, &live, holder)))
+    Ok(Json(crate::passage::answer(&s, &live, holder, hdr).await))
 }
 
 /// L'appareil en session a l'image de sa propre connexion : s'il vient de la
@@ -853,10 +854,8 @@ pub fn supervise(s: AppState) {
         loop {
             let _ = tokio::time::timeout(Duration::from_secs(1), s.near.changed()).await;
             s.near.tick(Instant::now());
-            // Le HDR d'un écran virtuel se sait ici ; celui d'un vrai, chez Kyber, de temps en temps.
-            if s.display.display_hdr() {
-                s.near.watchable(false, Instant::now());
-            } else if looked.elapsed() >= Duration::from_secs(5) && s.near.onlookers() {
+            // La session est peut-être passée en HDR.
+            if looked.elapsed() >= Duration::from_secs(5) && s.near.onlookers() {
                 looked = Instant::now();
                 s.near.watchable(watchable(&s).await, Instant::now());
             }
