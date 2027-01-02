@@ -46,7 +46,15 @@
       onanswer(x)
       leave()
     })
+  /** Entrée, sans rien choisir : une fois, jamais pour toujours. */
+  function enter(e: KeyboardEvent) {
+    if (e.key !== 'Enter' || e.repeat || e.defaultPrevented || (e.target instanceof Element && e.target.closest('button, a, input, textarea'))) return
+    e.preventDefault()
+    answer('once')()
+  }
 </script>
+
+<svelte:window onkeydown={enter} />
 
 <Surface {open} onclose={answer('no')} role="alertdialog" place="dialog" class="near-ask" labelledby="near-ask-t" describedby="near-ask-d" focus=".guard">
   <div class="guard" tabindex="-1"></div>

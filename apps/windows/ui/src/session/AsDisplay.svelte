@@ -71,6 +71,8 @@
       seen.disconnect()
       removeEventListener('resize', moved)
       clearTimeout(timer)
+      // Partie en plein effacement (« La liaison est coupée » prend la place) : elle n'a plus rien à dire de sa forme.
+      turn++
     }
   })
 </script>

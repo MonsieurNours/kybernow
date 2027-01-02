@@ -1087,7 +1087,7 @@ export type HomeAsk = { id: string | null; name: string; slot: boolean; app: str
 /** Un ordinateur demande cet écran (docs/ecran-en-plus.md) ; textes du cœur. `adds` : un autre appareil, pendant ma session. */
 export type NearAsk = { id: string; computer: string; name: string; screen: boolean; place: 'left' | 'right'; title: string; text: string; origin: string; until: number; adds: boolean; never: string }
 export type NearAnswer = 'once' | 'always' | 'no' | 'never'
-/** `near` : la demande à montrer, et les ordinateurs à qui proposer ce PC, l'appareil en session qui doit dire oui. */
+/** `near` : la demande à montrer, les ordinateurs à qui proposer ce PC, et celui dont on attend l'écran. */
 export type NearView = { ask: NearAsk | null; computers: string[]; waits: string | null }
 /** Ce que la page posée sur l'image dit d'un écran en plus. */
 export type NearBar = { text: string; stop: string; leaving: boolean; lost: string }

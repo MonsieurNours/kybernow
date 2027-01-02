@@ -29,6 +29,8 @@
   import { Button, theme, Notice, type NoticeText } from '$cristal'
   import { load, tx } from '$cristal/texts'
   import { Block } from '$cristal/block'
+  import { surfaces } from '$cristal/lib/layer'
+  import { editable } from './lib/nomenu'
   import { EDGE_MOVE, edgePlace } from '../../../../brand/v3/produits/web/plongee.js'
   import Caption from './cristal/Caption.svelte'
   import Connecting from './cristal/Connecting.svelte'
@@ -88,7 +90,7 @@
     /** Partie sur une console PlayStation : son nom ; `wakes` : « Réveil de la console » en première étape. */
     console?: { name: string; wakes: boolean }
     /** Ce PC devient un écran de cet ordinateur. */
-    display?: { name: string; image: string | null }
+    display?: { ask: string; name: string; image: string | null }
   } | null>(null)
   /** Écran en plus : la demande à montrer, et les ordinateurs à qui proposer ce PC. */
   let near = $state<NearView>({ ask: null, computers: [], waits: null })
@@ -218,16 +220,16 @@
     if (!computers.find((c) => c.id === passage?.id)?.settings.microphone) heard('pass')
   }
   const askedNow = $derived(asking ? askKey(asking) : (nearAsk?.id ?? null))
+  /** Un champ a le clavier. */
+  let typing = $state(false)
+  /** Les menus, les feuilles et les questions ouverts. */
+  let layers = $state(0)
+  onMount(() => surfaces((n) => (layers = n)))
+  /** On saisit, une question est posée, le test Auto tourne, on se propose ou on attend un écran : une demande attend. */
+  const occupied = $derived(typing || layers > 0 || offering || near.waits !== null || onPage || !!(asking || inviting || lendSheet || pairing || shelf || autotestId || palette))
   /** Une demande d'écran : à l'accueil seulement ; pendant une session, elle se pose sur son image. */
   $effect(() => {
-    const a = near.ask
-    const free = !passage && sessions.length === 0
-    untrack(() => {
-      if (a && free && !nearAsk) {
-        offering = false
-        nearAsk = a
-      }
-    })
+    if (near.ask && !nearAsk && !occupied && !passage && sessions.length === 0) nearAsk = near.ask
   })
   $effect(() => {
     if (askedNow) untrack(() => heard('knock'))
@@ -243,6 +245,18 @@
   })
   /** Une page à la place de l'accueil. */
   const onPage = $derived(!!(adding || joining || accountPage || (welcomeOpen && !passage) || (lendSheet && lendSheet.kind !== 'invite' && lendSheet.kind !== 'password')))
+  /** Ce PC devient un écran : ce qu'on saisissait reste, et se retrouve après ; le reste se ferme. */
+  let kept = $state(false)
+  $effect(() => {
+    if (kept && !passage && !['connecting', 'session'].includes(dive.scene)) kept = false
+  })
+  function makeWay() {
+    offering = false
+    kept = onPage
+    if (onPage || inviting || pairing || lendSheet || (typing && !palette)) return void (palette = false)
+    closePages()
+    settingsId = consoleSettingsId = null
+  }
   /** Ce qui était ouvert se ferme : une demande vient d'ailleurs. */
   function closePages() {
     adding = joining = inviting = pairing = shelf = null
@@ -372,7 +386,10 @@
   }
   function escape(e: KeyboardEvent) {
     shortcut(e)
-    if (e.key === 'Escape' && dive.scene === 'connecting') cancel()
+    if (e.key !== 'Escape' || dive.scene !== 'connecting') return
+    // Une page gardée dessous ne doit pas le prendre aussi.
+    e.preventDefault()
+    cancel()
   }
 
   const goHome = () => {
@@ -626,17 +643,16 @@
       listen<string>('lang', (l) => applyLang(l)),
       listen<NearView>('near', (v) => (near = v)),
       // L'écran se prépare : le bloc va au bord qui touche l'ordinateur, les étapes commencent.
-      listen<{ id: string; computer: string; name: string; place: 'left' | 'right' }>('near-open', (o) => {
-        closePages()
-        settingsId = consoleSettingsId = null
-        offering = false
+      listen<{ id: string; ask: string; computer: string; name: string; place: 'left' | 'right' }>('near-open', (o) => {
+        makeWay()
         select(o.computer)
         edgeImage = null
         edge = o.place === 'left' ? 'right' : 'left'
-        passage = { id: o.id, phase: 'preparing', opening: false, closing: false, restarting: false, many: false, display: { name: o.name, image: null } }
+        passage = { id: o.id, phase: 'preparing', opening: false, closing: false, restarting: false, many: false, display: { ask: o.ask, name: o.name, image: null } }
       }),
-      listen<{ id: string; text: string | null }>('near-failed', ({ text }) => {
-        if (passage?.display && !passage.opening) passage = null
+      // `ask` : la demande qui n'aboutit pas ; l'écran d'une autre, en route, continue.
+      listen<{ id: string; ask: string | null; text: string | null }>('near-failed', ({ ask, text }) => {
+        if (passage?.display?.ask === ask && !passage?.opening) passage = null
         if (!passage) edge = null
         if (text) brief = { text, icon: 'non' }
       }),
@@ -866,18 +882,15 @@
     }
   }
 
-  /** « Ajouter cet écran ». Un autre appareil est en session sur l'ordinateur : c'est lui qui accepte (`near.waits`). */
+  /** « Ajouter cet écran » : l'attente se voit aussitôt (`near.waits`). */
   async function offer(id: string, place: 'left' | 'right') {
     await invoke('near_offer', { id, place }).catch((e) => (brief = { text: String(e), icon: 'non' }))
   }
-  /** L'attente de cet accord se voit tant qu'elle dure, avec « Annuler ». */
+  /** L'ordinateur, « Préparation de l'écran » et « Annuler », tant qu'on l'attend. */
   let waiting = $state<NoticeText | null>(null)
   $effect(() => {
-    const [n, lang] = [near.waits, i18n.lang === 'en' ? ('en' as const) : ('fr' as const)]
-    if (n === null) return void (waiting = null)
-    let here = true
-    load(['session'], lang).then(() => here && (waiting = { text: tx('session', 'addDisplay.requestSentTo', { n }), icon: 'ecranplus', ok: tx('session', 'addDisplay.cancel') }))
-    return () => (here = false)
+    void i18n.lang
+    waiting = near.waits === null ? null : { text: `${near.waits} · ${tx('link', 'connection.steps.display.text')}`, icon: 'ecranplus', ok: tx('link', 'titles.useAsDisplay.annuler') }
   })
   async function answerNear(a: NearAsk, answer: NearAnswer) {
     if (answer === 'no' || answer === 'never') brief = { text: tx('link', 'titles.request.refus'), icon: 'non' }
@@ -1383,7 +1396,7 @@
   }
 </script>
 
-<svelte:window bind:innerWidth={width} bind:innerHeight={height} onkeydown={escape} />
+<svelte:window bind:innerWidth={width} bind:innerHeight={height} onkeydown={escape} onfocusin={(e) => (typing = editable(e.target))} onfocusout={() => (typing = false)} />
 
 {#if pages && settingsFor}
   {#key settingsFor.id}
@@ -1482,63 +1495,7 @@
     {:else if dive.scene === 'session'}
       <!-- La session est à l'écran, dans sa fenêtre : rien à dessiner ici. -->
     {:else if onPage}
-      {#if steps}
-        {#if welcomeOpen}
-          <steps.Welcome
-            discovered={strangers}
-            relay={lastRelay?.label ?? welcome?.relay ?? values.default_relay}
-            {signInLabel}
-            {signingIn}
-            error={signInError ?? error}
-            onsignin={connectAccount}
-            oncancelsignin={cancelSignIn}
-            onadd={(found) => (finishWelcome(), (adding = { kind: 'found', found }))}
-            onjoin={() => (finishWelcome(), void join())}
-            ondone={finishWelcome}
-            onsaid={(text) => (brief = { text, icon: 'navigateur' })}
-          />
-        {:else if accountPage}
-          <steps.Account
-            relay={accountPage.relay}
-            connected={accountPage.done}
-            {computers}
-            error={signInError}
-            onsignin={async (relay) => {
-              const no = await signIn(relay)
-              if (!no) accountPage = { relay: relay ?? values.default_relay, done: null }
-              return no
-            }}
-            oncancel={cancelSignIn}
-            onclose={() => (accountPage = null)}
-          />
-        {:else if joining}
-          <steps.Join
-            code={joining.code}
-            link={joining.link}
-            onclose={() => (joining = null)}
-            onjoined={(j, code) => ((joining = { code, link: joining?.link ?? null }), void joined(j))}
-            onborrow={(ticket) => ((joining = null), void borrow({ ticket }, ''))}
-            oninvite={(ticket, computer) => ((joining = null), (inviting = { ticket, computer }))}
-          />
-        {:else if adding}
-          {#key adding}
-            <steps.Add
-              start={adding}
-              {discovered}
-              {computers}
-              onclose={() => (adding = null)}
-              onadded={added}
-              onfriend={(id) => ((adding = null), select(id))}
-              onlend={(link, invite) => ((adding = null), (lendSheet = { kind: 'invite', link, invite }))}
-              onaccount={() => ((adding = null), void connectAccount())}
-              onjoin={() => ((adding = null), void join())}
-              onconsole={() => ((adding = null), (shelf = 'list'))}
-              onconsolefound={(f) => ((adding = null), pair(f))}
-              onconnect={(id) => ((adding = null), void connect(id))}
-            />
-          {/key}
-        {:else if lendSheet}{@render borrowing(lendSheet)}{/if}
-      {/if}
+      <!-- La page ouverte est juste après : elle reste en place pendant que ce PC est un écran. -->
     {:else if problem}
       <Journey page={problem} />
     {:else if dive.scene === 'end' && ended}
@@ -1600,7 +1557,7 @@
         onprofile={setProfile}
         onadd={(found) => (adding = found ? { kind: 'found', found } : { kind: 'list' })}
         onjoin={() => join()}
-        ondisplay={near.computers.length ? () => (offering = true) : undefined}
+        ondisplay={near.computers.length && near.waits === null ? () => (offering = true) : undefined}
         onborrow={(f) => borrow({ friend: f.id }, f.owner, f.state === 'busy')}
         onremovefriend={removeFriend}
         ontakeback={takeBack}
@@ -1609,6 +1566,65 @@
         {progress}
         onnews={() => (appUpdate = true)}
       />
+    {/if}
+    {#if onPage && steps && (kept || !['connecting', 'session'].includes(dive.scene))}
+      <div class="kept" class:put={dive.scene === 'connecting' || dive.scene === 'session'}>
+        {#if welcomeOpen}
+          <steps.Welcome
+            discovered={strangers}
+            relay={lastRelay?.label ?? welcome?.relay ?? values.default_relay}
+            {signInLabel}
+            {signingIn}
+            error={signInError ?? error}
+            onsignin={connectAccount}
+            oncancelsignin={cancelSignIn}
+            onadd={(found) => (finishWelcome(), (adding = { kind: 'found', found }))}
+            onjoin={() => (finishWelcome(), void join())}
+            ondone={finishWelcome}
+            onsaid={(text) => (brief = { text, icon: 'navigateur' })}
+          />
+        {:else if accountPage}
+          <steps.Account
+            relay={accountPage.relay}
+            connected={accountPage.done}
+            {computers}
+            error={signInError}
+            onsignin={async (relay) => {
+              const no = await signIn(relay)
+              if (!no) accountPage = { relay: relay ?? values.default_relay, done: null }
+              return no
+            }}
+            oncancel={cancelSignIn}
+            onclose={() => (accountPage = null)}
+          />
+        {:else if joining}
+          <steps.Join
+            code={joining.code}
+            link={joining.link}
+            onclose={() => (joining = null)}
+            onjoined={(j, code) => ((joining = { code, link: joining?.link ?? null }), void joined(j))}
+            onborrow={(ticket) => ((joining = null), void borrow({ ticket }, ''))}
+            oninvite={(ticket, computer) => ((joining = null), (inviting = { ticket, computer }))}
+          />
+        {:else if adding}
+          {#key adding}
+            <steps.Add
+              start={adding}
+              {discovered}
+              {computers}
+              onclose={() => (adding = null)}
+              onadded={added}
+              onfriend={(id) => ((adding = null), select(id))}
+              onlend={(link, invite) => ((adding = null), (lendSheet = { kind: 'invite', link, invite }))}
+              onaccount={() => ((adding = null), void connectAccount())}
+              onjoin={() => ((adding = null), void join())}
+              onconsole={() => ((adding = null), (shelf = 'list'))}
+              onconsolefound={(f) => ((adding = null), pair(f))}
+              onconnect={(id) => ((adding = null), void connect(id))}
+            />
+          {/key}
+        {:else if lendSheet}{@render borrowing(lendSheet)}{/if}
+      </div>
     {/if}
     {#if pages}
       <div class="menus"><pages.Palette
@@ -1620,7 +1636,7 @@
         consoles={ps.consoles}
         listOf={(c) => (c.account?.owner.kind === 'organization' ? c.account.owner.name : t('home.at_home'))}
         consoleState={psStatusText}
-        display={near.computers.length > 0}
+        display={near.computers.length > 0 && near.waits === null}
         from={() => page?.querySelector('.search button')}
         onclose={() => (palette = false)}
         onpick={found}
@@ -1630,7 +1646,7 @@
 </div>
 
 <!-- Au-dessus de tout : l'accueil, les réglages, une feuille. -->
-<div data-tint={selectedConsole ? 'rubis' : tintOf(selected?.id)}><Notice notice={brief ?? waiting} onend={() => (brief ? (brief = null) : void invoke('near_cancel').catch((e) => console.error('near_cancel :', e)))} /></div>
+<div data-tint={selectedConsole ? 'rubis' : tintOf(selected?.id)}><Notice notice={waiting ?? brief} onend={() => (waiting ? void invoke('near_cancel').catch((e) => console.error('near_cancel :', e)) : (brief = null))} /></div>
 
 {#snippet borrowing(sheet: LendSheetKind)}
   {#if steps}
@@ -1677,7 +1693,7 @@
           gone={near.ask?.id !== a.id}
           onanswer={(x) => void answerNear(a, x)}
           onexpire={() => (brief = { text: tx('link', 'titles.request.expire'), icon: 'horloge' })}
-          onclose={() => (nearAsk = near.ask && near.ask.id !== a.id && !passage ? near.ask : null)}
+          onclose={() => (nearAsk = null)}
         />
       {/key}
     {/if}
@@ -1744,10 +1760,17 @@
     inset: 0;
     z-index: 2;
   }
-  .ui > :global(*) {
+  .ui > :global(*),
+  .kept > :global(*) {
     transition: opacity 0.18s linear;
   }
   /* L'ouverture (docs/mouvement.md, « Démarrage ») : l'accueil paraît et monte de dix points. */
+  .kept {
+    display: contents;
+  }
+  .kept.put {
+    display: none;
+  }
   .shut {
     opacity: 0;
   }
@@ -1797,7 +1820,8 @@
   .covered {
     pointer-events: none;
   }
-  .covered > :global(*) {
+  .covered > :global(*),
+  .covered > .kept > :global(*) {
     opacity: 0;
   }
   /* Sur la dernière image : le secondaire se lit, les contours deviennent du verre. Les menus ont leur propre fond. */
@@ -1814,7 +1838,8 @@
     text-shadow: 0 1px 14px rgb(5 7 10 / 0.45);
   }
   /* Un champ de la page laisse deviner l'image ; ceux d'une fenêtre restent pleins. */
-  .pictured > :global(.page) {
+  .pictured > :global(.page),
+  .pictured > .kept > :global(.page) {
     --entry: color-mix(in srgb, var(--kn-band) 82%, transparent);
   }
   .pictured :global(:not(.loan) > .acts .kn-bt.outline) {

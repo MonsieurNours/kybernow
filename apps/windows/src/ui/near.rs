@@ -7,12 +7,12 @@
 
 use std::collections::HashMap;
 
-use kybernow_core::near::{Asked, Computer as Watched, Consents, DeviceInfoEq, End, Hello, Listener, NearError, News, Place, Reply, Size, Watch, What};
+use kybernow_core::near::{Asked, Computer as Watched, Consents, DeviceInfoEq, End, Hello, Listener, Mine, NearError, News, Place, Reply, Size, Watch, What};
 use kybernow_core::screens::DisplaysSetting;
 use kybernow_core::session::SessionParams;
 
 use super::*;
-use crate::near::{AskView, Desk, Line, Presence, Station, Todo};
+use crate::near::{AskView, Desk, Line, Presence, Station, Todo, opens};
 
 /// La session de l'écran en plus : une seule à la fois, et jamais un ordinateur de la liste.
 pub const ID: &str = "near";
@@ -92,7 +92,7 @@ pub struct NearView {
     ask: Option<AskView>,
     /// Les ordinateurs à qui proposer ce PC ; vide, la commande ne se montre pas.
     computers: Vec<String>,
-    /// L'appareil en session qui doit dire oui : l'attente se voit, et s'annule.
+    /// L'ordinateur dont on attend l'écran : l'attente se voit dès l'appui, et s'annule.
     waits: Option<String>,
 }
 
@@ -100,6 +100,7 @@ pub struct NearView {
 #[derive(Clone, Serialize)]
 struct Opening<'a> {
     id: &'a str,
+    ask: &'a str,
     computer: &'a str,
     name: &'a str,
     place: Place,
@@ -107,8 +108,10 @@ struct Opening<'a> {
 
 /// `near-failed` : rien ne s'est ouvert ; sans texte, la personne l'a voulu.
 #[derive(Clone, Serialize)]
-struct Failed {
+struct Failed<'a> {
     id: &'static str,
+    /// La demande dont il s'agit : une autre, en route, continue. Rien : un mot à dire seulement.
+    ask: Option<&'a str>,
     text: Option<String>,
 }
 
@@ -169,31 +172,83 @@ fn attention(app: &AppHandle) {
             end_session(&app, ID, "écran en plus : plus personne ne le regarde");
         }
         if !here.watches() {
-            abandon(&app, true);
+            state.near.desk.locked().nobody();
+            abandon(&app, false);
         }
         refresh(&app);
     });
 }
 
-/// Ce que cet appareil a demandé et qui n'a pas eu de réponse ; `all` : sans attendre l'heure.
-fn abandon(app: &AppHandle, all: bool) {
+/// L'écran attendu ne viendra pas ; `late` : seulement si son heure est passée. Puis l'ordinateur accepté qui attendait
+/// son tour.
+fn abandon(app: &AppHandle, late: bool) {
     let state = app.state::<UiState>();
-    let late = state.near.desk.locked().give_up(now_ms(), all);
-    for (computer, ask, to) in late {
-        if let Some((_, console)) = console_named(&state, &computer) {
-            let _ = console.near_stop(&ask);
+    let given = state.near.desk.locked().give_up(now_ms(), late);
+    if let Some((computer, ask, to)) = given {
+        if let Some(ask) = ask {
+            give_back(app, &computer, &ask);
         }
-        if !all && let Some(text) = End::Expired.text(i18n::lang(), &to) {
+        if late && let Some(text) = End::Expired.text(i18n::lang(), &to) {
             say(app, text);
         }
     }
+    resume(app);
+}
+
+/// Plus personne n'attend cet écran : l'ordinateur l'apprend, sur un autre fil.
+fn give_back(app: &AppHandle, computer: &str, ask: &str) {
+    let Some((_, console)) = console_named(&app.state::<UiState>(), computer) else { return };
+    let ask = ask.to_string();
+    background("kybernow-near-back", move || {
+        if let Err(e) = console.near_stop(&ask) {
+            log::info!("écran en plus : pas rendu ({e})");
+        }
+    });
+}
+
+/// Une préparation est finie : au suivant, et la page suit.
+fn resume(app: &AppHandle) {
+    let state = app.state::<UiState>();
+    let (consents, free) = (consents(&state), presence(&state).offers());
+    let next = state.near.desk.locked().resume(now_ms(), &consents, free);
+    if let Some(todo) = next {
+        run(app, todo);
+    }
     publish(app);
+}
+
+/// Un écran se prépare : il se voit tout de suite, et l'attente a une fin même si l'ordinateur disparaît.
+fn prepares(app: &AppHandle, from: &Station, ask: Option<&str>) -> String {
+    let (key, before) = app.state::<UiState>().near.desk.locked().prepares(from, ask, now_ms());
+    if let Some((computer, ask)) = before {
+        give_back(app, &computer, &ask);
+    }
+    publish(app);
+    limit(app);
+    key
+}
+
+fn limit(app: &AppHandle) {
+    let app = app.clone();
+    background("kybernow-near-wait", move || {
+        std::thread::sleep(Duration::from_millis(crate::near::WAITS_MS + 500));
+        abandon(&app, true);
+    });
+}
+
+/// L'ordinateur a répondu à la préparation `key`.
+fn named(app: &AppHandle, key: &str, computer: &str, mine: Mine) {
+    let todo = app.state::<UiState>().near.desk.locked().named(key, computer, mine, now_ms(), i18n::lang());
+    match todo {
+        Some(t) => run(app, t),
+        None => publish(app),
+    }
 }
 
 /// « Annuler » pendant l'attente : la demande s'en va aussi de l'appareil qui devait répondre.
 #[tauri::command(async)]
 pub fn near_cancel(app: AppHandle) {
-    abandon(&app, true);
+    abandon(&app, false);
 }
 
 // MARK: - Se présenter
@@ -345,33 +400,48 @@ impl Listener for Ear {
         let consents = consents(&state);
         let todo = state.near.desk.locked().heard(&station, news, &consents, now_ms(), i18n::lang());
         for t in todo {
-            let app = self.0.clone();
-            match t {
-                Todo::Accept(id, a) => background("kybernow-near-yes", move || {
-                    if let Err(e) = reply(&app, &id, &a, Reply::Always) {
-                        say(&app, e);
-                    }
-                }),
-                Todo::Open { computer, ask, ticket, place } => background("kybernow-near-open", move || receive(&app, &computer, &ask, &ticket, place)),
-                Todo::End(id) => {
-                    if showing(&state, &id).is_some() {
-                        end_session(&app, ID, "écran en plus : l'ordinateur y a mis fin");
-                    }
-                }
-                Todo::Leave(id) => {
-                    if let Some(d) = showing(&state, &id) {
-                        withdraw(&app, &d);
-                    }
-                }
-                Todo::Said(text) => say(&app, text),
-            }
+            run(&self.0, t);
         }
         publish(&self.0);
     }
 }
 
+/// Ce que demandent les nouvelles ; rien n'attend le réseau ici.
+fn run(app: &AppHandle, todo: Todo) {
+    let state = app.state::<UiState>();
+    let a = app.clone();
+    match todo {
+        Todo::Accept(id, ask) => {
+            if opens(&ask) {
+                limit(app);
+            }
+            background("kybernow-near-yes", move || {
+                if let Err(e) = reply(&a, &id, &ask, Reply::Always) {
+                    say(&a, e);
+                }
+            });
+        }
+        Todo::Open { computer, ask, ticket, place } => background("kybernow-near-open", move || receive(&a, &computer, &ask, &ticket, place)),
+        Todo::End(id) => {
+            if showing(&state, &id).is_some() {
+                end_session(app, ID, "écran en plus : l'ordinateur y a mis fin");
+            }
+        }
+        Todo::Leave(id) => {
+            if let Some(d) = showing(&state, &id) {
+                withdraw(app, &d);
+            }
+        }
+        Todo::Said(text) => {
+            say(app, text);
+            background("kybernow-near-next", move || resume(&a));
+        }
+        Todo::GiveBack { computer, ask } => give_back(app, &computer, &ask),
+    }
+}
+
 fn say(app: &AppHandle, text: String) {
-    let _ = app.emit_to("main", "near-failed", Failed { id: ID, text: Some(text) });
+    let _ = app.emit_to("main", "near-failed", Failed { id: ID, ask: None, text: Some(text) });
 }
 
 /// Ce PC est l'écran de cet ordinateur.
@@ -415,9 +485,18 @@ fn change_consents(state: &UiState, f: impl FnOnce(&mut Consents)) {
     *state.near.consents.locked() = Some(c);
 }
 
-/// L'ordinateur est retiré de l'app : ses accords aussi.
-pub fn forget(app: &AppHandle, print: &str) {
-    change_consents(&app.state::<UiState>(), |c| c.forget(print));
+/// Les empreintes des ordinateurs de l'app, telles que leurs accords les gardent.
+pub fn prints(computers: &[Computer]) -> Vec<String> {
+    computers.iter().filter_map(print_of).collect()
+}
+
+/// Un ordinateur a quitté l'app, retiré ou parti avec son compte : ses accords aussi, sauf s'il y est encore autrement.
+pub fn forget(app: &AppHandle, before: &[String]) {
+    let state = app.state::<UiState>();
+    let gone = crate::near::gone(before, &state.with_store(|s| prints(&s.computers)));
+    if gone.iter().any(|p| consents(&state).list().iter().any(|c| c.computer == *p)) {
+        change_consents(&state, |c| gone.iter().for_each(|p| c.forget(p)));
+    }
 }
 
 fn console_named(state: &UiState, id: &str) -> Option<(Station, Arc<Console>)> {
@@ -483,31 +562,28 @@ pub fn near_state(state: tauri::State<'_, UiState>) -> NearView {
     state.near.shown.locked().clone().unwrap_or_default()
 }
 
-/// « Ajouter cet écran ». Un appareil en session doit d'abord dire oui : l'attente se montre (`NearView::waits`), la suite
-/// arrive par les nouvelles de l'ordinateur.
+/// « Ajouter cet écran ». L'attente se voit aussitôt (`NearView::waits`) ; un appareil en session doit d'abord dire oui, et
+/// la suite arrive par les nouvelles de l'ordinateur.
 #[tauri::command(async)]
 pub fn near_offer(app: AppHandle, id: String, place: Place) -> Result<(), String> {
     let state = app.state::<UiState>();
     let (station, console) = console_named(&state, &id).ok_or_else(|| t("errors.unknown_computer", &[]))?;
-    let mine = console.near_ask(None, What::Screen, place, None).map_err(|e| refusal(&e, &station.name))?;
-    log::info!("écran en plus : ce PC proposé à {} ({:?})", station.name, mine.state);
-    let here = state.near.desk.locked().asked(&id, &mine.id, &mine.to_name, mine.ticket.is_some(), now_ms());
-    match mine.ticket {
-        Some(ticket) if here => {
-            receive(&app, &id, &mine.id, &ticket, place);
+    let key = prepares(&app, &station, None);
+    match console.near_ask(None, What::Screen, place, None) {
+        Ok(mine) => {
+            log::info!("écran en plus : ce PC proposé à {} ({:?})", station.name, mine.state);
+            named(&app, &key, &id, mine);
+            Ok(())
         }
-        Some(_) => {}
-        None => {
-            publish(&app);
-            // L'ordinateur peut disparaître entre-temps : il ne dirait jamais que c'est fini.
-            let app = app.clone();
-            background("kybernow-near-wait", move || {
-                std::thread::sleep(Duration::from_millis(crate::near::WAITS_MS + 500));
-                abandon(&app, false);
-            });
-        }
+        Err(e) => missed(&app, &key, refusal(&e, &station.name)),
     }
-    Ok(())
+}
+
+/// La demande n'a pas abouti ; annulée entre-temps, il n'y a rien à en dire.
+fn missed(app: &AppHandle, key: &str, why: String) -> Result<(), String> {
+    let ours = app.state::<UiState>().near.desk.locked().settle(key);
+    resume(app);
+    if ours { Err(why) } else { Ok(()) }
 }
 
 /// « {ordinateur} est verrouillé » se dit avec son nom ; le reste, tel que la Station l'écrit.
@@ -523,28 +599,38 @@ fn refusal(e: &NearError, computer: &str) -> String {
 pub fn near_answer(app: AppHandle, ask: String, answer: Reply) -> Result<(), String> {
     let state = app.state::<UiState>();
     let Some(r) = state.near.desk.locked().answer(&ask) else { return Ok(()) };
-    publish(&app);
+    if matches!(answer, Reply::Always | Reply::Once) && opens(&r.ask) {
+        prepares(&app, &r.from, Some(&r.ask.id));
+    } else {
+        publish(&app);
+    }
     reply(&app, &r.from.id, &r.ask, answer)
 }
 
 fn reply(app: &AppHandle, computer: &str, ask: &Asked, answer: Reply) -> Result<(), String> {
     let state = app.state::<UiState>();
-    let Some((station, console)) = console_named(&state, computer) else { return Ok(()) };
     let yes = matches!(answer, Reply::Always | Reply::Once);
+    let opens = yes && opens(ask);
+    let Some((station, console)) = console_named(&state, computer) else {
+        state.near.desk.locked().settle(&ask.id);
+        resume(app);
+        return Ok(());
+    };
     log::info!("écran en plus : réponse à {} : {}", station.name, if yes { "oui" } else { "non" });
     match console.near_answer(&ask.id, answer) {
-        // Un autre appareil devient l'écran : rien ne s'ouvre ici.
         Ok(mine) => {
             // Gardé, et dit, une fois la réponse arrivée là-bas.
             if answer == Reply::Always && !consents(&state).covers(&station.print, &Asked { known: true, ..ask.clone() }) {
                 change_consents(&state, |c| c.give(&station.print, &station.name, ask));
-                let _ = app.emit_to("main", "near-kept", &station.name);
+                let _ = app.emit_to("main", "near-kept", crate::near::asker(&station.name, ask));
             }
-            if let Some(ticket) = mine.ticket.filter(|_| yes) {
-                receive(app, computer, &ask.id, &ticket, mine.place);
+            // Sinon, un autre appareil devient l'écran : rien ne s'ouvre ici.
+            if opens {
+                named(app, &ask.id, computer, mine);
             }
             Ok(())
         }
+        Err(e) if opens => missed(app, &ask.id, refusal(&e, &station.name)),
         Err(e) if yes => Err(refusal(&e, &station.name)),
         Err(e) => {
             log::info!("écran en plus : refus pas dit ({e})");
@@ -559,7 +645,13 @@ fn reply(app: &AppHandle, computer: &str, ask: &Asked, answer: Reply) -> Result<
 /// secondes.
 fn receive(app: &AppHandle, computer: &str, ask: &str, ticket: &str, place: Place) {
     let state = app.state::<UiState>();
-    let Some((station, console)) = console_named(&state, computer) else { return };
+    // La place est au suivant une fois cette préparation finie.
+    let over = |text: Option<String>| {
+        state.near.desk.locked().settle(ask);
+        let _ = app.emit_to("main", "near-failed", Failed { id: ID, ask: Some(ask), text });
+        resume(app);
+    };
+    let Some((station, console)) = console_named(&state, computer) else { return over(None) };
     let give_up = |why: &str| {
         log::info!("écran en plus : {why}, rendu");
         if let Err(e) = console.near_stop(ask) {
@@ -573,16 +665,14 @@ fn receive(app: &AppHandle, computer: &str, ask: &str, ticket: &str, place: Plac
         if !sessions.is_empty() || !launching.is_empty() || state.ps.playing() || state.quitting.load(Ordering::Relaxed) {
             drop(launching);
             drop(sessions);
-            return give_up("ce PC est déjà en session");
+            give_up("ce PC est déjà en session");
+            return over(Some(kybernow_core::i18n::tr(i18n::lang(), "near.failed", &[("device", &station.name)])));
         }
         launching.push(ID.to_string());
     }
     let launching = Launching { app, id: ID.to_string() };
-    let _ = app.emit_to("main", "near-open", Opening { id: ID, computer, name: &station.name, place });
-    let failed = |text: Option<String>| {
-        let _ = app.emit_to("main", "near-failed", Failed { id: ID, text });
-        publish(app);
-    };
+    let _ = app.emit_to("main", "near-open", Opening { id: ID, ask, computer, name: &station.name, place });
+    publish(app);
     let opened = match console.near_open(ticket) {
         Ok(o) => o,
         Err(e) => {
@@ -590,7 +680,7 @@ fn receive(app: &AppHandle, computer: &str, ask: &str, ticket: &str, place: Plac
             // Sans réponse à temps, l'ordinateur a pu créer l'écran quand même : il ne doit pas rester ouvert là-bas.
             give_up("rien ne s'est ouvert ici");
             drop(launching);
-            return failed(Some(refusal(&e, &station.name)));
+            return over(Some(refusal(&e, &station.name)));
         }
     };
     state.near.desk.locked().opened(computer, &opened.near);
@@ -598,12 +688,12 @@ fn receive(app: &AppHandle, computer: &str, ask: &str, ticket: &str, place: Plac
     *state.near.session.locked() = Some(display.clone());
     // Cachée, réduite ou verrouillée pendant la préparation : plus personne n'attend cet écran. Regardé une fois
     // l'écran inscrit : un départ plus tardif le trouve, et l'arrête.
-    if !presence(&state).keeps(false) || take_cancelled_launch(&state, ID) || state.quitting.load(Ordering::Relaxed) {
+    if !state.near.desk.locked().awaits(ask) || !presence(&state).keeps(false) || take_cancelled_launch(&state, ID) || state.quitting.load(Ordering::Relaxed) {
         *state.near.session.locked() = None;
         state.near.desk.locked().stopped(computer);
         give_up("annulé pendant sa préparation");
         drop(launching);
-        return failed(None);
+        return over(None);
     }
     // Le seul endroit où l'usage choisit la suite (docs/envoyer.md) : une session reçue s'ouvrira ici, comme celle d'un hôte.
     let started = match opened.what {
@@ -618,9 +708,10 @@ fn receive(app: &AppHandle, computer: &str, ask: &str, ticket: &str, place: Plac
         *state.near.session.locked() = None;
         state.near.desk.locked().stopped(computer);
         give_up(&e);
-        return failed(Some(e));
+        return over(Some(e));
     }
-    publish(app);
+    state.near.desk.locked().settle(ask);
+    resume(app);
 }
 
 fn start(app: &AppHandle, opened: kybernow_core::near::Opened, display: &Arc<Display>, launching: Launching) -> Result<(), String> {

@@ -2452,10 +2452,9 @@ fn rename_computer(app: AppHandle, id: String, name: String) -> Result<(), Strin
 #[tauri::command(async)]
 fn remove_computer(app: AppHandle, id: String) {
     let state = app.state::<UiState>();
-    if let Some(print) = state.with_store(|s| s.get(&id).and_then(|c| c.fingerprint.clone())) {
-        near::forget(&app, &print);
-    }
+    let before = state.with_store(|s| near::prints(&s.computers));
     state.with_store(|s| s.remove(&id));
+    near::forget(&app, &before);
     state.live.locked().remove(&id);
     snapshot::forget(&id);
     titles::forget(&id);

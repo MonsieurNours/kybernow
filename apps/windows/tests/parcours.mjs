@@ -14,11 +14,14 @@ await p.d('Runtime.enable')
 p.sur('Runtime.exceptionThrown', (e) => cassees.push(e.exceptionDetails.exception?.description ?? e.exceptionDetails.text))
 const pause = (ms) => new Promise((r) => setTimeout(r, ms))
 await p.d('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false })
+const PC = `{ id: 'a', name: 'Atelier', host: '10.0.0.2', port: 9443, user: 'u', fingerprint: 'sha256:aa', fingerprint_short: 'AA', address: '10.0.0.2', relay_label: '', os: 'Ubuntu', gpu: null, settings: { profile: 'jeu', custom: null }, last: null, wake: [], online: true, info: null, preview: null, preview_source: null }`
 // Le pont avec l'app : `rep[commande]` répond ; `appels` garde ce qui est parti.
 await p.d('Page.addScriptToEvaluateOnNewDocument', {
-  source: `window.rep = { common_values: { manual_mbps: { min: 5, step: 5, max: 500, max_pyrowave: 2500, lg_tv_max: 100 }, max_sessions: 4, max_guests: 3, default_relay: 'share.kybernow.app', address_example: '192.168.1.24', admin_port: 31544 } }; window.appels = []; window.dit = [];
+  source: `window.rep = { common_values: { manual_mbps: { min: 5, step: 5, max: 500, max_pyrowave: 2500, lg_tv_max: 100 }, max_sessions: 4, max_guests: 3, default_relay: 'share.kybernow.app', address_example: '192.168.1.24', admin_port: 31544 }, lend_friends: [], accounts: [], account_list: [], ps_state: { accounts: [], consoles: [], found: [], searched: true } }; window.appels = []; window.dit = [];
+    if (location.pathname === '/') Object.assign(rep, { snapshot: { computers: [${PC}], discovered: [], this_pc: null, version: '0', sessions: [] }, near_state: { ask: null, computers: ['a'], waits: null }, app_info: { update: null, battery: 'alleger', interface_sounds: false, lang: 'fr' }, welcome_state: { show: false, card: null, relay: 'x' } });
+    window.ecoutes = {}; window.nouvelle = (n, payload) => { for (const f of ecoutes[n] ?? []) f({ payload }) };
     window.plus_tard = () => { let ok; const p = new Promise((r) => (ok = r)); p.ok = ok; return p };
-    window.__TAURI__ = { core: { invoke: async (c, a) => { appels.push(c); const r = rep[c]; return (typeof r === 'function' ? await r(a) : r) ?? null } }, event: { listen: async () => () => {} }, window: { getCurrentWindow: () => ({ minimize() {}, toggleMaximize() {}, close() {} }) } };`,
+    window.__TAURI__ = { core: { invoke: async (c, a) => { appels.push(c); const r = rep[c]; return (typeof r === 'function' ? await r(a) : r) ?? null } }, event: { listen: async (n, f) => { (window.ecoutes[n] ??= []).push(f); return () => {} } }, window: { getCurrentWindow: () => ({ minimize() {}, toggleMaximize() {}, close() {} }) } };`,
 })
 const neuve = async () => {
   await p.va(serveur.url + 'essais.html?lang=fr')
@@ -53,6 +56,14 @@ const css = (sel, prop) => p.js(`getComputedStyle(document.querySelector(${JSON.
 
 const CONSOLE = `{ host_id: '1', name: 'PS5', target: 'ps5', address: '', model: 'PS5' }`
 const PS = `{ accounts: [], consoles: [], found: [], searched: true }`
+// La vraie page de l'accueil, avec un ordinateur en ligne qui sait se servir de ce PC.
+const accueil = async () => {
+  await p.va(serveur.url + '?lang=fr')
+  await p.js(`window.demande = (id, name = 'Salon', waits = null) => nouvelle('near', { ask: { id, computer: 'b', name, screen: true, place: 'right', title: name + ' veut utiliser cet écran', text: 'x', origin: 'y', until: Date.now() + 60000, adds: false, never: 'Ne plus demander' }, computers: ['a'], waits }); 0`)
+  assert.ok(await attends(`document.querySelector('.ui h1, .ui h2')`), 'l’accueil')
+  await pause(1500)
+  await p.js(`rep.take_action = { kind: 'add' }`)
+}
 const essais = {
   'Sony : rouvrir la page garde la connexion en cours': async () => {
     await p.js(`window.premiere = plus_tard(); let n = 0; rep.ps_login = () => (n++ ? null : premiere); essai.pose('Pair', { target: ${CONSOLE}, ps: ${PS}, onclose() {}, onaccount() {}, onpaired() {}, onplay() {} }); 0`)
@@ -631,6 +642,91 @@ const essais = {
     await pause(200)
     assert.equal(await p.js('fin'), 1)
     assert.ok(!(await p.js(`!!document.querySelector('.as-display button')`)), 'l’ordinateur y met fin : plus rien à arrêter')
+  },
+  'Accueil : une demande d’écran attend la fin d’une saisie, d’une question, et que l’on ait fini de se proposer': async () => {
+    await accueil()
+    const vue = `!!document.querySelector('.near-ask')`
+    // On tape l'adresse d'un ordinateur.
+    await p.js(`nouvelle('action-ready', null)`)
+    assert.ok(await attends(`[...document.querySelectorAll('button b')].find((b) => /Entrer une adresse/.test(b.textContent))`), 'page « Ajouter »')
+    await p.js(`[...document.querySelectorAll('button b')].find((b) => /Entrer une adresse/.test(b.textContent)).closest('button').click()`)
+    await tape('form input', '10.0.0')
+    await p.js(`document.querySelector('form input').focus(); demande('d1')`)
+    await pause(700)
+    assert.equal(await p.js(vue), false, 'par-dessus une saisie')
+    assert.equal(await p.js(`document.querySelector('form input').value`), '10.0.0')
+    await echap()
+    await echap()
+    assert.ok(await attends(vue), 'la saisie finie, elle se montre')
+    // Sa demi-seconde compte à partir de là, et Entrée n'accorde jamais pour toujours.
+    const entree = () => p.js(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`)
+    await p.js(`window.reponses = []; rep.near_answer = (a) => void reponses.push([a.ask, a.answer]); 0`)
+    await entree()
+    assert.deepEqual(await p.js('reponses'), [], 'trop tôt')
+    await pause(600)
+    await entree()
+    assert.deepEqual(await p.js('reponses'), [['d1', 'once']])
+    // On se propose : ni fermé, ni recouvert. Une autre demande prend la suite, une fois la place libre.
+    await p.js(`nouvelle('near', { ask: null, computers: ['a'], waits: null })`)
+    await pause(600)
+    assert.ok(await attends(`document.querySelector('.plus button')`))
+    await p.js(`document.querySelector('.plus button').click()`)
+    await pause(500)
+    await p.js(`[...document.querySelectorAll('.plus-menu [role=menuitem]')].at(-1).click()`)
+    assert.ok(await attends(`document.querySelector('.near-offer')`), 'se proposer')
+    await p.js(`demande('d2')`)
+    await pause(700)
+    assert.deepEqual(await p.js(`[${vue}, !!document.querySelector('.near-offer')]`), [false, true])
+    await p.js(`[...document.querySelectorAll('.near-offer .acts button')].at(-1).click()`)
+    assert.ok(await attends(vue))
+    // Retirée avant d'avoir pu se montrer : rien.
+    await p.js(`nouvelle('near', { ask: null, computers: ['a'], waits: null })`)
+    await pause(700)
+    assert.equal(await p.js(vue), false)
+  },
+  'Accueil : l’attente d’un écran se voit dès l’appui, et « Annuler » ne répond pas pendant une demi-seconde': async () => {
+    await accueil()
+    const annule = `[...document.querySelectorAll('.say button')].find((b) => b.textContent.trim() === 'Annuler')`
+    const partis = () => p.js(`appels.filter((x) => x === 'near_cancel').length`)
+    await p.js(`nouvelle('near', { ask: null, computers: ['a'], waits: 'Atelier' })`)
+    assert.ok(await attends(annule))
+    assert.match(await p.js(`document.querySelector('.say').innerText`), /Atelier · Préparation de l’écran/)
+    await p.js(`${annule}.click()`)
+    assert.equal(await partis(), 0, 'un clic déjà parti')
+    await pause(600)
+    await p.js(`demande('d3', 'Salon', 'Atelier')`)
+    await pause(500)
+    assert.equal(await p.js(`!!document.querySelector('.near-ask')`), false, 'une demande attend aussi la fin de l’attente')
+    await p.js(`${annule}.click()`)
+    assert.equal(await partis(), 1)
+  },
+  'Accueil : ce qui échoue pour un ordinateur n’efface pas l’écran d’un autre, et une saisie se retrouve': async () => {
+    await accueil()
+    const etapes = `document.querySelector('.ui')?.innerText.includes('Préparation de l’écran')`
+    const ouvre = (ask) => p.js(`nouvelle('near-open', { id: 'near', ask: '${ask}', computer: 'a', name: 'Atelier', place: 'right' })`)
+    await p.js(`nouvelle('action-ready', null)`)
+    assert.ok(await attends(`[...document.querySelectorAll('button b')].find((b) => /Entrer une adresse/.test(b.textContent))`))
+    await p.js(`[...document.querySelectorAll('button b')].find((b) => /Entrer une adresse/.test(b.textContent)).closest('button').click()`)
+    await tape('form input', '10.0.0')
+    await ouvre('b1')
+    assert.ok(await attends(etapes), 'les étapes')
+    assert.equal(await p.js(`document.querySelector('form input').getClientRects().length`), 0, 'la page attend dessous')
+    await echap()
+    await ouvre('b1')
+    await p.js(`nouvelle('near-failed', { id: 'near', ask: 'a1', text: 'Atelier n’a pas pu être utilisé.' })`)
+    await pause(500)
+    assert.ok(await p.js(etapes), 'l’écran de l’autre continue')
+    assert.match(await texte(), /n’a pas pu être utilisé/, 'et cela se dit')
+    await p.js(`nouvelle('near-failed', { id: 'near', ask: 'b1', text: null })`)
+    assert.ok(await attends(`document.querySelector('form input')?.getClientRects().length`), 'la saisie revient')
+    assert.equal(await p.js(`document.querySelector('form input').value`), '10.0.0')
+  },
+  'La liaison se coupe pendant que « Arrêter » s’efface : sa place reste à la question': async () => {
+    await p.js(`window.places = []; window.dort = 0; essai.pose('AsDisplay', { text: 'Écran de droite d’Atelier', stop: 'Arrêter', leaving: false, stirred: 0, onstop() {}, onrect: (r) => places.push(r ? 'barre' : 'rien'), onidle: () => dort++ }); 0`)
+    await pause(4230)
+    await p.js(`essai.retire()`)
+    await pause(700)
+    assert.deepEqual(await p.js(`[places.at(-1), dort]`), ['barre', 0])
   },
 }
 
