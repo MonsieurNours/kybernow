@@ -1552,3 +1552,103 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_pyrowaveLow
         give(&mut env, &l.text(i18n::current()))
     })
 }
+
+// MARK: Agrandir l'image (docs/agrandissement.md)
+
+/// Le choix de la personne : -1, rien ; 0, éteint ; 1, allumé.
+fn upscale_choice(c: jint) -> Option<bool> {
+    (c >= 0).then_some(c == 1)
+}
+
+/// Où retenir les profils où cet appareil n'a pas suivi. Au lancement, avant toute session.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_upscaleMemory(mut env: Env, _: JClass, path: JString) {
+    kybernow_core::ffi_guard!({
+        let path = string(&mut env, &path);
+        crate::enlarge::install(path.into());
+    })
+}
+
+/// Pour les réglages, session ouverte ou non : `{on, help, cut}` ; `help` dit
+/// pourquoi il est éteint sans que la personne l'ait choisi, vide sinon.
+/// Nul : cette puce graphique ne sait pas agrandir.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_upscaleSetting<'a>(mut env: Env<'a>, _: JClass<'a>, choice: jint, profile: JString<'a>, battery: jboolean) -> jstring {
+    kybernow_core::ffi_guard!({
+        let profile = string(&mut env, &profile);
+        if !crate::enlarge_gl::Engine::able() {
+            return std::ptr::null_mut();
+        }
+        let (choice, battery) = (upscale_choice(choice), battery != 0);
+        let slow = crate::enlarge::cuts().is_some_and(|c| c.has(&profile));
+        let held = kybernow_core::enlarge::held(choice, &profile, battery, slow, kybernow_core::i18n::current());
+        let json = serde_json::json!({
+            "on": kybernow_core::enlarge::chosen(choice, &profile, battery, slow),
+            "cut": held.as_ref().is_some_and(|h| h.cut),
+            "help": held.map(|h| h.help).unwrap_or_default(),
+        });
+        give(&mut env, &json.to_string())
+    })
+}
+
+/// La personne l'allume : la coupure retenue pour ce profil s'efface.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_upscaleForgive(mut env: Env, _: JClass, profile: JString) {
+    kybernow_core::ffi_guard!({
+        let profile = string(&mut env, &profile);
+        if let Some(c) = crate::enlarge::cuts() {
+            c.forgive(&profile);
+        }
+    })
+}
+
+/// Une image de `w` × `h` montrée dans `to_w` × `to_h` pixels vaut-elle d'être agrandie ?
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_upscaleWorth(_: Env, _: JClass, w: jint, h: jint, to_w: jint, to_h: jint) -> jboolean {
+    let n = |v: jint| v.max(0) as u32;
+    kybernow_core::rules::upscale::worth((n(w), n(h)), (n(to_w), n(to_h))) as jboolean
+}
+
+/// Pourquoi il n'y a rien à agrandir de `w` × `h` à `to_w` × `to_h` pixels.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_upscaleNothing(mut env: Env, _: JClass, w: jint, h: jint, to_w: jint, to_h: jint) -> jstring {
+    kybernow_core::ffi_guard!({
+        use kybernow_core::upscale::State;
+        let state = if w < to_w && h < to_h { State::Near } else { State::Fits };
+        give(&mut env, &state.text(kybernow_core::i18n::current(), false).unwrap_or_default())
+    })
+}
+
+/// Les réglages de l'ordinateur, au départ puis à chaque changement ; le même
+/// redonné ne fait rien. `again` : la personne vient de l'allumer.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionSetUpscale(mut env: Env, _: JClass, h: jlong, choice: jint, profile: JString, sharpness: jint, battery: jboolean, again: jboolean) {
+    kybernow_core::ffi_guard!({
+        let Some(h) = handle(h) else { return };
+        let profile = string(&mut env, &profile);
+        h.shared.enlarge.set(upscale_choice(choice), &profile, sharpness.clamp(0, 100) as u8, battery != 0);
+        if again != 0 {
+            h.shared.enlarge.again();
+        }
+    })
+}
+
+/// L'image occupe `w` × `h` pixels de l'écran, sans les bandes noires.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionSetPicture(_: Env, _: JClass, h: jlong, w: jint, height: jint) {
+    kybernow_core::ffi_guard!({
+        let Some(h) = handle(h) else { return };
+        h.shared.set_picture(w.max(0) as u32, height.max(0) as u32);
+    })
+}
+
+/// Ce que le panneau Image en montre : `{on, help, cut, worth}` ; nul : ne pas proposer le réglage.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionUpscale<'a>(mut env: Env<'a>, _: JClass<'a>, h: jlong) -> jstring {
+    kybernow_core::ffi_guard!({
+        match handle(h).and_then(|h| h.shared.enlarge_view()) {
+            Some(v) => give(&mut env, &v.to_string()),
+            None => std::ptr::null_mut(),
+        }
+    })
+}

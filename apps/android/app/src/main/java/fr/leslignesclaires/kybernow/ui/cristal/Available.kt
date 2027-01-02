@@ -16,6 +16,4 @@ object Available {
     val handoff get() = everything
     /** Connexion directe hors de chez soi (fonction 4). */
     val directPath get() = true
-    /** Agrandissement net (fonction 10). */
-    val sharpUpscale get() = everything
 }

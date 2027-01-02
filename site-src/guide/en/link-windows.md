@@ -7,7 +7,7 @@ description: Install KyberNow Link on an x64 or ARM64 Windows PC, with no admini
 rubrique: Connecter un appareil
 rubrique_en: Connect a device
 univers: commun
-relu: 2026-12-29
+relu: 2027-01-02
 duree: 2 min
 connexes: [connecter-un-appareil, clavier-et-raccourcis, plusieurs-ecrans-et-ordinateurs, compte-kybernow]
 ---
@@ -44,7 +44,7 @@ Then choose a profile (Game, Desktop, Max or Auto), and “Connect”: the sessi
 ## On the home screen
 
 - **Your games and your apps**: under the chosen computer, the one you have just left, your favourites, then the last ones opened. One click opens the session and starts the title. If the computer is asleep, the app wakes it, and the title opens when it answers. “See all” gives the whole list, with a search. The Station must be up to date.
-- **Search**: Ctrl+K finds a computer, a game or a setting.
+- **Search**: Ctrl+K finds a computer, even a friend's, a game or a setting.
 - **The computer's settings** are arranged by place: this PC on one side, the computer on the other, which only a trusted device can change. The app follows the Windows theme, or the one you choose.
 
 ## During the session

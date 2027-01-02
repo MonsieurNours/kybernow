@@ -73,7 +73,7 @@ Si vous n'êtes pas devant l'ordinateur, choisissez « Je ne suis pas devant l
 
 ## Vos jeux et vos apps
 
-Sous l'ordinateur choisi : celui que vous venez de quitter, vos favoris, puis les derniers ouverts. Un clic, ou A à la manette, ouvre la session et lance le titre. Si l'ordinateur est en veille, l'app le réveille d'abord. « Tout voir » donne la liste entière, avec une recherche. La Station doit être à jour. Au clavier, Ctrl + K cherche un ordinateur, un jeu ou un réglage.
+Sous l'ordinateur choisi : celui que vous venez de quitter, vos favoris, puis les derniers ouverts. Un clic, ou A à la manette, ouvre la session et lance le titre. Si l'ordinateur est en veille, l'app le réveille d'abord. « Tout voir » donne la liste entière, avec une recherche. La Station doit être à jour. Au clavier, Ctrl + K cherche un ordinateur, même celui d'un ami, un jeu ou un réglage.
 
 ## À la manette
 

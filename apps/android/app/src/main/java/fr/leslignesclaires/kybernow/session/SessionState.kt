@@ -155,6 +155,8 @@ sealed class Capsule {
     data class ResolutionLowered(val text: String) : Capsule()
     /** PyroWave n'a pas pu démarrer sur l'appareil : « Image en HEVC : PyroWave n'a pas pu démarrer sur cet appareil. » (le cœur). */
     data class PyroWaveFallback(val text: String) : Capsule()
+    /** L'agrandissement de l'image s'est coupé tout seul (le texte du cœur), une fois par session. */
+    data class UpscaleCut(val text: String) : Capsule()
     /** Le décodeur de l'appareil n'affichait rien : l'image est revenue autrement (« Image en H.264 : … »). */
     data class DecoderFallback(val text: String) : Capsule()
     /**
@@ -221,6 +223,10 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
     val ended = MutableStateFlow<Ended?>(null)
     val second = MutableStateFlow<Second?>(null)
     val capsule = MutableStateFlow<Capsule?>(null)
+    /** « Agrandir l'image à la taille de l'écran » en session ; nul : pas proposé (téléviseur, puce qui ne sait pas, invité). */
+    val upscale = MutableStateFlow<fr.leslignesclaires.kybernow.model.Upscaling.View?>(null)
+    /** Lit [upscale] dans la session, chaque seconde et après chaque changement ; posé par l'activité. */
+    @Volatile var readUpscale: (() -> fr.leslignesclaires.kybernow.model.Upscaling.View?)? = null
     val restoreOffer = MutableStateFlow<Pair<Int, Int>?>(null)
     val display = MutableStateFlow<DisplayInfo?>(null)
     val displays = MutableStateFlow<List<DisplayInfo>>(emptyList())
@@ -487,6 +493,7 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
 
     override fun onSecond(values: DoubleArray) {
         onPadSecond()
+        upscale.value = readUpscale?.invoke()
         val chain = if (values[10] > 0.5) values.copyOfRange(11, 17) else null
         second.value = Second(
             latencyMs = values[0].takeIf { it >= 0 },
@@ -706,6 +713,11 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         lendEnd = LendEnd.of(end)
         lendEndText = text
         android.util.Log.i("KyberNow", "prêt : fin ${lendEnd}")
+    }
+
+    override fun onUpscaleCut(text: String) {
+        upscale.value = readUpscale?.invoke()
+        show(Capsule.UpscaleCut(text), 6000)
     }
 
     override fun onPyroWaveFallback(format: String, text: String) {

@@ -37,13 +37,15 @@ add_subdirectory(${PYROWAVE_DIR} pyrowave EXCLUDE_FROM_ALL)
 # Shaders de l'affichage (GLSL → SPIR-V par le glslc du NDK), inclus comme tableaux.
 set(SHADER_OUT ${CMAKE_CURRENT_BINARY_DIR}/shaders)
 file(MAKE_DIRECTORY ${SHADER_OUT})
-foreach(stage vert frag)
+set(SHADERS "")
+foreach(shader present.vert present.frag easu.frag rcas.frag)
     add_custom_command(
-        OUTPUT ${SHADER_OUT}/present.${stage}.inc
-        COMMAND ${GLSLC} --target-env=vulkan1.3 -O -mfmt=num -o ${SHADER_OUT}/present.${stage}.inc
-                ${CMAKE_CURRENT_SOURCE_DIR}/shaders/present.${stage}
-        DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shaders/present.${stage}
+        OUTPUT ${SHADER_OUT}/${shader}.inc
+        COMMAND ${GLSLC} --target-env=vulkan1.3 -O -mfmt=num -o ${SHADER_OUT}/${shader}.inc
+                ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${shader}
+        DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${shader} ${CMAKE_CURRENT_SOURCE_DIR}/../shaders/fsr.glsl
         VERBATIM)
+    list(APPEND SHADERS ${SHADER_OUT}/${shader}.inc)
 endforeach()
 
 # Le pont et l'API C de PyroWave, compilés une fois pour la bibliothèque et
@@ -52,8 +54,7 @@ add_library(kybernow_pyrowave_objects OBJECT
         kn_pyrowave.cpp
         ${PYROWAVE_DIR}/pyrowave_c.cpp
         ${PYROWAVE_DIR}/Granite/video/scaler.cpp
-        ${SHADER_OUT}/present.vert.inc
-        ${SHADER_OUT}/present.frag.inc)
+        ${SHADERS})
 target_include_directories(kybernow_pyrowave_objects PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR} ${SHADER_OUT} ${PYROWAVE_DIR} ${PYROWAVE_DIR}/shaders ${PYROWAVE_DIR}/Granite/video)
 target_link_libraries(kybernow_pyrowave_objects PUBLIC pyrowave granite-vulkan granite-math granite-util)
@@ -74,3 +75,9 @@ add_executable(kn_pyrowave_test tests/kn_pyrowave_test.cpp $<TARGET_OBJECTS:kybe
 target_link_libraries(kn_pyrowave_test PRIVATE kybernow_pyrowave_objects android log mediandk)
 target_compile_definitions(kn_pyrowave_test PRIVATE KN_PYROWAVE_BUILD)
 target_link_options(kn_pyrowave_test PRIVATE -Wl,-z,max-page-size=16384)
+
+# Les deux passes de l'agrandissement seules, sans PyroWave (apps/android/tests/agrandir/run.sh).
+add_executable(kn_enlarge_test tests/kn_enlarge_test.cpp ${SHADERS})
+target_include_directories(kn_enlarge_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${SHADER_OUT} ${PYROWAVE_DIR})
+target_link_libraries(kn_enlarge_test PRIVATE granite-vulkan)
+target_link_options(kn_enlarge_test PRIVATE -Wl,-z,max-page-size=16384)

@@ -71,11 +71,11 @@ Un réglage que la session ne peut pas changer (son, images par seconde, presse-
 
 **Tous les réglages** (panneau Image ; « Votre ordinateur » dans celui de l'ordinateur) : la page des réglages de l'ordinateur, par-dessus la session, qui continue. Rien d'autre n'est composé pendant ce temps. Fermée, la session prend d'un coup ce qui a changé (`SessionActivity.closeSettings`) ; ce qui attend la prochaine connexion le dit. Une coupure ou « Vous êtes toujours là ? » la referme. Une demande (emprunt, invité, écran en plus) s'affiche devant ; au toucher, elle pousse la page. Le test du profil Auto attend la fin de la session. Un invité et un ami ne l'ont pas. **Profil** : choisi en session, il est gardé pour l'ordinateur et efface les retouches, comme à l'accueil ; chez un ami, il vaut pour la session.
 
-Dessinés dans la vitrine, pas encore dans l'app (`Available.kt`) : agrandissement et netteté, « Continuer sur… », raccourcis B et O.
+Dessinés dans la vitrine, pas encore dans l'app (`Available.kt`) : « Continuer sur… », raccourcis B et O.
 
 Manque par rapport à l'iPhone : les images par seconde changées en session (elles attendent la prochaine connexion), et l'écran externe (l'image sur l'écran branché, l'appareil en pavé tactile).
 
-**Données mobiles** (`model/MobileData.kt`, `ui/MobileQuestion.kt`), comme sur iPhone : « Sessions en données mobiles », réglages de l'app, Général, coupé d'office. Coupé, se connecter ou regarder par le réseau mobile, ou par un Wi-Fi compté (partage de connexion), demande d'abord. En réseau mobile, « Débit » dit ce qu'une heure consomme. Une télé ne demande rien.
+**Données mobiles** (`model/MobileData.kt`, `ui/MobileQuestion.kt`), comme sur iPhone : « Sessions en données mobiles », réglages de l'app, Général, coupé d'office. Coupé, se connecter ou regarder par le réseau mobile, ou par un Wi-Fi compté (partage de connexion), demande d'abord. Un VPN ne fait demander que sur le réseau mobile. En réseau mobile, « Débit » dit ce qu'une heure consomme. Une télé ne demande rien.
 
 **Titres trouvés** (`ui/settings/FoundTitles.kt`, [titres.md](../../docs/titres.md)) : réglages de l'ordinateur, Applications ; tous les titres, leur origine, les favoris et ce que l'accueil montre. Pas à la télé, comme sur l'Apple TV.
 
