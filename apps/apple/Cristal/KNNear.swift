@@ -103,11 +103,10 @@ struct KNNearRequest: View {
     let request: NearRequest
     /// Au téléphone, les boutons l'un sous l'autre.
     var stacked = false
+    /// Un appui déjà parti quand la demande apparaît n'y répond pas : `NearDesk.answer` attend une demi-seconde.
     let answer: (NearCenter.Answer) -> Void
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
-    /// Un appui déjà parti quand la demande apparaît ne l'accepte pas.
-    @State private var ready = false
 
     private func t(_ key: String, _ values: [String: String] = [:]) -> String { Ecran.link("titles.request.\(key)", values) }
 
@@ -120,13 +119,8 @@ struct KNNearRequest: View {
             KNText(request.title, .title(26), wrap: .balance).accessibilityAddTraits(.isHeader).knItem()
             KNText(request.text, .body(), color: kn.textSecond).padding(.top, 10 * u).knItem()
             KNText(request.origin, .body(), color: kn.muted).padding(.top, 4 * u).knItem()
-            buttons.disabled(!ready).padding(.top, 26 * u).knItem()
+            buttons.padding(.top, 26 * u).knItem()
             foot.padding(.top, 18 * u).knItem()
-        }
-        .task(id: request.id) {
-            ready = false
-            try? await Task.sleep(for: .milliseconds(500))
-            ready = !Task.isCancelled
         }
     }
 
@@ -164,7 +158,6 @@ struct KNNearRequest: View {
                 KNText(Near.word("never"), .body(14.5), color: s.hover ? kn.text : kn.textSecond).padding(.vertical, 4 * u)
                     .overlay(alignment: .bottom) { (s.hover ? kn.text : kn.muted).frame(height: 1).padding(.bottom, 3 * u) }
             }
-            .disabled(!ready)
             // Seul le nombre change.
             TimelineView(.periodic(from: .now, by: 1)) { now in
                 let left = max(0, Int(request.until.timeIntervalSince(now.date).rounded(.up)))
