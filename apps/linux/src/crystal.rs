@@ -453,8 +453,7 @@ impl Crystal {
         self.ui.set_dark(!app.light());
         self.ui.os = app.is_os();
         kybernow_ui::vues::dispo::window_follows(app.multi_screens());
-        // Une image HDR a sa propre surface, que rien n'agrandit encore.
-        kybernow_ui::vues::dispo::upscales(app.machine.upscales && session.is_none_or(|s| s.hdr.is_none_or(|h| !h.on || h.reason.is_some())));
+        kybernow_ui::vues::dispo::upscales(app.machine.upscales);
         // La légende parle de la manette en main ; à la télécommande (CEC), celle des maquettes de la télé.
         self.ui.pad = match app.layout {
             Layout::Desktop => None,

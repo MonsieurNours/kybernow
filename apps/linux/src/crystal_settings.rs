@@ -287,12 +287,14 @@ fn image_rows(app: &App, h: &Host, l: &Lines, p: &Picture, console: bool) -> Vec
         size,
         Some({
             let (battery, slow) = (app.machine.on_battery(), app.cuts.has(st.profile.id()));
-            Row::switch("agrandir", st.upscales(battery, slow)).said(st.upscale_held(battery, slow).map(|w| tx(match w {
+            let hdr = app.hdr_on(h);
+            let row = Row::switch("agrandir", !hdr && st.upscales(battery, slow)).off(hdr);
+            if hdr { row.said(Some(&kybernow_ui::vues::stretched())) } else { row.said(st.upscale_held(battery, slow).map(|w| tx(match w {
                 Held::Slow => "session.upscaling.turnedItselfOffThisDevice",
                 Held::Battery => "session.upscaling.offOnBatteryYouCanTurn",
-            })))
+            }))) }
         }),
-        Some(Row::slider("nettete", u32::from(st.sharpness), 100)),
+        (!app.hdr_on(h)).then(|| Row::slider("nettete", u32::from(st.sharpness), 100)),
         rate,
         screens,
         l.line(Setting::Display, "sync"),
@@ -662,6 +664,8 @@ pub fn set(app: &mut App, id: &str, key: &str, v: &Value) -> Vec<Action> {
         }
         "mac" => if let Value::Text(t) = v { mac(app, id, t) } else { Vec::new() },
         "adaptatif" => flip(app, S::Picture, Setting::Adaptive, on),
+        // En HDR, rien à choisir : le choix d'avant reste.
+        "agrandir" | "nettete" if app.store.host(id).is_some_and(|h| app.hdr_on(h)) => Vec::new(),
         "agrandir" | "nettete" => {
             let Some(h) = app.store.host_mut(id) else { return Vec::new() };
             if key == "agrandir" { h.settings.upscale = Some(on) } else { h.settings.sharpness = i.min(100) as u8 }

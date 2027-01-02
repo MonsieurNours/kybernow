@@ -972,3 +972,29 @@ fn la_recherche_ouvre_un_reglage() {
     t.run(900.0);
     assert!(t.c.ui.mode == Mode::Settings && t.c.ui.settings_section() == Some("veille"), "{:?}", t.c.ui.settings_section());
 }
+
+/// En HDR, l'image reste étirée : la ligne le dit, grisée, sans netteté. Le choix se garde pour le jour où le HDR s'éteint.
+#[test]
+fn en_hdr_l_agrandissement_est_grise() {
+    let mut t = on(Layout::Desktop, "image");
+    t.app.machine.upscales = true;
+    t.app.store.hosts[0].settings.upscale = Some(true);
+    let rows = |t: &Test| {
+        let c = crate::crystal_settings::computer(&t.app, &t.app.store.hosts[0]);
+        let of = |k: &str| c.sections.iter().flat_map(|s| &s.rows).find(|r| r.key == k).cloned();
+        (of("agrandir").unwrap(), of("nettete").is_some())
+    };
+    let (up, sharp) = rows(&t);
+    assert!(!up.off && up.at() == 1 && sharp);
+    t.app.screen_hdr = Some(Default::default());
+    t.app.store.hosts[0].settings.hdr = true;
+    let (up, sharp) = rows(&t);
+    assert!(up.off && up.at() == 0 && up.help.as_deref() == Some("En HDR, l’image reste étirée.") && !sharp, "{up:?}");
+    t.run(100.0);
+    assert!(t.text().contains("En HDR, l’image reste étirée.") && !t.has("[data-v=nettete]") && !t.has(".rg-agr"), "ni netteté, ni exemple : {}", t.text());
+    assert!(set(&mut t.app, "a", "agrandir", &Value::Number(0)).is_empty());
+    assert_eq!(st(&t).upscale, Some(true));
+    // H.264 : la session ne sera pas en HDR.
+    t.app.store.hosts[0].settings.codec = "h264".into();
+    assert!(!rows(&t).0.off && rows(&t).1);
+}

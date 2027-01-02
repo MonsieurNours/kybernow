@@ -148,6 +148,6 @@ Après `Wait`, redessiner la dernière image au bout du délai : un bureau immob
 
 - Téléviseurs LG et client web n'ont pas d'agrandisseur : ils étirent l'image, et le réglage ne s'y montre pas.
 - Android : pour un ordinateur et pour une console, en SDR.
-- Linux : pour un ordinateur et pour une console, en SDR. Une image HDR a sa propre surface, que rien n'agrandit encore. Sur un Raspberry Pi, jamais : sa puce graphique n'en a pas la force.
+- Linux : pour un ordinateur et pour une console, en SDR. Une image HDR a sa propre surface, que rien n'agrandit encore : le réglage reste, grisé, avec « En HDR, l'image reste étirée. », et la netteté disparaît. Sur un Raspberry Pi, jamais : sa puce graphique n'en a pas la force.
 - Windows : pour un ordinateur seulement. Une partie sur une console y est étirée, et le réglage ne s'y montre pas.
 - Apple TV : pour une console seulement. Pour un ordinateur, le réglage reste caché : le téléviseur agrandit déjà l'image lui-même, et il faudrait d'abord mesurer.
