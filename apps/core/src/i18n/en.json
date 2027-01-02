@@ -645,6 +645,8 @@
     "bring_sent": "Request sent to the device in session.",
     "someone": "the device in session",
     "on_hold": "The session didn’t move here",
+    "watch_live": "Watch live",
+    "watches_help": "Is watching this session from its home screen.",
     "continue_help": "Your session moves to another device. Nothing closes on the computer.",
     "on": "In session on {device}",
     "accepted_never": "On {computer}, always declined"

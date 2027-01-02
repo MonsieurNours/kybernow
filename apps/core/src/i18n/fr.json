@@ -645,6 +645,8 @@
     "bring_sent": "Demande envoyée à l’appareil en session.",
     "someone": "l’appareil en session",
     "on_hold": "La session n’est pas passée ici",
+    "watch_live": "Voir en direct",
+    "watches_help": "Regarde cette session depuis son accueil.",
     "continue_help": "Votre session passe sur un autre appareil. Rien ne se ferme sur l’ordinateur.",
     "on": "En session sur {device}",
     "accepted_never": "Sur {computer}, toujours refusé"

@@ -435,9 +435,12 @@ pub struct InSession {
     /// L'accord de la reprendre existe déjà.
     #[serde(default)]
     pub gives: bool,
-    /// Celui d'en voir l'image aussi.
+    /// Celui d'en voir l'image aussi ([`What::Live`]).
     #[serde(default)]
     pub live: bool,
+    /// Cet appareil peut demander à la voir.
+    #[serde(default)]
+    pub sees: bool,
     #[serde(default)]
     pub can_ask: bool,
 }
@@ -523,6 +526,11 @@ impl Opened {
     /// La session vient à cet appareil ([`crate::session::SessionParams::passage`]).
     pub fn moves(&self) -> bool {
         matches!(self.what, What::Session | What::Bring)
+    }
+
+    /// L'image de la session d'un autre, sans rien pouvoir y faire.
+    pub(crate) fn looks(&self) -> bool {
+        self.moves() || self.what == What::Live
     }
 }
 
@@ -726,8 +734,13 @@ impl Console {
 
     /// Se présenter, et attendre du nouveau depuis `tag` (20 s au plus).
     pub fn near(&self, hello: &Hello, tag: &str, list: bool) -> Result<News, NearError> {
+        self.near_as(hello, tag, list, false)
+    }
+
+    /// `eye` : en session, l'app montre qui la regarde ([`Watch::shows_watchers`]).
+    fn near_as(&self, hello: &Hello, tag: &str, list: bool, eye: bool) -> Result<News, NearError> {
         let mut body = serde_json::to_value(hello).unwrap_or_default();
-        (body["tag"], body["list"]) = (json!(tag), json!(list));
+        (body["tag"], body["list"], body["eye"]) = (json!(tag), json!(list), json!(eye));
         if let Some(secret) = session_on(self.fingerprint_seen()) {
             body["session"] = secret.into();
         }
@@ -826,6 +839,7 @@ pub trait Listener: Send + Sync {
 struct Shared {
     hello: Mutex<Hello>,
     list: AtomicBool,
+    eye: AtomicBool,
     computers: Mutex<HashMap<String, Computer>>,
     /// Une attente d'un tour passé se tait et s'arrête.
     turn: AtomicU64,
@@ -868,7 +882,7 @@ impl Shared {
         let (mut said, mut left) = (None, None);
         while self.current(turn) {
             let hello = self.hello.lock().unwrap().clone();
-            let answer = computer.console.near(&hello, &tag, self.list.load(Ordering::SeqCst));
+            let answer = computer.console.near_as(&hello, &tag, self.list.load(Ordering::SeqCst), self.eye.load(Ordering::SeqCst));
             if !self.current(turn) {
                 return;
             }
@@ -915,6 +929,7 @@ impl Watch {
         let w = Watch(Arc::new(Shared {
             hello: Mutex::new(hello),
             list: AtomicBool::new(false),
+            eye: AtomicBool::new(false),
             computers: Mutex::new(computers.into_iter().map(|c| (c.id.clone(), c)).collect()),
             turn: AtomicU64::new(0),
             stopped: AtomicBool::new(false),
@@ -934,6 +949,15 @@ impl Watch {
     pub fn present(&self, hello: Hello) {
         let same = std::mem::replace(&mut *self.0.hello.lock().unwrap(), hello.clone()) == hello;
         if !same {
+            self.0.again();
+        }
+    }
+
+    /// L'app montre, dans la barre de sa session, un œil et le nom de qui la
+    /// regarde ([`News::watched`]), avec « Arrêter ». Sans cela, la Station ne
+    /// laisse personne la regarder.
+    pub fn shows_watchers(&self) {
+        if !self.0.eye.swap(true, Ordering::SeqCst) {
             self.0.again();
         }
     }

@@ -11,7 +11,9 @@
 //!
 //! `appareil` (docs/envoyer.md) : à l'accueil, il se présente et accepte tout.
 //! `ouvre` : sa session ; `reprendre` : celle d'un autre, ici ; `envoyer` : la
-//! sienne, au premier appareil prêt ; `ferme` : la finir, et rester là.
+//! sienne, au premier appareil prêt ; `regarder` : celle d'un autre, en direct ;
+//! `ferme` : la finir, et rester là. Avec `KN_RELAIS`, tout passe par le relais
+//! de la Station : un relais d'essai, jamais l'officiel.
 //!
 //! `session` : un hôte ordinaire. `passage` : une seconde connexion, sous le nom
 //! et le jeton d'un fichier. Puis, une commande par ligne :
@@ -108,7 +110,7 @@ impl App {
     fn present(&self) {
         let busy = self.held.lock().unwrap().is_some() && !self.ended.load(Ordering::Relaxed);
         if let Some(h) = self.device.lock().unwrap().as_ref() {
-            let hello = Hello { can: if busy { vec![] } else { vec![What::Session] }, ..h.hello.clone() };
+            let hello = Hello { can: if busy { vec![] } else { vec![What::Session, What::Live] }, ..h.hello.clone() };
             if let Some(w) = &h.watch {
                 w.present(hello);
             }
@@ -132,7 +134,11 @@ impl App {
         match console.near_open(ticket) {
             Ok(opened) => {
                 self.say(format!("jeton échangé : {opened:?}, format {:?}", mine.image));
-                self.start(SessionParams::passage(params, opened));
+                if opened.what == What::Live {
+                    self.start(SessionParams::live(params, opened).expect("format lisible"));
+                } else {
+                    self.start(SessionParams::passage(params, opened));
+                }
             }
             Err(e) => self.say(format!("jeton refusé : {e:?}")),
         }
@@ -141,10 +147,11 @@ impl App {
     fn ask(self: &Arc<Self>, what: What) {
         let (console, to) = self.with(|h| {
             let ready = h.news.devices.iter().flatten().find(|d| d.can.contains(&What::Session) && !d.busy);
-            (h.console.clone(), ready.map(|d| d.id.clone()))
+            let there = h.news.session.as_ref().and_then(|s| s.id.clone());
+            (h.console.clone(), if what == What::Live { there } else { ready.map(|d| d.id.clone()) })
         });
         self.say(format!("demande {what:?} à {to:?}"));
-        match console.near_ask(to.as_deref().filter(|_| what == What::Session), what, Place::Right, None) {
+        match console.near_ask(to.as_deref().filter(|_| what != What::Bring), what, Place::Right, None) {
             Ok(mine) => self.receive(&mine),
             Err(e) => self.say(format!("demande refusée : {e:?}")),
         }
@@ -159,6 +166,9 @@ impl Listener for Ears {
         let before = app.with(|h| std::mem::replace(&mut h.news, news.clone()));
         if news.session != before.session {
             app.say(format!("en session là-bas : {:?}", news.session));
+        }
+        if news.watched != before.watched {
+            app.say(format!("regardé par : {:?}", news.watched.iter().map(|w| &w.name).collect::<Vec<_>>()));
         }
         for m in news.asked.iter().filter(|m| !before.asked.contains(m)) {
             app.say(format!("demande {} : {:?} {:?}", m.id, m.state, m.end));
@@ -390,11 +400,21 @@ fn main() {
     };
     let params = match what.as_str() {
         "appareil" => {
-            let console = Arc::new(Console::new(host, port, &env("KN_USER"), &env("KN_PASSWORD"), Some(print.clone())));
+            let console = Console::new(host, port, &env("KN_USER"), &env("KN_PASSWORD"), Some(print.clone()));
+            let (console, params) = if env("KN_RELAIS").is_empty() {
+                (Arc::new(console), params)
+            } else {
+                let relay = console.info().expect("info").relay.expect("relais réglé");
+                assert!(!relay.server.contains("kybernow.app"), "jamais le relais officiel");
+                let route = relay.route(print).expect("route");
+                app.say(format!("par le relais {}", route.server.split('#').next().unwrap_or_default()));
+                (Arc::new(console.with_relay(Some(route.clone()))), SessionParams { route: Route::Relay(route), ..params })
+            };
             let hello = Hello { device: DeviceInfoEq(params.device.clone()), screen: None, can: vec![What::Session] };
             *app.device.lock().unwrap() = Some(Home { console: console.clone(), params: params.clone(), hello: hello.clone(), watch: None, news: News::default(), done: vec![] });
             let watch = Watch::start(vec![Computer { id: "1".into(), console }], hello, Arc::new(Ears(Arc::downgrade(&app))));
             watch.look(true);
+            watch.shows_watchers();
             app.with(|h| h.watch = Some(watch));
             params
         }
@@ -425,6 +445,7 @@ fn main() {
             }
             (Some("reprendre"), _) => app.ask(What::Bring),
             (Some("envoyer"), _) => app.ask(What::Session),
+            (Some("regarder"), _) => app.ask(What::Live),
             (Some("ferme"), _) => {
                 if let Some(s) = app.held.lock().unwrap().take() {
                     s.stop();
