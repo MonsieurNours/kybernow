@@ -5,7 +5,7 @@ title: Connecter un appareil à votre ordinateur · KyberNow
 description: Installez KyberNow Link, ajoutez votre ordinateur par le réseau, un code, une adresse ou un QR code, puis ouvrez votre première session.
 rubrique: Connecter un appareil
 univers: commun
-relu: 2026-12-29
+relu: 2027-01-02
 duree: 3 min
 connexes: [ce-qu-il-vous-faut, compte-kybernow, hors-de-chez-vous, profils-et-qualite]
 ---
@@ -73,7 +73,7 @@ Toutes les apps trouvent l'ordinateur sur le réseau et acceptent une adresse.
 | [Apple TV](/guide/apple-tv/) | Les ordinateurs de votre Mac | Un code ou le compte de la Station |
 | [iPhone et iPad](/guide/iphone-ipad/) | Scanner un QR code, les ordinateurs de votre Mac | Un code ou le compte de la Station |
 | [Android](/guide/android/) | Scanner un QR code (téléphone, tablette) | Un code ou le compte de la Station |
-| [Téléviseur LG](/guide/televiseur-lg/) | | Un code |
+| [Téléviseur LG](/guide/televiseur-lg/) | | Un code ou le compte de la Station |
 | [Raspberry Pi](/guide/raspberry-pi/) | | Un code ou le compte de la Station |
 | [Navigateur](/guide/navigateur/) | L'adresse d'Admin suivie de /link | Le mot de passe d'Admin |
 
