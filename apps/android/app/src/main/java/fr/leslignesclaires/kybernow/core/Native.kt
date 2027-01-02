@@ -395,6 +395,22 @@ object Native {
     /** L'ordinateur crée les manettes de l'appareil (`gamepads` de l'info, JSON de [consoleInfo]) ; vrai sans le champ. */
     @JvmStatic external fun gamepadsAvailable(infoJson: String): Boolean
 
+    // Agrandir l'image (docs/agrandissement.md). `choice` : −1, rien de choisi ; 0, éteint ; 1, allumé.
+    /** Où retenir les profils où cet appareil n'a pas suivi. Au lancement, avant toute session. */
+    @JvmStatic external fun upscaleMemory(path: String)
+    /** Hors session : `{on, help, cut}`, [help] disant pourquoi il est éteint sans que la personne l'ait choisi. */
+    @JvmStatic external fun upscaleSetting(choice: Int, profile: String, battery: Boolean): String
+    /** La personne l'allume : la coupure retenue pour ce profil s'efface. */
+    @JvmStatic external fun upscaleForgive(profile: String)
+    /** Une image de [w] × [h] montrée dans [toW] × [toH] pixels vaut-elle d'être agrandie ? */
+    @JvmStatic external fun upscaleWorth(w: Int, h: Int, toW: Int, toH: Int): Boolean
+    /** Les réglages de l'ordinateur, au départ puis à chaque changement, batterie comprise ; [again] : la personne vient de l'allumer. */
+    @JvmStatic external fun sessionSetUpscale(handle: Long, choice: Int, profile: String, sharpness: Int, battery: Boolean, again: Boolean)
+    /** L'image occupe tant de pixels de l'écran, sans les bandes noires. */
+    @JvmStatic external fun sessionSetPicture(handle: Long, width: Int, height: Int)
+    /** Pour le panneau Image : `{on, help, cut, worth}` ; nul : ne pas proposer le réglage. */
+    @JvmStatic external fun sessionUpscale(handle: Long): String?
+
     // Session.
     @JvmStatic external fun sessionStart(params: String, surface: Surface?, listener: SessionListener, refresh: Int): Long
     @JvmStatic external fun sessionStop(handle: Long)
@@ -761,6 +777,8 @@ interface SessionListener {
      * l'avis de link-ui à montrer une fois (« Image en HEVC : PyroWave n'a pas pu démarrer sur cet appareil. »).
      */
     fun onPyroWaveFallback(format: String, text: String) {}
+    /** L'agrandissement de l'image vient de se couper tout seul ; une fois par session, [text] du cœur. */
+    fun onUpscaleCut(text: String) {}
 }
 
 /**

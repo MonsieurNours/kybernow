@@ -71,7 +71,7 @@ A setting the session cannot change (sound, resolution, frames per second, clipb
 
 **All settings** (Picture panel; "Your computer" in the computer's panel): the computer's settings page, over the session, which keeps running. Nothing else is composed meanwhile. Once closed, the session takes everything that changed at once (`SessionActivity.closeSettings`); what waits for the next connection says so. A dropout or "Are you still there?" closes it. The Auto profile's test waits for the end of the session. Guests and friends do not have it. **Profile**: chosen in a session, it is kept for the computer and clears manual changes, as on the home screen; at a friend's, it lasts for the session.
 
-Drawn in the showcase, not in the app yet (`Available.kt`): upscaling and sharpness, "Continue on…", "Try again" while the connection is down, shortcuts B and O.
+Drawn in the showcase, not in the app yet (`Available.kt`): "Continue on…", "Try again" while the connection is down, shortcuts B and O.
 
 Where the former settings went (`ui/settings/`, one description for the phone, the tablet, the TV and the search: `Setting.kt`):
 

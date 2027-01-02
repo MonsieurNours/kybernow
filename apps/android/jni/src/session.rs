@@ -10,7 +10,7 @@
 //! chaque démarrage de l'image, avant le décodeur, qui s'ouvre alors en
 //! HDR10 (`MediaHost::hdr`) et sort sur la même `SurfaceView`.
 
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
@@ -20,6 +20,7 @@ use serde::Deserialize;
 
 use kybernow_core::console::Mode;
 use kybernow_core::decoder::{Ability, Fallback, Ladder, Stream};
+use kybernow_core::enlarge::Enlarge;
 use kybernow_core::input::pad_extras;
 use kybernow_core::input::{Clock, GamepadRumble, InputPipeline, InputPlatform, MonotonicClock, Options, PadId, PadKey, Pasteboard, PointerLayer};
 use kybernow_core::kynput_rs::Pipeline;
@@ -58,6 +59,10 @@ pub struct Shared {
     /// L'image en cours est en HDR (`on_hdr` du cœur, un seul écran) : le
     /// décodeur suivant s'ouvre en HDR10.
     hdr: AtomicBool,
+    /// L'agrandissement de l'image (docs/agrandissement.md), et sa taille à
+    /// l'écran : largeur puis hauteur, 32 bits chacune (0 : pas encore connue).
+    pub enlarge: Enlarge,
+    picture: AtomicU64,
     /// Les valeurs HDR de l'écran de l'appareil (données à la Station) :
     /// métadonnées HDR10 de secours du décodeur.
     luminance: Mutex<Option<HdrLuminance>>,
@@ -111,6 +116,31 @@ impl Shared {
 
     pub fn set_window(&self, window: Option<NativeWindow>) {
         self.surface.set(window);
+    }
+
+    /// L'image occupe tant de pixels de l'écran, sans les bandes noires.
+    pub fn set_picture(&self, w: u32, h: u32) {
+        self.picture.store(u64::from(w) << 32 | u64::from(h), Ordering::Relaxed);
+    }
+
+    /// Ce que le panneau Image montre de l'agrandissement (`enlarge::View`), et
+    /// s'il y a de quoi agrandir (`worth`) ; `None` : ne pas proposer le réglage.
+    pub fn enlarge_view(&self) -> Option<serde_json::Value> {
+        let view = self.enlarge.view(kybernow_core::i18n::current(), false)?;
+        let worth = kybernow_core::rules::upscale::worth(self.video_size(), self.picture_size());
+        let mut v = serde_json::to_value(view).ok()?;
+        v["worth"] = worth.into();
+        Some(v)
+    }
+
+    /// En HDR, rien à agrandir tant qu'aucun appareil ne l'a montré : l'image
+    /// va droit à l'écran, et le réglage ne se montre pas.
+    fn picture_size(&self) -> (u32, u32) {
+        if self.hdr.load(Ordering::Acquire) && !crate::enlarge::tries_hdr() {
+            return (0, 0);
+        }
+        let p = self.picture.load(Ordering::Relaxed);
+        ((p >> 32) as u32, p as u32)
     }
 
     pub fn set_device_refresh(&self, hz: u32) {
@@ -219,6 +249,10 @@ impl MediaHost for Shared {
 
     fn hdr(&self) -> bool {
         self.hdr.load(Ordering::Acquire)
+    }
+
+    fn enlarge(&self) -> Option<(&Enlarge, (u32, u32))> {
+        Some((&self.enlarge, self.picture_size()))
     }
 
     fn hdr_luminance(&self) -> Option<HdrLuminance> {
@@ -958,6 +992,8 @@ pub fn start(params_json: &str, listener: Listener, window: Option<NativeWindow>
         combo_enabled: AtomicBool::new(android.combo),
         control_as_command: AtomicBool::new(android.control_as_command),
         hdr: AtomicBool::new(false),
+        enlarge: Enlarge::default(),
+        picture: AtomicU64::new(0),
         luminance: Mutex::new(luminance),
         sends_camera: android.sends_camera,
         opens_keyboard: android.opens_keyboard,
@@ -970,6 +1006,17 @@ pub fn start(params_json: &str, listener: Listener, window: Option<NativeWindow>
         ladder: Mutex::new(ladder),
         shown: AtomicBool::new(false),
         first_images: AtomicBool::new(false),
+    });
+    if let Some(cuts) = crate::enlarge::cuts() {
+        shared.enlarge.remember(cuts);
+    }
+    let weak = Arc::downgrade(&shared);
+    shared.enlarge.on_cut(move || {
+        let Some(sh) = weak.upgrade() else { return };
+        sh.listener.with(|env, obj| {
+            let text = env.new_string(kybernow_core::upscale::State::cut_notice(kybernow_core::i18n::current()))?;
+            env.call_method(obj, "onUpscaleCut", "(Ljava/lang/String;)V", &[JValue::Object(&text)]).map(|_| ())
+        });
     });
     // « Micro » se montre dès le départ, coupé, avec ses textes.
     shared.mic_changed(&shared.mic_json(&MicUi::default()), None);

@@ -42,12 +42,15 @@ use ndk::media::media_format::MediaFormat;
 
 use kybernow_core::decoder::{format_label, Action, Ladder, Rung, Stream, Trouble};
 use kybernow_core::frames::{FrameFlow, Step};
+use kybernow_core::enlarge::new_screen;
 use kybernow_core::latency;
 use kybernow_core::media::{Packet, PacketHandler, FOURCC_AV1, FOURCC_HEVC, FOURCC_PYROWAVE};
 use kybernow_core::profile::HdrLuminance;
 use kybernow_core::pyrowave::Config;
 use kybernow_core::rules::sps;
+use kybernow_core::upscale::Draw;
 
+use crate::enlarge::{Enlarger, Way};
 use crate::media::MediaHost;
 use crate::pacing::{self, Pacing, Show};
 use crate::pyrowave::{PwSession, Shown};
@@ -261,6 +264,14 @@ struct DecodeLoop {
     pw_config: Option<Config>,
     pw_failed: bool,
     pw_announced: Option<Config>,
+    /// Agrandir (docs/agrandissement.md) : l'écran pour la règle, si c'est en
+    /// place, les réglages suivis, quand redessiner, et la dernière image, pour
+    /// un bureau immobile.
+    pw_screen: u32,
+    pw_large: bool,
+    pw_turn: u64,
+    pw_due: Option<Instant>,
+    pw_last: Option<Media>,
     /// Le repli de la session a été demandé au cœur (une fois : `pyrowave_failed`).
     pw_fallback: bool,
     /// Le dernier changement de surface pris en compte (`SurfaceGate`).
@@ -288,6 +299,11 @@ impl DecodeLoop {
             pw_config: None,
             pw_failed: false,
             pw_announced: None,
+            pw_screen: new_screen(),
+            pw_large: false,
+            pw_turn: 0,
+            pw_due: None,
+            pw_last: None,
             pw_fallback: false,
             surface_gen: 0,
             queued,
@@ -315,6 +331,7 @@ impl DecodeLoop {
                         if self.halted {
                             continue;
                         }
+                        self.pyrowave_again();
                         let steps = self.flow.idle(Instant::now());
                         self.apply(steps, None);
                         continue;
@@ -626,7 +643,7 @@ impl DecodeLoop {
             }
             let Some(window) = self.host.window() else { return };
             match PwSession::open(window) {
-                Ok(s) => self.pw = Some(s),
+                Ok(s) => (self.pw, self.pw_large) = (Some(s), false),
                 Err(e) => {
                     log::error!("PyroWave : affichage impossible ({e})");
                     self.failed();
@@ -655,7 +672,22 @@ impl DecodeLoop {
             self.host.decoded_size(config.width, config.height);
             self.host.video_sized(config.width, config.height);
         }
-        match pw.frame(&m.data) {
+        let Some(enlarged) = self.pyrowave_enlarge((config.width, config.height)) else { return };
+        let Some(pw) = self.pw.as_ref() else { return };
+        let shown = pw.frame(&m.data);
+        if enlarged
+            && shown == Shown::Shown
+            && let Some((rule, _)) = self.host.enlarge()
+        {
+            match pw.cost() {
+                ms if ms < 0.0 => rule.unavailable("refusé par la puce graphique"),
+                ms => rule.drawn(ms),
+            }
+        }
+        let again = m.received == 0;
+        match shown {
+            // Redessinée : elle a déjà compté.
+            Shown::Shown if again => {}
             Shown::Shown => {
                 // Rendu GPU terminé et présenté : l'écran la montre au balayage suivant.
                 let decoded = latency::now_micros();
@@ -667,6 +699,46 @@ impl DecodeLoop {
                 log::warn!("PyroWave : surface ou GPU perdu, affichage refait à l'image suivante");
                 self.pw = None;
             }
+        }
+        self.pw_last = Some(m);
+    }
+
+    /// L'agrandissement de l'image qui vient, si la règle le veut ; éteint, rien
+    /// n'est touché. `None` : surface perdue.
+    fn pyrowave_enlarge(&mut self, size: (u32, u32)) -> Option<bool> {
+        let (rule, to) = match self.host.enlarge() {
+            Some(e) if e.0.is_on() || self.pw_large => e,
+            _ => return Some(false),
+        };
+        self.pw_turn = rule.turn();
+        self.pw_due = None;
+        let want = match if to.0 == 0 { Draw::Plain } else { rule.picture(self.pw_screen, true, size, to) } {
+            Draw::Sharp(s) => Some((to, s)),
+            Draw::Wait(s) => {
+                self.pw_due = Some(Instant::now() + Duration::from_secs_f64(s));
+                None
+            }
+            Draw::Plain => None,
+        };
+        if want.is_some() || self.pw_large {
+            if !self.pw.as_ref()?.enlarge(want) {
+                self.pw = None;
+                return None;
+            }
+            self.pw_large = want.is_some();
+        }
+        Some(self.pw_large)
+    }
+
+    /// Bureau immobile : la dernière image est redessinée quand le réglage ou
+    /// la taille a changé.
+    fn pyrowave_again(&mut self) {
+        let Some((rule, _)) = self.host.enlarge().filter(|_| self.pyrowave() && self.pw.is_some()) else { return };
+        let turned = (rule.is_on() || self.pw_large) && rule.turn() != self.pw_turn;
+        if (turned || self.pw_due.is_some_and(|t| Instant::now() >= t))
+            && let Some(m) = self.pw_last.take()
+        {
+            self.pyrowave_frame(Media { received: 0, ..m });
         }
     }
 
@@ -956,6 +1028,9 @@ fn drain(codec: Arc<Codec>, stop: &dyn Fn() -> bool, host: Arc<dyn MediaHost>, r
     // Le décodeur rend les horodatages reçus (sinon : voir plus bas).
     let mut exact = false;
     let mut warned = false;
+    // Agrandie, l'image passe par la puce graphique ; sinon, rien ne change.
+    let mut enlarger = Enlarger::default();
+    let mut size = (0, 0);
     while !stop() {
         let mut latest = None;
         let mut timeout = Duration::from_millis(20);
@@ -993,6 +1068,7 @@ fn drain(codec: Arc<Codec>, stop: &dyn Fn() -> bool, host: Arc<dyn MediaHost>, r
                         f.i32("color-format").unwrap_or(0)
                     );
                     if w > 0 && h > 0 {
+                        size = (w, h);
                         host.decoded_size(w, h);
                         host.video_sized(w, h);
                     }
@@ -1015,16 +1091,37 @@ fn drain(codec: Arc<Codec>, stop: &dyn Fn() -> bool, host: Arc<dyn MediaHost>, r
                 }
             }
         }
-        let Some(b) = latest else { continue };
+        let Some(b) = latest else {
+            if enlarger.stale(&*host) {
+                host.request_keyframe();
+            }
+            continue;
+        };
         let pts = b.info().presentation_time_us() as u64;
         let decoded = latency::now_micros();
         let found = matching(&mut received.lock().unwrap(), pts, &mut exact);
         if found.is_some_and(|(p, _)| p != pts) && !std::mem::replace(&mut warned, true) {
             log::warn!("image : ce décodeur ne rend pas les horodatages reçus");
         }
+        let way = enlarger.show(&*host, c, b, size);
+        // Agrandie, elle est déjà dans la surface, la puce graphique ayant fini ; aucune file à rattraper.
+        let large = !matches!(way, Way::Direct(_));
+        let b = match way {
+            Way::Direct(b) => Some(b),
+            Way::Shown => None,
+            Way::Lost => {
+                accepted = false;
+                host.skipped(found.map_or(pts, |(p, _)| p));
+                continue;
+            }
+            Way::Broken => {
+                signs.broken.store(true, Ordering::Release);
+                return;
+            }
+        };
         // Android 11 et avant : montrée, ou écartée quand un retard est installé (`pacing.rs`).
         let now = latency::now_micros() * 1000;
-        let show = pace.next(now, pacing::screen(now), pacing::television());
+        let show = if large { Show::Now } else { pace.next(now, pacing::screen(now), pacing::television()) };
         #[cfg(test)]
         let show = if signs.fault == tests::Fault::Paced && signs.shown.load(Ordering::Acquire) > 0 { Show::Skip } else { show };
         let shown = match show {
@@ -1032,7 +1129,9 @@ fn drain(codec: Arc<Codec>, stop: &dyn Fn() -> bool, host: Arc<dyn MediaHost>, r
             Show::Now => now / 1000 + host.frame_period_micros(),
             Show::At(shown) => shown / 1000,
             Show::Skip => {
-                let _ = c.release_output_buffer(b, false);
+                if let Some(b) = b {
+                    let _ = c.release_output_buffer(b, false);
+                }
                 signs.paced.fetch_add(1, Ordering::AcqRel);
                 signs.outputs.fetch_add(u64::from(accepted), Ordering::AcqRel);
                 host.skipped(found.map_or(pts, |(p, _)| p));
@@ -1043,11 +1142,15 @@ fn drain(codec: Arc<Codec>, stop: &dyn Fn() -> bool, host: Arc<dyn MediaHost>, r
         if let tests::Fault::RefusesAfter(n) = signs.fault
             && signs.shown.load(Ordering::Acquire) >= n
         {
-            let _ = c.release_output_buffer(b, false);
+            if let Some(b) = b {
+                let _ = c.release_output_buffer(b, false);
+            }
             accepted = false;
             continue;
         }
-        if let Err(e) = c.release_output_buffer(b, true) {
+        if let Some(b) = b
+            && let Err(e) = c.release_output_buffer(b, true)
+        {
             log::warn!("image : image décodée refusée par la surface ({e:?})");
             accepted = false;
             continue;
@@ -1092,7 +1195,8 @@ mod tests {
     use kybernow_core::media::FOURCC_H264;
     use kybernow_core::nal;
     use ndk::hardware_buffer::HardwareBufferUsage;
-    use ndk::media::image_reader::{ImageFormat, ImageReader};
+    use kybernow_core::enlarge::Enlarge;
+    use ndk::media::image_reader::{AcquireResult, ImageFormat, ImageReader};
     use ndk::native_window::NativeWindow;
 
     #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -1154,6 +1258,13 @@ mod tests {
         failed: AtomicUsize,
         skipped: AtomicUsize,
         key: AtomicBool,
+        /// Images clés demandées.
+        asked: AtomicUsize,
+        /// L'agrandissement et la taille à l'écran ; sans elle, comme une console.
+        enlarge: Option<(Enlarge, (u32, u32))>,
+        /// Quand chaque image a été montrée, et la taille des tampons reçus par l'écran, à chaque changement.
+        times: Mutex<Vec<Instant>>,
+        buffers: Mutex<Vec<(u32, u32)>>,
     }
 
     impl MediaHost for Host {
@@ -1183,6 +1294,7 @@ mod tests {
             self.wanted
         }
         fn request_keyframe(&self) {
+            self.asked.fetch_add(1, Ordering::AcqRel);
             self.key.store(true, Ordering::Release);
         }
         fn keyframe_lost(&self) {
@@ -1192,8 +1304,12 @@ mod tests {
         fn skipped(&self, _: u64) {
             self.skipped.fetch_add(1, Ordering::AcqRel);
         }
+        fn enlarge(&self) -> Option<(&Enlarge, (u32, u32))> {
+            self.enlarge.as_ref().map(|(e, to)| (e, *to))
+        }
         fn frame_displayed(&self, _: u64, _: i64, _: i64, _: i64) {
             self.first.get_or_init(Instant::now);
+            self.times.lock().unwrap().push(Instant::now());
             self.shown.fetch_add(1, Ordering::AcqRel);
         }
         fn ladder(&self) -> &Mutex<Ladder> {
@@ -1240,6 +1356,10 @@ mod tests {
 
     /// Un hôte d'essai, sur la surface d'un lecteur d'images.
     fn host(fourcc: u32, ability: Ability, memory: Memory) -> (Arc<Host>, ImageReader) {
+        host_with(fourcc, ability, memory, None)
+    }
+
+    fn host_with(fourcc: u32, ability: Ability, memory: Memory, enlarge: Option<(Enlarge, (u32, u32))>) -> (Arc<Host>, ImageReader) {
         binder_threads();
         let _ = log::set_logger(&Stderr).map(|()| log::set_max_level(log::LevelFilter::Info));
         let reader = ImageReader::new_with_usage(1920, 1080, ImageFormat::PRIVATE, HardwareBufferUsage::GPU_SAMPLED_IMAGE, 4).unwrap();
@@ -1258,6 +1378,10 @@ mod tests {
             failed: AtomicUsize::new(0),
             skipped: AtomicUsize::new(0),
             key: AtomicBool::new(false),
+            asked: AtomicUsize::new(0),
+            enlarge,
+            times: Mutex::default(),
+            buffers: Mutex::default(),
         });
         (host, reader)
     }
@@ -1277,8 +1401,13 @@ mod tests {
     }
 
     fn play_on(host: &Arc<Host>, reader: &ImageReader, fourcc: u32, secs: f32) -> Run {
-        let hevc = fourcc == FOURCC_HEVC;
-        let (config, frames) = stream(if hevc { "essai.h265" } else { "essai.h264" }, hevc);
+        play_file(host, reader, if fourcc == FOURCC_HEVC { "essai.h265" } else { "essai.h264" }, fourcc, secs, |_| true)
+    }
+
+    /// Le flux d'un fichier ; `each` reçoit le temps écoulé avant chaque image, et dit si elle part
+    /// (sinon, comme un bureau immobile : seule une image clé demandée part).
+    fn play_file(host: &Arc<Host>, reader: &ImageReader, file: &str, fourcc: u32, secs: f32, mut each: impl FnMut(f32) -> bool) -> Run {
+        let (config, frames) = stream(file, fourcc == FOURCC_HEVC);
         let sink = VideoSink::new(host.clone());
         sink.packet(Packet::Codec { codec: fourcc });
         sink.packet(Packet::Media { is_config: true, is_key: false, pts: 0, data: &config, resume: None });
@@ -1286,13 +1415,22 @@ mod tests {
         // Des horodatages comme ceux de Kyber : grands, en microsecondes.
         let (mut at, mut n) = (0, 0u64);
         while start.elapsed().as_secs_f32() < secs {
-            if host.key.swap(false, Ordering::AcqRel) {
+            let asked = host.key.swap(false, Ordering::AcqRel);
+            if asked {
                 at = 0;
             }
-            let (key, data) = &frames[at % frames.len()];
-            sink.packet(Packet::Media { is_config: false, is_key: *key, pts: 1_700_000_000_000_000 + n * 16_667, data, resume: None });
-            (at, n) = (at + 1, n + 1);
-            drop(reader.acquire_latest_image());
+            if each(start.elapsed().as_secs_f32()) || asked {
+                let (key, data) = &frames[at % frames.len()];
+                sink.packet(Packet::Media { is_config: false, is_key: *key, pts: 1_700_000_000_000_000 + n * 16_667, data, resume: None });
+                (at, n) = (at + 1, n + 1);
+            }
+            if let Ok(AcquireResult::Image(i)) = reader.acquire_latest_image() {
+                let d = i.hardware_buffer().unwrap().describe();
+                let mut b = host.buffers.lock().unwrap();
+                if b.last() != Some(&(d.width, d.height)) {
+                    b.push((d.width, d.height));
+                }
+            }
             std::thread::sleep(Duration::from_micros(16_667));
         }
         let closing = Instant::now();
@@ -1537,5 +1675,138 @@ mod tests {
         let mut g = given();
         assert_eq!(matching(&mut g, 0, &mut exact).map(|f| f.1), Some(1));
         assert_eq!((matching(&mut VecDeque::new(), 0, &mut exact), exact), (None, false));
+    }
+
+    // MARK: Agrandir l'image (docs/agrandissement.md)
+
+    const UHD: (u32, u32) = (3840, 2160);
+
+    fn enlarging(fourcc: u32, to: (u32, u32), on: bool) -> (Arc<Host>, ImageReader) {
+        let e = Enlarge::default();
+        e.set(Some(on), "bureau", 40, false);
+        host_with(fourcc, HOST, Memory::default(), Some((e, to)))
+    }
+
+    /// Un seul décodeur du début à la fin, jamais en panne, et l'image continue. Le plus long trou et les images clés
+    /// demandées sont seulement écrits : sur un émulateur chargé, ils sont les mêmes sans rien changer.
+    #[track_caller]
+    fn smooth(r: &Run) {
+        r.check(1, true);
+        assert_eq!((r.rung(), r.host.retries.load(Ordering::Acquire), r.host.failed.load(Ordering::Acquire)), (Rung::Full, 0, 0));
+        let times = r.host.times.lock().unwrap();
+        let gap = times.windows(2).map(|w| w[1] - w[0]).max().unwrap_or_default();
+        eprintln!("    → tampons {:?}, plus long trou {gap:?}, {} images clés demandées", r.host.buffers.lock().unwrap(), r.host.asked.load(Ordering::Acquire));
+        assert!(r.closed < crate::gate::RELEASE_TIMEOUT * 4);
+    }
+
+    fn large(b: &(u32, u32)) -> bool {
+        *b == UHD
+    }
+
+    /// Éteint, ou déjà à la taille de l'écran : le décodeur ne quitte jamais la surface.
+    #[test]
+    fn agrandir_eteint_ne_change_rien() {
+        for (to, on) in [(UHD, false), ((1920, 1080), true)] {
+            let (host, reader) = enlarging(FOURCC_HEVC, to, on);
+            let r = play_on(&host, &reader, FOURCC_HEVC, 3.0);
+            smooth(&r);
+            assert_eq!(host.buffers.lock().unwrap().len(), 1);
+            assert!(!host.buffers.lock().unwrap().iter().any(large));
+        }
+    }
+
+    /// Allumé, éteint, puis coupé tout seul en pleine session : toujours le même décodeur.
+    #[test]
+    fn agrandir_en_pleine_session() {
+        for fourcc in [FOURCC_H264, FOURCC_HEVC] {
+            let (host, reader) = enlarging(fourcc, UHD, false);
+            let rule = |h: &Host, on| h.enlarge.as_ref().unwrap().0.set(Some(on), "bureau", 40, false);
+            let (h, mut done) = (host.clone(), 0);
+            let r = play_file(&host, &reader, if fourcc == FOURCC_HEVC { "essai.h265" } else { "essai.h264" }, fourcc, 13.0, move |t| {
+                for (i, (at, on)) in [(2.0, true), (4.0, false), (6.0, true)].into_iter().enumerate() {
+                    if t >= at && done == i {
+                        rule(&h, on);
+                        done += 1;
+                    }
+                }
+                // L'appareil ne suit plus : chaque image coûte 30 ms.
+                if t > 8.0 {
+                    h.enlarge.as_ref().unwrap().0.drawn(30.0);
+                }
+                true
+            });
+            smooth(&r);
+            let rule = &host.enlarge.as_ref().unwrap().0;
+            eprintln!("    → {:?} ms par image agrandie", rule.cost());
+            assert!(rule.view(kybernow_core::i18n::Lang::Fr, false).unwrap().cut);
+            let b = host.buffers.lock().unwrap();
+            assert_eq!(b.iter().map(large).collect::<Vec<_>>(), [false, true, false, true, false], "{b:?}");
+        }
+    }
+
+    /// Un bureau immobile n'envoie plus rien : allumer agrandit quand même l'image en place.
+    #[test]
+    fn agrandir_un_bureau_immobile() {
+        let (host, reader) = enlarging(FOURCC_HEVC, UHD, false);
+        let (h, mut done) = (host.clone(), false);
+        let r = play_file(&host, &reader, "essai.h265", FOURCC_HEVC, 5.0, move |t| {
+            if t >= 3.0 && !std::mem::replace(&mut done, true) {
+                h.enlarge.as_ref().unwrap().0.set(Some(true), "bureau", 40, false);
+            }
+            t < 2.0
+        });
+        r.check(1, true);
+        assert!(host.buffers.lock().unwrap().last().is_some_and(large), "{:?}", host.buffers.lock().unwrap());
+    }
+
+    /// Plus près de l'original qu'étirée, en place, à l'endroit, couleurs gardées.
+    #[test]
+    fn agrandir_ressemble_a_l_original() {
+        let (from, to) = ((1280usize, 720usize), (2560usize, 1440usize));
+        let dir = std::env::var("KN_FLUX").unwrap();
+        let file = |n: &str| std::fs::read(format!("{dir}/{n}")).unwrap();
+        let (original, small) = (file("originale.rgba"), file("reduite.rgba"));
+        *crate::enlarge_gl::tests::LAST.lock().unwrap() = Some(Default::default());
+        let (host, reader) = enlarging(FOURCC_H264, (to.0 as u32, to.1 as u32), true);
+        let r = play_file(&host, &reader, "reduite.h264", FOURCC_H264, 3.0, |_| true);
+        let (size, sharp) = crate::enlarge_gl::tests::LAST.lock().unwrap().take().unwrap();
+        r.check(1, true);
+        assert_eq!(size, (to.0 as u32, to.1 as u32));
+        std::fs::write(format!("{dir}/agrandie.rgba"), &sharp).unwrap();
+        let at = |x: isize, y: isize, c: usize| f64::from(small[(y.clamp(0, from.1 as isize - 1) as usize * from.0 + x.clamp(0, from.0 as isize - 1) as usize) * 4 + c]);
+        let (mut stretched, mut enlarged, mut n) = (0.0, 0.0, 0.0);
+        let mut mean = [[0.0f64; 2]; 3];
+        for y in 0..to.1 {
+            for x in 0..to.0 {
+                let (sx, sy) = ((x as f64 + 0.5) / 2.0 - 0.5, (y as f64 + 0.5) / 2.0 - 0.5);
+                let (ix, iy) = (sx.floor(), sy.floor());
+                let (fx, fy) = (sx - ix, sy - iy);
+                for c in 0..3 {
+                    let (i, j) = (ix as isize, iy as isize);
+                    let s = (at(i, j, c) * (1.0 - fx) + at(i + 1, j, c) * fx) * (1.0 - fy) + (at(i, j + 1, c) * (1.0 - fx) + at(i + 1, j + 1, c) * fx) * fy;
+                    let k = (y * to.0 + x) * 4 + c;
+                    let (o, e) = (f64::from(original[k]), f64::from(sharp[k]));
+                    stretched += (s - o).powi(2);
+                    enlarged += (e - o).powi(2);
+                    n += 1.0;
+                    mean[c][0] += o;
+                    mean[c][1] += e;
+                }
+            }
+        }
+        let means = mean.map(|[a, b]| (a / n * 3.0, b / n * 3.0));
+        eprintln!("    → écart à l'original : étirée {:.0}, agrandie {:.0} ; moyennes {means:.1?}", stretched / n, enlarged / n);
+        assert!(enlarged < stretched * 0.8);
+        assert!(means.iter().all(|(a, b)| (a - b).abs() < 3.0));
+    }
+
+    /// Le HDR10 dépend de la puce : elle le dit sans rien casser, et le contexte se rend.
+    #[test]
+    fn agrandir_en_hdr_selon_la_puce() {
+        for hdr in [false, true] {
+            let e = crate::enlarge_gl::Engine::new(hdr);
+            eprintln!("    → {} : {}", if hdr { "HDR10" } else { "SDR" }, e.as_ref().err().map_or("sait agrandir", String::as_str));
+            assert!(e.is_ok() || hdr);
+        }
     }
 }

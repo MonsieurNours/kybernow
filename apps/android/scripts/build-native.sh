@@ -284,7 +284,7 @@ build_pyrowave() {
         -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" -DANDROID_ABI="$abi" \
         -DANDROID_PLATFORM=$API -DANDROID_STL=c++_static \
         -DPYROWAVE_DIR="$THIRD_PARTY/pyrowave" -DGLSLC="$glslc" >/dev/null
-    cmake --build "$build" --target kybernow_pyrowave kn_pyrowave_test | { grep -E 'error|FAILED' || true; }
+    cmake --build "$build" --target kybernow_pyrowave kn_pyrowave_test kn_enlarge_test | { grep -E 'error|FAILED' || true; }
     [ -f "$build/libkybernow_pyrowave.so" ] || { echo "libkybernow_pyrowave.so ($abi) non construite" >&2; exit 1; }
     mkdir -p "$JNILIBS/$abi"
     "$LLVM/bin/llvm-strip" --strip-all -o "$JNILIBS/$abi/libkybernow_pyrowave.so.new" "$build/libkybernow_pyrowave.so"
