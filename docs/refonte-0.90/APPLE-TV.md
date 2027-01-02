@@ -164,9 +164,9 @@ Le contrat est dans [envoyer.md](../envoyer.md), les règles communes dans `docs
 
 | Moment | Où |
 |---|---|
-| L'envoyer | « Continuer sur… », « Choisir », dans le panneau de l'ordinateur ; puis les appareils prêts, le focus sur le premier libre, sinon sur « Annuler » |
+| L'envoyer | « Continuer sur… », « Choisir », dans le panneau de l'ordinateur ; puis les appareils prêts, le focus sur le premier libre, sinon sur « Annuler ». Acceptée, le menu se referme : l'image entière, et l'avis « … prend la suite » |
 | On la demande ici | la fenêtre des demandes, sur l'accueil, dans les réglages et sur la page d'un départ ; ce qui s'arrêtera en couleur d'avertissement ; le focus sur « Accepter une fois », Retour refuse |
-| On la demande pendant la session | un avis, qui ne prend pas le focus : ses trois réponses s'atteignent par le menu, vers le haut |
+| On la demande pendant la session | un avis, qui ne prend pas le focus : ses trois réponses s'atteignent par le menu, vers le haut. Répondu, il rend le focus à « Reprendre » |
 | Elle arrive | une connexion ordinaire ; les fenêtres ouvertes et le test Auto laissent la place |
 | Un autre appareil est en session | à l'accueil, « En session sur… » sous le nom ; « Reprendre ici », puis « Reprendre la main » |
 | Elle part | le bloc se referme, « La session continue sur… », le focus sur « Reprendre ici » ; l'autre ne répond plus : « Reprendre la main », au même endroit |
