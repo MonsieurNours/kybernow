@@ -40,6 +40,8 @@ DIST="${DIST:-$ROOT/server/linux/dist}"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 export PATH="$HOME/.cargo/bin:$PATH"
+# shellcheck source=cargo-garde.sh
+. "$HERE/cargo-garde.sh"
 
 [ -x "$RT_SRC/bin/kycontroller" ] || { echo "Kyber absent : lancer d'abord server/linux/scripts/build-kyber.sh" >&2; exit 1; }
 # Kyber construit avec les correctifs d'aujourd'hui (STLIN-23).

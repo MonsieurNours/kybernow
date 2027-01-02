@@ -153,6 +153,8 @@ struct Game {
     last_stats: Instant,
     /// La barre ou le menu ouverts : la console reçoit une manette au repos.
     captured: bool,
+    /// L'agrandissement a reçu ses réglages.
+    upscaling: bool,
 }
 
 /// Ce que l'app tient des consoles, à côté des sessions d'ordinateur.
@@ -260,6 +262,11 @@ impl Runtime {
         dirty
     }
 
+    /// L'agrandissement de la partie `id`.
+    pub fn enlarge(&self, id: SessionId) -> Option<&kybernow_core::enlarge::Enlarge> {
+        self.game.as_ref().filter(|g| g.id == id)?.shared.as_ref().map(|s| &s.enlarge)
+    }
+
     fn game_tick(&mut self, app: &mut App, wins: &mut Wins) -> bool {
         let Some(g) = self.game.as_mut() else { return false };
         let mut dirty = false;
@@ -304,6 +311,14 @@ impl Runtime {
                 }
                 latest.give_back(f);
             }
+        }
+        // L'agrandissement suit les réglages de la console, la partie ouverte ; l'image en place se redessine.
+        if let (Some(shared), Some(si)) = (g.shared.clone(), app.sessions.iter().position(|s| s.id == id)) {
+            let c = app.store.console(&g.host_id).filter(|_| app.machine.upscales);
+            let set = c.map(|c| (c.settings.upscale_choice(), crate::ps::UPSCALE, c.settings.sharpness));
+            let redraw = super::set_upscale(app, si, &shared.enlarge, &mut g.upscaling, set, &mut dirty);
+            let w = wins.app();
+            if w.session == Some(id) && (redraw || w.video.settled()) { (w.present, dirty) = (true, true) }
         }
         // Les commandes de la partie prennent la souris : elle est rendue.
         if app.session_by(id).is_some_and(|s| s.held && s.relative) {
@@ -504,7 +519,7 @@ impl Runtime {
             unsafe { sdl::SDL_SetWindowKeyboardGrab(wins.app().window, 1) };
         }
         let cancel = Arc::new(AtomicBool::new(false));
-        self.game = Some(Game { id, host_id: c.host_id.clone(), account: pairing.account.clone(), cancel: cancel.clone(), shared: None, play: None, remote: None, haptics: None, last_stats: Instant::now(), captured: false });
+        self.game = Some(Game { id, host_id: c.host_id.clone(), account: pairing.account.clone(), cancel: cancel.clone(), shared: None, play: None, remote: None, haptics: None, last_stats: Instant::now(), captured: false, upscaling: false });
         // Les Stations qui voient la console, joignables par le relais (hors de chez soi).
         let stations: Vec<((String, bool), String, Admin)> = app
             .store

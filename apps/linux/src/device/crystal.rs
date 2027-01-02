@@ -211,6 +211,14 @@ impl Front {
         let now = self.sheet.now();
         match kind {
             sdl::SDL_MOUSEMOTION => {
+                // Un écran en plus : le doigt va à l'ordinateur, et tiré depuis le bord haut il montre « Arrêter ».
+                if ev.motion().4 == TOUCH && self.crystal.ui.display_of().is_some() && !self.grabbed {
+                    let (x, y, ..) = ev.motion();
+                    let p = at(x, y);
+                    self.crystal.ui.at(now);
+                    self.stale = true;
+                    return self.crystal.ui.display_touch(Touch::Move, p.0, p.1, &self.sheet.win);
+                }
                 // Souris prise par un jeu : elle n'a pas de place à l'écran.
                 if relative && !holds { return false }
                 let (x, y, ..) = ev.motion();
@@ -244,8 +252,9 @@ impl Front {
             }
             sdl::SDL_MOUSEBUTTONDOWN => {
                 if relative && !holds { return false }
-                let (_, x, y, _) = ev.button();
+                let (_, x, y, which) = ev.button();
                 let p = at(x, y);
+                if which == TOUCH { self.crystal.ui.display_touch(Touch::Down, p.0, p.1, &self.sheet.win); }
                 if !self.crystal.ui.owns(&self.sheet.win, p.0, p.1) {
                     if let Some(b) = &mut self.crystal.ui.board { b.passed() }
                     return false;

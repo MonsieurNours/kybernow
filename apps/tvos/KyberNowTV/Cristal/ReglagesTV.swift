@@ -205,7 +205,8 @@ struct TVSettingsFrame<Preview: View, Extra: View>: View {
     private var header: some View {
         let (over, name) = title(place)
         return HStack(spacing: 26 * u) {
-            if let alive { KNMiniBlock(side: 104 * u, alive: alive) } else { KNMark(product: .link, side: 78 * u) }
+            // Posés au demi-point, comme dans la maquette : un pixel de moins en haut du bloc, le trait du symbole sur ses pixels.
+            if let alive { KNMiniBlock(side: 104 * u, alive: alive).scaleEffect(x: 1, y: 103 / 104, anchor: .bottom) } else { KNMark(product: .link, side: 78 * u).offset(y: -0.5) }
             VStack(alignment: .leading, spacing: 4 * u) {
                 KNText(over, .custom(26, leading: 1.35), color: kn.muted, maxLines: 1)
                 KNText(name, .custom(46, weight: 640, width: 125, leading: 1.08, tracking: -0.028), wrap: .balance, maxLines: 2).accessibilityAddTraits(.isHeader)
@@ -509,7 +510,7 @@ private struct TVSettingsFoot: View {
         }
         .padding(.top, 22 * u)
         .overlay(alignment: .top) { kn.line.frame(height: 2 * u) }
-        .padding(.horizontal, 24 * u).padding(.top, 20 * u)
+        .padding(.horizontal, 24 * u).padding(.top, 22 * u)
         .accessibilityElement(children: .combine)
     }
 }

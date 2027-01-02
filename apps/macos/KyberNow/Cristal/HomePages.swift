@@ -215,6 +215,11 @@ struct FingerprintGroups: View {
 // MARK: - Dialogue
 
 /// Une question au centre de la fenêtre, l'accueil assombri derrière.
+struct KNDialogShown: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = nextValue() || value }
+}
+
 struct KNDialog<Content: View>: View {
     let shown: Bool
     var width: CGFloat = 560
@@ -251,6 +256,10 @@ struct KNDialog<Content: View>: View {
     }
 
     private var window: some View {
+        dialog.preference(key: KNDialogShown.self, value: shown)
+    }
+
+    private var dialog: some View {
         ZStack {
             if shown {
                 (fades ? kn.background.opacity(0.62) : KN.color(0x05070A, kn.dark ? 0.64 : 0.58))

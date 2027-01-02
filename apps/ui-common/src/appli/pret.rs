@@ -6,7 +6,7 @@ use super::{Mode, Order, Ui, bloc};
 use crate::cristal::{Html, NONE, Window};
 use crate::vues::Place as Device;
 use crate::vues::consoles::digits;
-use crate::vues::dispo::{Fonction, has};
+use crate::vues::dispo::shows_all;
 use crate::vues::pret::{self as vue, Loan, Shown, View};
 use kybernow_rules::block::Place;
 
@@ -73,7 +73,7 @@ impl Ui {
     /// Montre un moment du prêt. Le même moment : ce qui se lit a changé, rien ne bouge.
     pub fn show_loan(&mut self, view: View, loan: Loan) {
         // Le lanceur est dans l'image, tant que la Station le montre elle-même.
-        let view = if view == View::Launcher && !has(Fonction::Lanceur) { View::Playing } else { view };
+        let view = if view == View::Launcher && !shows_all() { View::Playing } else { view };
         let before = self.loan.as_ref().filter(|_| self.mode == Mode::Lend).map(|p| (p.view, p.since));
         let same = before.is_some_and(|b| b.0 == view);
         let picture = loan.picture.clone();

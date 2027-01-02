@@ -6,6 +6,7 @@
 mod accounts;
 mod av_clock;
 mod app;
+mod away;
 mod autotest;
 mod crystal;
 mod crystal_lend;
@@ -22,6 +23,7 @@ mod journal;
 mod log_send;
 mod mires;
 mod model;
+mod near;
 mod shortcuts;
 // Le générateur de captures (scripts/preview.sh) : sur l'ordinateur seulement, pas dans le binaire du téléviseur
 // (WEBOS-23).

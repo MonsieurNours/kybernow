@@ -10,6 +10,18 @@ Rien n'est envoyé. Les textes sont dans la fiche de chaque boutique, en frança
 | LG Content Store | [lg-content-store.md](../lg-content-store.md) | Description : jeux et apps à l'accueil. Mêmes captures que Homebrew Channel. La fiche est en examen chez LG : à changer avec la version suivante |
 | Flathub | aucune | Pas prévu pour la 0.90 : une idée de la [feuille de route](../../ROADMAP.md). Le Flatpak reste joint à chaque version sur GitHub |
 
+## Téléviseurs LG : une ligne à ajouter après un essai
+
+La télé comme écran de plus n'a jamais été essayée sur un vrai téléviseur : les deux fiches n'en parlent pas. Après un essai réussi, ajouter :
+
+| Fiche | Texte |
+|---|---|
+| Homebrew Channel | `* **One more display.** Use the TV as an extra display for your computer, and drag a window onto it.` |
+| LG Content Store, français | Votre téléviseur peut aussi servir d'écran de plus à votre ordinateur : faites-y glisser une fenêtre. |
+| LG Content Store, anglais | Your TV can also be one more display for your computer: drag a window onto it. |
+
+La recherche sur Mac, l'ajout sans être devant l'ordinateur et l'agrandissement des consoles sous Linux ne changent aucune fiche.
+
 ## Captures à refaire
 
 Toutes montrent l'ancienne interface, sauf celles où l'on ne voit que l'image de l'ordinateur. La colonne « Page de vitrine » donne l'écran du catalogue ([tests/maquettes](../../tests/maquettes/README.md)) ; il se photographie depuis `tests/maquettes` :
@@ -55,11 +67,9 @@ Les écrans de l'iPad qui viennent du Mac (accueil, réglages) ne sont pas dans 
 | 1 | Les jeux de votre ordinateur sur la télé du salon. | `tv.accueil.titres` | oui |
 | 2 | L'image en 4K et en HDR, le son en 5.1 ou 7.1. | `session.tele.pan.stats` | oui |
 | 3 | Jusqu'à quatre manettes, pour jouer à plusieurs. | `manettes.quatre` | oui |
-| 4 | Ajoutez votre ordinateur sans rien taper. | `ajouter.tele.a2` | attendre le nouvel écran |
-| 5 | Réglez l'image et le son de chaque ordinateur. | `tvset.image` | attendre les nouveaux réglages |
+| 4 | Ajoutez votre ordinateur sans rien taper. | `ajouter.tele.a2` | oui |
+| 5 | Réglez l'image et le son de chaque ordinateur. | `tvset.image` | oui |
 | 6 | La télécommande sert aussi de souris. | `session.tele.image` | non, si seule l'image de l'ordinateur se voit |
-
-Les captures 4 et 5 restent vraies si la suite de l'app Apple TV n'arrive pas avant la sortie.
 
 ### Google Play
 

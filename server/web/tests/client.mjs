@@ -435,6 +435,29 @@ const essais = {
     assert.ok(vus.length >= 1 && vus.every((v) => v.visible && !v.perce), 'pas de fondu sur la session')
     assert.equal(vus[0].fondu, 420)
   },
+  'dernière image prête pendant le fondu : un seul Passage, et la pièce reste entière': async () => {
+    // La dernière image se lit trop lentement : elle n'est rendue qu'une fois le fondu commencé.
+    const lente = `;window.tenues=0;{const d=HTMLImageElement.prototype.decode;HTMLImageElement.prototype.decode=async function(){await d.call(this);if(!this.src.startsWith('blob:'))return;tenues++;while(!document.querySelector('.session.through'))await new Promise((r)=>requestAnimationFrame(r))}}`
+    await ouvre({ temoin: TEMOIN + lente })
+    await texte('Se connecter')
+    await jusqua(() => tenues > 0, 'dernière image retenue')
+    await js(() => {
+      window.releve = { fondu: 0, passages: 0, perce: false }
+      const start = AudioBufferSourceNode.prototype.start
+      AudioBufferSourceNode.prototype.start = function (...a) { if (Math.round(this.buffer.duration * 1000) === 1040) releve.passages++; return start.apply(this, a) }
+      const tour = () => {
+        const room = document.querySelector('.kn.room')
+        releve.fondu ||= room.getAnimations()[0]?.effect.getTiming().duration ?? 0
+        releve.perce ||= room.style.clipPath.startsWith('polygon')
+        if (!room.classList.contains('gone')) requestAnimationFrame(tour)
+      }
+      requestAnimationFrame(tour)
+    })
+    await clique('Se connecter')
+    await jusqua(() => document.querySelector('.kn.room.gone'), 'session', 30_000)
+    await pause(700)
+    assert.deepEqual(await js(() => releve), { fondu: 420, passages: 1, perce: false })
+  },
   'arrêtée pendant le fondu, la session suivante revient comme la première': async () => {
     await ouvre({ apercu: false })
     await texte('Se connecter')

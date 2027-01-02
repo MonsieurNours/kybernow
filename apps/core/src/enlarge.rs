@@ -20,12 +20,17 @@ pub use kybernow_rules::upscale::Cuts;
 /// ces apps, une retouche garde le nom du profil dont elle part : il n'y a pas
 /// d'autre base. `slow` : [`Cuts::has`] pour ce profil.
 pub fn chosen(choice: Option<bool>, profile: &str, battery: bool, slow: bool) -> bool {
-    upscale::on(choice, Profile::parse(profile), None, battery, slow)
+    kybernow_rules::upscale::on(choice, key(profile), battery, slow)
+}
+
+/// Un profil que le cœur connaît, ou celui d'une console, qui n'est pas un profil de session.
+fn key(profile: &str) -> Option<&str> {
+    Profile::parse(profile).map(Profile::key).or((profile == "console").then_some("console"))
 }
 
 /// Pourquoi il est éteint sans que la personne l'ait choisi, pour les réglages.
 pub fn held(choice: Option<bool>, profile: &str, battery: bool, slow: bool, lang: Lang) -> Option<HeldView> {
-    let h = kybernow_rules::upscale::held(choice, Profile::parse(profile).map(Profile::key), battery, slow)?;
+    let h = kybernow_rules::upscale::held(choice, key(profile), battery, slow)?;
     Some(HeldView { help: upscale::held_text(lang, h), cut: h == Held::Slow })
 }
 
@@ -60,7 +65,7 @@ struct Kept {
 }
 
 /// L'agrandissement d'une session. Éteint au départ : une session qui ne le
-/// demande pas (un invité, un ami, une console) dessine comme avant.
+/// demande pas (un invité, un ami) dessine comme avant.
 pub struct Enlarge {
     kept: Mutex<Kept>,
     /// Lu à chaque image, sans verrou : éteint, rien de plus ne se fait.
@@ -74,7 +79,17 @@ pub struct Enlarge {
 
 impl Default for Enlarge {
     fn default() -> Self {
-        let mut rule = Upscale::new();
+        Self::with(Upscale::new())
+    }
+}
+
+impl Enlarge {
+    /// Celui d'une partie sur une console : sa limite suit la cadence.
+    pub fn console() -> Self {
+        Self::with(Upscale::console())
+    }
+
+    fn with(mut rule: Upscale) -> Self {
         rule.set(false, upscale::DEFAULT_SHARPNESS);
         Self { kept: Mutex::new(Kept { rule, choice: None, profile: String::new(), applied: None, battery: false, screen: 0 }), on: AtomicBool::new(false), turn: AtomicU64::new(0), started: Instant::now(), cut: OnceLock::new(), cuts: OnceLock::new() }
     }
@@ -252,6 +267,21 @@ mod tests {
             assert!(chosen(Some(true), profile, false, false) && !chosen(Some(false), profile, false, false));
             e.set(None, profile, 40, false);
             assert_eq!(e.picture(1, true, HD, UHD) != Draw::Plain, on, "{profile}");
+        }
+    }
+
+    /// 7,5 ms à 60 images par seconde : assez court pour un ordinateur, trop long pour une console.
+    #[test]
+    fn une_console_a_sa_limite() {
+        for (e, profile, cut) in [(Enlarge::default(), "max", false), (Enlarge::console(), "console", true)] {
+            assert!(!e.is_on());
+            e.set(None, profile, 40, false);
+            assert!(e.picture(1, true, HD, UHD) != Draw::Plain, "{profile} : allumé d'office");
+            let mut k = e.kept();
+            let from = e.started.elapsed().as_secs_f64();
+            for i in 0..400 { k.rule.drawn(from + f64::from(i) / 60.0, 7.5); }
+            drop(k);
+            assert_eq!(e.view(Lang::Fr, false).unwrap().cut, cut, "{profile}");
         }
     }
 

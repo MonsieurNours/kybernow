@@ -42,7 +42,13 @@ final class ConsoleSheets: ObservableObject {
     init(app: AppModel) {
         self.app = app
         handoff.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watch)
-        handoff.$received.compactMap { $0 }.sink { [weak self] _ in guard let self, self.accounts == .receive else { return }; self.show(.received) }.store(in: &watch)
+        handoff.$received.compactMap { $0 }.sink { [weak self] _ in
+            guard let self, self.accounts == .receive else { return }
+            // Reçu pendant une association : elle reprend, avec le compte arrivé.
+            if let t = self.target, t.found != nil, self.pair != nil, !self.free.isEmpty { self.closeAccounts(); return self.start(t) }
+            self.pair = nil
+            self.show(.received)
+        }.store(in: &watch)
         handoff.$code.sink { [weak self] c in self?.until = c == nil ? nil : Date().addingTimeInterval(300) }.store(in: &watch)
     }
 

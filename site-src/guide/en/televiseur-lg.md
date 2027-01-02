@@ -7,7 +7,7 @@ description: Install KyberNow Link on an LG webOS TV in developer mode and play 
 rubrique: Connecter un appareil
 rubrique_en: Connect a device
 univers: jeu
-relu: 2026-12-29
+relu: 2027-01-02
 duree: 15 min
 connexes: [connecter-un-appareil, clavier-et-raccourcis, profils-et-qualite, mettre-a-jour]
 ---
@@ -59,6 +59,8 @@ Replace `192.168.1.50` with the TV's address. `ares-novacom` asks for the passph
 4. The computer shows large on the home screen: choose a profile, then “Connect”.
 
 If the computer does not show up, choose “Enter an address”: the address shown in Admin, on the Network page, and Admin's port. Then compare the fingerprint with the one in Admin.
+
+If you are not in front of the computer, choose “I’m not at the computer” on the code page. Compare the four groups of the fingerprint with those in Admin, then enter the username and password chosen when the Station was installed. We have not tried it on a real TV yet.
 
 In a session, the Back button, or L1 + R1 + Start + Select held together, opens the session bar at the bottom of the picture.
 

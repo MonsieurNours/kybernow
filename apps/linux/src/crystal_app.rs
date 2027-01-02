@@ -151,7 +151,7 @@ pub fn settings(app: &App) -> AppSettings {
         vec![
             app_part("comptes", "accounts", accounts.into_iter().map(Some).collect()),
             app_part("general", "reglages", vec![language, interface, Some(sounds), Some(again)]),
-            app_part("appareil", "tv", vec![pads, battery, mic, echo, Some(journal)]),
+            app_part("appareil", "tv", [pads, battery, mic, echo, Some(journal)].into_iter().chain(kybernow_ui::near::rows(&app.near).into_iter().map(Some)).collect()),
             app_part("raccourcis", "pad", vec![Some(reminder)]),
             app_part("apropos", "info", vec![Some(version), channel]),
         ]
@@ -159,7 +159,7 @@ pub fn settings(app: &App) -> AppSettings {
         vec![
             app_part("comptes", "accounts", accounts.into_iter().map(Some).collect()),
             app_part("general", "reglages", vec![language, look, interface, Some(sounds), Some(again)]),
-            app_part("appareil", "laptop", [mic, echo, battery, pads].into_iter().chain(facts.iter().enumerate().map(|(i, (a, b))| Some(Row::fixed(key("fait", i), b.clone()).named(a.clone(), "")))).collect()),
+            app_part("appareil", "laptop", [mic, echo, battery, pads].into_iter().chain(kybernow_ui::near::rows(&app.near).into_iter().map(Some)).chain(facts.iter().enumerate().map(|(i, (a, b))| Some(Row::fixed(key("fait", i), b.clone()).named(a.clone(), "")))).collect()),
             app_part("raccourcis", "clavier", std::iter::once(Some(reminder)).chain(other).collect()),
             app_part("playstation", "pad", vec![Some(Row::new("psn")), Some(Row::new("consoles"))]),
             app_part("majapp", "update", vec![Some(version), channel]),
@@ -213,7 +213,7 @@ pub fn handheld(app: &App, all: &AppSettings) -> Handheld {
             more("compte", "accounts", "", accounts),
             more("maj", "update", "", pick(&["versionapp", "canalapp"])),
             more("raccourcis", "clavier", &title("raccourcis"), keys),
-            more("appareil", "info", &all.device, pick(&["manettes", "journal"]).into_iter().chain(all.facts.iter().enumerate().map(|(i, (a, b))| Row::fixed(key("fait", i), b.clone()).named(a.clone(), ""))).collect()),
+            more("appareil", "info", &all.device, pick(&["manettes", "journal"]).into_iter().chain(kybernow_ui::near::rows(&app.near)).chain(all.facts.iter().enumerate().map(|(i, (a, b))| Row::fixed(key("fait", i), b.clone()).named(a.clone(), ""))).collect()),
         ],
     }
 }
@@ -254,6 +254,10 @@ fn choose_line(app: &mut App, s: Setting, i: usize) -> Vec<Action> {
 
 pub fn act(app: &mut App, name: &str, value: &str) -> Vec<Action> {
     if let Some(s) = own_line(app, name) { return app.choose(s, usize::MAX) }
+    if let Some(a) = kybernow_ui::near::of_row(&app.near, name) {
+        let l = app.near.revoke(&a);
+        return app.near_do(l);
+    }
     let account = |app: &App| app.store.accounts.iter().position(|a| a.key() == value);
     match name {
         "gerer" => account(app).map(|i| app.choose(Setting::AccountManage(i as u8), usize::MAX)).unwrap_or_default(),

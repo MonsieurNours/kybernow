@@ -111,7 +111,8 @@ function shut() {
 }
 
 export function phase(p: Phase) {
-  if (p === 'opening' && room.scene === 'connecting') {
+  // La dernière image est prête trop tard, le fondu est parti : il mène seul à la session.
+  if (p === 'opening' && room.scene === 'connecting' && !room.through) {
     room.covered = room.through = true
     play('pass')
     pierce()
