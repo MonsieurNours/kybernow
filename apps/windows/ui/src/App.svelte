@@ -1665,6 +1665,7 @@
           ask={a}
           gone={near.ask?.id !== a.id}
           onanswer={(x) => void answerNear(a, x)}
+          onexpire={() => (brief = { text: tx('link', 'titles.request.expire'), icon: 'horloge' })}
           onclose={() => (nearAsk = near.ask && near.ask.id !== a.id && !passage ? near.ask : null)}
         />
       {/key}

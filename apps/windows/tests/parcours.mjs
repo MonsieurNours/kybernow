@@ -462,7 +462,7 @@ const essais = {
   },
 
   'Écran en plus : un appui déjà parti ne répond pas, et une seule réponse part': async () => {
-    await p.js(`window.dites = []; window.demande = essai.pose('NearAsk', { ask: { id: '1', computer: 'a', name: 'Atelier', screen: true, place: 'left', title: 'Atelier veut utiliser cet écran', text: 'À gauche des siens.', origin: 'Demande faite sur l’ordinateur.', until: Date.now() + 60000, adds: false, never: 'Ne plus demander' }, gone: false, onanswer: (x) => dites.push(x), onclose: () => dites.push('fermée') }); 0`)
+    await p.js(`window.dites = []; window.demande = essai.pose('NearAsk', { ask: { id: '1', computer: 'a', name: 'Atelier', screen: true, place: 'left', title: 'Atelier veut utiliser cet écran', text: 'À gauche des siens.', origin: 'Demande faite sur l’ordinateur.', until: Date.now() + 60000, adds: false, never: 'Ne plus demander' }, gone: false, onanswer: (x) => dites.push(x), onexpire: () => dites.push('expirée'), onclose: () => dites.push('fermée') }); 0`)
     assert.ok(await attends(`document.querySelector('.near-ask .acts button')`))
     await p.js(`document.querySelector('.near-ask .acts button').click()`)
     assert.equal(await p.js('dites.join()'), '', 'trop tôt')
@@ -473,7 +473,7 @@ const essais = {
     assert.equal(await p.js('dites.join()'), 'once,fermée')
   },
   'Écran en plus : Échap refuse, et une demande retirée part sans réponse': async () => {
-    const pose = () => p.js(`window.dites = []; window.demande = essai.pose('NearAsk', { ask: { id: '1', computer: 'a', name: 'Atelier', screen: true, place: 'right', title: 'T', text: 'x', origin: 'y', until: Date.now() + 60000, adds: false, never: 'Ne plus demander' }, gone: false, onanswer: (x) => dites.push(x), onclose: () => dites.push('fermée') }); 0`)
+    const pose = () => p.js(`window.dites = []; window.demande = essai.pose('NearAsk', { ask: { id: '1', computer: 'a', name: 'Atelier', screen: true, place: 'right', title: 'T', text: 'x', origin: 'y', until: Date.now() + 60000, adds: false, never: 'Ne plus demander' }, gone: false, onanswer: (x) => dites.push(x), onexpire: () => dites.push('expirée'), onclose: () => dites.push('fermée') }); 0`)
     await pose()
     await pause(700)
     await p.js(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`)

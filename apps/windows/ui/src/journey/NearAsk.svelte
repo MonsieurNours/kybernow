@@ -8,11 +8,13 @@
   import NearDrawing from './NearDrawing.svelte'
   import { Settled } from './settled'
 
-  let { ask, gone, onanswer, onclose }: {
+  let { ask, gone, onanswer, onexpire, onclose }: {
     ask: NearAsk
     /** L'ordinateur l'a retirée, ou elle a expiré. */
     gone: boolean
     onanswer: (answer: NearAnswer) => void
+    /** Personne n'a répondu à temps. */
+    onexpire: () => void
     onclose: () => void
   } = $props()
   const q = (k: string, v = {}) => tx('link', `titles.request.${k}`, v)
@@ -27,7 +29,11 @@
     return () => clearInterval(clock)
   })
   $effect(() => {
-    if (gone) untrack(leave)
+    if (gone)
+      untrack(() => {
+        if (open && Date.now() > a.until - 1500) onexpire()
+        leave()
+      })
   })
   function leave() {
     if (!open) return

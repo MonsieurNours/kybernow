@@ -173,11 +173,11 @@ const choisit = async (g: Gestes, ...clics: string[]) => {
     await g.attend(700)
   }
 }
-const recue = (g: Gestes, screen: boolean) => {
+const recue = (g: Gestes, screen: boolean, reste = 60_400) => {
   const n = g.modele.computers[0].name as string
   const [quoi, a] = [screen ? 'ecran' : 'suite', document.documentElement.lang === 'fr' ? 'l’iPhone de Camille' : 'Camille’s iPhone']
   const D = (k: string) => tx('link', `titles.request.${k}`, { n, a })
-  g.dit('near', { ask: { id: '1', computer: 'main', name: n, screen, place: 'right', title: D(quoi), text: D(`${quoi}T`), origin: D('par'), until: Date.now() + 60_400, adds: false, never: 'Ne plus demander' }, computers: ['main', 'montage', 'studio'] })
+  g.dit('near', { ask: { id: '1', computer: 'main', name: n, screen, place: 'right', title: D(quoi), text: D(`${quoi}T`), origin: D('par'), until: Date.now() + reste, adds: false, never: 'Ne plus demander' }, computers: ['main', 'montage', 'studio'] })
 }
 /** L'écran s'ouvre ; la barre « Arrêter » est celle de la session, posée par-dessus. */
 async function devient(g: Gestes, cote: 0 | 1) {
@@ -221,6 +221,14 @@ Object.assign(ECRANS, {
       recue(g, false)
       await g.attend(700)
       g.clic('.near-ask .no button')
+      await g.attend(700)
+    },
+  },
+  'link.demande.expire': {
+    gestes: async (g) => {
+      recue(g, false, 1000)
+      await g.attend(1000)
+      g.dit('near', { ask: null, computers: [] })
       await g.attend(700)
     },
   },
