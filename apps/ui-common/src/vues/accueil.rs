@@ -725,6 +725,8 @@ pub struct Request<'a> {
     pub computer: &'a str,
     pub from: &'a str,
     pub seconds: u32,
+    /// Une vraie demande : la place qu'elle donne, et qui la fait, en toutes lettres.
+    pub told: Option<(bool, &'a [String; 3])>,
 }
 
 /// Les écrans de l'ordinateur, et celui-ci à côté.
@@ -733,7 +735,7 @@ fn beside(right: bool, fixed: bool) -> Html {
         "<svg class=\"sf-pl {} {}\" viewBox=\"{}\"><g class=\"pc\"><rect x=\"86\" y=\"14\" width=\"62\" height=\"40\" rx=\"4\"></rect><rect x=\"152\" y=\"14\" width=\"62\" height=\"40\" rx=\"4\"></rect><path d=\"M117 54v9M104 63h26M183 54v9M170 63h26\"></path></g><g class=\"moi\"><path d=\"M4 0H62A4 4 0 0 1 66 4V36A4 4 0 0 1 62 40H4A4 4 0 0 1 0 36V4A4 4 0 0 1 4 0Z\"></path><path class=\"fa\" d=\"M64 1L20 40H62A4 4 0 0 0 66 36V4Z\"></path><path class=\"tr\" d=\"M65 0L20 40\"></path><path class=\"pi\" d=\"M33 40v9M20 49h26\"></path><text x=\"33\" y=\"67\" text-anchor=\"middle\">{}</text></g></svg>",
         if right { "dr" } else { "ga" },
         if fixed { "fixe" } else { "" },
-        if fixed { "80 8 214 80" } else { "0 8 300 80" },
+        if !fixed { "0 8 300 80" } else if right { "80 8 214 80" } else { "6 8 214 80" },
         tx("link.titles.useAsDisplay.ici")
     )
 }
@@ -741,24 +743,33 @@ fn beside(right: bool, fixed: bool) -> Html {
 pub fn request(r: &Request, place: Place, focus: &str) -> Layer {
     let k = if r.display { "ecran" } else { "suite" };
     let v = [("n", r.computer), ("a", r.from)];
-    let art = if r.display { beside(true, true) } else { html!("<div class=\"sf-pass\">{}<i></i>{}</div>", petit(Tint::Spectre, true), picto("ecran")) };
+    let art = if r.display { beside(r.told.is_none_or(|t| t.0), true) } else { html!("<div class=\"sf-pass\">{}<i></i>{}</div>", petit(Tint::Spectre, true), picto("ecran")) };
     let q = |s: &str| format!("link.titles.request.{s}");
     let b = if place == Place::Desk {
         html!("{}{}{}", bt(tx(&q("une")), "demUne", "pr gr", ""), bt(tx(&q("toujours")), "demToujours", "gr", ""), bt(tx(&q("non")), "demNon", "gr nu", ""))
     } else {
         html!("{}{}{}", item_text("demUne", tx(&q("une")), "pr", focus), item_text("demToujours", tx(&q("toujours")), "", focus), item_text("demNon", tx(&q("non")), "", focus))
     };
+    // Dans le pied au bureau, sous les réponses à la télé : arrêter les demandes de cet appareil.
+    let never = r.told.map(|_| crate::near::word("never", &[])).unwrap_or_default();
+    let (line, row) = match place {
+        _ if never.is_empty() => (Html::default(), Html::default()),
+        Place::Desk => (html!("<br><button class=\"lien\" data-a=\"demJamais\"><span>{}</span></button>", never), Html::default()),
+        _ => (Html::default(), html!("<div class=\"sf-bts\">{}</div>", item_text("demJamais", &never, "", focus))),
+    };
     Layer {
         class: "dia dem".into(),
         veil: true,
         body: html!(
-            "<div class=\"sf-t\">{}<h2>{}</h2><p>{}</p><p class=\"d2\">{}</p></div><div class=\"sf-bts trois\">{}</div><p class=\"sf-pied\">{}<br><span class=\"sf-delai\">{}</span></p>",
+            "<div class=\"sf-t\">{}<h2>{}</h2><p>{}</p><p class=\"d2\">{}</p></div><div class=\"sf-bts trois\">{}</div>{}<p class=\"sf-pied\">{}{}<br><span class=\"sf-delai\">{}</span></p>",
             art,
-            txv(&q(k), &v),
-            txv(&q(&format!("{k}T")), &v),
-            txv(&q("par"), &v),
+            r.told.map_or_else(|| txv(&q(k), &v), |t| t.1[0].clone()),
+            r.told.map_or_else(|| txv(&q(&format!("{k}T")), &v), |t| t.1[1].clone()),
+            r.told.map_or_else(|| txv(&q("par"), &v), |t| t.1[2].clone()),
             b,
+            row,
             txv(&q("toujoursT"), &v),
+            line,
             txv(&q("delai"), &[("s", &r.seconds.to_string())])
         ),
     }
@@ -779,15 +790,14 @@ pub fn as_display(computers: &[Computer], on: &str, right: bool, place: Place, f
     Layer { class: "dia".into(), veil: true, body: html!("<h2>{}</h2><p>{}</p><h3>{}</h3>{}", tx(&q("titre")), tx(&q("texte")), tx(&q("ordi")), body) }
 }
 
-/// Pendant que cet appareil est un écran : l'image seule, un mot et « Arrêter ».
-pub fn being_display(computer: &str, right: bool, place: Place) -> Html {
-    let stop = tx("link.titles.useAsDisplay.stop");
+/// Pendant que cet appareil est un écran : l'image seule, un mot et « Arrêter ». `leaving` : il s'en va, et pourquoi.
+pub fn being_display(computer: &str, right: bool, leaving: Option<&str>, place: Place) -> Html {
+    let said = leaving.map_or_else(|| crate::textes::owned(if right { "link.titles.useAsDisplay.shown.1" } else { "link.titles.useAsDisplay.shown.0" }, computer), String::from);
     html!(
-        "<div class=\"sf-ecran\"><div class=\"sf-ep\" role=\"group\"><p role=\"status\">{}<span>{}</span></p><button class=\"{}\" data-a=\"stop\" data-id=\"stop\"><span>{}</span></button></div></div>",
+        "<div class=\"sf-ecran\"><div class=\"sf-ep\" role=\"group\"><p role=\"status\">{}<span>{}</span></p>{}</div></div>",
         voyant(""),
-        named(if right { "link.titles.useAsDisplay.shown.1" } else { "link.titles.useAsDisplay.shown.0" }, computer),
-        if place == Place::Desk { "bt" } else { "t-it vu" },
-        stop
+        said,
+        when(leaving.is_none(), || html!("<button class=\"{}\" data-a=\"stop\" data-id=\"stop\"><span>{}</span></button>", if place == Place::Desk { "bt" } else { "t-it vu" }, tx("link.titles.useAsDisplay.stop")))
     )
 }
 

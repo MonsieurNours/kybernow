@@ -171,7 +171,7 @@ impl Shared {
             control_as_command: AtomicBool::new(false),
             codec: Mutex::new(String::new()),
             wanted: AtomicU32::new(0),
-            enlarge: Default::default(),
+            enlarge: kybernow_core::enlarge::Enlarge::console(),
             pyrowave_failed: AtomicBool::new(false),
             latests: Mutex::new(HashMap::new()),
             screens: Mutex::new(ScreensState::default()),
@@ -932,7 +932,7 @@ pub fn audio_channels(host: &Host, m: &Machine) -> u16 {
 /// `screen_hdr` : les valeurs de l'écran de la fenêtre s'il est HDR (gestion des couleurs de Wayland), pour une
 /// session à un écran, l'invité et l'emprunt (`SessionParams::screen_hdr`, `screen_luminance`) ; à plusieurs écrans,
 /// chaque écran de `screens` a les siens.
-pub fn start(title: Option<crate::titles::TitleRow>, id: SessionId, host: &Host, settings: StreamSettings, mode: (u32, u32, u32), m: &Machine, relative: bool, device: DeviceInfo, screens: Option<Screens>, current: usize, guest: Option<&share::Found>, loan: Option<&kybernow_core::lend::Loan>, screen_hdr: Option<crate::hdr::Luminance>, tx: Sender<Event>) -> Handle {
+pub fn start(title: Option<crate::titles::TitleRow>, id: SessionId, host: &Host, settings: StreamSettings, mode: (u32, u32, u32), m: &Machine, relative: bool, device: DeviceInfo, screens: Option<Screens>, current: usize, guest: Option<&share::Found>, loan: Option<&kybernow_core::lend::Loan>, display: Option<kybernow_core::near::Opened>, screen_hdr: Option<crate::hdr::Luminance>, tx: Sender<Event>) -> Handle {
     let (w, h, fps) = mode;
     let wanted = settings.codec.fourcc();
     let clock = Arc::new(MonotonicClock::new());
@@ -965,7 +965,7 @@ pub fn start(title: Option<crate::titles::TitleRow>, id: SessionId, host: &Host,
         hw: m.hw_decoders(),
         hw_backend: m.hw_backend(),
         // Ni l'invité d'un partage ni l'emprunteur n'ont de presse-papiers.
-        clipboard: (host.settings.clipboard && guest.is_none() && loan.is_none()).then(|| Arc::new(Clipboard::new())),
+        clipboard: (host.settings.clipboard && guest.is_none() && loan.is_none() && display.is_none()).then(|| Arc::new(Clipboard::new())),
         audio: Mutex::new(None),
         silenced: Arc::new(AtomicBool::new(false)),
         key_hook: Mutex::new(None),
@@ -1069,6 +1069,8 @@ pub fn start(title: Option<crate::titles::TitleRow>, id: SessionId, host: &Host,
         },
     };
     params.title = title.map(|t| t.id);
+    // Cet appareil devient un écran de l'ordinateur : le même chemin vers sa Station, et l'écran qu'elle vient de faire.
+    if let Some(o) = display { params = SessionParams::near(params, o) }
     let platform = Arc::new(LinuxPlatform(shared.clone()));
     let session = match screens {
         Some(screens) => Session::start_with_screens(params, screens, platform),

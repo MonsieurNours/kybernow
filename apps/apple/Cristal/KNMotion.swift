@@ -122,6 +122,8 @@ struct KNSurface<Content: View>: View {
     var space: String = KNStage.space
     var radius: CGFloat = KN.Radius.card
     var chamfer: CGFloat = 0
+    /// On y tape dès l'ouverture : le champ ne doit pas être recréé à la fin du geste. Toujours vrai à la télé.
+    var steady = false
     /// Prévenu quand la surface est retirée.
     var gone: () -> Void = {}
     @ViewBuilder let content: () -> Content
@@ -163,9 +165,17 @@ struct KNSurface<Content: View>: View {
     }
 
     @ViewBuilder private func drawn(at ms: Double?) -> some View {
+        #if os(tvOS)
+        steadied(at: ms)
+        #else
+        if steady { steadied(at: ms) } else { swapped(at: ms) }
+        #endif
+    }
+
+    /// Une seule vue, du début à la fin du geste.
+    @ViewBuilder private func steadied(at ms: Double?) -> some View {
         let g = gesture
         let shape = KNCutShape(radius: radius * u, chamfer: chamfer * u)
-        #if os(tvOS)
         // Toujours les mêmes vues, avant, pendant et après le geste : recréées, elles perdraient le focus.
         let now: (g: KNGesture, ms: Double)? = if let g, let ms, !reduce { (g, ms) } else { nil }
         let d = now.map { $0.g.front.distance(at: $0.ms) } ?? 0
@@ -176,7 +186,12 @@ struct KNSurface<Content: View>: View {
             .clipShape(KNStillClip(clip: now.map { KNFrontClip(front: $0.g.front, distance: d) }))
             .opacity(now.map { $0.g.front.opening ? 1 : $0.g.front.fade(at: $0.ms) } ?? (size == .zero && !reduce && frozen == nil ? 0 : reduce && !shown ? 0 : 1))
             .animation(now == nil ? .linear(duration: (shown ? KN.Motion.reducedOpen : KN.Motion.reducedClose) / 1000) : nil, value: shown)
-        #else
+    }
+
+    #if !os(tvOS)
+    @ViewBuilder private func swapped(at ms: Double?) -> some View {
+        let g = gesture
+        let shape = KNCutShape(radius: radius * u, chamfer: chamfer * u)
         if let g, let ms, !reduce {
             let d = g.front.distance(at: ms)
             content()
@@ -197,8 +212,8 @@ struct KNSurface<Content: View>: View {
                 .opacity(size == .zero && !reduce && frozen == nil ? 0 : (reduce && !shown ? 0 : 1))
                 .animation(painted ? nil : .linear(duration: (shown ? KN.Motion.reducedOpen : KN.Motion.reducedClose) / 1000), value: shown)
         }
-        #endif
     }
+    #endif
 
     private var command: CGRect? { from.map { $0.offsetBy(dx: -frame.minX, dy: -frame.minY) } }
 
@@ -242,13 +257,11 @@ struct KNSurface<Content: View>: View {
     }
 }
 
-#if os(tvOS)
 /// Le front pendant le geste ; après, rien n'est coupé.
 private struct KNStillClip: Shape {
     let clip: KNFrontClip?
     func path(in rect: CGRect) -> Path { clip?.path(in: rect) ?? Path(rect.insetBy(dx: -600, dy: -600)) }
 }
-#endif
 
 /// Le repère commun d'une fenêtre : une commande y donne son cadre, une surface en naît.
 enum KNStage { static let space = "kn.stage" }

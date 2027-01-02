@@ -535,7 +535,7 @@ pub fn settings(app: &App) -> AppSettings {
                 app.tv.hdr.then(|| Row { help: Some(format!("{}. {}", app::calibration_state(app.store.app.hdr_luminance.as_ref()), tx("settings.setting.hdrcal.help"))), ..Row::action("hdrcal").next() }),
                 Some(Row { help: Some(sentence(tr("Touches, sticks, gâchettes et vibrations de chaque manette", "Buttons, sticks, triggers and rumble of each controller"))), ..Row::action("manettes") }),
                 Some(Row { help: Some(crate::log_send::help().into()), ..Row::action("journal") }),
-            ]),
+            ].into_iter().chain(kybernow_ui::near::rows(&app.near).into_iter().map(Some)).collect()),
             a("raccourcis", "pad", keys.map(Some).collect()),
             a("apropos", "info", vec![
                 Some(version(app)),
@@ -780,6 +780,10 @@ pub fn set_app(app: &mut App, key: &str, v: &Value) -> Vec<Action> {
 
 /// Une action des réglages de l'app.
 pub fn act_app(app: &mut App, name: &str, value: &str) -> Vec<Action> {
+    if let Some(a) = kybernow_ui::near::of_row(&app.near, name) {
+        let l = app.near.revoke(&a);
+        return app.near_do(l);
+    }
     let of = |l: &[&str; 3]| l.iter().position(|k| *k == name).map(|i| i as u8);
     if let Some(i) = of(&MANAGE) { app.settings_page = "comptes"; return app.activate(Target::Setting(Setting::AccountManage(i))) }
     if let Some(i) = of(&LEAVE) { return app.activate(Target::Setting(Setting::AccountSignOut(i))) }

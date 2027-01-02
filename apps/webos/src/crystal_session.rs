@@ -56,6 +56,11 @@ pub struct Flow {
     /// La réponse en route, et ce qu'Admin a dit de celle qui n'est pas partie.
     sent: Option<String>,
     unsent: Option<(String, String)>,
+    /// « Créneau annulé » se lit encore, jusque-là.
+    cancelled: Option<f64>,
+    /// La demande d'un autre appareil déjà montrée ici ; la liste des appareils prêts se demande.
+    near: Option<String>,
+    looks: bool,
     /// L'ordinateur à rejoindre de nouveau, dès que la session d'avant a fini.
     again: Option<String>,
 }
@@ -241,8 +246,13 @@ fn share(app: &App, s: &SessionUi, flow: &mut Flow) -> Share {
 }
 
 /// Qui regarde un ordinateur à plusieurs écrans choisit celui qu'il voit. Un téléviseur n'ouvre qu'une session.
-fn computer(s: &SessionUi) -> Computer {
-    let Some(w) = s.watch().filter(|w| w.menu) else { return Computer::default() };
+fn computer(app: &App, s: &SessionUi) -> Computer {
+    let Some(w) = s.watch().filter(|w| w.menu) else {
+        // « Ajouter un écran » : face à une Station qui le permet pendant une session.
+        let mut c = Computer::default();
+        if !s.visitor() { kybernow_ui::near::fill(&app.near, &s.host, app.live.get(&s.host).map(|l| l.near).unwrap_or_default(), app.tv.panel, 1, &mut c) }
+        return c;
+    };
     // Les libellés de la Station disent la taille après le nom : « Écran 1 — 3840 × 2160 ».
     let size = |l: &str| l.rsplit('—').next().and_then(size_of).unwrap_or((0, 0));
     Computer { guest_chooses: true, displays: w.screens.iter().map(|x| size(&x.1)).collect(), shown: w.screens.iter().position(|x| x.0 == w.display).unwrap_or(0), ..Computer::default() }
@@ -311,7 +321,7 @@ fn build(app: &App, s: &SessionUi, flow: &mut Flow) -> Session {
         sound: sound(app, s),
         controls: controls(app, s),
         share: if s.visitor() { Share::default() } else { share(app, s, flow) },
-        computer: computer(s),
+        computer: computer(app, s),
         stats: stats(s),
         recording: s.recording.as_ref().filter(|r| r.active).map(|r| r.secs() as u32),
         pinned: s.show_stats,
@@ -355,11 +365,11 @@ pub fn sync(ui: &mut Ui, app: &App, s: &SessionUi, flow: &mut Flow) {
         if let Some(b) = &mut ui.board { b.outside = true }
     }
     lending(ui, app, s, flow);
-    told(ui, s, flow);
+    told(ui, app, s, flow);
 }
 
 /// Ce qui vient d'arriver et se dit une fois.
-fn told(ui: &mut Ui, s: &SessionUi, flow: &mut Flow) {
+fn told(ui: &mut Ui, app: &App, s: &SessionUi, flow: &mut Flow) {
     let now = ui.now();
     if let Some((t, w)) = s.notice.as_ref().filter(|n| flow.notice != Some(n.1)) {
         flow.notice = Some(*w);
@@ -377,6 +387,7 @@ fn told(ui: &mut Ui, s: &SessionUi, flow: &mut Flow) {
         if let Some(b) = ui.board.as_mut().filter(|b| b.view.toast.is_none()) { b.arrival(None) }
     }
     let Some(b) = &mut ui.board else { return };
+    b.display_ask(app.near_adds(&s.host).filter(|_| !s.visitor()), &mut flow.near);
     if s.auto_banner.is_some() && s.auto_banner != flow.network {
         let replies = vec![Reply { text: crate::autotest::again().into(), act: "app", value: "test".into(), main: true }];
         b.toast(Toast { title: crate::autotest::other_network().into(), replies, tone: Tone::Plain, ..note("auto", crate::autotest::other_network_text().into()) }, f64::from(crate::autotest::BANNER_SECONDS) * 1000.0);
@@ -407,11 +418,23 @@ fn lending(ui: &mut Ui, app: &App, s: &SessionUi, flow: &mut Flow) {
     }
     // La carte reste jusqu'à la réponse de la Station ; pas partie, elle dit pourquoi et se refait.
     if !s.lend_busy && let Some(id) = flow.sent.take() {
-        match &s.lend_error { Some(e) => flow.unsent = Some((id, e.clone())), None => flow.answered.push(id) }
+        match &s.lend_error {
+            Some(e) => flow.unsent = Some((id, e.clone())),
+            None => {
+                // À un créneau, une seule réponse part d'ici : « Pas cette fois ».
+                if let Some(r) = flow.asked.take_if(|r| r.slot && r.id == id) && let Some(h) = app.store.host(&s.host) {
+                    flow.cancelled = Some(ui.now() + 6000.0);
+                    ui.show_loan(View::NoticeCancelled, Loan { friend: r.name, ..crate::crystal_lend::of_host(app, h) });
+                }
+                flow.answered.push(id);
+            }
+        }
     }
     let request = s.lend.as_ref().filter(|v| !v.lent() && !s.visitor()).and_then(|v| v.requests.iter().find(|r| !flow.answered.contains(&r.id)).map(|r| (v, r)));
     let Some((v, r)) = request else {
         flow.asked = None;
+        if flow.cancelled.is_some_and(|at| ui.now() < at) { return }
+        flow.cancelled = None;
         if ui.loan_view().is_some_and(|v| v.host() && v.over_video()) { ui.leave_loan() }
         return;
     };
@@ -427,7 +450,7 @@ fn lending(ui: &mut Ui, app: &App, s: &SessionUi, flow: &mut Flow) {
     let ends = ends(ui, slot.unwrap_or(REQUEST));
     let steam = || txv(&format!("settings.lend.steamT.{}", (r.steam == LendSteam::Host) as usize), &[("a", &r.name)]);
     let l = Loan { request: r.id.clone(), friend: r.name.clone(), from: r.meta(), told: (!r.slot).then(steam), ends, ..crate::crystal_lend::of_host(app, h) };
-    flow.asked = Some(r.clone());
+    (flow.asked, flow.cancelled) = (Some(r.clone()), None);
     ui.show_loan(if r.slot { View::NoticeSlot } else { View::NoticeRequest }, l);
 }
 
@@ -443,6 +466,8 @@ pub fn put(ui: &mut Ui, app: &mut App, flow: &mut Flow) -> Vec<Action> {
     let here = ui.in_session() && ui.board.is_some() && live(s);
     let held = here && ui.holds_input();
     let mut acts = Vec::new();
+    let looks = here && ui.board.as_ref().is_some_and(|b| b.view.open && b.view.sub == Some(kybernow_ui::vues::session::Sub::Display));
+    if std::mem::replace(&mut flow.looks, looks) != looks { acts.push(Action::NearLook(looks)) }
     // Ce qui est tenu se relâche chez l'ordinateur, une fois, à l'ouverture.
     if held && !s.held { acts.push(Action::ReleaseAll) }
     s.held = held;
@@ -477,7 +502,8 @@ fn keys(k: &str) -> &'static [u16] {
 
 /// Une réponse à un avis du prêt posé sur la session.
 fn loan(ui: &mut Ui, app: &mut App, a: &LoanAsk, flow: &mut Flow) -> Option<Vec<Action>> {
-    let accept = match a { LoanAsk::Accept => Some(true), LoanAsk::Decline => Some(false), LoanAsk::SlotSeen | LoanAsk::Close => None, _ => return None };
+    let accept = match a { LoanAsk::Accept => Some(true), LoanAsk::Decline | LoanAsk::NotThisTime => Some(false), LoanAsk::SlotSeen | LoanAsk::Close => None, _ => return None };
+    if accept.is_none() && flow.cancelled.take().is_some() { return Some(Vec::new()) }
     let r = flow.asked.clone()?;
     let Some(yes) = accept else {
         flow.asked = None;
@@ -672,6 +698,24 @@ fn command(ui: &mut Ui, app: &mut App, c: Command, flow: &mut Flow) -> Vec<Actio
         }
         C::Pin(on) => {
             session!(|s| s.show_stats = on);
+            Vec::new()
+        }
+        C::Answer(a) if a.starts_with("ecran") => {
+            let (yes, id) = a.split_once(':').unwrap_or_default();
+            app.near_answer(id, if yes == "ecranoui" { kybernow_ui::near::Reply::Once } else { kybernow_ui::near::Reply::No })
+        }
+        // Un autre appareil devient un écran de cet ordinateur
+        C::AddDisplay(d) if !visitor => {
+            let left = app.near.left;
+            let l = app.near.ask(&host, &d, !left);
+            app.near_do(l)
+        }
+        C::CancelDisplay | C::RemoveDisplay => {
+            let l = app.near.stop(&host);
+            app.near_do(l)
+        }
+        C::DisplayLeft(left) => {
+            app.near.left = left;
             Vec::new()
         }
         C::Answer(a) if a == "modejeu" => app.activate(Target::HintDismiss),

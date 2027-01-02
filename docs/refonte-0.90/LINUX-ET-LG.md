@@ -70,11 +70,19 @@ Dans l'app : `crystal_ps.rs` et `crystal_lend.rs`. Le bureau, la console portabl
 | Réglages d'une console : image, touches, manette | Au bureau, une page à quatre rubriques, avec « Retirer cette console » ; une touche remplace celle sur laquelle on clique. Au salon et pendant une partie, l'ancien dessin |
 | Connexion à une console, échec, fin | Les étapes, puis « Partie terminée » ; un échec se lit sur la page de la console |
 
-Ce qui ne se montre pas (`vues::dispo`) :
+## Un écran de plus (Linux et LG)
 
-- le lanceur de l'emprunteur : la Station montre le sien dans l'image et n'en donne pas la liste ;
-- « Pas cette fois » : la Station sait refuser une demande, pas un créneau ;
-- agrandir l'image d'une console : le client Linux ne le fait pas.
+| Moment | Où |
+|---|---|
+| Proposer cet appareil | Au bureau, « Ajouter ou rejoindre » ; ailleurs, « Écran » sur l'accueil. Montré seulement si un ordinateur en ligne sait le faire |
+| Demande reçue | La fenêtre des maquettes, avec la place demandée, qui demande, et « Ne plus demander » en plus |
+| Préparation | Les trois étapes ; le bloc rejoint le bord par où l'image entre. « Annuler » retire la demande |
+| Pendant | L'image seule, puis « Écran de droite de … » et « Arrêter » d'un geste ; OK arrête, Retour le cache |
+| Une session commence, l'ordinateur y met fin | Un mot, le bloc se referme à sa place de l'accueil, qui le dit |
+| En session, face à un Mac | « Ajouter un écran » dans le panneau de l'ordinateur ; la demande d'un autre appareil, dans un avis |
+| Appareils acceptés | Réglages de l'app, « Cet appareil » |
+
+Le lanceur de l'emprunteur ne se montre pas : la Station montre le sien dans l'image et n'en donne pas la liste.
 
 Choisir l'écran avant de regarder demande une liste que la Station ne donne qu'une fois la session ouverte. La barre d'une partie,
 sa veille et le clavier de la console gardent l'ancien dessin.
@@ -88,6 +96,7 @@ sa veille et le clavier de la console gardent l'ancien dessin.
 | Ajouter un ordinateur : le code présenté à tout le réseau | La liste d'abord ; le code n'est présenté qu'à l'ordinateur choisi | fait |
 | Refus, code expiré, aucune réponse | Une page qui dit pourquoi, et « Demander un nouveau code » | fait |
 | Par adresse, empreinte à comparer | « Entrer une adresse » ; « Ce n'est pas lui » arrête tout | fait |
+| « Je ne suis pas devant l'ordinateur » | Depuis le code : les quatre groupes de l'empreinte se comparent une fois, puis l'identifiant et le mot de passe d'Admin. Une adresse déjà comparée passe droit à l'accès | fait |
 | Lien `kybernow://` | Il s'ouvre comme avant, ou se colle dans « Coller un lien » | fait |
 | Ordinateur ajouté | Une page avec sa dernière image et « Se connecter » | fait |
 | Ajouter une console, un ordinateur d'ami | De la page d'ajout, au bureau comme au salon | fait |
