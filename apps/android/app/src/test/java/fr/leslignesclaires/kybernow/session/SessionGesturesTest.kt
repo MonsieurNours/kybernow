@@ -57,6 +57,7 @@ class SessionGesturesTest {
             override fun setVibrates(on: Boolean) { ui.vibrates = on; asked += "vibrations $on" }
             override fun setSharp(on: Boolean) { asked += "texte net $on" }
             override fun openSettings() { asked += "réglages"; ui.barOpen = false; ui.settingsOpen = true }
+            override fun tryAgain() { asked += "réessayer" }
             override fun lighten() { asked += "alléger" }
             override fun wakeOther(id: String) { asked += "réveiller $id" }
         }, guest = guest, computerName = "Atelier").apply { passageDone = true; settings = inner.settings; vibrates = true }
@@ -213,6 +214,78 @@ class SessionGesturesTest {
         rule.runOnIdle { ui.others = ui.others.map { if (it.name == "Grenier") Other(it.name, it.on, it.tint, it.id, waking = true, wakes = true) else it } }
         rule.waitForIdle()
         rule.onNodeWithContentDescription("Réveiller, Grenier").performScrollTo().assertIsNotEnabled()
+    }
+
+    private val p1440 = Triple(2560, 1440, 60)
+    private val p1080 = Triple(1920, 1080, 60)
+
+    /** La liaison tombe pendant que l'on choisit une définition : rien ne part, la question de la coupure reste. */
+    @Test fun une_definition_choisie_pendant_une_coupure_attend() {
+        val s = session().state
+        fun status(p: Phase) { s.onStatus(p.ordinal, 1, 5, null, false, false, false, null); org.robolectric.shadows.ShadowLooper.idleMainLooper() }
+        fun choose() = fr.leslignesclaires.kybernow.model.SessionMode.resize(p1080, p1440, p1440, able = true, cut = s.cut)
+        assertEquals(fr.leslignesclaires.kybernow.model.SessionMode.Resize.ASK, choose())
+        status(Phase.RECONNECTING)
+        assertEquals(fr.leslignesclaires.kybernow.model.SessionMode.Resize.LATER, choose())
+        // L'ordinateur répond, l'image pas encore : toujours coupé.
+        status(Phase.CONNECTING); status(Phase.FIRST_IMAGES)
+        assertEquals(fr.leslignesclaires.kybernow.model.SessionMode.Resize.LATER, choose())
+        assertEquals(Capsule.Reconnecting(1, 5), s.capsule.value)
+        status(Phase.STREAMING)
+        assertEquals(fr.leslignesclaires.kybernow.model.SessionMode.Resize.ASK, choose())
+    }
+
+    /** 1080p, puis retour à la taille affichée avant que l'écran soit refait : le retour se demande aussi. */
+    @Test fun revenir_sur_une_definition_en_route_se_demande() {
+        val r = fr.leslignesclaires.kybernow.model.SessionMode
+        assertEquals("déjà là", fr.leslignesclaires.kybernow.model.SessionMode.Resize.DONE, r.resize(p1440, asked = p1440, shown = p1440, able = true, cut = false))
+        assertEquals("1080p en route, 1440p affiché", fr.leslignesclaires.kybernow.model.SessionMode.Resize.ASK, r.resize(p1440, asked = p1080, shown = p1440, able = true, cut = false))
+        assertEquals("l'ordinateur a changé d'écran lui-même", fr.leslignesclaires.kybernow.model.SessionMode.Resize.ASK, r.resize(p1440, asked = p1440, shown = p1080, able = true, cut = false))
+        assertEquals("pas encore dit", fr.leslignesclaires.kybernow.model.SessionMode.Resize.DONE, r.resize(p1440, asked = p1440, shown = null, able = true, cut = false))
+        assertEquals("autre cadence", fr.leslignesclaires.kybernow.model.SessionMode.Resize.LATER, r.resize(Triple(3840, 2160, 30), asked = p1440, shown = p1440, able = true, cut = false))
+        assertEquals("ses propres écrans", fr.leslignesclaires.kybernow.model.SessionMode.Resize.LATER, r.resize(p1080, asked = p1440, shown = p1440, able = false, cut = false))
+    }
+
+    /** L'ordinateur refuse l'écran : l'app l'apprend, et la ligne dit quand la définition vaudra. */
+    @Test fun une_definition_refusee_attend_la_prochaine_connexion() {
+        val ui = session(); val told = mutableListOf<Boolean>()
+        ui.state.onAdapted = { told += it; if (!it) ui.keepLater("def") }
+        show(ui); open(ui, Panel.PICTURE)
+        rule.onNodeWithText("À partir de la prochaine connexion").assertDoesNotExist()
+        ui.state.onNotice(5, 0, 0, false, 0, 0, false, "refusé")
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(); rule.waitForIdle()
+        assertEquals(listOf(false), told)
+        rule.onNodeWithText("À partir de la prochaine connexion").assertExists()
+    }
+
+    /** Une coupure : « Réessayer » pour son ordinateur ; un invité n'a que « Quitter ». */
+    @Test fun une_coupure_propose_de_reessayer() {
+        val ui = session(); show(ui)
+        rule.runOnIdle { ui.barOpen = false; ui.state.capsule.value = Capsule.Reconnecting(1, 5) }
+        rule.waitForIdle(); afterHold()
+        rule.onNodeWithText("Réessayer").performClick()
+        assertEquals(listOf("réessayer"), asked)
+        rule.runOnIdle { ui.settings = null }
+        rule.onNodeWithText("Réessayer").assertDoesNotExist()
+        rule.onNodeWithText("Se déconnecter").assertExists()
+    }
+
+    /** Au toucher, une demande pousse la page des réglages : rien de ce qui est en haut n'est couvert. Un avis bref, lui, passe devant. */
+    @Test fun une_demande_laisse_la_page_lisible() {
+        val ui = session(); ui.settingsPage = { androidx.compose.foundation.text.BasicText("Reprendre") }
+        show(ui); rule.runOnIdle { ui.barOpen = false; ui.settingsOpen = true }
+        rule.waitForIdle()
+        fun top() = rule.onNodeWithText("Reprendre").fetchSemanticsNode().boundsInRoot.top
+        assertEquals(0f, top())
+        rule.runOnIdle { ui.state.capsule.value = Capsule.NextTime }
+        rule.waitForIdle(); assertEquals(0f, top())
+        rule.runOnIdle { ui.state.capsule.value = Capsule.Weak(49, 17) }
+        rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
+        val card = rule.onNodeWithText("Voir pourquoi").fetchSemanticsNode().boundsInRoot
+        assertTrue("${top()} sous ${card.bottom}", top() >= card.bottom)
+        rule.runOnIdle { ui.state.capsule.value = null }
+        rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
+        assertEquals(0f, top())
     }
 
     private fun others(ui: SessionUi) { ui.others = listOf(Other("Studio", true, KnTokens.Tint.Glacier, "s"), Other("Grenier", false, KnTokens.Tint.Spectre, "g"), Other("Cave", false, KnTokens.Tint.Spectre, "c", wakes = false)) }

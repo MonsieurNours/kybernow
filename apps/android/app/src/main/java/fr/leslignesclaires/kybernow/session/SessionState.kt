@@ -369,7 +369,11 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
     private var capsuleClear: Runnable? = null
 
     /** Depuis quand l'image est coupée ; 0 : elle ne l'est pas. */
-    private var cutAt = 0L
+    @Volatile private var cutAt = 0L
+    /** La liaison est coupée, et l'image pas encore revenue. */
+    val cut get() = cutAt != 0L
+    /** L'ordinateur a refait l'écran de la session (vrai), ou l'a refusé. Sur le fil principal. */
+    @Volatile var onAdapted: ((Boolean) -> Unit)? = null
 
     /** L'avis suivant : une demande à laquelle on n'a pas répondu garde sa place, et reprend la sienne après une coupure. */
     private var waiting: Pair<Capsule, Long>? = null
@@ -544,11 +548,11 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         when (kind) {
             SessionListener.NOTICE_STATION_RESTARTING -> stationRestarting.value = true
             0 -> show(Capsule.Relaunched)
-            1 -> show(Capsule.ModeChanged(width, height, back))
+            1 -> { main.post { onAdapted?.invoke(true) }; show(Capsule.ModeChanged(width, height, back)) }
             2 -> show(Capsule.Fallback(level, mbps), 6000)
             3 -> show(Capsule.Adapting(width, height))
-            4 -> main.post { if (capsule.value is Capsule.Adapting) dismiss() }
-            5 -> show(Capsule.AdaptFailed(error ?: ""), 6000)
+            4 -> main.post { onAdapted?.invoke(true); if (capsule.value is Capsule.Adapting) dismiss() }
+            5 -> { main.post { onAdapted?.invoke(false) }; show(Capsule.AdaptFailed(error ?: ""), 6000) }
             6 -> restoreOffer.value = if (hasMode) width to height else null
             SessionListener.NOTICE_HDR_REFUSED -> show(Capsule.HdrRefused(error ?: ""), 6000)
             // PyroWave : « Définition ramenée à {l} × {h} pour tenir dans {n} Mbit/s. » (le texte du cœur) ; revenue : rien à dire.

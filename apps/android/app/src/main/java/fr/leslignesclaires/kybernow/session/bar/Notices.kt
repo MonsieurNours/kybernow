@@ -1,6 +1,9 @@
 package fr.leslignesclaires.kybernow.session.bar
 
 import fr.leslignesclaires.kybernow.core.Lend
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.runtime.produceState
 import fr.leslignesclaires.kybernow.ui.cristal.Held
 import fr.leslignesclaires.kybernow.ui.cristal.take
@@ -86,10 +89,13 @@ internal class Offer(val title: String, val primary: Boolean = false, val first:
 @Composable
 internal fun NoticeCard(text: String, modifier: Modifier = Modifier, icon: String? = null, detail: String = "", warn: Boolean = false, spoken: String? = null, offers: List<Offer> = emptyList()) {
     val e = LocalEm.current
-    val onPage = LocalOnPage.current
+    val page = LocalOnPage.current
+    val onPage = page != null
     val tv = LocalTv.current
     val p = LocalCristal.current
-    BoxWithConstraints(modifier) {
+    // Une demande reste jusqu'à deux minutes : la page lui laisse la place. Un avis bref passe devant, puis s'en va.
+    if (page != null && offers.isNotEmpty()) androidx.compose.runtime.DisposableEffect(page) { onDispose { page.taken = 0 } }
+    BoxWithConstraints(if (page != null && offers.isNotEmpty()) modifier.onGloballyPositioned { page.taken = it.boundsInRoot().bottom.roundToInt() } else modifier) {
         val narrow = maxWidth < 600.dp
         val words = @Composable { m: Modifier ->
             Column(m) {
@@ -132,7 +138,7 @@ fun Notices(ui: SessionUi, modifier: Modifier = Modifier) = CompositionLocalProv
     val c by ui.state.capsule.collectAsState()
     val tv = ui.tv
     val low = !tv && ui.barOpen && ui.panel != null
-    BoxWithConstraints(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
+    BoxWithConstraints(modifier.fillMaxSize().windowInsetsPadding(if (LocalOnPage.current != null) WindowInsets.safeDrawing else WindowInsets.displayCutout)) {
         // Un avis à boutons ne se pose jamais sur le tiroir : à côté s'il y a la place, sinon il attend qu'il se ferme. À la
         // télé, un panneau ouvert le cache de même.
         val beside = maxWidth > 600.dp && maxWidth - 416.dp >= 300.dp
@@ -316,7 +322,7 @@ fun Questions(ui: SessionUi) = CompositionLocalProvider(LocalEm provides if (ui.
     val idle by ui.state.idle.collectAsState()
     when {
         // On appuyait encore dans le jeu quand l'image s'est coupée : cet appui ne déconnecte pas.
-        again != null && ui.passageDone -> Held(Unit) { Question(t.session("connectionLost.theConnectionDropped"), t.session("connectionLost.yourComputerKeepsRunningThe"), listOf(Offer(t.session(if (ui.guest) "leave.leave" else "common.disconnect")) { ui.actions.quit() }), true, t.session("connectionLost.reconnecting") + " ${again.attempt} / ${again.max}") }
+        again != null && ui.passageDone -> Held(Unit) { Question(t.session("connectionLost.theConnectionDropped"), t.session("connectionLost.yourComputerKeepsRunningThe"), listOfNotNull(Offer(t.session(if (ui.guest) "leave.leave" else "common.disconnect")) { ui.actions.quit() }, Offer(t.session("connectionLost.tryAgain"), true) { ui.actions.tryAgain() }.takeIf { ui.settings != null }), true, t.session("connectionLost.reconnecting") + " ${again.attempt} / ${again.max}") }
         idle?.visible == true -> idle?.let { StillThere(ui, it) }
         ui.leaveAsk -> {
             val rec = ui.state.recording.collectAsState().value?.active == true
@@ -344,4 +350,7 @@ fun Questions(ui: SessionUi) = CompositionLocalProvider(LocalEm provides if (ui.
 }
 
 /** L'avis se pose sur une page de texte, pas sur l'image : il ne laisse rien voir au travers. */
-internal val LocalOnPage = androidx.compose.runtime.staticCompositionLocalOf { false }
+internal val LocalOnPage = androidx.compose.runtime.staticCompositionLocalOf<OnPage?> { null }
+
+/** [taken] : la hauteur qu'une demande occupe en haut de la page, en pixels. */
+internal class OnPage { var taken by mutableStateOf(0) }
