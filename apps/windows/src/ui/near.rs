@@ -94,6 +94,8 @@ pub struct NearView {
     computers: Vec<String>,
     /// L'ordinateur dont on attend l'écran : l'attente se voit dès l'appui, et s'annule.
     waits: Option<String>,
+    /// Change à chaque attente, même pour le même ordinateur.
+    rank: u64,
 }
 
 /// `near-open` : l'écran se prépare, le bloc va au bord.
@@ -346,9 +348,13 @@ fn hello(state: &UiState) -> Hello {
 /// L'accueil montre la demande et la commande ; rien ne part si rien ne change.
 fn publish(app: &AppHandle) {
     let state = app.state::<UiState>();
-    let waits = state.near.desk.locked().waits_for();
+    let (waits, rank) = {
+        let desk = state.near.desk.locked();
+        (desk.waits_for(), desk.rank())
+    };
     let view = NearView {
         waits,
+        rank,
         ask: state.near.desk.locked().request.as_ref().map(|r| AskView::new(r, i18n::lang())),
         computers: if presence(&state).offers() { state.near.known.locked().iter().map(|k| k.0.id.clone()).collect() } else { Vec::new() },
     };
@@ -433,7 +439,9 @@ fn run(app: &AppHandle, todo: Todo) {
             }
         }
         Todo::Said(text) => {
-            say(app, text);
+            if let Some(text) = text {
+                say(app, text);
+            }
             background("kybernow-near-next", move || resume(&a));
         }
         Todo::GiveBack { computer, ask } => give_back(app, &computer, &ask),

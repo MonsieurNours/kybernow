@@ -37,8 +37,8 @@ pub enum Todo {
     End(String),
     /// Une session y commence : l'écran le dit, puis se retire.
     Leave(String),
-    /// Une demande de cet appareil a fini sans s'ouvrir : pourquoi.
-    Said(String),
+    /// L'écran attendu ne viendra pas : pourquoi, s'il y a quelque chose à en dire. La place est libre.
+    Said(Option<String>),
     /// Plus personne n'attend cet écran : le dire à l'ordinateur.
     GiveBack { computer: String, ask: String },
 }
@@ -100,6 +100,8 @@ pub struct Desk {
     pub request: Option<Request>,
     /// Chaque demande a sa réponse une fois, même si l'ordinateur la redit.
     answered: HashSet<String>,
+    /// Les demandes dont le jeton a servi : l'ordinateur peut encore répondre à l'appel qui les a acceptées.
+    spent: HashSet<String>,
     receiving: HashMap<String, HashSet<String>>,
     warned: HashSet<String>,
     /// Un seul écran attendu à la fois.
@@ -182,13 +184,14 @@ impl Desk {
             // Une réponse après l'heure n'ouvre rien.
             (Stage::Accepted, Some(ticket)) if now <= w.until => {
                 w.opening = true;
+                self.spent.insert(w.ask.clone());
                 Some(Todo::Open { computer: w.computer.clone(), ask: w.ask.clone(), ticket: ticket.clone(), place: m.place })
             }
             (Stage::Ended, _) => {
                 let end = m.end;
                 // Le nom d'alors : `to` et `to_name` désignent ce PC une fois que tous ont dit oui.
                 let to = self.wait.take()?.to;
-                end.and_then(|e| e.text(lang, &to)).map(Todo::Said)
+                Some(Todo::Said(end.and_then(|e| e.text(lang, &to))))
             }
             _ => None,
         }
@@ -216,8 +219,9 @@ impl Desk {
     /// L'ordinateur `computer` répond à la préparation `key`, et nomme la demande.
     pub fn named(&mut self, key: &str, computer: &str, mine: Mine, now: u64, lang: Lang) -> Option<Todo> {
         let Some(w) = self.wait.as_mut().filter(|w| w.ask == key) else {
-            // Abandonnée pendant la réponse : rien ne s'ouvre, et l'ordinateur le sait.
-            return Some(Todo::GiveBack { computer: computer.to_string(), ask: mine.id });
+            // Ouverte entre-temps, par les nouvelles : il n'y a rien à rendre. Sinon, abandonnée pendant la réponse : rien
+            // ne s'ouvre, et l'ordinateur le sait.
+            return (!self.spent.contains(&mine.id)).then_some(Todo::GiveBack { computer: computer.to_string(), ask: mine.id });
         };
         w.named = true;
         w.ask = mine.id.clone();
@@ -235,6 +239,11 @@ impl Desk {
     /// L'ordinateur dont on attend l'écran, jusqu'à ce que la connexion se montre.
     pub fn waits_for(&self) -> Option<String> {
         self.wait.as_ref().filter(|w| !w.opening).map(|w| w.name.clone())
+    }
+
+    /// Le rang de cette attente : deux à la suite pour le même ordinateur ne se confondent pas.
+    pub fn rank(&self) -> u64 {
+        self.waits_for().map_or(0, |_| self.turn)
     }
 
     /// On attend toujours cet écran.
@@ -508,7 +517,7 @@ mod tests {
         let (key, _) = d.prepares(&atelier(), None, 0);
         d.named(&key, "a", mine("3", Stage::Waiting, None, None), 0, Lang::Fr);
         let no = News { asked: vec![mine("3", Stage::Ended, None, Some(End::Refused))], ..news(None) };
-        assert!(matches!(&d.heard(&atelier(), Some(no), &c, 0, Lang::Fr)[..], [Todo::Said(t)] if t.contains("iPad")));
+        assert!(matches!(&d.heard(&atelier(), Some(no), &c, 0, Lang::Fr)[..], [Todo::Said(Some(t))] if t.contains("iPad")));
         assert!(d.waits_for().is_none());
     }
 
@@ -578,6 +587,29 @@ mod tests {
     }
 
     #[test]
+    fn le_jeton_arrive_avant_la_reponse_a_accepter() {
+        let (mut d, c) = (Desk::default(), Consents::default());
+        d.prepares(&atelier(), Some("r"), 0);
+        let yes = News { asked: vec![mine("r", Stage::Accepted, Some("x"), None)], ..news(None) };
+        assert!(matches!(&d.heard(&atelier(), Some(yes), &c, 0, Lang::Fr)[..], [Todo::Open { ask, .. }] if ask == "r"));
+        // La réponse à « Accepter » pendant l'ouverture, puis une fois l'écran là : il ne se rend pas.
+        assert!(d.named("r", "a", mine("r", Stage::Accepted, Some("x"), None), 0, Lang::Fr).is_none());
+        d.opened("a", "r");
+        d.settle("r");
+        assert!(d.named("r", "a", mine("r", Stage::Open, None, None), 0, Lang::Fr).is_none(), "l'écran ouvert reste");
+    }
+
+    #[test]
+    fn deux_attentes_a_la_suite_se_distinguent() {
+        let mut d = Desk::default();
+        assert_eq!(d.rank(), 0);
+        d.prepares(&atelier(), None, 0);
+        let first = d.rank();
+        d.prepares(&atelier(), None, 0);
+        assert!(first > 0 && d.rank() > first);
+    }
+
+    #[test]
     fn repondre_oui_rend_l_ecran_qu_on_attendait() {
         let mut d = Desk::default();
         let (key, _) = d.prepares(&atelier(), None, 0);
@@ -607,11 +639,12 @@ mod tests {
         // Retirée : rien à dire. Refusée : le nom de qui a refusé, même quand la réponse porte celui de ce PC.
         let ended = |end: &str, to: &str| serde_json::json!({ "id": "n1", "what": "screen", "to": "x", "to_name": to, "state": "ended", "place": "right", "end": end });
         let mut d = start();
-        assert!(d.heard(&atelier(), Some(told(ended("cancelled", "iPad de Léa"))), &c, 2000, Lang::Fr).is_empty() && d.waits_for().is_none());
+        assert_eq!(d.heard(&atelier(), Some(told(ended("cancelled", "iPad de Léa"))), &c, 2000, Lang::Fr), [Todo::Said(None)], "la place est libre");
+        assert!(d.waits_for().is_none());
         for to in ["iPad de Léa", "PC du salon"] {
             let mut d = start();
             let todo = d.heard(&atelier(), Some(told(ended("refused", to))), &c, 2000, Lang::Fr);
-            assert!(matches!(&todo[..], [Todo::Said(t)] if t.contains("iPad de Léa")), "{todo:?}");
+            assert!(matches!(&todo[..], [Todo::Said(Some(t))] if t.contains("iPad de Léa")), "{todo:?}");
             assert!(d.waits_for().is_none());
         }
         // La demande d'un autre appareil ne nous ouvre rien.

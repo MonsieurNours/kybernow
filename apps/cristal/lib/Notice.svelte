@@ -6,7 +6,7 @@
   import type { IconName } from '../../../brand/v3/produits/web/symboles.js'
 
   /** `ok` : l'avis reste jusqu'à ce bouton (« OK »). */
-  export type NoticeText = { text: string; icon?: IconName; ok?: string }
+  export type NoticeText = { text: string; icon?: IconName; ok?: string; /** Distingue deux avis au même texte, l'un après l'autre. */ key?: number }
 </script>
 
 <script lang="ts">
@@ -43,7 +43,7 @@
 
   async function say(next: NoticeText) {
     const n = ++turn
-    if (!up || shown?.ok !== next.ok) since = performance.now()
+    if (!up || shown?.ok !== next.ok || shown?.text !== next.text || shown?.key !== next.key) since = performance.now()
     shown = next
     tint = (zone.closest('[data-tint]') as HTMLElement | null)?.dataset.tint
     await tick()

@@ -62,7 +62,7 @@ const passe = (ms) => p.js(`avance += ${ms}`)
 // La vraie page de l'accueil, avec un ordinateur en ligne qui sait se servir de ce PC.
 const accueil = async () => {
   await p.va(serveur.url + '?lang=fr')
-  await p.js(`window.demande = (id, name = 'Salon', waits = null) => nouvelle('near', { ask: { id, computer: 'b', name, screen: true, place: 'right', title: name + ' veut utiliser cet écran', text: 'x', origin: 'y', until: Date.now() + 60000, adds: false, never: 'Ne plus demander' }, computers: ['a'], waits }); 0`)
+  await p.js(`window.demande = (id, name = 'Salon', waits = null) => nouvelle('near', { ask: { id, computer: 'b', name, screen: true, place: 'right', title: name + ' veut utiliser cet écran', text: 'x', origin: 'y', until: Date.now() + 60000, adds: false, never: 'Ne plus demander' }, computers: ['a'], waits, rank: waits ? 1 : 0 }); 0`)
   assert.ok(await attends(`document.querySelector('.ui h1, .ui h2')`), 'l’accueil')
   await pause(1500)
   await p.js(`rep.take_action = { kind: 'add' }`)
@@ -634,11 +634,14 @@ const essais = {
     assert.equal(await p.js('places.at(-1)'), 22)
     await pause(4600)
     assert.deepEqual(await p.js('[places.at(-1), dort]'), [null, 1], 'plus rien au-dessus de l’image')
+    await fige()
     await p.js('barre.stirred++')
     await pause(60)
+    await passe(499)
     await p.js(`document.querySelector('.as-display button').click()`)
     assert.equal(await p.js('fin'), 0, 'un clic déjà parti n’arrête rien')
     await pause(400)
+    await passe(2)
     assert.equal(await p.js('places.at(-1)'), 22)
     await p.js(`document.querySelector('.as-display').dispatchEvent(new PointerEvent('pointerenter'))`)
     await pause(4800)
@@ -696,7 +699,7 @@ const essais = {
     const annule = `[...document.querySelectorAll('.say button')].find((b) => b.textContent.trim() === 'Annuler')`
     const partis = () => p.js(`appels.filter((x) => x === 'near_cancel').length`)
     await fige()
-    await p.js(`nouvelle('near', { ask: null, computers: ['a'], waits: 'Atelier' })`)
+    await p.js(`nouvelle('near', { ask: null, computers: ['a'], waits: 'Atelier', rank: 1 })`)
     assert.ok(await attends(annule))
     assert.match(await p.js(`document.querySelector('.say').innerText`), /Atelier · Préparation de l’écran/)
     await passe(499)
@@ -708,6 +711,17 @@ const essais = {
     assert.equal(await p.js(`!!document.querySelector('.near-ask')`), false, 'une demande attend aussi la fin de l’attente')
     await p.js(`${annule}.click()`)
     assert.equal(await partis(), 1)
+    // Un autre prend la suite, sous le même « Annuler » : le second appui n'est pas pour lui. Le même ordinateur non plus.
+    let n = 1
+    for (const suivant of ['Salon', 'Salon']) {
+      await p.js(`nouvelle('near', { ask: null, computers: ['a'], waits: '${suivant}', rank: ${++n} })`)
+      await pause(100)
+      await p.js(`${annule}.click()`)
+      assert.equal(await partis(), n - 1, 'un double appui n’annule pas la suivante')
+      await passe(500)
+      await p.js(`${annule}.click()`)
+      assert.equal(await partis(), n)
+    }
   },
   'Accueil : ce qui échoue pour un ordinateur n’efface pas l’écran d’un autre, et une saisie se retrouve': async () => {
     await accueil()
@@ -729,6 +743,22 @@ const essais = {
     await p.js(`nouvelle('near-failed', { id: 'near', ask: 'b1', text: null })`)
     assert.ok(await attends(`document.querySelector('form input')?.getClientRects().length`), 'la saisie revient')
     assert.equal(await p.js(`document.querySelector('form input').value`), '10.0.0')
+  },
+  'Accueil : un écran accepté ne reste pas caché derrière les réglages où l’on tape': async () => {
+    await accueil()
+    await p.js(`rep.take_action = { kind: 'app', check: false }; nouvelle('action-ready', null)`)
+    const champ = `[...document.querySelectorAll('input')].find((i) => !['checkbox', 'radio', 'range'].includes(i.type) && i.getClientRects().length)`
+    assert.ok(await attends(champ), 'le champ de recherche des réglages')
+    await p.js(`${champ}.focus()`)
+    assert.ok(await p.js(`document.querySelector('.kn.away') !== null`))
+    await p.js(`window.champ = ${champ}; nouvelle('near-open', { id: 'near', ask: 'r', computer: 'a', name: 'Atelier', place: 'right' })`)
+    assert.ok(await attends(`document.querySelector('.ui')?.innerText.includes('Préparation de l’écran') && !document.querySelector('.kn.away')`), 'les étapes se voient')
+    assert.equal(await p.js('champ.getClientRects().length'), 0)
+    await p.js(`nouvelle('near-failed', { id: 'near', ask: 'r', text: null })`)
+    assert.ok(await attends('champ.isConnected && champ.getClientRects().length'), 'les réglages reviennent tels quels')
+    // Le champ disparaît avec le clavier : on ne saisit plus, une demande peut se montrer.
+    await p.js(`champ.focus(); champ.remove(); demande('d9')`)
+    assert.ok(await attends(`document.querySelector('.near-ask')`), 'le champ parti, elle se montre')
   },
   'La liaison se coupe pendant que « Arrêter » s’efface : sa place reste à la question': async () => {
     await p.js(`window.places = []; window.dort = 0; essai.pose('AsDisplay', { text: 'Écran de droite d’Atelier', stop: 'Arrêter', leaving: false, stirred: 0, onstop() {}, onrect: (r) => places.push(r ? 'barre' : 'rien'), onidle: () => dort++ }); 0`)

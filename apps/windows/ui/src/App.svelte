@@ -222,6 +222,13 @@
   const askedNow = $derived(asking ? askKey(asking) : (nearAsk?.id ?? null))
   /** Un champ a le clavier. */
   let typing = $state(false)
+  // Un champ qui disparaît avec le clavier ne le dit pas toujours : tant qu'on saisit, la page qui change le relit.
+  $effect(() => {
+    if (!typing) return
+    const seen = new MutationObserver(() => (typing = editable(document.activeElement)))
+    seen.observe(document.body, { childList: true, subtree: true })
+    return () => seen.disconnect()
+  })
   /** Les menus, les feuilles et les questions ouverts. */
   let layers = $state(0)
   onMount(() => surfaces((n) => (layers = n)))
@@ -593,7 +600,9 @@
   const settingsFor = $derived(pages ? (computers.find((c) => c.id === settingsId) ?? null) : null)
   const appOpen = $derived(appSheet && !!pages)
   /** Une page de réglages couvre l'accueil. */
-  const away = $derived(!!settingsFor || appOpen || !!consoleSettingsFor)
+  /** Ce PC devient un écran pendant une saisie dans les réglages : ils attendent dessous, sans cacher les étapes. */
+  const under = $derived(!!passage?.display)
+  const away = $derived(!under && (!!settingsFor || appOpen || !!consoleSettingsFor))
   function leaveSettings() {
     settingsId = null
     tick().then(() => page?.querySelector<HTMLElement>('.acts button:not([disabled])')?.focus({ preventScroll: true }))
@@ -890,7 +899,7 @@
   let waiting = $state<NoticeText | null>(null)
   $effect(() => {
     void i18n.lang
-    waiting = near.waits === null ? null : { text: `${near.waits} · ${tx('link', 'connection.steps.display.text')}`, icon: 'ecranplus', ok: tx('link', 'titles.useAsDisplay.annuler') }
+    waiting = near.waits === null ? null : { text: `${near.waits} · ${tx('link', 'connection.steps.display.text')}`, icon: 'ecranplus', ok: tx('link', 'titles.useAsDisplay.annuler'), key: near.rank }
   })
   async function answerNear(a: NearAsk, answer: NearAnswer) {
     if (answer === 'no' || answer === 'never') brief = { text: tx('link', 'titles.request.refus'), icon: 'non' }
@@ -1398,6 +1407,7 @@
 
 <svelte:window bind:innerWidth={width} bind:innerHeight={height} onkeydown={escape} onfocusin={(e) => (typing = editable(e.target))} onfocusout={() => (typing = false)} />
 
+<div class="kept" class:put={under}>
 {#if pages && settingsFor}
   {#key settingsFor.id}
     <pages.ComputerSettings
@@ -1443,6 +1453,7 @@
     <steps.ConsoleSettings console={consoleSettingsFor} theme={theme.now} onclose={() => (consoleSettingsId = null)} onpair={pair} onremoved={() => ((consoleSettingsId = null), (selectedId = null))} />
   {/key}
 {/if}
+</div>
 
 <!-- Le bloc vit avec la page, réglages ouverts compris : en créer un juste avant une session la ralentirait. -->
 <div class="kn" data-theme={theme.now} data-tint={stele ? 'rubis' : tintOf(selected?.id)} class:away={away} inert={away} bind:this={page}>
