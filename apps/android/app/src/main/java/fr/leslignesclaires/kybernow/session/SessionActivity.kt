@@ -998,6 +998,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         registerReceiver(r, android.content.IntentFilter(Intent.ACTION_POWER_CONNECTED).apply { addAction(Intent.ACTION_POWER_DISCONNECTED) })
         powerWatch = r
         applyUpscale()
+        Upscaling.live = Upscaling.Live(host.id, state.upscale) { applyUpscale(again = true) }
     }
 
     // MARK: - Surface
@@ -1116,7 +1117,10 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         displayWatch?.let { getSystemService(android.hardware.display.DisplayManager::class.java)?.unregisterDisplayListener(it) }
         displayWatch = null
         if (::ui.isInitialized && ui.micShown) micCapture.stop()
-        powerWatch?.let { runCatching { unregisterReceiver(it) } }
+        powerWatch?.let {
+            runCatching { unregisterReceiver(it) }
+            if (Upscaling.live?.view === state.upscale) Upscaling.live = null
+        }
         powerWatch = null
         linkWatch?.let { runCatching { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
         linkWatch = null
@@ -1497,6 +1501,12 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     /** « Passer en HEVC » du bandeau PyroWave : l'image repart en HEVC, pour cette session seulement. */
     private var hevcInstead = false
 
+    /** Coupé tout seul puis rallumé, le choix gardé n'a pas changé : c'est le geste qui lui redonne sa chance. */
+    override fun setUpscale(on: Boolean) {
+        change { it.copy(upscale = on) }
+        if (on) applyUpscale(again = true)
+    }
+
     override fun change(f: (fr.leslignesclaires.kybernow.model.HostSettings) -> fr.leslignesclaires.kybernow.model.HostSettings) {
         if (!hostSession) return
         val was = host.settings
@@ -1512,7 +1522,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         // La manette se reconnecte un instant.
         if (now.padView != was.padView) Native.setPadView(handle, now.padView)
         // Le son, lui, se prépare avec la session : il change à la prochaine connexion.
-        if (now.upscale != was.upscale || now.sharpness != was.sharpness) applyUpscale(again = now.upscale == true && ui.state.upscale.value?.on == false)
+        if (now.upscale != was.upscale || now.sharpness != was.sharpness) applyUpscale()
         if (now.codec != was.codec || now.mbps != was.mbps || now.adaptive != was.adaptive || now.transport != was.transport) Native.sessionSetSettings(handle, settingsJson(ui.profile).toString())
     }
 

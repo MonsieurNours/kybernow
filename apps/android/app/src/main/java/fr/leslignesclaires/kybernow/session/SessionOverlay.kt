@@ -401,6 +401,8 @@ interface SessionActions {
     /** « HDR » coché ou non en session : gardé pour cet ordinateur, l'image est relancée. */
     fun setHdr(on: Boolean) {}
     /** Un réglage de l'ordinateur change en session : gardé, et donné au cœur. */
+    /** L'agrandissement, allumé ou éteint ; l'allumer redonne sa chance à un appareil qui n'avait pas suivi. */
+    fun setUpscale(on: Boolean) {}
     fun change(f: (fr.leslignesclaires.kybernow.model.HostSettings) -> fr.leslignesclaires.kybernow.model.HostSettings) {}
     /** « Micro » allumé ou coupé (barre, raccourci V) ; refusé par l'ordinateur : la raison en avis. */
     fun setMicrophone(on: Boolean) {}

@@ -14,7 +14,8 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 APPS="$(cd "$HERE/../../.." && pwd)"
 ADB="${ADB:-$(command -v adb || echo "$HOME/Library/Android/sdk/platform-tools/adb")}"
-export KN_GARDER="$(mktemp -d)"
+KN_GARDER="$(mktemp -d)"
+export KN_GARDER
 D=/data/local/tmp/kn_agrandir
 trap 'rm -rf "$KN_GARDER"; "$ADB" shell rm -rf $D >/dev/null 2>&1 || true' EXIT
 "$HERE/../decodeur/run.sh" agrandir

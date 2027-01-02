@@ -12,6 +12,7 @@ import android.os.Build
 import android.view.Display
 import fr.leslignesclaires.kybernow.core.Core
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONObject
 
 /**
@@ -27,6 +28,12 @@ object Upscaling {
             }
         }
     }
+
+    /** La session ouverte sur l'ordinateur [host] : ce qu'elle montre, et rallumer après une coupure. */
+    class Live(val host: String, val view: StateFlow<View?>, val again: () -> Unit)
+
+    /** Pour la page des réglages ouverte en session : elle seule sait qu'un choix « allumé » s'est coupé. Fil principal. */
+    var live: Live? = null
 
     /** Le choix de la personne, pour le cœur : −1, rien. */
     fun choice(c: Boolean?) = when (c) { null -> -1; true -> 1; false -> 0 }

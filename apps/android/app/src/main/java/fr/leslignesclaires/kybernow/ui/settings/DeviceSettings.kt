@@ -1,6 +1,7 @@
 package fr.leslignesclaires.kybernow.ui.settings
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import fr.leslignesclaires.kybernow.R
@@ -134,7 +135,10 @@ private fun picture(t: Texts, state: HostSettingsState, actions: HostSettingsAct
     // Quel que soit le profil
     val context = androidx.compose.ui.platform.LocalContext.current
     val television = remember { Upscaling.television(context, context.getSystemService(android.hardware.display.DisplayManager::class.java)?.getDisplay(android.view.Display.DEFAULT_DISPLAY)) }
-    val up = remember(set.upscale, set.profile) { if (television) null else Upscaling.setting(set, Upscaling.onBattery(context)) }
+    // Un choix « allumé » coupé en pleine session : seule la session le sait.
+    val live = remember { Upscaling.live?.takeIf { it.host == state.host.id } }
+    val cut = live?.view?.collectAsState()?.value?.takeIf { it.cut && set.upscale == true }
+    val up = cut ?: remember(set.upscale, set.profile) { if (television) null else Upscaling.setting(set, Upscaling.onBattery(context)) }
     val adaptive = Setting("adaptatif", t.settings("setting.adaptatif.label"), t.settings("setting.adaptatif.help"), Control.Switch(set.adaptive) { on -> actions.update { it.copy(adaptive = on) } }, said = if (now.codec == "pyrowave" || pyro) t.settings("debit.pause") else "")
     val sizes = listOf(0, 2160, 1440, 1080, 720)
     val size = Setting(
@@ -160,6 +164,7 @@ private fun picture(t: Texts, state: HostSettingsState, actions: HostSettingsAct
                 Control.Switch(u.on) { on ->
                     if (on) runCatching { Native.upscaleForgive(set.profile.id) }
                     actions.update { it.copy(upscale = on) }
+                    if (on) live?.again?.invoke()
                 },
                 said = u.help.ifEmpty { if (!small) t.settings("upscaling.rien") else t.settings(if (u.on) "upscaling.etat" else "upscaling.coupe", "a" to said(from), "b" to said(to)) },
                 warn = u.cut,

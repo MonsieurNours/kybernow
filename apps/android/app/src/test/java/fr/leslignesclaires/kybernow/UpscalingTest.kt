@@ -136,21 +136,39 @@ class UpscalingTest {
     @Test
     fun le_panneau_suit_la_session() {
         val state = fr.leslignesclaires.kybernow.session.SessionState(rule.activity, fr.leslignesclaires.kybernow.model.Gamepads(rule.activity))
-        val changes = ArrayList<HostSettings>()
+        val asked = ArrayList<Boolean>()
         val ui = SessionUi("Atelier", false, state, object : fr.leslignesclaires.kybernow.session.SessionActions by SeenActions() {
-            override fun change(f: (HostSettings) -> HostSettings) { changes += f(HostSettings()) }
-        }).apply { settings = HostSettings() }
+            override fun setUpscale(on: Boolean) { asked += on }
+        }).apply { settings = HostSettings(upscale = true) }
         rule.setContent { AppFrame(FormFactor.PHONE, Appearance.DARK) { PicturePanel(ui) } }
         // La puce ne sait pas, ou un invité : rien.
         rule.onNode(hasContentDescription(agrandir)).assertDoesNotExist()
         state.upscale.value = Upscaling.View(on = true, help = "De 1280 × 720 aux 2400 × 1080 de cet écran.", cut = false, worth = true)
         rule.onNode(hasText("De 1280 × 720", substring = true)).assertExists()
         rule.onNode(hasContentDescription(agrandir)).performClick()
-        assertEquals(false, changes.single().upscale)
-        // Coupé tout seul : l'interrupteur le montre, et le rallumer est un choix.
+        assertEquals(listOf(false), asked)
+        // Coupé tout seul : l'interrupteur le montre, et le rallumer se demande, même si « allumé » était déjà choisi.
         state.upscale.value = Upscaling.View(on = false, help = "Coupé tout seul.", cut = true, worth = true)
         rule.onNode(hasText("Coupé tout seul.")).assertExists()
         rule.onNode(hasContentDescription(agrandir)).performClick()
-        assertEquals(true, changes.last().upscale)
+        assertEquals(listOf(false, true), asked)
+    }
+
+    @Test
+    fun la_page_ouverte_en_session_dit_la_coupure_et_rallume() {
+        set = HostSettings(profile = Profile.DESKTOP, resolution = 720, upscale = true)
+        val view = kotlinx.coroutines.flow.MutableStateFlow<Upscaling.View?>(Upscaling.View(on = false, help = "Coupé tout seul.", cut = true, worth = true))
+        var again = 0
+        Upscaling.live = Upscaling.Live("a", view) { again++; view.value = Upscaling.View(on = true, help = "", cut = false, worth = true) }
+        try {
+            settings(FormFactor.PHONE, 2400, 1080)
+            rule.onNode(hasContentDescription(agrandir)).performScrollTo()
+            rule.onNode(hasText("Coupé tout seul.")).assertExists()
+            rule.onNode(hasContentDescription(agrandir)).performClick()
+            rule.waitForIdle()
+            assertEquals(1, again)
+            assertEquals(true, set.upscale)
+            rule.onNode(hasText("Coupé tout seul.")).assertDoesNotExist()
+        } finally { Upscaling.live = null }
     }
 }
