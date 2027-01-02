@@ -365,9 +365,10 @@ pub fn page(v: View, f: &Form, place: Place) -> Page {
         View::A2 => {
             (p.back, p.scene.beam) = (Some("a1"), 0.35);
             (p.title, p.lead) = (tx("link.start.compareCode.compareThisCode").into(), txv("link.start.compareCode.aRequestIsShowingOn", &[("n", n)]));
-            p.body = Some(html!("<div class=\"q-code\"><small>{}</small>{}</div>{}", tx("link.start.compareCode.thisDevicesCode"), pair_tiles(&f.pair_code), waiting(&txv("link.start.compareCode.waitingForYouToAccept", &[("n", n)]), tx("link.start.compareCode.youOnlyDoThisOnce"))));
+            p.body = Some(html!("<div class=\"q-code\"><small>{}</small>{}</div>{}", tx("link.start.compareCode.thisDevicesCode"), pair_tiles(&f.pair_code), if f.searching { waiting(tx("link.start.address.lookingForTheComputer"), "") } else { waiting(&txv("link.start.compareCode.waitingForYouToAccept", &[("n", n)]), tx("link.start.compareCode.youOnlyDoThisOnce")) }));
+            if f.searching { p.lead = String::new() }
             p.acts = vec![k.b(tx("link.start.common.cancel"), "va", to("a1"))];
-            if dispo::has(dispo::Fonction::SansEtreDevant) { p.acts.push(k.b(tx("link.start.compareCode.imNotAtTheComputer"), "va", Opt { value: "a6", ..BARE })) }
+            if dispo::has(dispo::Fonction::SansEtreDevant) { p.acts.push(k.b(tx("link.start.compareCode.imNotAtTheComputer"), "va", Opt { value: "a6", off: f.searching, ..BARE })) }
         }
         View::A3 => {
             p.back = Some("a1");
@@ -410,7 +411,7 @@ pub fn page(v: View, f: &Form, place: Place) -> Page {
             (p.back, p.scene.beam) = (Some("a1"), 0.7);
             (p.title, p.lead) = (txv("link.start.credentials.yourAccessTo", &[("n", n)]), tx("link.start.credentials.theUsernameAndPasswordChosen").into());
             p.body = Some(html!("<div class=\"q-form\">{}{}</div>", k.field("u", tx("link.start.credentials.username"), &f.user, Field::default()), password(tx("link.start.credentials.password"))));
-            p.acts = vec![k.b(tx("link.start.credentials.addTheComputer"), "accesok", Opt { off: f.user.is_empty() || f.password.is_empty(), ..MAIN })];
+            p.acts = vec![k.b(tx("link.start.credentials.addTheComputer"), "accesok", Opt { off: f.user.is_empty() || f.password.is_empty() || f.searching, ..MAIN })];
         }
         View::A9 => {
             (p.back, p.scene) = (Some("accueil"), LIT);

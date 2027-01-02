@@ -77,7 +77,8 @@ fn add(app: &App, mut f: Form) -> Option<(View, Form)> {
         }
         AddStep::Code => {
             f.name = a.name.clone();
-            f.pair_code = if a.code.len() == 6 { format!("{} {}", &a.code[..3], &a.code[3..]) } else { a.code.clone() };
+            f.searching = a.away.reads();
+            f.pair_code = if f.searching { String::new() } else if a.code.len() == 6 { format!("{} {}", &a.code[..3], &a.code[3..]) } else { a.code.clone() };
             View::A2
         }
         AddStep::Link => {
@@ -89,18 +90,23 @@ fn add(app: &App, mut f: Form) -> Option<(View, Form)> {
             if !a.busy { f.error = a.message.clone().unwrap_or_default() }
             View::A5
         }
-        AddStep::Verify { .. } | AddStep::FriendVerify { .. } | AddStep::InviteVerify { .. } if a.differs => View::A7,
+        AddStep::Verify { .. } | AddStep::FriendVerify { .. } | AddStep::InviteVerify { .. } | AddStep::AwayVerify { .. } if a.differs => View::A7,
         AddStep::InviteVerify { fingerprint } => {
             f.name = if app.invitation.computer.trim().is_empty() { tr("l’ordinateur", "the computer").to_string() } else { app.invitation.computer.clone() };
             (f.now, f.ask) = (groups(fingerprint), Some(String::new()));
             View::A6
         }
-        AddStep::Verify { address, fingerprint, .. } | AddStep::FriendVerify { address, fingerprint, .. } => {
+        AddStep::Verify { address, fingerprint, .. } | AddStep::FriendVerify { address, fingerprint, .. } | AddStep::AwayVerify { address, fingerprint, .. } => {
             f.name = app.found.iter().find(|x| x.address == *address).map_or_else(|| address.clone(), |x| x.name.clone());
             f.now = groups(fingerprint);
             // L'ordinateur d'un ami : c'est lui qui lit les groupes.
             if let AddStep::FriendVerify { .. } = a.step { f.ask = Some(app.friend.invite.as_ref().and_then(|i| i.name.clone()).unwrap_or_default()) }
             View::A6
+        }
+        AddStep::Access { address, .. } => {
+            f.name = app.add_name(address);
+            (f.user, f.password, f.wrong, f.searching) = (a.away.user.clone(), a.away.password.clone(), a.away.wrong, a.away.busy);
+            View::A8
         }
         AddStep::Added(id) => {
             f.name = app.store.host(id).map(|h| h.name.clone()).unwrap_or_default();
@@ -208,6 +214,8 @@ fn account(app: &App, mut f: Form) -> (View, Form) {
 /// Ce qui vient d'être tapé dans un champ.
 pub fn typed(app: &mut App, field: &str, f: &Form) {
     match field {
+        "u" => (app.add.away.user, app.add.away.wrong) = (f.user.clone(), false),
+        "p" => (app.add.away.password, app.add.away.wrong) = (f.password.clone(), false),
         "adr" => (app.add.address, app.add.message) = (f.address.clone(), None),
         "lien" => (app.add.link, app.add.message) = (f.link.clone(), None),
         "code" => (app.join.code, app.join.message) = (f.code.clone(), None),
@@ -226,6 +234,7 @@ pub fn obey(app: &mut App, act: &str, value: &str, quality: usize) -> Vec<Action
     let t = |app: &mut App, t: Target| app.activate(t);
     let add = |app: &mut App, s: AddStep| {
         app.add.step = s;
+        app.add.away = app.add.away.forgotten();
         (app.add.message, app.add.busy, app.add.declined, app.add.expired, app.add.differs) = (None, false, false, false, false);
         app.go(Screen::Add);
         Vec::new()
@@ -268,6 +277,8 @@ pub fn obey(app: &mut App, act: &str, value: &str, quality: usize) -> Vec<Action
             // Ajouté par son adresse : à elle seule, avec l'empreinte déjà comparée.
             vec![Action::StopPairing, verified.map_or(Action::StartPairing, |(address, port, fingerprint)| Action::PairAddress { address, port, fingerprint })]
         }
+        (Screen::Add, "va", "a6") => app.away_start(),
+        (Screen::Add, "accesok", _) => app.sign_in(),
         (Screen::Add, "va", "a7") => {
             app.add.differs = true;
             // Ce n'est pas lui : le mot de passe tapé pour lui s'oublie.
@@ -312,6 +323,7 @@ pub fn obey(app: &mut App, act: &str, value: &str, quality: usize) -> Vec<Action
         (_, "accueil", _) => {
             // Fermer un parcours, d'où qu'on y soit.
             let acts = match app.screen { Screen::Account => app.back(), Screen::Add => vec![Action::StopPairing], Screen::Join => app.back(), _ => Vec::new() };
+            app.add.away = app.add.away.forgotten();
             if matches!(app.screen, Screen::Add | Screen::Join) { app.go(Screen::Home) }
             acts
         }
