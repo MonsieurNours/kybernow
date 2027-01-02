@@ -512,6 +512,13 @@ impl Block {
         self.side.set(p.side);
     }
 
+    /// La fenêtre change de taille pendant que le bloc se referme : il arrive à cette place-là.
+    pub fn land(&mut self, p: Place) {
+        if self.landing.is_some() {
+            self.landing = Some(p);
+        }
+    }
+
     /// Glisse vers une place, courbe `out` (340 à 560 ms dans les maquettes).
     pub fn move_to(&mut self, p: Place, ms: f64) {
         self.grow(p.side);

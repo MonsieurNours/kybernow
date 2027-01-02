@@ -306,6 +306,31 @@ fn l_image_entre_par_le_bord_qui_touche_l_ordinateur() {
     assert_eq!((b.place(), b.phase(), b.beam_and_opening()), (at, Phase::Rest, (0.0, 0.0)));
 }
 
+/// Le plein écran se quitte pendant que le bloc se referme : il arrive à sa place dans la nouvelle fenêtre, et y reste.
+#[test]
+fn la_fenetre_change_pendant_qu_il_se_referme() {
+    let (home, small) = (Place { x: 552.0, y: 390.0, side: 318.0 }, Place { x: 232.0, y: 250.0, side: 318.0 });
+    let mut b = Block::new(Shape::Block, Tint::Spectre, true, home);
+    b.set_surface(1920.0, 1080.0, 1.0);
+    b.set_picture(Some((1920.0, 1080.0)));
+    b.tick(0.0);
+    let play = |b: &mut Block, from: u32, to: u32| (from..=to).step_by(8).map(|t| b.tick(f64::from(t))).last().unwrap();
+    b.land(small);
+    assert_eq!(b.place(), home, "rien ne se referme : rien ne bouge");
+    b.open();
+    b.video_ready();
+    play(&mut b, 0, 1500);
+    assert_eq!(b.phase(), Phase::Gone);
+    b.close(Some(home));
+    play(&mut b, 1500, 1600);
+    assert_eq!(b.phase(), Phase::Closing);
+    b.set_surface(1280.0, 800.0, 1.0);
+    b.land(small);
+    b.set_place(small);
+    play(&mut b, 1600, 3000);
+    assert_eq!((b.place(), b.phase()), (small, Phase::Rest));
+}
+
 /// Mouvement réduit : au bord tout de suite, sans glisser.
 #[test]
 fn au_bord_sans_deplacement_en_mouvement_reduit() {

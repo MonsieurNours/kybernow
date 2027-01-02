@@ -697,7 +697,9 @@ impl Ui {
         if let Some(b) = &mut self.board { b.resize(size) }
         if self.mode == Mode::Journey { self.light(false) } else if self.on_console() { self.block.set_place(self.stele()) } else if self.mode == Mode::Lend { self.block.set_place(self.loan_place()) } else if self.mode == Mode::Settings { self.settings_place() } else {
             let home = bloc::home(self.place, size, self.wide());
-            self.block.set_place(if self.desk() { home } else { bloc::near(home, self.focus == "connect", self.low) });
+            let at = if self.desk() { home } else { bloc::near(home, self.focus == "connect", self.low) };
+            self.block.land(at);
+            self.block.set_place(at);
         }
     }
 
@@ -2283,7 +2285,9 @@ impl Ui {
             Kind::Keys => self.keys_layer(),
             Kind::Request => {
                 let a = self.ask.clone().or_else(|| self.last_ask.clone()).unwrap_or(Ask { id: String::new(), display: false, computer: String::new(), from: String::new(), told: None });
-                vue::request(&vue::Request { display: a.display, computer: &a.computer, from: &a.from, seconds: self.ask_left, told: a.told.as_ref().map(|t| (t.0, &t.1)) }, p, f)
+                // La demande connaît l'ordinateur par son identifiant ; la personne, par son nom.
+                let n = self.world.machines.iter().find(|m| m.id == a.computer).map_or(a.computer.as_str(), |m| &m.name);
+                vue::request(&vue::Request { display: a.display, computer: n, from: &a.from, seconds: self.ask_left, told: a.told.as_ref().map(|t| (t.0, &t.1)) }, p, f)
             }
         }
     }

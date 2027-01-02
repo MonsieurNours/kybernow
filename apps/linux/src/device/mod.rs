@@ -31,6 +31,7 @@ mod media;
 mod mic;
 mod lock;
 mod near;
+mod seen;
 mod offer;
 mod os;
 mod pads;
@@ -1386,8 +1387,10 @@ pub fn run(args: &[String]) {
         }
         raise_active(&app, &wins, &mut raised);
         sync_keyboard_grab(&app, &lives, &mut wins);
-        // Les appareils proches : ce que l'app présente, et l'écran en plus de chaque ordinateur en session.
-        actions.extend(near::turn(&mut app, unseen(&wins), device_info));
+        // Les appareils proches : ce que l'app présente, et l'écran en plus de chaque ordinateur en session. Les actions de ce
+        // tour sont déjà parties : celles-ci passent en tête du suivant, tout de suite.
+        let unseen = unseen(&app, &wins);
+        asked.extend(near::turn(&mut app, unseen, device_info));
         for l in lives.iter() {
             l.handle.session.set_extra_display(if l.guest { 0 } else { app.near.extras.get(&l.host).map_or(0, |x| x.display) });
         }
@@ -1734,6 +1737,7 @@ pub fn run(args: &[String]) {
     }
     app.store.save();
     near::leave();
+    seen::stop();
     unsafe { sdl::SDL_Quit() };
     log::info!("{}", log_file::STOPPED);
 }
@@ -1793,9 +1797,16 @@ fn sync_background(lives: &mut Lives, wins: &Wins, id: SessionId) {
     }
 }
 
-/// Plus aucune fenêtre de l'app à l'écran : cachée près de l'horloge, ou réduite. KyberNow Link OS n'a que la sienne.
-fn unseen(wins: &Wins) -> bool {
-    !os::is_os() && wins.list.iter().all(|w| unsafe { sdl::SDL_GetWindowFlags(w.window) } & (sdl::SDL_WINDOW_HIDDEN | sdl::SDL_WINDOW_MINIMIZED) != 0)
+/// Plus aucune fenêtre de l'app à l'écran : cachée près de l'horloge, réduite, ou couverte en entier sous Wayland. KyberNow Link OS n'a que la sienne.
+fn unseen(app: &App, wins: &Wins) -> bool {
+    if os::is_os() { return false }
+    if wins.list.iter().all(|w| unsafe { sdl::SDL_GetWindowFlags(w.window) } & (sdl::SDL_WINDOW_HIDDEN | sdl::SDL_WINDOW_MINIMIZED) != 0) { return true }
+    // La question ne se pose que si l'app peut devenir un écran, ou en est un : il n'y a alors que sa fenêtre.
+    if app.near_computers().is_empty() || app.sessions.iter().any(|s| s.near.is_none()) {
+        seen::stop();
+        return false;
+    }
+    seen::lost(wins.list[0].window)
 }
 
 fn stop_all(lives: &Lives, wins: &Wins) {
