@@ -52,10 +52,10 @@ Mouvement réduit : fondu de 220 ms. Une télé fait la même chose ; le focus v
 Les nouvelles de `POST /api/stream/near` portent en plus, pour un appareil qui a le droit de voir l'ancien ([« Qui apparaît »](ecran-en-plus.md#qui-apparaît)) :
 
 ```json
-"session": { "id": "<l'ancien>", "name": "Mac", "code": null, "kind": "laptop", "gives": true, "live": false }
+"session": { "id": "<l'ancien>", "name": "Mac", "code": null, "kind": "laptop", "gives": true, "live": false, "sees": true }
 ```
 
-`gives` : l'accord de reprendre existe déjà. `live` : celui de regarder aussi (lot b). L'appareil en session ne se voit pas lui-même. **Un appareil ajouté qui n'a pas le droit de le voir** reçoit `"session": { "can_ask": true }`, sans nom ni identifiant : c'est par « Reprendre ici » que deux appareils ajoutés par code se font connaître. Sans ce champ, la carte garde ce qu'elle montre aujourd'hui.
+`gives` : l'accord de reprendre existe déjà. `live` : celui de regarder aussi (lot b). `sees` : on peut le lui demander. L'appareil en session ne se voit pas lui-même. **Un appareil ajouté qui n'a pas le droit de le voir** reçoit `"session": { "can_ask": true }`, sans nom ni identifiant : c'est par « Reprendre ici » que deux appareils ajoutés par code se font connaître. Sans ce champ, la carte garde ce qu'elle montre aujourd'hui.
 
 ### La demande
 
@@ -187,14 +187,14 @@ Kyber connaît un nom, pas un appareil. La session passée porte un nom à elle,
 
 **L'image en direct ne se montre qu'avec l'accord de l'appareil en session**, donné à cet appareil-là et pour cet usage (`live`), à part de « Reprendre ici ». Sans lui, la carte garde la dernière image.
 
-- **Pas d'œil, pas d'image.** Chaque fois que quelqu'un regarde, un œil et son nom sont dans la barre de la session et dans l'icône de la Station, avec « Arrêter » (`watched` des nouvelles). L'image ne part qu'une fois l'app en session prévenue : si elle ne sait pas montrer l'œil, la Station refuse.
+- **Pas d'œil, pas d'image.** Chaque fois que quelqu'un regarde, un œil et son nom sont dans la barre de la session et dans l'icône de la Station, avec « Arrêter » (`watched` des nouvelles). L'image ne part qu'une fois l'app en session prévenue : elle dit qu'elle sait montrer l'œil (`"eye": true` de `POST /api/stream/near`), et la Station attend qu'elle revienne avec la réponse qui nomme celui qui va regarder. Sinon, elle refuse.
 - **L'œil reste jusqu'à la fermeture confirmée** par Kyber, pas seulement demandée.
 - **« Arrêter » tient jusqu'à la fin de la session** : cet appareil ne peut plus regarder celle-là, même avec son accord.
 - C'est le même spectateur tenu qu'au lot a. L'app l'arrête dès que la carte n'est plus à l'écran, ou que l'app passe à l'arrière-plan. **Sans signe de vie, la Station coupe d'elle-même.** Deux appareils au plus regardent à la fois. Rien pendant un prêt.
-- **Un passage termine tous les directs** de la session, sauf celui du nouveau, qui devient le passage. Une reprise de main aussi.
+- **Un passage termine tous les directs** de la session. Une reprise de main aussi.
 - **Elle ne coûte rien à la session** : même encodage, et elle saute des images plutôt que de retarder. Débit, images par seconde et latence sont mesurés avec et sans ; s'ils changent, la carte garde la dernière image.
 
-`near/open` répond comme au lot a, avec `what: "live"`, sans `take_within`. Le signe de vie (`near/beat`) la tient. **« Reprendre ici » pendant qu'on regarde** : la demande `bring` est permise même si cet appareil reçoit déjà l'image ; acceptée, `open` rend `"reuse": "<la demande live>"`, l'app garde l'image qu'elle a et passe droit à `take`.
+`near/open` répond comme au lot a, avec `what: "live"`, sans `take_within`. Le signe de vie (`near/beat`) la tient. **« Reprendre ici » pendant qu'on regarde** : c'est le passage du lot a. L'app garde la dernière image du direct dans le bloc jusqu'à la sienne, et le direct finit quand la session passe.
 
 ## Droits
 
@@ -218,7 +218,7 @@ Les apps n'ont **ni seconde session, ni second décodeur** à gérer. Le cœur t
 | ne pas reprendre la session tout seul | rien : le cœur marque lui-même ses `prepare` automatiques |
 | l'ancien apprend le départ | `Platform::on_moved(moved)`, puis `Status::Ended { error: None }` |
 | la carte de l'accueil | `News::session` ; `near_ask(Some(id), What::Bring, …)` |
-| l'image en direct (lot b) | `SessionParams::live(hote, opened)` ; `Session::bring(opened)` |
+| l'image en direct (lot b) | `SessionParams::live(hote, opened)`, une session à part, arrêtée avec la carte ; `Watch::shows_watchers` dit que l'app montre l'œil |
 
 Le cœur n'ouvre ni son, ni micro, ni manette, ni presse-papiers avant `Taken`. `on_moved` arrive avant que l'image s'arrête : l'app garde la dernière. Une app qui n'implémente pas `on_moved` montre la fin ordinaire.
 
