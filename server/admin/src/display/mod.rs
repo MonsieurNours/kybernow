@@ -2389,6 +2389,22 @@ impl Manager {
         self.session.lock().unwrap().as_ref().is_some_and(|s| s.device.as_deref() == Some(device))
     }
 
+    /// L'écran virtuel en place passe à un autre appareil avec la session : il
+    /// n'est ni retiré ni refait (docs/envoyer.md).
+    pub fn give(&self, from: &str, to: &str) {
+        if let Some(s) = self.session.lock().unwrap().as_mut().filter(|s| s.device.as_deref() == Some(from)) {
+            s.device = Some(to.to_string());
+            s.last_seen = Instant::now();
+            // L'image du nouveau est à venir : rien à conclure de celle de l'ancien.
+            (s.picture, s.picture_from) = (None, None);
+        }
+    }
+
+    /// Les écrans de la session en place.
+    pub fn screens_in_use(&self) -> usize {
+        self.session.lock().unwrap().as_ref().map_or(0, |s| s.slots.len())
+    }
+
     pub fn stop(&self, reason: &str) {
         let _op = self.ops.lock().unwrap();
         self.stop_locked(reason);

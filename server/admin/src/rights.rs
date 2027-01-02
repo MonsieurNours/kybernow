@@ -811,6 +811,14 @@ fn may_at_the_desk(s: &AppState, user: &str) -> bool {
         // La page d'Admin, ouverte avec sa session.
         return true;
     }
+    if user.starts_with(crate::passage::KYBER_USER) {
+        // Une session passée d'un appareil à l'autre : les droits de celui qui l'a.
+        let Some(live) = s.activity.live().filter(|l| l.kyber_name == user) else { return false };
+        return match live.entry.as_deref().and_then(|id| s.accounts.entry(id)) {
+            Some(e) => May::of(s.rights.kybernow_role(&e.id, e.rights.has(Right::Admin), e.key.as_deref())).station,
+            None => live.user != user && may_at_the_desk(s, &live.user),
+        };
+    }
     if user.starts_with(crate::accounts::KYBER_USER) {
         // Kyber connaît le compte, pas l'appareil : il faut qu'ils aient tous ce droit. Un navigateur ne
         // compte pas : il n'ouvre jamais l'écran sous ce nom ([`crate::screen`]).
@@ -826,7 +834,9 @@ fn may_at_the_desk(s: &AppState, user: &str) -> bool {
 /// pris par un autre compte ne se partage pas.
 pub fn device_key(s: &AppState, user: &str, claimed: &str) -> String {
     if let Some(own) = s.rights.device_of(user) {
-        return own;
+        // Deux appareils s'en servent (accès partagés entre les siens) : un
+        // passage de l'un à l'autre les a distingués, par leurs clés.
+        return s.passage.apart(user, claimed).unwrap_or(own);
     }
     let apart = format!("{claimed}#{}", account_id(user));
     // La session en cours garde le sien jusqu'au bout.

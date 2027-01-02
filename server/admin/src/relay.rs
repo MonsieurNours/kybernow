@@ -213,7 +213,10 @@ struct Grant {
     /// Le compte Kyber sous lequel il l'a obtenue (vide pour un invité) : un
     /// retrait vise le compte, pas l'identifiant que l'appareil annonce.
     user: String,
+    /// Plus aucun nouveau flux après.
     until: Instant,
+    /// Ceux qu'il a déjà vivent jusque-là, s'il a cessé d'en ouvrir ([`Relay::no_more`]).
+    kept: Option<Instant>,
 }
 
 /// Les comptes refusés d'une adresse (ou de toutes), sur `LOCK_WINDOW`.
@@ -553,7 +556,7 @@ impl Relay {
         let mine = grants.entry(client.to_string()).or_default();
         let old = mine.iter().position(|g| g.holder == holder).map(|i| mine.remove(i).rank);
         let rank = old.filter(|_| !opens).unwrap_or_else(|| self.ranks.fetch_add(1, Ordering::Relaxed) + 1);
-        mine.push(Grant { holder, name: name.clone(), rank, user: user.to_string(), until: Instant::now() + GRANT });
+        mine.push(Grant { holder, name: name.clone(), rank, user: user.to_string(), until: Instant::now() + GRANT, kept: None });
         name
     }
 
@@ -784,6 +787,16 @@ impl Relay {
         self.revoke_where(|g| g.holder == Holder::Near(kyber_name.to_string()));
     }
 
+    /// La session de cet appareil est passée ailleurs : plus aucun nouveau flux
+    /// vers Kyber, mais ceux qu'il a vivent jusqu'à [`Relay::revoke_device`],
+    /// le temps qu'il l'apprenne.
+    pub fn no_more(&self, device_id: &str) {
+        for g in self.grants.lock().unwrap().values_mut().flatten().filter(|g| g.holder == Holder::Device(device_id.to_string())) {
+            g.until = Instant::now();
+            g.kept = Some(g.until + crate::near::HANDOVER * 2);
+        }
+    }
+
     /// La session d'un appareil finit.
     pub fn revoke_device(&self, device_id: &str) {
         self.revoke_where(|g| g.holder == Holder::Device(device_id.to_string()));
@@ -824,7 +837,7 @@ impl Relay {
 
     fn expire_grants(&self) {
         let now = Instant::now();
-        self.revoke_where(|g| g.until <= now);
+        self.revoke_where(|g| g.until <= now && g.kept.is_none_or(|k| k <= now));
         self.revoke_consoles_where(|until, _| until <= now);
     }
 

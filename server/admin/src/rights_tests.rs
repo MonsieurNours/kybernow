@@ -22,6 +22,8 @@ use crate::routes::{Need, ROUTES, Route};
 
 #[path = "access_tests.rs"]
 mod access;
+#[path = "ending_tests.rs"]
+mod ending;
 #[path = "idle_tests.rs"]
 mod idle;
 #[path = "wake_tests.rs"]
@@ -529,11 +531,28 @@ pub(crate) struct FakeKyber {
     closed: tokio::sync::mpsc::UnboundedReceiver<(String, u64)>,
     /// Les noms qui ont ouvert ou prolongé une session, dans l'ordre.
     pub(crate) signed: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    /// Les images en cours (`/kybernow/sessions`).
+    streams: std::sync::Arc<std::sync::Mutex<Vec<Value>>>,
 }
 
 impl FakeKyber {
     pub(crate) fn connect(&self, user: &str, role: Option<&str>) {
         self.sessions.lock().unwrap().push(json!({ "user": user, "role": role, "streaming": true, "inputs": true }));
+    }
+
+    /// L'hôte a son image sur cet écran.
+    pub(crate) fn shows(&self, display: u64, codec: &str, hdr: bool) {
+        *self.streams.lock().unwrap() = vec![json!({ "display": display, "kind": "host", "codec": codec, "yuv444": false, "hdr": hdr })];
+    }
+
+    /// Les noms coupés depuis la dernière fois, avec leur refus.
+    pub(crate) async fn cut_names(&mut self) -> Vec<(String, u64)> {
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        let mut all = Vec::new();
+        while let Ok(c) = self.closed.try_recv() {
+            all.push(c);
+        }
+        all
     }
 
     pub(crate) fn nobody(&self) {
@@ -568,10 +587,12 @@ pub(crate) async fn fake_kyber(st: &Station) -> FakeKyber {
     let count = asked.clone();
     let signed: std::sync::Arc<std::sync::Mutex<Vec<String>>> = Default::default();
     let (cut, users) = (std::sync::Arc::new(std::sync::Mutex::new(Vec::new())), signed.clone());
+    let streams: std::sync::Arc<std::sync::Mutex<Vec<Value>>> = Default::default();
+    let shown = streams.clone();
     tokio::spawn(async move {
         while let Ok((tcp, _)) = listener.accept().await {
             let (acceptor, tx, listed, count) = (acceptor.clone(), tx.clone(), listed.clone(), count.clone());
-            let (cut, users) = (cut.clone(), users.clone());
+            let (cut, users, streams) = (cut.clone(), users.clone(), streams.clone());
             tokio::spawn(async move {
                 let Ok(mut tls) = acceptor.accept(tcp).await else { return };
                 let mut seen = Vec::new();
@@ -591,7 +612,9 @@ pub(crate) async fn fake_kyber(st: &Station) -> FakeKyber {
                     }
                     let answer = if head.starts_with("GET /kybernow/sessions ") {
                         count.fetch_add(1, Ordering::SeqCst);
-                        json!({ "sessions": *listed.lock().unwrap(), "streams": [] })
+                        json!({ "sessions": *listed.lock().unwrap(), "streams": *streams.lock().unwrap() })
+                    } else if head.starts_with("GET /kybernow/recording ") {
+                        json!({ "active": false })
                     } else {
                         let Ok(body) = serde_json::from_str::<Value>(body) else { continue };
                         if head.starts_with("POST /kybernow/close ") {
@@ -614,7 +637,7 @@ pub(crate) async fn fake_kyber(st: &Station) -> FakeKyber {
             });
         }
     });
-    FakeKyber { sessions, closed, asked, signed }
+    FakeKyber { sessions, closed, asked, signed, streams: shown }
 }
 
 fn header_of<'a>(head: &'a str, name: &str) -> Option<&'a str> {

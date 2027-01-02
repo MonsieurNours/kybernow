@@ -144,6 +144,17 @@ pub enum Claim {
     Waiting { previous: String },
 }
 
+/// L'appareil à qui passe une session : celui que sa clé désigne.
+pub struct NewHost {
+    pub info: DeviceInfo,
+    pub user: String,
+    pub entry: Option<String>,
+    pub key: String,
+    /// Le nom de la session dans Kyber, à ce passage seul.
+    pub kyber_name: String,
+    pub profile: Option<String>,
+}
+
 /// Identité d'un appareil : son identifiant et son nom. Sans présentation
 /// (app d'avant 0.2.1), un appareil par compte.
 pub fn identity(info: Option<&DeviceInfo>, user: &str) -> (String, String) {
@@ -498,13 +509,52 @@ impl Activity {
         }
     }
 
-    /// La session de cet appareil porte un autre nom dans Kyber que son compte.
-    /// Servira aux appareils proches.
-    #[allow(dead_code)]
+    /// La session passe d'un appareil à l'autre (docs/envoyer.md), sans finir :
+    /// `secret` désigne celle qui doit passer. Refusé si ce n'est plus elle, ou
+    /// si quelqu'un lui a demandé de finir. `with` fait suivre tout le reste,
+    /// sous ce même verrou : ni [`Activity::live`] ni [`Activity::event`] là-dedans.
+    pub fn hand_over(&self, secret: &str, to: NewHost, with: impl FnOnce(&Live)) -> Option<Live> {
+        let mut s = self.state.lock().unwrap();
+        let now = now_secs();
+        let old = s.live.as_ref().filter(|l| !l.end_requested && crate::lend::same(secret, &l.secret) && now.saturating_sub(l.last_beat) <= HEARTBEAT_GRACE.as_secs())?.clone();
+        with(&old);
+        if let Some(d) = s.stored.devices.iter_mut().find(|d| d.id == to.info.id) {
+            (d.last_seen, d.sessions) = (now, d.sessions + 1);
+        }
+        s.live = Some(Live {
+            device_id: to.info.id.clone(),
+            name: to.info.name.clone(),
+            kind: to.info.kind.clone().unwrap_or_else(|| "other".into()),
+            user: to.user,
+            entry: to.entry,
+            key: Some(to.key),
+            kyber_name: to.kyber_name,
+            secret: hex::encode(rand::random::<[u8; 16]>()),
+            started_at: now,
+            profile: to.profile.or_else(|| old.profile.clone()),
+            latency_ms: None,
+            last_beat: now,
+            // Le mode et les écrans sont ceux de l'ordinateur : ils n'ont pas bougé.
+            ..old.clone()
+        });
+        self.save_devices(&s);
+        let msg = Msg::new("events.sessionMoved").with("from", old.name.as_str()).with("to", to.info.name.as_str());
+        self.push(&mut s, "info", msg);
+        Some(old)
+    }
+
+    /// La session de cet appareil porte un autre nom dans Kyber que son compte :
+    /// Admin a redémarré et la retrouve.
     pub fn renamed(&self, device_id: &str, kyber_name: &str) {
         if let Some(live) = self.state.lock().unwrap().live.as_mut().filter(|l| l.device_id == device_id) {
             live.kyber_name = kyber_name.to_string();
         }
+    }
+
+    /// Pour les essais : plus de signe de vie depuis ce nombre de secondes.
+    #[cfg(test)]
+    pub fn silent_since(&self, seconds: u64) {
+        self.state.lock().unwrap().live.as_mut().unwrap().last_beat = now_secs() - seconds;
     }
 
     /// Pour les essais : la fin demandée depuis longtemps.

@@ -55,6 +55,7 @@ mod migrate;
 mod near;
 mod near_api;
 mod pairing;
+mod passage;
 mod preview;
 mod probe;
 mod proc;
@@ -699,6 +700,7 @@ pub struct Inner {
     pub consoles: consoles::Consoles,
     /// Les appareils dont l'app est ouverte, et ce qu'on leur demande (docs/ecran-en-plus.md).
     pub near: near::Near,
+    pub passage: passage::Passage,
     pub wake_others: wake_others::WakeOthers,
     /// Prêt de l'ordinateur (docs/pret.md) : code, demandes, prêt en cours.
     pub lend: lend::Lending,
@@ -748,6 +750,8 @@ pub struct Inner {
     pub kyber_restart: tokio::sync::Mutex<()>,
     /// Préparations de session (`/api/stream/prepare`) en cours.
     pub preparing: AtomicUsize,
+    /// Fins de session en cours : écran, son et partage pas encore rendus.
+    pub ending: AtomicUsize,
     pub secure_cookies: bool,
     /// Empreinte du certificat de la console (appairage des apps).
     pub tls_fingerprint: Option<String>,
@@ -805,6 +809,7 @@ impl AppState {
             relay: relay::Relay::new(&data_dir),
             consoles: consoles::Consoles::default(),
             near: near::Near::open(&data_dir),
+            passage: passage::Passage::open(&data_dir),
             wake_others: wake_others::WakeOthers::load(&data_dir),
             lend: lend::Lending::new(),
             friends: lend::Friends::load(&data_dir),
@@ -833,6 +838,7 @@ impl AppState {
             pending_access: access::PendingAccess::load(&data_dir),
             kyber_restart: tokio::sync::Mutex::new(()),
             preparing: AtomicUsize::new(0),
+            ending: AtomicUsize::new(0),
             secure_cookies: false,
             tls_fingerprint: None,
             listen_port: 0,
@@ -1223,6 +1229,7 @@ pub async fn run(args: RunArgs, shutdown: impl Future<Output = ()> + Send + 'sta
         relay: relay::Relay::new(&data_dir),
         consoles: consoles::Consoles::default(),
         near: near::Near::open(&data_dir),
+        passage: passage::Passage::open(&data_dir),
         wake_others: wake_others::WakeOthers::load(&data_dir),
         lend: lend::Lending::new(),
         friends: lend::Friends::load(&data_dir),
@@ -1250,6 +1257,7 @@ pub async fn run(args: RunArgs, shutdown: impl Future<Output = ()> + Send + 'sta
         pending_access: access::PendingAccess::load(&data_dir),
         kyber_restart: tokio::sync::Mutex::new(()),
         preparing: AtomicUsize::new(0),
+        ending: AtomicUsize::new(0),
         secure_cookies: !args.http,
         tls_fingerprint,
         listen_port: listen.port(),
@@ -1272,6 +1280,7 @@ pub async fn run(args: RunArgs, shutdown: impl Future<Output = ()> + Send + 'sta
     // Prêt : codes et demandes échus, préavis, fins.
     lend_api::supervise(state.clone());
     screen::supervise(state.clone());
+    passage::at_start(&state);
     near_api::supervise(state.clone());
     // Éveillé pendant une session, ou tant que le prêt est activé.
     awake::supervise(state.clone());
