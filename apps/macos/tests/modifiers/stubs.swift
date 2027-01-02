@@ -70,10 +70,16 @@ final class InputPipeline {
     private var buttons: Set<MouseButton> = []
 
     func setRelative(_ on: Bool) {}
-    func mouse(x: Int16, y: Int16) {}
+    func mouse(x: Int16, y: Int16) { moves += 1 }
+    var moves = 0
     func mouse(on index: Int, x: Int16, y: Int16) {}
     func mouseMove(dx: Int16, dy: Int16) {}
-    func pen(on index: Int?, x: Int16, y: Int16, _ pen: Pen) -> Bool { false }
+    /// L'ordinateur reçoit le stylet.
+    var takesPen = false
+    func pen(on index: Int?, x: Int16, y: Int16, _ pen: Pen) -> Bool {
+        if takesPen { sent.append(pen.contact ? "stylet+" : pen.inRange ? "stylet" : "stylet-") }
+        return takesPen
+    }
     func mouseButton(_ b: MouseButton, pressed: Bool) {
         if pressed { buttons.insert(b) } else { buttons.remove(b) }
         sent.append("\(b)\(pressed ? "+" : "-")")

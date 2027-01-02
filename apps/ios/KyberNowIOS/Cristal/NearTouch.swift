@@ -25,9 +25,16 @@ extension NearDesk {
         center.$problem.compactMap { $0 }.sink { [weak app] in app?.show($0, warning: true) }.store(in: &watchers)
         // Une demande arrive : ce qui couvre l'accueil s'en va, sauf ce que l'on tape.
         center.$request.compactMap { $0 }.removeDuplicates().sink { [weak app] _ in app?.menu = nil }.store(in: &watchers)
-        let center = NotificationCenter.default
-        center.publisher(for: UIApplication.didEnterBackgroundNotification).sink { [weak self] _ in self?.leave(true) }.store(in: &watchers)
-        center.publisher(for: UIApplication.willEnterForegroundNotification).sink { [weak self] _ in self?.leave(false) }.store(in: &watchers)
+        center.onKept = { [weak app] r in
+            // En session, l'accueil est caché : elle le dit sur son image.
+            if let s = app?.session, !s.isVisitor, s.phase == .streaming { s.nearHint(r.kept) } else { app?.show(r.kept) }
+        }
+        // En arrière-plan ou verrouillé, l'appareil ne se propose plus, et un écran en cours s'arrête.
+        NearSight(NearSight.touch(), away: { [weak self] in self?.leave($0) }, end: { [weak app] in if let s = app?.session, s.near != nil { s.end() } }).store(in: &watchers)
+        #if DEBUG
+        // Une démonstration ne se présente à personne : ce qu'elle montre est posé.
+        if app.store.demo { return center.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watchers) }
+        #endif
         begin([app.$session.map { _ in () }.eraseToAnyPublisher(), app.$consoleSession.map { _ in () }.eraseToAnyPublisher()])
     }
 }
@@ -37,26 +44,14 @@ struct NearSheets: View {
     @ObservedObject var near: NearDesk
     @ObservedObject var app: AppModel
     let layout: TouchLayout
-    /// La demande garde ses mots pendant qu'elle se referme.
-    @State private var last: NearRequest?
+    @State private var gate = ListGate()
 
     var body: some View {
-        // Pendant une session, la demande s'y montre en avis.
-        let now = app.inSession ? nil : near.center.request
-        ZStack {
-            Sheet(shown: now != nil, layout: layout, gap: 0, card: true, close: { near.answer(.no) }) {
-                if let r = now ?? last { KNNearRequest(request: r, stacked: layout.isPhone) { near.answer($0) } }
-            }
-            Sheet(shown: near.offering, layout: layout, gap: 0, card: true, close: { near.offering = false }) {
-                KNUseAsDisplay(computers: near.computers.map { .init(id: $0.id.uuidString, name: $0.name, tint: $0.crystal) },
-                               chosen: app.selected?.uuidString, stacked: layout.isPhone) { id, place in
-                    near.offering = false
-                    near.center.offer(id, place: place)
-                } cancel: { near.offering = false }
-            }
+        let page = NearPage.now(session: app.inSession, opening: near.center.opening, offering: near.offering, request: near.center.request?.id)
+        Sheet(shown: page != nil, layout: layout, gap: 0, card: true, close: { near.close(page, gate) }) {
+            KNNearPages(near: near, page: page, gate: gate, chosen: app.selected?.uuidString, stacked: layout.isPhone) { UUID(uuidString: $0).flatMap(app.store.host)?.name ?? "" }
         }
-        .allowsHitTesting(now != nil || near.offering)
-        .onChange(of: now, initial: true) { _, r in if let r { last = r } }
+        .allowsHitTesting(page != nil)
     }
 }
 
@@ -67,10 +62,14 @@ extension AppModel {
         near.offering = false
         (settingsPage, panel, menu) = (nil, nil, nil)
         selected = id
-        begin(SessionController(near: opened, host: host, store: store) { [weak self] s in
+        let controller = SessionController(near: opened, host: host, store: store) { [weak self] s in
             self?.endSession()
             if s.revealedAt != nil { self?.show(Ecran.link("titles.useAsDisplay.fin", ["n": s.host.name])) }
-        })
+        }
+        #if DEBUG
+        if store.demo { session = controller; return controller.demo(.image) }
+        #endif
+        begin(controller)
     }
 }
 

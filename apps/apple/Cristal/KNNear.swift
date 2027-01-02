@@ -177,6 +177,96 @@ struct KNNearRequest: View {
     }
 }
 
+// MARK: - Une seule fenêtre
+
+/// Se proposer, répondre, puis attendre l'écran : la même fenêtre change de contenu (NearRules.swift).
+struct KNNearPages: View {
+    @ObservedObject var near: NearDesk
+    let page: NearPage?
+    /// Un second appui sur « Ajouter » ou « Accepter » n'annule pas l'attente qui prend leur place.
+    let gate: ListGate
+    var chosen: String?
+    var stacked = false
+    /// Le nom d'un ordinateur.
+    let name: (String) -> String
+    /// Ce qu'elle montrait garde ses mots pendant qu'elle se referme.
+    @State private var last: NearPage?
+    @State private var asked: NearRequest?
+
+    var body: some View {
+        Group {
+            switch page ?? last {
+            case .offer?:
+                // Seulement ceux qui peuvent, maintenant : les autres ne feraient qu'allonger la liste.
+                KNUseAsDisplay(computers: near.computers.map { .init(id: $0.id.uuidString, name: $0.name, tint: $0.crystal) }, chosen: chosen, stacked: stacked) { id, place in
+                    near.offering = false
+                    near.propose(id, place)
+                } cancel: { near.offering = false }
+            case .asked?:
+                // La réponse porte le numéro de ce qu'on lit : elle ne vaut pas pour la demande qui l'aurait remplacée.
+                if let r = near.center.request ?? asked { KNNearRequest(request: r, stacked: stacked) { near.answer($0, for: r.id) }.id(r.id) }
+            case let .waits(id)?: KNNearWaiting(name: name(id), stacked: stacked) { near.close(page, gate) }
+            case nil: EmptyView()
+            }
+        }
+        .onChange(of: page, initial: true) { _, p in
+            if let p { last = p }
+            gate.show(["\(String(describing: p))"])
+        }
+        .onChange(of: near.center.request, initial: true) { _, r in if let r { asked = r } }
+    }
+}
+
+/// L'ordinateur prépare l'écran : on le voit, et l'on peut renoncer.
+struct KNNearWaiting: View {
+    let name: String
+    var stacked = false
+    let cancel: () -> Void
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            KNText(name, .title(26), wrap: .balance).accessibilityAddTraits(.isHeader).knItem()
+            HStack(spacing: 11 * u) {
+                KNDot(state: .waiting)
+                KNText(Ecran.link("connection.steps.display.text"), .body(), color: kn.textSecond)
+            }
+            .accessibilityElement(children: .combine).padding(.top, 14 * u).knItem()
+            KNButton(Ecran.link("titles.useAsDisplay.annuler"), size: .large, wide: stacked, action: cancel).keyboardShortcut(.cancelAction)
+                .fixedSize(horizontal: !stacked, vertical: false).padding(.top, 26 * u).knItem()
+        }
+    }
+}
+
+extension NearDesk {
+    /// Échap, un appui à côté, « Annuler ».
+    func close(_ page: NearPage?, _ gate: ListGate) {
+        switch page {
+        case .offer: offering = false
+        case let .asked(id): answer(.no, for: id)
+        case .waits: gate.run { center.abandon() }
+        case nil: break
+        }
+    }
+
+    /// « Ajouter cet écran ».
+    func propose(_ id: String, _ place: NearPlace) {
+        #if DEBUG
+        // Démonstration, `-demoWait 6` : l'ordinateur met ce temps à préparer l'écran.
+        if demo, let h = computers.first(where: { $0.id.uuidString == id }), let o = NearOpened(demo: "1", computer: id, name: h.name, place: place) {
+            return center.pose(opening: o, after: UserDefaults.standard.double(forKey: "demoWait"))
+        }
+        #endif
+        center.offer(id, place: place)
+    }
+}
+
+extension NearRequest {
+    /// « Toujours accepter » est arrivé à l'ordinateur : avec son nom, et celui de l'appareil qui demandait.
+    var kept: String { Ecran.link("titles.request.acquis", ["n": NearRules.asker(computer: computer, device: from?.name)]) }
+}
+
 // MARK: - « Utiliser cet appareil comme écran »
 
 struct KNUseAsDisplay: View {
@@ -273,6 +363,8 @@ struct KNAsDisplay: View {
     @State private var hovered = false
     @State private var frame = CGRect.zero
     @State private var rest: Task<Void, Never>?
+    /// Un appui déjà parti quand « Arrêter » apparaît n'arrête rien.
+    @State private var gate = ListGate()
     @Environment(\.knUnit) private var u
 
     var body: some View {
@@ -288,7 +380,10 @@ struct KNAsDisplay: View {
         .knTheme(.spectre, alwaysDark: true)
         .onHover { hovered = $0; if !$0 { wait() } }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0; rect(shown ? $0 : .zero) }
-        .onChange(of: shown) { _, on in rect(on ? frame : .zero) }
+        .onChange(of: shown, initial: true) { _, on in
+            rect(on ? frame : .zero)
+            gate.show(on ? ["stop"] : [])
+        }
         .padding(.top, top).padding(.horizontal, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onChange(of: stirred, initial: true) { _, _ in shown = true; wait() }
@@ -303,7 +398,7 @@ struct KNAsDisplay: View {
                 KNDot(state: .on)
                 KNText(text, .custom(16, weight: 550, leading: 1.25), color: KN.color(0xE3EDF0), maxLines: one ? 1 : 2).fixedSize(horizontal: one, vertical: false)
             }
-            if !leaving { KNButton(Ecran.link("titles.useAsDisplay.stop"), action: stop).fixedSize() }
+            if !leaving { KNButton(Ecran.link("titles.useAsDisplay.stop")) { gate.run(stop) }.fixedSize() }
         }
     }
 

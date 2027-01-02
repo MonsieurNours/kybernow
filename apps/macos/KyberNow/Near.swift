@@ -23,7 +23,14 @@ extension NearDesk {
             for s in app?.sessions.all ?? [] where !s.isVisitor { s.extraDisplayChanged(extras[s.host.id.uuidString]) }
         }.store(in: &watchers)
         center.$request.compactMap { $0 }.removeDuplicates().sink { [weak app] _ in if let app { NearDialogs.surface(app) } }.store(in: &watchers)
+        center.onKept = { [weak app] r in
+            // En session, l'accueil est caché : elle le dit sur son image.
+            if let s = app?.sessions.all.first(where: { !$0.isVisitor && $0.phase == .streaming }) { s.nearHint(r.kept) } else { app?.show(r.kept) }
+        }
         center.$problem.compactMap { $0 }.sink { [weak app] in app?.show($0, warning: true) }.store(in: &watchers)
+        // Ce Mac verrouillé ne se propose plus ; un écran que personne ne voit s'arrête.
+        NearSight(NearSight.mac { [weak app] w in app?.sessions.all.contains { $0.near != nil && $0.windows.contains { $0 === w as? NSWindow } } ?? false },
+                          away: { [weak self] in self?.leave($0) }, end: { [weak app] in app?.sessions.all.first { $0.near != nil }?.end() }).store(in: &watchers)
         begin([app.sessions.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
                NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification).map { _ in () }.eraseToAnyPublisher()])
     }
@@ -52,24 +59,12 @@ extension AppModel {
 struct NearDialogs: View {
     @ObservedObject var near: NearDesk
     @ObservedObject var app: AppModel
-    /// La demande garde ses mots pendant qu'elle se referme.
-    @State private var last: NearRequest?
+    @State private var gate = ListGate()
 
     var body: some View {
-        // Pendant une session, la demande s'y montre en avis (SessionNear.swift).
-        let now = app.sessions.isEmpty ? near.center.request : nil
-        KNDialog(shown: now != nil, cancel: { near.answer(.no) }) {
-            if let r = now ?? last { KNNearRequest(request: r) { near.answer($0) } }
-        }
-        .onChange(of: now, initial: true) { _, r in if let r { last = r } }
-        KNDialog(shown: near.offering, cancel: { near.offering = false }) {
-            // Seulement ceux qui peuvent, maintenant : les autres ne feraient qu'allonger la liste.
-            KNUseAsDisplay(computers: near.computers.map {
-                .init(id: $0.id.uuidString, name: $0.name, tint: $0.crystal)
-            }, chosen: app.selectedID?.uuidString) { id, place in
-                near.offering = false
-                near.center.offer(id, place: place)
-            } cancel: { near.offering = false }
+        let page = NearPage.now(session: !app.sessions.isEmpty, opening: near.center.opening, offering: near.offering, request: near.center.request?.id)
+        KNDialog(shown: page != nil, cancel: { near.close(page, gate) }) {
+            KNNearPages(near: near, page: page, gate: gate, chosen: app.selectedID?.uuidString) { UUID(uuidString: $0).flatMap(app.store.host)?.name ?? "" }
         }
     }
 }
