@@ -477,6 +477,7 @@ apps/macos/tests/titles/run.sh  # règles des jeux et des apps à l'accueil : ra
 apps/macos/tests/recherche/run.sh [Build/Products/Debug]  # recherche ⌘K : ses règles ; avec une construction Debug, le vrai accueil aussi, du clavier et du clic jusqu'à l'action, sans fenêtre à l'écran
 apps/macos/tests/titles/station.sh <Build/Products/Debug>  # du titre choisi à la demande reçue par une fausse Station, sans rien afficher : jaquette, favori, clic, prêté, éteint puis réveillé, invité
 apps/macos/tests/journey/run.sh  # premiers pas : le vrai parcours face à des ordinateurs simulés (codes, refus, liens, ordinateur déjà là, compte annulé, clics juste après un changement de liste)
+apps/macos/tests/near/run.sh  # écran de plus (Mac, iPhone, iPad, Apple TV) : l'attente annulée, refusée ou acceptée en retard, le jeton avant la réponse, les accords d'un ordinateur éteint (fausse Station)
 apps/macos/tests/lend/run.sh  # prêt : empreinte et mot de passe de l'ami, réponse de l'hôte, fin du prêt, avis d'inactivité (Stations simulées)
 ```
 

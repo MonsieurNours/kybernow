@@ -133,6 +133,31 @@ Le clavier de tvOS fermé, le focus revient au champ où l'on écrivait. Sous un
 
 Pendant une partie, les réglages ne montrent pas ce qui la quitterait : associer, envoyer, retirer. Un lien ouvert d'ailleurs n'y change rien. Une console qui ne reconnaît plus l'appareil propose « Associer » au lieu de « Réessayer », et celle qui ne se réveille pas en une minute le dit à l'accueil.
 
+## Un écran de plus
+
+| Moment | Où |
+|---|---|
+| Proposer cette télé | « Écran », en haut de l'accueil ; montré seulement si un ordinateur en ligne sait le faire |
+| Demande reçue | une fenêtre, sur l'accueil ou dans les réglages ; le focus sur « Accepter une fois », Retour refuse. Elle attend la fin d'une saisie, d'une question ou du test Auto |
+| Préparation | « Préparation de l'écran » et « Annuler », puis les trois étapes, le bloc au bord par où l'image entre ; « Annuler » |
+| Pendant | l'image seule. OK, Retour, lecture ou une touche de manette montre « Écran de droite de… » et « Arrêter » ; OK arrête, pas pendant la première demi-seconde ; Retour cache, comme quatre secondes sans geste |
+| Une session commence, l'ordinateur y met fin | un mot, le bloc se referme au bord, et l'accueil le dit |
+| Liaison perdue | la fenêtre de la session coupée, avec « Arrêter » |
+| En session | « Ajouter un écran » dans le panneau de l'ordinateur ; la demande d'un autre appareil, dans un avis |
+| Appareils acceptés | réglages de l'app, Cette télé |
+
+**Les règles**, chacune avec son essai (`DisplayTests` ; l'attente et les accords, `apps/macos/tests/near`). Le Mac, l'iPhone et l'iPad partagent `NearCore.swift`, pas encore tout ce qui se voit ici :
+
+1. Ce qui arrive sous un appui déjà parti ne le prend pas : « Arrêter », et la demande d'un autre appareil en session. Entrée, tapée au clavier, va à l'ordinateur sans rien arrêter.
+2. App en arrière-plan : la télé ne se propose plus, l'écran en cours s'arrête, celui qui se préparait ne s'ouvre pas.
+3. « Toujours accepter » se confirme une fois arrivé à l'ordinateur, avec son nom et celui de l'appareil qui demandait.
+4. L'attente se voit et s'annule, et l'ordinateur l'apprend : une réponse tardive n'ouvre rien. Refusée, elle le dit. L'ordinateur se tait : 60 s au plus. Une lecture ratée n'annule rien.
+5. Rien ne part à l'ordinateur avant la première image, ni quand l'écran se retire, même si l'image arrive à ce moment-là.
+6. La réponse porte le numéro de la demande : elle ne vaut pas pour celle qui l'aurait remplacée.
+7. Retirer un ordinateur efface ses accords. Ceux d'un ordinateur éteint se voient et se retirent, même au-delà de seize.
+
+Ni son, ni manette, ni HDR sur cet écran. Une souris et un clavier branchés à l'Apple TV y servent. Les gestes sont ceux d'Android TV et des téléviseurs LG.
+
 ## Le départ
 
 L'image fixe est celle du système (`LaunchBlock`). L'app la reprend au même endroit : 640 ms jusqu'à l'accueil, 560 ms sans ordinateur, rien avec « Réduire les animations ». Demandée depuis une carte du Top Shelf, la connexion garde le bloc au centre, ses étapes dessous ; « Annuler » reste à l'écran, en haut à gauche, pour que le focus se voie. Un ordinateur prêté ne se connecte pas : l'accueil s'ouvre sur lui et dit à qui. Pas d'écran de démarrage lent : les ordinateurs se lisent avant la première image.

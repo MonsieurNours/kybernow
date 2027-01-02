@@ -14,8 +14,9 @@ KyberNow change de visage. Votre ordinateur sur tous vos appareils, avec un seul
 - **Votre ordinateur dans un navigateur, d'où que vous soyez.** Avec votre compte et une clé ajoutée une fois chez vous.
 - **Une session plus dégagée.** Au toucher, une petite poignée au bord de l'image ouvre tout le reste.
 - **Le clavier s'ouvre tout seul** sur téléphone et tablette, quand vous touchez un champ de texte.
-- **Un écran de plus** : un iPad, un iPhone ou un autre Mac, à côté de l'ordinateur.
+- **Un écran de plus** : un iPad, un iPhone, un autre Mac, un PC Linux ou une télé LG. C'est tout nouveau, et peu essayé.
 - **Une connexion directe hors de chez vous**, si vous l'allumez.
+- **Une recherche** sur ordinateur : ⌘K sur Mac, Ctrl + K ailleurs.
 - **Des réglages rangés par lieu** : d'un côté cet appareil, de l'autre l'ordinateur.
 - **Les sessions oubliées se ferment d'elles-mêmes**, si vous le voulez.
 
@@ -47,8 +48,9 @@ KyberNow has a new look. Your computer on all your devices, with one design ever
 - **Your computer in a browser, wherever you are.** With your account and a key added once at home.
 - **A clearer session.** On touch screens, a small handle at the edge of the picture opens everything else.
 - **The keyboard opens by itself** on phones and tablets, when you tap a text field.
-- **One more display**: an iPad, an iPhone or another Mac, next to the computer.
+- **One more display**: an iPad, an iPhone, another Mac, a Linux PC or an LG TV. Brand new, and barely tried so far.
 - **A direct connection away from home**, if you turn it on.
+- **A search** on computers: ⌘K on Mac, Ctrl + K elsewhere.
 - **Settings sorted by place**: this device on one side, the computer on the other.
 - **Forgotten sessions close by themselves**, if you want them to.
 

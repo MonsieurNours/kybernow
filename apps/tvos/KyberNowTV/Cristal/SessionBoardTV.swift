@@ -86,8 +86,8 @@ struct TVSessionBoard: View {
         ZStack {
             SessionCut()
             KNSurface(shown: true, space: SessionBoardSpace.name, radius: 0) {
-                SessionDialog(title: t("connectionLost.theConnectionDropped"), text: t("connectionLost.yourComputerKeepsRunningThe"), status: t("connectionLost.reconnecting"), actions: [
-                    NoticeAction("leave", session.isWatching ? Share.watchWord(.stop) : session.isGuest ? t("leave.leave") : t("common.disconnect"), primary: session.isVisitor) { gate.run { session.end() } },
+                SessionDialog(title: t("connectionLost.theConnectionDropped"), text: session.near == nil ? t("connectionLost.yourComputerKeepsRunningThe") : NearText.lost(session.host.name), status: t("connectionLost.reconnecting"), actions: [
+                    NoticeAction("leave", session.near != nil ? Ecran.link("titles.useAsDisplay.stop") : session.isWatching ? Share.watchWord(.stop) : session.isGuest ? t("leave.leave") : t("common.disconnect"), primary: session.isVisitor) { gate.run { session.end() } },
                     NoticeAction("again", t("connectionLost.tryAgain"), primary: true) { gate.run { session.connectAgain() } },
                 ].filter { $0.id != "again" || !session.isVisitor })
             }
@@ -110,7 +110,7 @@ private struct TVSessionMenu: View {
 
     var body: some View {
         TVMenuFrame(now: { [session] in (session.menuOpen, session.panel) }, covered: session.sheet != nil, combo: session.prefs.menuCombo ? SessionController.combo : nil, returns: back,
-                    show: { if let p = $0 { session.openPanel(p) } else { session.panel = nil } }, left: { session.leavingFor = nil }, usable: usable, first: first) { m in
+                    show: { if let p = $0 { session.openPanel(p) } else { session.panel = nil } }, left: { session.leavingFor = nil }, deeper: leaveAdding, usable: usable, first: first) { m in
             TimelineView(.animation(minimumInterval: 1, paused: !session.recordingActive && !session.isBorrower)) { time in
                 TVSessionBar(facts: session.barFacts(at: time.date), computerOpens: usable(.computer), giveBack: session.isBorrower ? t("leave.giveBackTheComputer") : nil,
                              recordingStops: !session.isGuest, open: TVBarPart(panel: session.panel), reach: m.reach, focus: m.focus) { press($0, m) }
@@ -128,6 +128,13 @@ private struct TVSessionMenu: View {
         }
     }
 
+    /// « Ajouter un écran » : Retour rend le panneau de l'ordinateur.
+    private func leaveAdding() -> Bool {
+        guard session.addingDisplay else { return false }
+        session.setAddingDisplay(false)
+        return true
+    }
+
     /// Un panneau qui ne fait que dire (l'image d'un emprunt sans HDR) se lit depuis la barre : rien à y choisir.
     private func enters(_ part: SessionBarPart) -> Bool {
         guard part == .picture, session.isVisitor else { return true }
@@ -139,8 +146,9 @@ private struct TVSessionMenu: View {
     private func first(_ part: SessionBarPart) -> String? {
         switch part {
         case .computer:
+            if session.addingDisplay { TVAddDisplay.first(session.addDisplayFacts) }
             // Un seul écran : pas de choix d'écran, la première commande qui a un nom à elle.
-            if session.computerFacts.displays.isEmpty { session.computerFacts.offers.first?.title ?? t("displays.yourComputer") }
+            else if session.computerFacts.displays.isEmpty { session.computerFacts.offers.first?.title ?? t("displays.yourComputer") }
             else { session.computerFacts.shown.map { "écran/\($0)" } }
         case .state: t("statistics.keepOnScreen")
         case .picture:
@@ -174,6 +182,7 @@ private struct TVSessionMenu: View {
     @ViewBuilder private func content(_ part: SessionBarPart, _ m: TVMenuHand) -> some View {
         let close = m.leave, high = m.high
         switch part {
+        case .computer where session.addingDisplay: TVAddDisplay(facts: session.addDisplayFacts, maxHeight: high, close: close) { session.change($0) }
         case .computer: ComputerPanel(facts: session.computerFacts, maxHeight: high, close: close) { session.change($0) }
         case .state: FiguresPanel(facts: session.figureFacts, maxHeight: high, close: close) { session.change($0) }
         case .picture:
@@ -232,6 +241,8 @@ struct TVMenuFrame<Bar: View, Content: View>: View {
     /// Ouvre ce panneau ; nil : le ferme.
     let show: (SessionBarPart?) -> Void
     var left: () -> Void = {}
+    /// Le panneau est sur une page plus profonde : Retour en sort d'abord (vrai : c'est fait).
+    var deeper: () -> Bool = { false }
     let usable: (TVBarPart) -> Bool
     /// La commande d'un panneau où le focus entre.
     let first: (SessionBarPart) -> String?
@@ -352,6 +363,7 @@ struct TVMenuFrame<Bar: View, Content: View>: View {
 
     /// Retour, dans le panneau : il se ferme, sa commande reprend le focus.
     private func leavePanel() {
+        if deeper() { return enter() }
         closed = home
         show(nil)
         left()

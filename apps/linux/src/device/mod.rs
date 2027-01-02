@@ -235,6 +235,8 @@ pub enum SessionEvent {
     Rumble(GamepadRumble),
     /// Gâchettes, lumière et voyants d'une manette (`InputPlatform::pad_effect`).
     PadEffect(PadId, [u8; EFFECT_SIZE]),
+    /// L'ordinateur a le son des manettes : la carte son d'une DualSense en USB sert (`InputPlatform::pad_sound`).
+    PadSound(bool),
     Combo,
     GameFullscreen(bool),
     /// Le micro (`Platform::on_microphone`) : coupé, en attente de l'ordinateur, envoyé, ou refusé avec sa raison.
@@ -727,6 +729,8 @@ struct PrevWindow {
 
 /// État de la session en cours.
 struct Live {
+    /// La carte son de la manette, tenue tant que l'ordinateur s'en sert.
+    pad_sound: Option<ps::PadSound>,
     /// La session de l'app (`App::sessions`) que cet état accompagne.
     id: SessionId,
     handle: session::Handle,
@@ -3098,6 +3102,8 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
             kybernow_core::micro::set_device_has_microphone(!app.mics.is_empty());
             *dirty = true;
         }
+        sdl::SDL_AUDIODEVICEADDED => ps::PadSound::changed(None),
+        sdl::SDL_AUDIODEVICEREMOVED => ps::PadSound::changed(Some(ev.u32(8))),
         sdl::SDL_CONTROLLERDEVICEADDED => {
             let (index, _, _) = ev.pad();
             if let Some(slot) = pads.add(index) {
@@ -3808,6 +3814,11 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
         SessionEvent::Rumble(_) if app.session_by(id).is_some_and(|s| s.no_rumble) => {}
         SessionEvent::Rumble(r) => pads.rumble(r.id as usize, r.large_motor, r.small_motor, r.duration_ms),
         SessionEvent::PadEffect(pad, report) => pads.game_effect(pad as usize, &report),
+        SessionEvent::PadSound(wanted) => {
+            if let Some(l) = lives.get_mut(id) {
+                l.pad_sound = wanted.then(ps::PadSound::retain);
+            }
+        }
         // La combinaison de la manette n'arrive que de la session qui reçoit ses boutons : l'active.
         SessionEvent::Combo => {
             if app.active == Some(id) {
@@ -5026,6 +5037,7 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
         changed: None,
         mic: None,
         mic_ui,
+        pad_sound: None,
     };
     let vsync = if first { wants_vsync(app, &h) } else { false };
     if first {

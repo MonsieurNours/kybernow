@@ -139,6 +139,71 @@ final class SessionController: SessionModel {
         super.init(.borrow(source), store: store, streamView: Self.makeView())
     }
 
+    /// Cette Apple TV devient un écran de `host` : la Station vient de le faire. Ni son, ni manette, ni HDR.
+    init(near opened: NearOpened, host: Host, store: HostStore, onFinish: @escaping (SessionController) -> Void) {
+        self.onFinish = onFinish
+        super.init(.display(opened, host), store: store, streamView: Self.makeView())
+        self.host.settings.hdr = false
+        streamView.absoluteOnly = true
+        // Rien ne part à l'ordinateur avant la première image.
+        streamView.holdsInputs = true
+    }
+
+    // MARK: Un écran de plus (docs/ecran-en-plus.md)
+
+    /// « Ajouter un écran », en session (SessionNear.swift).
+    @Published var addingDisplay = false
+    @Published var addPlace = NearPlace.right
+    var asking = false
+    var stirred = 0
+    var lastStir = 0.0
+    /// Une session commence sur l'ordinateur : cet écran se retire.
+    @Published private(set) var withdrawing = false
+    /// « Arrêter » est à l'écran.
+    @Published private(set) var stopShown = false
+    private var stopHidden = Date.distantPast
+    private var stopRest: DispatchWorkItem?
+
+    /// Une touche, ou l'arrivée de l'image : « Arrêter » se montre quelques secondes.
+    func showStop() {
+        guard near != nil, phase == .streaming, revealedAt != nil, !withdrawing, Date().timeIntervalSince(stopHidden) > 0.4 else { return }
+        if !stopShown { stopShown = true }
+        stopRest?.cancel()
+        // Le lecteur d'écran a besoin du bouton : il reste.
+        guard !UIAccessibility.isVoiceOverRunning else { return }
+        let rest = DispatchWorkItem { [weak self] in self?.hideStop() }
+        stopRest = rest
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4.2, execute: rest)
+    }
+
+    /// Retour, ou rien pendant quatre secondes : l'image seule.
+    func hideStop() {
+        guard stopShown else { return }
+        stopRest?.cancel()
+        stopHidden = Date()
+        stopShown = false
+        linger()
+    }
+
+    /// « Arrêter ». Entrée tapée au clavier va à l'ordinateur : elle n'arrête rien au passage.
+    func stopDisplay() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            guard let self, !self.streamView.typing else { return }
+            self.end()
+        }
+    }
+
+    /// Le mot se lit, puis l'image se referme. La Station attend une seconde et demie.
+    func withdraw() {
+        guard near != nil, !withdrawing else { return }
+        (withdrawing, stopShown) = (true, false)
+        streamView.holdsInputs = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { [weak self] in self?.end() }
+    }
+
+    /// Un mot bref des appareils proches (SessionNear.swift).
+    func nearHint(_ text: String) { show(notice: text, for: 4, icon: "monitor") }
+
     private static func makeView() -> StreamView {
         StreamView(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
     }
@@ -282,15 +347,16 @@ final class SessionController: SessionModel {
     func settle() {
         guard !settled else { return }
         settled = true
-        stageTitles = Available.titles && AppModel.current?.titles.shelves[host.id] != nil
+        stageTitles = near == nil && Available.titles && AppModel.current?.titles.shelves[host.id] != nil
         stage?.sessionBegins()
+        if let near { stage?.byEdge(near.place) }
         stepChanged()
     }
 
     func start() {
         settle()
         let settings = host.settings
-        let mode = TVDisplay.mode(for: settings)
+        let mode = near.map { (width: $0.mode.width, height: $0.mode.height, refresh: $0.mode.refresh) } ?? TVDisplay.mode(for: settings)
         streamMode = mode
         modeLabel = SessionModel.modeLabel(mode.width, mode.height, mode.refresh)
         matchDisplay(mode.refresh)
@@ -299,6 +365,7 @@ final class SessionController: SessionModel {
         }
         let gamepads = GamepadBridge.shared
         gamepads.onMenuRequest = { [weak self] in self?.menuRequested() }
+        if near != nil { gamepads.onDisplayPress = { [weak self] in self?.showStop() } }
         // Changés en session (« Tous les réglages »), ils valent tout de suite, comme le dit l'aide de la barre.
         menuKeys = [prefs.$menuBack.sink { gamepads.menuFromRemote = $0 }, prefs.$menuCombo.sink { gamepads.menuFromCombo = $0 },
                     prefs.$rumble.sink { gamepads.rumbleEnabled = $0 }, prefs.$padMouseSpeed.sink { gamepads.padMouseSpeed = $0.factor }]
@@ -383,7 +450,7 @@ final class SessionController: SessionModel {
         engine.onAudioStats = { [weak self] in self?.audioStats = $0 }
 
         // Son : celui de la sortie (ampli 5.1 ou 7.1, sinon stéréo), ou resté sur l'ordinateur.
-        let channels = settings.audio == .off ? 0 : settings.audio.channels
+        let channels = near != nil || settings.audio == .off ? 0 : settings.audio.channels
         var params = self.params(mode: mode, password: password, channels: channels)
         params.clipboard = false
         params.vsync = true
@@ -518,6 +585,11 @@ final class SessionController: SessionModel {
     /// La première image est affichée, sous le bloc : il s'ouvre et l'on y entre.
     override func revealed() {
         steps.picture()
+        // L'écran se retire déjà : l'image arrive trop tard pour rendre les commandes.
+        if near != nil, !withdrawing {
+            streamView.holdsInputs = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in self?.showStop() }
+        }
         stage?.enter(video: videoArea) { [weak self] in self?.engine?.snapshot(maxWidth: 1600) }
     }
 
@@ -590,6 +662,11 @@ final class SessionController: SessionModel {
         let reason = message.prefix(1).uppercased() + message.dropFirst(), name = isVisitor ? title : host.name
         steps.stop()
         stage?.trouble()
+        // Le jeton n'a servi qu'une fois : on recommence d'ici, ou de l'ordinateur.
+        if near != nil {
+            problem = SessionProblem(name: name, title: revealedAt != nil ? Ecran.link("start.sessionStopped.theSessionStopped") : String(localized: "La connexion a échoué"), lead: String(reason), actions: [home])
+            return
+        }
         if let text = shareEndText {
             let join = HomeAction(id: "join", title: Ecran.link("home.join"), kind: .primary) { [weak self] in
                 self?.dismissFailure()
@@ -668,6 +745,7 @@ final class SessionController: SessionModel {
 
     func openMenu() {
         guard !menuOpen, phase == .streaming else { return }
+        if near != nil { return showStop() }
         hideShortcutsReminder()
         #if DEBUG
         if demoLateAudio { route = AudioRoute(kind: .airpods, name: "AirPods Pro", channels: 6, latencyMs: 172) } else { route = AudioRoute.current }
@@ -692,8 +770,8 @@ final class SessionController: SessionModel {
     }
 
     /// La manette et la télécommande pilotent KyberNow : menu ouvert, question posée, coupure.
-    var ownsInputs: Bool { menuOpen || idle != nil || phase != .streaming }
-    private func holdInputs() { GamepadBridge.shared.setCaptured(menuOpen || idle != nil) }
+    var ownsInputs: Bool { stopShown || menuOpen || idle != nil || phase != .streaming }
+    private func holdInputs() { GamepadBridge.shared.setCaptured(menuOpen || idle != nil || near != nil) }
 
     /// Ouvre un panneau (et le menu s'il le faut), comme si la commande de la barre avait le focus.
     func openPanel(_ part: SessionBarPart) {
@@ -701,6 +779,7 @@ final class SessionController: SessionModel {
         guard menuOpen else { return }
         if part == .share, sharingTab == .lend || !lend.requests.isEmpty { Task { await lend.load() } }
         if part == .controls { readPads() }
+        if part != .computer, addingDisplay { setAddingDisplay(false) }
         panel = part
     }
 
@@ -718,6 +797,7 @@ final class SessionController: SessionModel {
         linger()
         let settings = sheet == .settings
         (menuOpen, panel, sheet, leavingFor) = (false, nil, nil, nil)
+        if addingDisplay { setAddingDisplay(false) }
         // La page des réglages fermée d'un coup (combinaison, question, coupure) : ce qu'on y a changé vaut aussi.
         if settings { settingsReturned() }
         holdInputs()
@@ -726,7 +806,9 @@ final class SessionController: SessionModel {
 
     /// Retour de la télécommande quand l'app a la main (`SessionView`).
     func exitCommand() {
-        if idle != nil, phase == .streaming {
+        if stopShown {
+            hideStop()
+        } else if idle != nil, phase == .streaming {
             stay()
         } else if menuOpen {
             closeMenu()
@@ -940,8 +1022,12 @@ final class SessionController: SessionModel {
     /// Démonstration (simulateur), sans ordinateur : les étapes de la
     /// connexion (arrêtées sur « Connexion »), l'image seule, ou le menu.
     func demo(_ kind: Demo) {
-        stageTitles = Available.titles && AppModel.current?.titles.shelves[host.id] != nil
+        stageTitles = near == nil && Available.titles && AppModel.current?.titles.shelves[host.id] != nil
         stage?.sessionBegins()
+        if let near {
+            stage?.byEdge(near.place)
+            GamepadBridge.shared.onDisplayPress = { [weak self] in self?.showStop() }
+        }
         phase = .preparing
         // KyberNow Share : le partage et le prêt se jouent ici, sans Station.
         share.demo = true
@@ -957,7 +1043,8 @@ final class SessionController: SessionModel {
             }
             return
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
+        // `-demoSlowImage 6` : la première image se fait attendre.
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(1.6, UserDefaults.standard.double(forKey: "demoSlowImage"))) { [weak self] in
             guard let self else { return }
             self.revealedAt = Date()
             self.phase = .streaming
@@ -1294,6 +1381,10 @@ final class SessionController: SessionModel {
     /// Ce que `end()` et `fail()` défont tous les deux (avant, l'échec gardait
     /// l'observateur du son et la manette en souris).
     private func tearDown() {
+        stopRest?.cancel()
+        (stopShown, withdrawing) = (false, false)
+        if near != nil { GamepadBridge.shared.onDisplayPress = nil }
+        if addingDisplay { setAddingDisplay(false) }
         boardClose?.cancel()
         boardLingers = false
         signalsWatch = []

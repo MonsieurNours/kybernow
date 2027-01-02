@@ -32,10 +32,10 @@ extension SessionController {
 enum WakeSettings { case veille }
 
 /// L'Apple TV n'a pas de sons d'interface : ceux que les parcours communs demandent ne s'entendent pas.
-enum UISound { case key, snag }
+enum UISound { case key, snag, knock }
 @MainActor struct UISounds {
     static let shared = UISounds()
-    func play(_ s: UISound) {}
+    func play(_ s: UISound, id: String? = nil) {}
 }
 
 /// Les sessions vues de l'accueil : une seule à la fois.

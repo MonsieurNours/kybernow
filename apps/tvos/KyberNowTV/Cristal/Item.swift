@@ -214,6 +214,8 @@ struct TVItem: View {
     var label: String?
     /// Un choix pris, dans une fenêtre : contour de la teinte.
     var accented = false
+    /// La marge de chaque côté ; nil : celle de son aspect.
+    var pad: CGFloat?
     let action: () -> Void
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
@@ -241,7 +243,7 @@ struct TVItem: View {
                 KNText(title, .custom(size, weight: weight), color: ink(on), maxLines: 1).environment(\.knTextShadowOff, on)
             }
             .fixedSize()
-            .padding(.horizontal, side * u)
+            .padding(.horizontal, (pad ?? side) * u)
             .frame(height: height * u)
             .background { ground(on) }
             .scaleEffect(on && primary && enabled ? 1.04 : 1)

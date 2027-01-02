@@ -49,6 +49,21 @@ final class KeyboardMouse {
     }
     /// Sur la file seulement.
     private var mouseKept = false
+    /// Un écran de plus, avant sa première image ou quand il se retire : rien ne part à l'ordinateur, et ce
+    /// qui était tenu est relâché. Fil principal.
+    var held = false {
+        didSet {
+            let v = held
+            queue.async {
+                self.allHeld = v
+                if v { self.input?.releaseAll() }
+            }
+            if !v { inputConnected() }
+        }
+    }
+    private var allHeld = false
+    /// Une touche du clavier vient de servir (fil principal).
+    private(set) var keyAt = 0.0
     #if os(iOS)
     /// iPad avec un clavier : ⌃⌥⌘ + une de ces lettres reste à l'app
     /// (`onShortcut`, fil principal) au lieu de partir à l'ordinateur
@@ -167,7 +182,7 @@ final class KeyboardMouse {
         let modifiers: [GCKeyCode] = [.leftShift, .rightShift, .leftControl, .rightControl, .leftAlt, .rightAlt, .leftGUI, .rightGUI]
         let down = modifiers.filter { keys?.button(forKeyCode: $0)?.isPressed == true }.map { UInt16(truncatingIfNeeded: $0.rawValue) }
         queue.async {
-            guard let input = self.input else { return }
+            guard !self.allHeld, let input = self.input else { return }
             input.forgetModifiers()
             for usage in input.resyncModifiers(held: down) {
                 guard let scancode = Keymap.scancode(hid: usage, commandAsControl: self.commandControl, iso: false) else { continue }
@@ -184,6 +199,8 @@ final class KeyboardMouse {
         let apple = Keymap.appleKeyboard(vendorName: keyboard.vendorName)
         keyboard.keyboardInput?.keyChangedHandler = { [weak self] _, _, keyCode, pressed in
             guard let self, let input = self.input else { return }
+            DispatchQueue.main.async { self.keyAt = ProcessInfo.processInfo.systemUptime }
+            guard !self.allHeld else { return }
             let usage = UInt16(truncatingIfNeeded: keyCode.rawValue)
             #if os(iOS)
             if self.keepsShortcut(usage, pressed: pressed) { return }
@@ -203,7 +220,7 @@ final class KeyboardMouse {
         let systemPointer = UIDevice.current.userInterfaceIdiom == .pad
         #endif
         m.mouseMovedHandler = { [weak self] _, dx, dy in
-            guard let self, !self.mouseKept, let input = self.input else { return }
+            guard let self, !self.mouseKept, !self.allHeld, let input = self.input else { return }
             if !self.activitySent {
                 self.activitySent = true
                 DispatchQueue.main.async { self.onMouseActivity?() }
@@ -242,7 +259,7 @@ final class KeyboardMouse {
     }
 
     private func button(_ b: InputPipeline.MouseButton, _ pressed: Bool) {
-        guard !pressed || !mouseKept else { return }
+        guard !allHeld, !pressed || !mouseKept else { return }
         input?.mouseButton(b, pressed: pressed)
     }
 
@@ -255,7 +272,7 @@ final class KeyboardMouse {
     /// molette part en plusieurs paquets. Envoyer x et y tels quels les
     /// échangerait : la molette défilerait de côté.
     private func scrolled(first: Float, second: Float) {
-        guard !mouseKept else { return }
+        guard !mouseKept, !allHeld else { return }
         if scrollLogged < 8, first != 0 || second != 0 {
             // Unités à confirmer sur une vraie souris : les premières valeurs au journal.
             scrollLogged += 1

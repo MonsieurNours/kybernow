@@ -173,7 +173,7 @@ struct TVSessionPage: View {
     @ObservedObject var session: SessionController
     let layout: TVLayout
     let stage: StageDirector
-    var body: some View { TVStagePage(page: session.stagePage, titles: session.stageTitles, layout: layout, stage: stage) }
+    var body: some View { TVStagePage(page: session.stagePage, titles: session.stageTitles, edge: session.near?.place, layout: layout, stage: stage) }
 }
 
 struct TVStagePage: View {
@@ -184,6 +184,8 @@ struct TVStagePage: View {
     var journey = false
     /// À côté d'une stèle.
     var console = false
+    /// Le bloc se tient au bord de l'écran, de ce côté de l'ordinateur.
+    var edge: NearPlace?
     let layout: TVLayout
     let stage: StageDirector
 
@@ -193,7 +195,7 @@ struct TVStagePage: View {
             case let .steps(steps):
                 if journey { TVJourneySteps(steps: steps, layout: layout, stage: stage).transition(.opacity) }
                 else if stage.fromShelf { TVStartSteps(steps: steps).environment(\.knUnit, 1).transition(.opacity) }
-                else { TVSteps(steps: steps, titles: titles, console: console).transition(.opacity) }
+                else { TVSteps(steps: steps, titles: titles, lead: edge == .left ? 200 : console ? 760 : titles ? 706 : 830).transition(.opacity) }
             case let .problem(p): TVProblem(problem: p, layout: layout, stage: stage).transition(.opacity)
             case let .lend(f): TVLendPage(facts: f, layout: layout, stage: stage).transition(.opacity)
             case let .farewell(f, picture): TVFarewell(facts: f, picture: picture, layout: layout, stage: stage).transition(.opacity)
@@ -209,7 +211,7 @@ struct TVStagePage: View {
 private struct TVSteps: View {
     let steps: ConnectionSteps
     let titles: Bool
-    var console = false
+    let lead: CGFloat
     @FocusState private var focus: String?
     @State private var tv = TVFocus()
     @Environment(\.kn) private var kn
@@ -217,7 +219,6 @@ private struct TVSteps: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            let lead: CGFloat = console ? 760 : titles ? 706 : 830
             ComputerName(steps.title, size: 84, width: min(titles ? 1118 : 994, 1824 / u - lead), leading: 1, tracking: -0.032).padding(.top, 14 * u)
             if let d = steps.detail { KNText(d, .body(30), color: kn.textSecond, maxLines: 1).padding(.top, 14 * u) }
             TVStepList(steps: steps).padding(.top, 34 * u).padding(.bottom, 26 * u)
@@ -233,7 +234,7 @@ private struct TVSteps: View {
             .accessibilityLabel(Text(verbatim: Ecran.link("connection.cancel")))
             .padding(.leading, -14 * u)
         }
-        .padding(.leading, (console ? 760 : titles ? 706 : 830) * u).padding(.top, (titles ? 190 : 300) * u)
+        .padding(.leading, lead * u).padding(.top, (titles ? 190 : 300) * u)
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .environment(\.tvFocus, tv)
         .defaultFocus($focus, "annuler")

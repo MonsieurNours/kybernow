@@ -5,7 +5,7 @@ title: KyberNow Link sur téléviseur LG · KyberNow
 description: Installez KyberNow Link sur un téléviseur LG webOS en mode développeur et jouez à votre ordinateur en 4K à 120 Hz, à la manette.
 rubrique: Connecter un appareil
 univers: jeu
-relu: 2026-12-29
+relu: 2027-01-02
 duree: 15 min
 connexes: [connecter-un-appareil, clavier-et-raccourcis, profils-et-qualite, mettre-a-jour]
 ---
@@ -57,6 +57,8 @@ Remplacez `192.168.1.50` par l'adresse du téléviseur. `ares-novacom` demande l
 4. L'ordinateur s'affiche en grand sur l'accueil : choisissez un profil, puis « Se connecter ».
 
 Si l'ordinateur n'apparaît pas, choisissez « Entrer une adresse » : l'adresse affichée dans Admin, page Réseau, et le port d'Admin. Comparez ensuite l'empreinte avec celle d'Admin.
+
+Si vous n'êtes pas devant l'ordinateur, choisissez « Je ne suis pas devant l'ordinateur » sur la page du code. Comparez les quatre groupes de l'empreinte avec ceux d'Admin, puis entrez l'identifiant et le mot de passe choisis à l'installation de la Station. Nous ne l'avons pas encore essayé sur un vrai téléviseur.
 
 En session, le bouton Retour, ou L1 + R1 + Start + Select tenus ensemble, ouvrent la barre de session en bas de l'image.
 

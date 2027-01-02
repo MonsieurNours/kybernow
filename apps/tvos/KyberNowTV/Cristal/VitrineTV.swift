@@ -65,6 +65,9 @@ enum TVVitrine {
         if app.welcome.showing { app.welcome.finish() }
         (app.screen, app.accountsManaging) = (.home, nil)
         app.closeFriendSheet()
+        app.near.demo = true
+        app.near.center.show()
+        UserDefaults.standard.set(NearPlace.right.rawValue, forKey: "near.place")
         app.borrowed.computers.forEach(app.borrowed.remove)
         app.journey.close()
         app.hideNotice()
@@ -239,6 +242,23 @@ enum TVVitrine {
                                            primary: .init(id: "account", title: app.accounts.signInTitle) {}, secondary: .init(id: "notnow", title: Ecran.link("start.common.later")) {})
         case "demarrage.appletv.normal.fixe", "demarrage.appletv.normal.0", "demarrage.appletv.premier.fixe", "demarrage.appletv.premier.0", "demarrage.appletv.titre.fixe", "demarrage.appletv.titre.0": app.stage.pose(start: false)
         case "demarrage.appletv.normal.640": break
+        case "tv.ecran", "tv.ecran.gauche":
+            if id.hasSuffix("gauche") { UserDefaults.standard.set(NearPlace.left.rawValue, forKey: "near.place") }
+            TVVitrineState.focus = id.hasSuffix("gauche") ? "ep-left" : nil
+            // La planche n'a que deux ordinateurs à proposer.
+            app.store.setDemoStatus(HostStatus(online: false), for: d.id("montage"))
+            app.near.offering = true
+            return 1500
+        case "tv.demande.ecran":
+            app.near.center.show(request: NearRequest(id: "1", what: .screen, place: .right, from: NearWho(id: "1", name: french ? "le portable de Camille" : "Camille’s laptop"), computerID: d.id("main").uuidString, computer: name, until: Date().addingTimeInterval(61)))
+            return 1800
+        case "tv.ecran.actif":
+            let image = d.picture("montage")
+            app.vitrineCover = (id, AnyView(ZStack {
+                if let image { Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: .fill).frame(width: 1920, height: 1080).clipped() }
+                TVAsDisplay(name: name, place: .right, shown: true) {}
+            }))
+        case "tv.ecran.fini": app.show(Ecran.link("titles.useAsDisplay.fin", ["n": name]), icon: .ecranplus)
         case "demarrage.appletv.titre.1200":
             let wait = session(.steps(steps(LanguageChoice.effective == "fr" ? "Cap Mistral" : "Cape Mistral", .firstImages)), beam: 1)
             app.stage.pose(start: true)

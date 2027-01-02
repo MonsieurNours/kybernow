@@ -5,7 +5,7 @@ title: KyberNow Link sur Mac · KyberNow
 description: Installez KyberNow Link sur votre Mac, ajoutez votre ordinateur par le réseau, un lien ou son adresse, et ouvrez la session.
 rubrique: Connecter un appareil
 univers: commun
-relu: 2026-12-29
+relu: 2027-01-02
 duree: 2 min
 connexes: [connecter-un-appareil, clavier-et-raccourcis, plusieurs-ecrans-et-ordinateurs, profils-et-qualite]
 ---
@@ -48,7 +48,7 @@ Trouvé sur le réseau ou ajouté par le lien, l'ordinateur est déjà vérifié
 
 ## Vos jeux et vos apps
 
-Sous l'ordinateur choisi : celui que vous venez de quitter, vos favoris, puis les derniers ouverts. Un clic ouvre la session et lance le titre. Si l'ordinateur est en veille, l'app le réveille d'abord. « Tout voir » donne la liste entière, avec une recherche. La Station doit être à jour.
+Sous l'ordinateur choisi : celui que vous venez de quitter, vos favoris, puis les derniers ouverts. Un clic ouvre la session et lance le titre. Si l'ordinateur est en veille, l'app le réveille d'abord. « Tout voir » donne la liste entière, avec une recherche. La Station doit être à jour. Au clavier, ⌘K cherche un ordinateur, une console, un jeu ou un réglage, à l'accueil et à la fin d'une session. Pendant la session, ⌘K va à l'ordinateur.
 
 ## Pendant la session
 

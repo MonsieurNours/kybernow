@@ -20,12 +20,23 @@ extension View {
     func tvAsk(_ question: TVQuestion?) -> some View { background(TVAsker(question: question).allowsHitTesting(false).accessibilityHidden(true)) }
 }
 
+/// Une question est posée, ou un mot de passe se tape : ce qui arrive d'un ordinateur attend.
+@MainActor
+final class TVBusy: ObservableObject {
+    static let shared = TVBusy()
+    @Published private(set) var open: Set<String> = []
+    /// Au tour suivant : une vue le dit pendant sa mise à jour.
+    nonisolated func set(_ id: String, _ on: Bool) {
+        DispatchQueue.main.async { MainActor.assumeIsolated { if on { self.open.insert(id) } else { self.open.remove(id) } } }
+    }
+}
+
 /// SwiftUI ne sait pas dire, sur tvOS, quel bouton a le focus à l'ouverture.
 private struct TVAsker: UIViewControllerRepresentable {
     let question: TVQuestion?
 
     final class Holder {
-        var shown: (id: String, alert: UIAlertController)?
+        var shown: (id: String, alert: UIAlertController)? { didSet { TVBusy.shared.set("question \(ObjectIdentifier(self))", shown != nil) } }
     }
     func makeCoordinator() -> Holder { Holder() }
     func makeUIViewController(context: Context) -> UIViewController {
