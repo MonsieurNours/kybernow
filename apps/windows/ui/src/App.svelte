@@ -232,6 +232,8 @@
   /** Les menus, les feuilles et les questions ouverts. */
   let layers = $state(0)
   onMount(() => surfaces((n) => (layers = n)))
+  /** Une page à la place de l'accueil. */
+  const onPage = $derived(!!(adding || joining || accountPage || (welcomeOpen && !passage) || (lendSheet && lendSheet.kind !== 'invite' && lendSheet.kind !== 'password')))
   /** On saisit, une question est posée, le test Auto tourne, on se propose ou on attend un écran : une demande attend. */
   const occupied = $derived(typing || layers > 0 || offering || near.waits !== null || onPage || !!(asking || inviting || lendSheet || pairing || shelf || autotestId || palette))
   /** Une demande d'écran : à l'accueil seulement ; pendant une session, elle se pose sur son image. */
@@ -250,8 +252,6 @@
     })
     woken = new Set(now.filter((c) => c.waking).map((c) => c.id))
   })
-  /** Une page à la place de l'accueil. */
-  const onPage = $derived(!!(adding || joining || accountPage || (welcomeOpen && !passage) || (lendSheet && lendSheet.kind !== 'invite' && lendSheet.kind !== 'password')))
   /** Ce PC devient un écran : ce qu'on saisissait reste, et se retrouve après ; le reste se ferme. */
   let kept = $state(false)
   $effect(() => {
@@ -599,9 +599,9 @@
   const consoleSettingsFor = $derived(ps.consoles.find((c) => c.id === consoleSettingsId) ?? null)
   const settingsFor = $derived(pages ? (computers.find((c) => c.id === settingsId) ?? null) : null)
   const appOpen = $derived(appSheet && !!pages)
-  /** Une page de réglages couvre l'accueil. */
   /** Ce PC devient un écran pendant une saisie dans les réglages : ils attendent dessous, sans cacher les étapes. */
   const under = $derived(!!passage?.display)
+  /** Une page de réglages couvre l'accueil. */
   const away = $derived(!under && (!!settingsFor || appOpen || !!consoleSettingsFor))
   function leaveSettings() {
     settingsId = null
