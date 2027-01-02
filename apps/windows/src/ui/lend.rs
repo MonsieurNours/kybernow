@@ -696,6 +696,7 @@ pub fn lend_connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> {
         open_connexion(&app, &connexion, f.at, (f.client.0 as u32, f.client.1 as u32), &title);
     }
     let events = Arc::new(UiEvents {
+        passing: Mutex::default(),
         app: app.clone(),
         id: id.clone(),
         sent: sent.clone(),

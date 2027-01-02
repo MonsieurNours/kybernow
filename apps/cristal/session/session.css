@@ -1490,7 +1490,11 @@
   min-height: 54px;
   border-radius: 8px;
 }
-.ks-apps button:hover {
+.ks-apps button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.ks-apps button:not(:disabled):hover {
   background: var(--ks-light);
 }
 .ks-apps b {

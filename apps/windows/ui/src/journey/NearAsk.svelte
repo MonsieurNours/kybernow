@@ -62,6 +62,7 @@
   <h2 id="near-ask-t">{a.title}</h2>
   <p id="near-ask-d">{a.text}</p>
   <p class="from">{a.origin}</p>
+  {#each a.stops ?? [] as stop (stop)}<p class="stops">{stop}</p>{/each}
   <div class="acts">
     <Button kind="primary" size="large" onclick={answer('once')}>{q('une')}</Button>
     <Button size="large" onclick={answer('always')}>{q('toujours')}</Button>
@@ -106,6 +107,9 @@
   p.from {
     margin-top: 4px;
     color: var(--kn-muted);
+  }
+  p.stops {
+    color: var(--kn-warn);
   }
   .acts {
     display: flex;

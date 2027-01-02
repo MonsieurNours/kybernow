@@ -26,10 +26,12 @@ import Gamepads from '../../ui/src/settings/Gamepads.svelte'
 import LendCode from '../../ui/src/settings/LendCode.svelte'
 import HomeScreen from '../../ui/src/cristal/HomeScreen.svelte'
 import TitleRow from '../../ui/src/cristal/TitleRow.svelte'
+import SessionComputer from '$cristal/session/Computer.svelte'
+import { Desk } from '../../ui/src/session/desk.svelte'
 import Palette from '../../ui/src/settings/Palette.svelte'
 import { StationSettings } from '../../ui/src/settings/station.svelte'
 
-const all = { Add, Join, LendAsk, Pair, Settings, Shelf, LendCode, HomeScreen, TitleRow, Gamepads, NearAsk, UseAsDisplay, AsDisplay, Palette } as unknown as Record<string, Component>
+const all = { Add, Join, LendAsk, Pair, Settings, Shelf, LendCode, HomeScreen, TitleRow, Gamepads, NearAsk, UseAsDisplay, AsDisplay, Palette, SessionComputer } as unknown as Record<string, Component>
 setAppearance('dark')
 await load(['link', 'settings', 'games', 'session'], 'fr')
 const target = document.getElementById('app')!
@@ -52,6 +54,11 @@ Object.assign(window, {
     StationSettings,
     reglage: (id: string) => tx('settings', `setting.${id}.label`),
     Sounds,
+    desk: () => {
+      let made!: Desk
+      $effect.root(() => void (made = new Desk()))
+      return made
+    },
     pads,
     Opening,
     Settled,

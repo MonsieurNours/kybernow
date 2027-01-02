@@ -10,6 +10,13 @@ pub fn text(lang: Lang, key: &str, params: &[(&str, &str)]) -> String {
     crate::text::fill(&SYSTEM.tr(lang, key, &[]), params, lang == Lang::Fr)
 }
 
+static SESSION: Catalog = Catalog::new(include_str!("../../core/src/i18n/ecrans/session.fr.json"), include_str!("../../core/src/i18n/ecrans/session.en.json"));
+
+/// Le même, pour les écrans d'une session (`continueOn.theSessionContinuesOn`…).
+pub fn session(lang: Lang, key: &str, params: &[(&str, &str)]) -> String {
+    crate::text::fill(&SESSION.tr(lang, key, &[]), params, lang == Lang::Fr)
+}
+
 static LINK: Catalog = Catalog::new(include_str!("../../core/src/i18n/ecrans/link.fr.json"), include_str!("../../core/src/i18n/ecrans/link.en.json"));
 
 /// Le même, pour les écrans de l'app (`titles.useAsDisplay.fin`…).

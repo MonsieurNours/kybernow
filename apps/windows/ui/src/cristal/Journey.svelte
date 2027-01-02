@@ -27,9 +27,9 @@
   import { Settled } from '../journey/settled'
 
   let { page, children }: { page: Page; children?: Snippet } = $props()
-  // Une panne s'affiche sous un clic déjà parti : rien pendant une demi-seconde.
+  // Une panne s'affiche sous un clic déjà parti, ou son bouton change de sens : rien pendant une demi-seconde.
   const settled = new Settled()
-  $effect.pre(() => settled.watch(page.title))
+  $effect.pre(() => settled.watch([page.title, ...page.actions.map((a) => a.label)].join('\n')))
 </script>
 
 <main class="page">

@@ -61,7 +61,7 @@
 
 {#snippet devices(list: Device[], pick: (id: string) => void)}
   <h3>{s('addDisplay.whichDevice')}</h3>
-  <ul class="ks-apps">{#each list as d (d.id)}<li><button type="button" onclick={() => pick(d.id)}><Ic name={d.icon} /><b>{d.name}</b><Ic name="suite" class="ks-chv" /></button></li>{/each}</ul>
+  <ul class="ks-apps">{#each list as d (d.id)}<li><button type="button" disabled={!!d.busy} onclick={() => pick(d.id)}><Ic name={d.icon} /><b>{d.name}</b>{#if d.busy}<small class="ks-m">{d.busy}</small>{:else}<Ic name="suite" class="ks-chv" />{/if}</button></li>{/each}</ul>
 {/snippet}
 {#snippet waiting(d: Device, cancel: () => void)}
   <div class="ks-att" role="status"><Ic name={d.icon} /><b>{s('addDisplay.requestSentTo', { n: d.name })}</b><p>{s('addDisplay.acceptItOnThatDevice')}</p><Btn label={s('addDisplay.cancel')} onclick={cancel} /></div>
@@ -83,7 +83,8 @@
   <div class="ks-corps">
     <div class="ks-pg" bind:this={page}>
       {#if shown}{@render waiting(shown, () => ask({ do: 'elsewhere-cancel' }))}{:else}
-        <Row title={s('common.whatMoves')} class="haut2">
+        {#if e.help}<p class="ks-intro">{e.help}</p>{/if}
+        {#if e.what}<Row title={s('common.whatMoves')} class="haut2">
           <Seg
             label={s('common.whatMoves')}
             options={[{ value: 'all', label: s('continueWhat.theWholeSession') }, { value: 'window', label: s('continueWhat.oneWindow') }]}
@@ -91,8 +92,8 @@
             onpick={(value) => ask({ do: 'elsewhere-what', value: value as 'all' | 'window' })}
           />
         </Row>
-        <Fold open={e.what === 'window'}><Row title={s('common.window')} class="haut2"><Seg label={s('common.window')} options={e.windows} value={e.window} onpick={(value) => ask({ do: 'window', value })} /></Row></Fold>
-        {@render devices(e.devices, (value) => ask({ do: 'elsewhere-device', value }))}
+        <Fold open={e.what === 'window'}><Row title={s('common.window')} class="haut2"><Seg label={s('common.window')} options={e.windows} value={e.window} onpick={(value) => ask({ do: 'window', value })} /></Row></Fold>{/if}
+        {#if !e.devices.length && e.nobody}<p class="ks-intro" role="status">{e.nobody}</p>{:else}{@render devices(e.devices, (value) => ask({ do: 'elsewhere-device', value }))}{/if}
       {/if}
     </div>
   </div>
@@ -128,7 +129,7 @@
     {#if facts.elsewhere}
       {@const sent = facts.elsewhere.sent}
       <Fold open={!!sent}>{#if sent}<Row title={sent.window} help={s('continueOn.on', { n: sent.device })}><Btn label={s('continueOn.bringBackHere')} onclick={() => ask({ do: 'window-back' })} /></Row>{/if}</Fold>
-      <Row title={s('continueOn.continueOn')} help={s('continueOn.yourSessionOrJustOne')}>
+      <Row title={s('continueOn.continueOn')} help={facts.elsewhere.help ?? s('continueOn.yourSessionOrJustOne')}>
         <button type="button" class="ks-bt" data-to="elsewhere" onclick={() => onsub('elsewhere')}><span>{s('continueOn.choose')}</span></button>
       </Row>
     {/if}

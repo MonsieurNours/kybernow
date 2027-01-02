@@ -127,6 +127,7 @@
   let wasOpen = false
   function changed(s: { full: boolean; parts: DOMRect[] }) {
     const open = deck.isOpen()
+    desk.looks(open && deck.current() === 'computer' && !desk.near)
     // Refermée : le clavier revient à la session sans attendre la fin du geste.
     if (wasOpen && !open && !desk.card) void invoke('bar_closed', { id: desk.id, focus: document.hasFocus() })
     wasOpen = open

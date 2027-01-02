@@ -1,11 +1,12 @@
-//! Ce PC comme écran en plus d'un autre ordinateur (docs/ecran-en-plus.md) : ce que l'app retient des nouvelles de
+//! Ce PC comme écran en plus d'un autre ordinateur (docs/ecran-en-plus.md), et une session qui passe d'un appareil à
+//! l'autre (docs/envoyer.md) : ce que l'app retient des nouvelles de
 //! chaque ordinateur et ce qu'elle doit en faire. Les appels et la session sont dans `ui/near.rs` ; rien ici n'est de
 //! Windows : se teste sur le Mac.
 
 use std::collections::{HashMap, HashSet};
 
 use kybernow_core::i18n::Lang;
-use kybernow_core::near::{Agreement, Asked, Consents, Mine, News, Place, Stage, What, Who};
+use kybernow_core::near::{Agreement, Asked, Consents, Device, End, Image, Mine, News, Place, Stage, What, Who};
 use serde::Serialize;
 
 /// Un ordinateur à qui l'app se présente.
@@ -31,14 +32,18 @@ pub struct Request {
 pub enum Todo {
     /// « Toujours accepter » gardé ici et là-bas : répondre oui sans rien demander.
     Accept(String, Asked),
-    /// Une demande de cet appareil est acceptée : échanger son jeton.
-    Open { computer: String, ask: String, ticket: String, place: Place },
+    /// Une demande de cet appareil est acceptée : échanger son jeton. `image` : le format de la session qui vient, à
+    /// vérifier avant.
+    Open { computer: String, ask: String, ticket: String, place: Place, what: What, image: Option<Image> },
     /// L'ordinateur y a mis fin.
     End(String),
     /// Une session y commence : l'écran le dit, puis se retire.
     Leave(String),
     /// L'écran attendu ne viendra pas : pourquoi, s'il y a quelque chose à en dire. La place est libre.
     Said(Option<String>),
+    /// Ce qui est arrivé à une demande faite d'ici à un autre appareil : dans la session de cet ordinateur si elle est à
+    /// l'écran, sinon à l'accueil.
+    Told { computer: String, text: String },
     /// Plus personne n'attend cet écran : le dire à l'ordinateur.
     GiveBack { computer: String, ask: String },
 }
@@ -76,7 +81,12 @@ pub const WAITS_MS: u64 = 60_000;
 
 /// Accepter fait de ce PC un écran ; sinon, c'est la session d'ici qu'un autre appareil veut agrandir.
 pub fn opens(a: &Asked) -> bool {
-    a.what == What::Screen && !a.adds
+    a.what == What::Session || a.what == What::Screen && !a.adds
+}
+
+/// Ce que cette version sait faire ; le reste ne se montre pas, et la demande s'éteint seule.
+fn knows(what: What) -> bool {
+    matches!(what, What::Screen | What::Session | What::Bring)
 }
 
 /// L'écran que la personne attend, de son appui jusqu'à son arrivée.
@@ -87,13 +97,25 @@ struct Wait {
     /// Le numéro de la demande ; provisoire tant que l'ordinateur ne l'a pas nommée.
     ask: String,
     named: bool,
-    /// De qui on attend le oui.
+    /// De qui on attend le oui ; une session qui vient : l'appareil qu'elle quitte.
     to: String,
+    what: What,
     /// Elle finit à cette heure (ms Unix).
     until: u64,
     /// Son jeton est là : l'écran se crée, et rien ne l'interrompt ici.
     opening: bool,
 }
+
+/// « Reprendre ici », tant que l'appareil en session n'a pas répondu.
+#[derive(Debug)]
+struct Bring {
+    ask: String,
+    named: bool,
+    until: u64,
+}
+
+/// Une demande faite d'ici qui attend encore : son ordinateur, et son numéro s'il l'a donné.
+pub type Given = (String, Option<String>);
 
 #[derive(Debug, Default)]
 pub struct Desk {
@@ -112,13 +134,24 @@ pub struct Desk {
     /// Ce que chaque ordinateur a dit en dernier de nos demandes : sa réponse peut arriver avant leur numéro.
     told: HashMap<String, Vec<Mine>>,
     agreements: HashMap<String, Vec<Agreement>>,
+    /// L'appareil en session sur chaque ordinateur ; sans nom : on peut seulement lui demander.
+    there: HashMap<String, Option<String>>,
+    /// Qui prend la suite de la session d'ici : la demande, et l'appareil. Elle reste ici jusqu'à sa première image.
+    takes: HashMap<String, (String, String)>,
+    /// Les appareils où continuer, tant que la liste est regardée.
+    devices: HashMap<String, Vec<Device>>,
+    brings: HashMap<String, Bring>,
+    /// Les demandes parties d'ici vers un autre appareil : leur fin se dit une fois.
+    pending: HashSet<String>,
+    /// Les sessions venues ici : leur fin est celle d'une session, pas d'un écran.
+    passages: HashSet<String>,
 }
 
 impl Desk {
     /// Du nouveau de cet ordinateur ; rien : il ne répond plus, sa demande s'enlève.
     pub fn heard(&mut self, from: &Station, news: Option<News>, consents: &Consents, now: u64, lang: Lang) -> Vec<Todo> {
         let mut todo = Vec::new();
-        let ask = news.as_ref().and_then(|n| n.ask.clone()).filter(|a| !self.answered.contains(&a.id));
+        let ask = news.as_ref().and_then(|n| n.ask.clone()).filter(|a| knows(a.what) && !self.answered.contains(&a.id));
         match ask {
             Some(a) if consents.covers(&from.print, &a) => {
                 self.unask(&from.id);
@@ -148,7 +181,7 @@ impl Desk {
         // Retirée là-bas pendant qu'elle attendait son tour.
         self.later.take_if(|l| l.from.id == from.id && news.ask.as_ref().is_none_or(|a| a.id != l.ask.id));
         let at = now;
-        let now: HashSet<String> = news.receiving.iter().cloned().collect();
+        let now: HashSet<String> = news.receiving.iter().filter(|r| !self.passages.contains(*r)).cloned().collect();
         let before = self.receiving.insert(from.id.clone(), now.clone()).unwrap_or_default();
         if !before.is_empty() && before.is_disjoint(&now) {
             todo.push(Todo::End(from.id.clone()));
@@ -158,8 +191,54 @@ impl Desk {
             self.warned.extend(leaving);
             todo.push(Todo::Leave(from.id.clone()));
         }
+        match news.session {
+            Some(s) if s.can_ask || !s.name.is_empty() => {
+                let who = Who { id: s.id.unwrap_or_default(), name: s.name, code: s.code, person: None };
+                self.there.insert(from.id.clone(), Some(who.label()).filter(|n| !n.is_empty()));
+            }
+            _ => drop(self.there.remove(&from.id)),
+        }
+        match news.watched.iter().find(|w| matches!(w.what, What::Session | What::Bring)) {
+            Some(w) => {
+                let who = Who { id: String::new(), name: w.name.clone(), code: w.code.clone(), person: None };
+                self.takes.insert(from.id.clone(), (w.id.clone(), who.label()));
+            }
+            None => drop(self.takes.remove(&from.id)),
+        }
+        if let Some(l) = news.devices {
+            self.devices.insert(from.id.clone(), l);
+        }
         self.told.insert(from.id.clone(), news.asked);
+        todo.extend(self.follows(from, at, lang));
         todo.extend(self.heed(&from.id, at, lang));
+        todo
+    }
+
+    /// Les demandes faites d'ici à un autre appareil : « Reprendre ici » accepté ouvre la session, une fin se dit.
+    fn follows(&mut self, from: &Station, now: u64, lang: Lang) -> Vec<Todo> {
+        let mut todo = Vec::new();
+        let Some(told) = self.told.get(&from.id) else { return todo };
+        for m in told.iter().filter(|m| m.state == Stage::Ended) {
+            if self.pending.remove(&m.id) {
+                self.brings.retain(|_, b| b.ask != m.id);
+                // « Reprendre ici » refusé : la Station ne dit pas qui.
+                let who = if m.to_name.is_empty() { kybernow_core::i18n::tr(lang, "near.someone", &[]) } else { m.to_name.clone() };
+                todo.extend(Mine { to_name: who, ..m.clone() }.end_text(lang, &from.name).map(|text| Todo::Told { computer: from.id.clone(), text }));
+            }
+        }
+        let Some(b) = self.brings.get(&from.id).filter(|b| b.named) else { return todo };
+        let Some(m) = told.iter().find(|m| m.id == b.ask && m.state == Stage::Accepted && m.ticket.is_some()).cloned() else { return todo };
+        let late = now > b.until || self.wait.as_ref().is_some_and(|w| w.opening);
+        self.brings.remove(&from.id);
+        self.pending.remove(&m.id);
+        if late {
+            todo.push(Todo::GiveBack { computer: from.id.clone(), ask: m.id });
+            return todo;
+        }
+        // Une seule chose à la fois : ce qui se préparait s'arrête aussi chez son ordinateur.
+        let new = Wait { computer: from.id.clone(), name: from.name.clone(), ask: m.id, named: true, to: m.to_name, what: What::Bring, until: now + WAITS_MS, opening: false };
+        let before = self.wait.replace(new).filter(|w| w.named);
+        todo.extend(before.map(|w| Todo::GiveBack { computer: w.computer, ask: w.ask }));
         todo
     }
 
@@ -172,7 +251,7 @@ impl Desk {
     fn agrees(&mut self, from: &Station, a: Asked, now: u64) -> Todo {
         self.answered.insert(a.id.clone());
         // Avant la réponse : son jeton peut arriver le premier.
-        self.prepares(from, Some(&a.id), now);
+        self.prepares(from, Some(&a), now);
         Todo::Accept(from.id.clone(), a)
     }
 
@@ -185,13 +264,19 @@ impl Desk {
             (Stage::Accepted, Some(ticket)) if now <= w.until => {
                 w.opening = true;
                 self.spent.insert(w.ask.clone());
-                Some(Todo::Open { computer: w.computer.clone(), ask: w.ask.clone(), ticket: ticket.clone(), place: m.place })
+                Some(Todo::Open { computer: w.computer.clone(), ask: w.ask.clone(), ticket: ticket.clone(), place: m.place, what: w.what, image: m.image.clone() })
             }
             (Stage::Ended, _) => {
                 let end = m.end;
                 // Le nom d'alors : `to` et `to_name` désignent ce PC une fois que tous ont dit oui.
-                let to = self.wait.take()?.to;
-                Some(Todo::Said(end.and_then(|e| e.text(lang, &to))))
+                let w = self.wait.take()?;
+                let text = match (w.what, end?) {
+                    (What::Screen, e) => e.text(lang, &w.to),
+                    (_, End::Failed) => Some(kybernow_core::i18n::tr(lang, "near.take_failed_here", &[("computer", &w.name), ("from", &w.to)])),
+                    (_, End::Session) => Some(kybernow_core::i18n::tr(lang, "near.session_gone", &[])),
+                    (_, e) => e.text(lang, &w.to),
+                };
+                Some(Todo::Said(text))
             }
             _ => None,
         }
@@ -208,11 +293,14 @@ impl Desk {
         Some(r)
     }
 
-    /// Un écran de `from` se prépare. Rend son numéro, provisoire sans `ask`, et la demande qu'il remplace, à rendre.
-    pub fn prepares(&mut self, from: &Station, ask: Option<&str>, now: u64) -> (String, Option<(String, String)>) {
+    /// Ce qui vient de `from` se prépare : un écran, ou la session que `ask` propose. Rend son numéro, provisoire sans
+    /// `ask`, et la demande qu'il remplace, à rendre.
+    pub fn prepares(&mut self, from: &Station, ask: Option<&Asked>, now: u64) -> (String, Option<(String, String)>) {
         self.turn += 1;
-        let key = ask.map_or_else(|| format!("?{}", self.turn), str::to_string);
-        let new = Wait { computer: from.id.clone(), name: from.name.clone(), ask: key.clone(), named: ask.is_some(), to: from.name.clone(), until: now + WAITS_MS, opening: false };
+        let key = ask.map_or_else(|| format!("?{}", self.turn), |a| a.id.clone());
+        let what = ask.map_or(What::Screen, |a| a.what);
+        let to = ask.filter(|_| what != What::Screen).and_then(|a| a.from.as_ref()).map_or_else(|| from.name.clone(), Who::label);
+        let new = Wait { computer: from.id.clone(), name: from.name.clone(), ask: key.clone(), named: ask.is_some(), to, what, until: now + WAITS_MS, opening: false };
         (key, self.wait.replace(new).filter(|w| w.named).map(|w| (w.computer, w.ask)))
     }
 
@@ -225,15 +313,118 @@ impl Desk {
         };
         w.named = true;
         w.ask = mine.id.clone();
-        if !mine.to_name.is_empty() && mine.state == Stage::Waiting {
+        if w.what == What::Screen && !mine.to_name.is_empty() && mine.state == Stage::Waiting {
             w.to = mine.to_name.clone();
         }
         // Quelqu'un d'autre est en session : sa réponse vient par les nouvelles, ou y est déjà.
-        if mine.state != Stage::Waiting {
-            self.told.entry(computer.to_string()).or_default().retain(|m| m.id != mine.id);
-            self.told.entry(computer.to_string()).or_default().push(mine);
-        }
+        self.tells(computer, mine);
         self.heed(computer, now, lang)
+    }
+
+    /// La réponse à un appel dit où en est une demande, sauf si les nouvelles en savent déjà plus.
+    fn tells(&mut self, computer: &str, mine: Mine) {
+        let l = self.told.entry(computer.to_string()).or_default();
+        let known = l.iter().any(|m| m.id == mine.id && m.state != Stage::Waiting);
+        if !known || mine.state != Stage::Waiting {
+            l.retain(|m| m.id != mine.id);
+            l.push(mine);
+        }
+    }
+
+    // MARK: Passer la session
+
+    /// « Reprendre ici ». Rend son numéro provisoire ; rien si l'on attend déjà sa réponse.
+    pub fn bring(&mut self, computer: &str, now: u64) -> Option<String> {
+        if self.brings.contains_key(computer) {
+            return None;
+        }
+        self.turn += 1;
+        let ask = format!("?{}", self.turn);
+        self.brings.insert(computer.to_string(), Bring { ask: ask.clone(), named: false, until: now + WAITS_MS });
+        Some(ask)
+    }
+
+    /// L'ordinateur nomme « Reprendre ici » (`key`), ou une demande faite à un appareil (sans `key`).
+    pub fn asked(&mut self, from: &Station, key: Option<&str>, mine: Mine, now: u64, lang: Lang) -> Vec<Todo> {
+        if let Some(key) = key {
+            let Some(b) = self.brings.get_mut(&from.id).filter(|b| b.ask == key) else {
+                // Annulée, ou l'app partie pendant la réponse : rien ne s'ouvre, et l'ordinateur le sait.
+                return if mine.state == Stage::Ended { Vec::new() } else { vec![Todo::GiveBack { computer: from.id.clone(), ask: mine.id }] };
+            };
+            (b.ask, b.named) = (mine.id.clone(), true);
+        }
+        self.pending.insert(mine.id.clone());
+        self.tells(&from.id, mine);
+        let mut todo = self.follows(from, now, lang);
+        todo.extend(self.heed(&from.id, now, lang));
+        todo
+    }
+
+    /// L'ordinateur n'a pas pris « Reprendre ici » ; faux : elle était déjà finie.
+    pub fn missed(&mut self, computer: &str, key: &str) -> bool {
+        self.brings.get(computer).is_some_and(|b| b.ask == key) && self.brings.remove(computer).is_some()
+    }
+
+    /// Les « Reprendre ici » qui finissent : celle de `computer`, toutes sans lui ; `late` : seulement leur heure passée.
+    pub fn unbring(&mut self, computer: Option<&str>, now: u64, late: bool) -> Vec<Given> {
+        let over: Vec<String> = self.brings.iter().filter(|(c, b)| computer.is_none_or(|x| x == c.as_str()) && (!late || now >= b.until)).map(|(c, _)| c.clone()).collect();
+        over.into_iter().filter_map(|c| {
+            let b = self.brings.remove(&c)?;
+            self.pending.remove(&b.ask);
+            Some((c, b.named.then_some(b.ask)))
+        }).collect()
+    }
+
+    pub fn bringing(&self, computer: &str) -> bool {
+        self.brings.contains_key(computer)
+    }
+
+    /// Qui est en session sur cet ordinateur ; `Some(None)` : quelqu'un, sans pouvoir dire qui.
+    pub fn in_session(&self, computer: &str) -> Option<Option<&str>> {
+        self.there.get(computer).map(Option::as_deref)
+    }
+
+    /// La session d'ici vient de passer à `to` : on peut la reprendre tout de suite.
+    pub fn moved(&mut self, computer: &str, to: &str) {
+        self.there.insert(computer.to_string(), Some(to.to_string()));
+        self.takes.remove(computer);
+    }
+
+    /// La session arrive ici : elle n'est plus ailleurs.
+    pub fn came(&mut self, computer: &str, ask: &str) {
+        self.passages.insert(ask.to_string());
+        self.there.remove(computer);
+    }
+
+    /// L'appareil qui prend la suite, et la demande à arrêter pour qu'elle reste ici.
+    pub fn takes(&self, computer: &str) -> Option<&(String, String)> {
+        self.takes.get(computer)
+    }
+
+    /// Les appareils où continuer la session de cet ordinateur.
+    pub fn takers(&self, computer: &str) -> Vec<&Device> {
+        self.devices.get(computer).into_iter().flatten().filter(|d| d.can.contains(&What::Session)).collect()
+    }
+
+    /// « Demande envoyée à … » : celle qui attend, de l'appui à l'arrivée de l'autre.
+    pub fn going(&self, computer: &str) -> Option<&Mine> {
+        self.told.get(computer)?.iter().find(|m| m.what == What::Session && self.pending.contains(&m.id) && matches!(m.state, Stage::Waiting | Stage::Accepted))
+    }
+
+    /// « Annuler » : la session reste ici. Le numéro à rendre.
+    pub fn stay(&mut self, computer: &str) -> Option<String> {
+        let id = self.going(computer)?.id.clone();
+        self.forget_ask(computer, &id);
+        Some(id)
+    }
+
+    /// Arrêtée d'ici : sa fin n'apprendrait rien.
+    pub fn forget_ask(&mut self, computer: &str, id: &str) {
+        self.pending.remove(id);
+        if let Some(l) = self.told.get_mut(computer) {
+            l.retain(|m| m.id != id);
+        }
+        self.takes.retain(|_, t| t.0 != id);
     }
 
     /// L'ordinateur dont on attend l'écran, jusqu'à ce que la connexion se montre.
@@ -292,12 +483,22 @@ impl Desk {
         self.receiving.remove(computer);
     }
 
+    /// Plus personne n'écoute : la demande à l'écran n'est plus pour personne. Qui est en session ailleurs se garde, les
+    /// premières nouvelles au retour le confirment ou le démentent.
+    pub fn hush(&mut self) {
+        self.request = None;
+        self.later = None;
+    }
+
     /// Ces ordinateurs seulement : ce que l'app montrait des autres s'enlève.
     pub fn keep(&mut self, computers: &[Station]) {
         let there = |id: &str| computers.iter().any(|c| c.id == id);
         self.request.take_if(|r| !there(&r.from.id));
         self.later.take_if(|r| !there(&r.from.id));
         self.agreements.retain(|id, _| there(id));
+        self.there.retain(|id, _| there(id));
+        self.devices.retain(|id, _| there(id));
+        self.takes.retain(|id, _| there(id));
     }
 
     /// Ce que la Station `computer` garde, relu.
@@ -388,7 +589,14 @@ pub struct AskView {
     pub until: u64,
     /// Un autre appareil veut devenir un écran pendant la session ouverte ici : la question se pose sur son image.
     pub adds: bool,
+    /// Un autre appareil veut reprendre la session ouverte ici : trois réponses, sur son image.
+    pub bring: bool,
+    /// Ce qui s'arrêtera si la session passe.
+    pub stops: Vec<String>,
     pub never: String,
+    /// « Accepter une fois », « Toujours accepter » : la page de la session n'a pas ces textes.
+    pub once: String,
+    pub always: String,
 }
 
 impl AskView {
@@ -405,6 +613,10 @@ impl AskView {
             origin,
             until: r.until,
             adds: r.ask.adds,
+            bring: r.ask.what == What::Bring,
+            stops: r.ask.stops_text(lang),
+            once: crate::screens::link(lang, "titles.request.une", &[]),
+            always: crate::screens::link(lang, "titles.request.toujours", &[]),
             never: kybernow_core::i18n::tr(lang, "near.never", &[]),
         }
     }
@@ -499,7 +711,7 @@ mod tests {
     #[test]
     fn se_proposer_attend_puis_ouvre_ou_dit_pourquoi() {
         let (mut d, c) = (Desk::default(), Consents::default());
-        let open = |ask: &str, ticket: &str| Todo::Open { computer: "a".into(), ask: ask.into(), ticket: ticket.into(), place: Place::Left };
+        let open = |ask: &str, ticket: &str| Todo::Open { computer: "a".into(), ask: ask.into(), ticket: ticket.into(), place: Place::Left, what: What::Screen, image: None };
         // L'attente se voit dès l'appui, avant la réponse de l'ordinateur.
         let (key, before) = d.prepares(&atelier(), None, 0);
         assert!(before.is_none());
@@ -589,7 +801,7 @@ mod tests {
     #[test]
     fn le_jeton_arrive_avant_la_reponse_a_accepter() {
         let (mut d, c) = (Desk::default(), Consents::default());
-        d.prepares(&atelier(), Some("r"), 0);
+        d.prepares(&atelier(), Some(&asked("r", false)), 0);
         let yes = News { asked: vec![mine("r", Stage::Accepted, Some("x"), None)], ..news(None) };
         assert!(matches!(&d.heard(&atelier(), Some(yes), &c, 0, Lang::Fr)[..], [Todo::Open { ask, .. }] if ask == "r"));
         // La réponse à « Accepter » pendant l'ouverture, puis une fois l'écran là : il ne se rend pas.
@@ -609,12 +821,161 @@ mod tests {
         assert!(first > 0 && d.rank() > first);
     }
 
+    // Une session passe d'un appareil à l'autre (docs/envoyer.md).
+
+    fn ipad() -> Who {
+        serde_json::from_value(serde_json::json!({ "id": "i", "name": "iPad" })).unwrap()
+    }
+    fn says(v: serde_json::Value) -> Option<News> {
+        Some(serde_json::from_value(v).unwrap())
+    }
+    fn passes(id: &str, what: What, state: Stage, ticket: Option<&str>, end: Option<End>) -> Mine {
+        Mine { what, ..mine(id, state, ticket, end) }
+    }
+
+    #[test]
+    fn la_session_d_un_autre_vient_ici() {
+        let (mut d, c) = (Desk::default(), Consents::default());
+        let ask = Asked { what: What::Session, from: Some(ipad()), ..asked("s", false) };
+        assert!(opens(&ask));
+        d.heard(&atelier(), Some(news(Some(ask.clone()))), &c, 0, Lang::Fr);
+        assert_eq!(d.request.as_ref().unwrap().ask.what, What::Session);
+        d.answer("s");
+        d.prepares(&atelier(), Some(&ask), 0);
+        let image: Option<Image> = Some(serde_json::from_value(serde_json::json!({ "codec": "hevc" })).unwrap());
+        let m = Mine { image: image.clone(), ..passes("s", What::Session, Stage::Accepted, Some("x"), None) };
+        assert!(matches!(d.named("s", "a", m, 0, Lang::Fr), Some(Todo::Open { what: What::Session, image: i, .. }) if i == image), "son format est à vérifier avant");
+        // Elle est ici : ce que l'ordinateur dit recevoir n'est pas un écran.
+        d.came("a", "s");
+        d.settle("s");
+        let with = |r: &[&str]| says(serde_json::json!({ "tag": "t", "receiving": r }));
+        assert!(d.heard(&atelier(), with(&["s"]), &c, 0, Lang::Fr).is_empty() && !d.taken());
+        assert!(d.heard(&atelier(), with(&[]), &c, 0, Lang::Fr).is_empty(), "sa fin n'est pas celle d'un écran");
+        // Jamais arrivée : la session est restée où elle était.
+        d.prepares(&atelier(), Some(&Asked { id: "s2".into(), ..ask }), 0);
+        let todo = d.named("s2", "a", passes("s2", What::Session, Stage::Ended, None, Some(End::Failed)), 0, Lang::Fr);
+        assert!(matches!(&todo, Some(Todo::Said(Some(t))) if t.contains("iPad") && t.contains("Atelier")), "{todo:?}");
+    }
+
+    #[test]
+    fn reprendre_ici_n_est_pas_un_ecran() {
+        let (mut d, c) = (Desk::default(), Consents::default());
+        let there = says(serde_json::json!({ "tag": "t", "session": { "id": "i", "name": "iPad", "kind": "tablet" } }));
+        d.heard(&atelier(), there, &c, 0, Lang::Fr);
+        assert_eq!(d.in_session("a"), Some(Some("iPad")));
+        let key = d.bring("a", 0).unwrap();
+        assert!(d.bring("a", 0).is_none(), "un double appui n'en fait pas deux");
+        assert!(d.waits_for().is_none() && d.wait.is_none(), "rien ne se prépare avant son accord");
+        assert!(d.asked(&atelier(), Some(&key), passes("b", What::Bring, Stage::Waiting, None, None), 0, Lang::Fr).is_empty());
+        assert!(d.bringing("a"));
+        let yes = News { asked: vec![passes("b", What::Bring, Stage::Accepted, Some("x"), None)], ..news(None) };
+        assert!(matches!(&d.heard(&atelier(), Some(yes.clone()), &c, 0, Lang::Fr)[..], [Todo::Open { what: What::Bring, ask, .. }] if ask == "b"));
+        assert!(!d.bringing("a") && d.awaits("b"));
+        assert!(d.heard(&atelier(), Some(yes), &c, 0, Lang::Fr).is_empty(), "une seule fois");
+        // Quelqu'un, sans pouvoir dire qui.
+        let some = says(serde_json::json!({ "tag": "t", "session": { "can_ask": true } }));
+        d.heard(&atelier(), some, &c, 0, Lang::Fr);
+        assert_eq!(d.in_session("a"), Some(None));
+        d.hush();
+        assert_eq!(d.in_session("a"), Some(None), "l'app cachée un instant : rien ne change au retour");
+        d.heard(&atelier(), Some(news(None)), &c, 0, Lang::Fr);
+        assert_eq!(d.in_session("a"), None);
+    }
+
+    #[test]
+    fn reprendre_ici_accepte_avant_sa_propre_reponse_ou_refuse_tres_vite() {
+        let (mut d, c) = (Desk::default(), Consents::default());
+        let key = d.bring("a", 0).unwrap();
+        let yes = News { asked: vec![passes("b", What::Bring, Stage::Accepted, Some("x"), None)], ..news(None) };
+        assert!(d.heard(&atelier(), Some(yes), &c, 0, Lang::Fr).is_empty(), "pas encore nommée");
+        assert!(matches!(&d.asked(&atelier(), Some(&key), passes("b", What::Bring, Stage::Waiting, None, None), 0, Lang::Fr)[..], [Todo::Open { .. }]));
+        // Un refus arrivé avant le numéro se dit, sans nommer personne.
+        let mut d = Desk::default();
+        let key = d.bring("a", 0).unwrap();
+        let no = Mine { to_name: String::new(), ..passes("b", What::Bring, Stage::Ended, None, Some(End::Refused)) };
+        d.heard(&atelier(), Some(News { asked: vec![no], ..news(None) }), &c, 0, Lang::Fr);
+        let todo = d.asked(&atelier(), Some(&key), passes("b", What::Bring, Stage::Waiting, None, None), 0, Lang::Fr);
+        assert!(matches!(&todo[..], [Todo::Told { text, .. }] if text.contains("l’appareil en session")), "{todo:?}");
+        assert!(!d.bringing("a"));
+    }
+
+    #[test]
+    fn partir_ou_annuler_rend_la_session_demandee() {
+        let c = Consents::default();
+        let bring = |named: bool| {
+            let mut d = Desk::default();
+            let key = d.bring("a", 0).unwrap();
+            if named {
+                d.asked(&atelier(), Some(&key), passes("b", What::Bring, Stage::Waiting, None, None), 0, Lang::Fr);
+            }
+            (d, key)
+        };
+        let (mut d, _) = bring(true);
+        assert!(d.unbring(None, WAITS_MS - 1, true).is_empty());
+        assert_eq!(d.unbring(Some("a"), 0, false), [("a".to_string(), Some("b".to_string()))]);
+        let yes = News { asked: vec![passes("b", What::Bring, Stage::Accepted, Some("x"), None)], ..news(None) };
+        assert!(d.heard(&atelier(), Some(yes), &c, 0, Lang::Fr).is_empty(), "rien ne s'ouvre après");
+        // Partie avant la réponse : l'ordinateur l'apprend à ce moment-là.
+        let (mut d, key) = bring(false);
+        assert_eq!(d.unbring(None, 0, false), [("a".to_string(), None)]);
+        assert_eq!(d.asked(&atelier(), Some(&key), passes("b", What::Bring, Stage::Accepted, Some("x"), None), 0, Lang::Fr), [Todo::GiveBack { computer: "a".into(), ask: "b".into() }]);
+    }
+
+    #[test]
+    fn continuer_sur_un_autre_appareil() {
+        let (mut d, c) = (Desk::default(), Consents::default());
+        let list = says(serde_json::json!({ "tag": "t", "devices": [
+            { "id": "i", "name": "iPad", "kind": "tablet", "can": ["screen", "session"] },
+            { "id": "s", "name": "Salon", "kind": "tv", "can": ["screen"] }] }));
+        d.heard(&atelier(), list, &c, 0, Lang::Fr);
+        assert_eq!(d.takers("a").iter().map(|x| x.name.as_str()).collect::<Vec<_>>(), ["iPad"], "ceux qui savent la recevoir");
+        assert!(d.asked(&atelier(), None, passes("s", What::Session, Stage::Waiting, None, None), 0, Lang::Fr).is_empty());
+        assert_eq!(d.going("a").unwrap().to_name, "iPad");
+        // Il regarde : elle reste ici jusqu'à son image.
+        let looks = says(serde_json::json!({ "tag": "t", "watched": [{ "id": "s", "what": "session", "name": "iPad" }], "asked": [{ "id": "s", "what": "session", "to": "i", "to_name": "iPad", "state": "open" }] }));
+        d.heard(&atelier(), looks, &c, 0, Lang::Fr);
+        assert!(d.going("a").is_none());
+        assert_eq!(d.takes("a"), Some(&("s".to_string(), "iPad".to_string())));
+        // Il n'a pas montré l'image : cela se dit, une fois.
+        let fails = || Some(News { asked: vec![passes("s", What::Session, Stage::Ended, None, Some(End::Failed))], ..news(None) });
+        assert!(matches!(&d.heard(&atelier(), fails(), &c, 0, Lang::Fr)[..], [Todo::Told { text, .. }] if text.contains("La session reste ici")));
+        assert!(d.heard(&atelier(), fails(), &c, 0, Lang::Fr).is_empty() && d.takes("a").is_none());
+        // Un refus arrivé avant le numéro se dit aussi ; une annulation d'ici, jamais.
+        let no = passes("v", What::Session, Stage::Ended, None, Some(End::Refused));
+        d.heard(&atelier(), Some(News { asked: vec![no.clone()], ..news(None) }), &c, 0, Lang::Fr);
+        assert!(matches!(&d.asked(&atelier(), None, passes("v", What::Session, Stage::Waiting, None, None), 0, Lang::Fr)[..], [Todo::Told { .. }]));
+        d.asked(&atelier(), None, passes("w", What::Session, Stage::Waiting, None, None), 0, Lang::Fr);
+        assert_eq!(d.stay("a").as_deref(), Some("w"));
+        assert!(d.going("a").is_none());
+        assert!(d.heard(&atelier(), Some(News { asked: vec![Mine { id: "w".into(), ..no }], ..news(None) }), &c, 0, Lang::Fr).is_empty());
+    }
+
+    #[test]
+    fn un_autre_la_reprend_et_l_image_en_direct_ne_se_montre_pas() {
+        let (mut d, mut c) = (Desk::default(), Consents::default());
+        let ask = Asked { what: What::Bring, from: Some(ipad()), ..asked("b", true) };
+        assert!(!opens(&ask), "la rendre n'ouvre rien ici");
+        d.heard(&atelier(), Some(news(Some(ask.clone()))), &c, 0, Lang::Fr);
+        let v = AskView::new(d.request.as_ref().unwrap(), Lang::Fr);
+        assert!(v.bring && !v.screen && v.title.contains("iPad") && v.once == "Accepter une fois" && v.always == "Toujours accepter");
+        c.give("sha256:aa", "Atelier", &ask);
+        let again = Asked { id: "b2".into(), ..ask.clone() };
+        assert_eq!(d.heard(&atelier(), Some(news(Some(again.clone()))), &c, 0, Lang::Fr), [Todo::Accept("a".into(), again)]);
+        assert!(d.wait.is_none());
+        // Ce que cette version ne sait pas faire s'éteint seul, même accepté ailleurs.
+        for what in [What::Live, What::Window] {
+            assert!(d.heard(&atelier(), Some(news(Some(Asked { id: "l".into(), what, ..ask.clone() }))), &c, 0, Lang::Fr).is_empty() && d.request.is_none());
+        }
+        d.moved("a", "iPad");
+        assert_eq!(d.in_session("a"), Some(Some("iPad")), "« Reprendre ici » est là tout de suite");
+    }
+
     #[test]
     fn repondre_oui_rend_l_ecran_qu_on_attendait() {
         let mut d = Desk::default();
         let (key, _) = d.prepares(&atelier(), None, 0);
         d.named(&key, "a", mine("1", Stage::Waiting, None, None), 0, Lang::Fr);
-        assert_eq!(d.prepares(&Station { id: "b".into(), ..atelier() }, Some("r"), 0), ("r".into(), Some(("a".into(), "1".into()))));
+        assert_eq!(d.prepares(&Station { id: "b".into(), ..atelier() }, Some(&asked("r", false)), 0), ("r".into(), Some(("a".into(), "1".into()))));
     }
 
     /// La réponse telle que l'écrit la Station (`Ask::view`) : proposé pendant la session d'un autre appareil, `to` est
@@ -634,7 +995,7 @@ mod tests {
         };
         let mut d = start();
         let yes = serde_json::json!({ "id": "n1", "what": "screen", "to": "ce-pc", "to_name": "PC du salon", "state": "accepted", "place": "right", "ticket": "j" });
-        assert_eq!(d.heard(&atelier(), Some(told(yes.clone())), &c, 2000, Lang::Fr), [Todo::Open { computer: "a".into(), ask: "n1".into(), ticket: "j".into(), place: Place::Right }]);
+        assert_eq!(d.heard(&atelier(), Some(told(yes.clone())), &c, 2000, Lang::Fr), [Todo::Open { computer: "a".into(), ask: "n1".into(), ticket: "j".into(), place: Place::Right, what: What::Screen, image: None }]);
         assert!(d.waits_for().is_none() && d.heard(&atelier(), Some(told(yes)), &c, 3000, Lang::Fr).is_empty(), "une seule fois");
         // Retirée : rien à dire. Refusée : le nom de qui a refusé, même quand la réponse porte celui de ce PC.
         let ended = |end: &str, to: &str| serde_json::json!({ "id": "n1", "what": "screen", "to": "x", "to_name": to, "state": "ended", "place": "right", "end": end });

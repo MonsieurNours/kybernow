@@ -4,6 +4,7 @@
 //
 // Une seule page sert toutes les sessions : ce que chacune a dit est gardé par ordinateur, même barre fermée.
 
+import { SvelteMap } from 'svelte/reactivity'
 import { lang, load, tx } from '$cristal/texts'
 import type { Asks, BarFacts, CardFacts, ConsoleControls, ControlsFacts, NoticeFacts, Panel, PictureFacts, SessionFacts, ShareFacts, ShareTab, ShortcutFacts, SoundFacts, StatsFacts } from '$cristal/session'
 import { available } from '../cristal/available.svelte'
@@ -24,8 +25,11 @@ import type {
   LendPanel,
   LendRequest,
   LendStateEvent,
+  NearAnswer,
   NearAsk,
   NearBar,
+  NearDesk,
+  NearTaker,
   Phase,
   PsBar,
   PsBarNav,
@@ -301,6 +305,7 @@ export class Desk {
       }),
       listen<KeepSound>('session-keep-sound', (k) => void (mine(k.id) && (this.keep = k.on))),
       listen<null>('near-stir', () => void this.stirred++),
+      listen<{ id: string; near: NearDesk }>('near-desk', (e) => void this.elsewheres.set(e.id, e.near)),
       listen<BarComputer[]>('bar-computers', (c) => void (this.computers = c)),
       listen<string[]>('sessions', (l) => {
         this.sessions = l.length
@@ -635,6 +640,7 @@ export class Desk {
     if (kind === 'slow') return this.slows(text)
     if (kind === 'follow') return this.follows(JSON.parse(text) as Follow)
     if (kind === 'near') return this.nears(text)
+    if (kind === 'near_said') return this.tell({ text, icon: 'suite', ms: 6000 }, live)
     if (kind === 'relay') return this.tell({ text: s('relayNotice.awayFromHomeThePicture'), icon: 'globe' }, true)
     if (kind === 'direct') return this.tell({ text, icon: this.route?.transport === 'direct_away' ? 'vite' : 'globe' }, live)
     if (kind === 'back') return this.tell({ text: s('connectionLost.youreBackAfterAS', { n: text }), icon: 'ok' })
@@ -659,12 +665,34 @@ export class Desk {
     this.tell(this.fitNotice, true)
   }
   private nearNotice: NoticeFacts | null = null
+  /** Les autres appareils, vus de chaque session. */
+  elsewheres = new SvelteMap<string, NearDesk>()
+  /** La liste des appareils se relève seulement pendant qu'on la regarde. */
+  private looking = false
+  looks(on: boolean) {
+    if (on === this.looking) return
+    this.looking = on
+    void invoke('near_look', { on }).catch(() => {})
+  }
   /** Un autre appareil veut devenir un écran de cet ordinateur : c'est à qui s'en sert d'y répondre. Vide : retirée. */
   private nears(text: string) {
     if (this.nearNotice) this.deck.endNotice(this.nearNotice)
     this.nearNotice = null
     if (!text) return
-    const a = JSON.parse(text) as NearAsk
+    const a = JSON.parse(text) as NearAsk & { takes?: string }
+    // « iPad prend la suite » : tant que cela dure, l'image et le son restent ici.
+    if (a.takes) {
+      const since = performance.now()
+      const stay = () => void (performance.now() - since >= 500 && invoke('near_stay', { id: this.id, ask: a.takes }).catch(this.fail))
+      this.nearNotice = { title: a.title, text: a.text, icon: 'suite', ms: 15_000, buttons: [{ label: s('addDisplay.cancel'), run: stay }] }
+      return this.tell(this.nearNotice, true)
+    }
+    if (a.bring) {
+      const say = (answer: NearAnswer) => () => void invoke('near_answer', { ask: a.id, answer }).catch(this.fail)
+      const buttons = [{ label: s('common.decline'), run: say('no') }, { label: a.always ?? '', run: say('always') }, { label: a.once ?? '', run: say('once'), primary: true }]
+      this.nearNotice = { title: a.title, text: [a.text, ...(a.stops ?? [])].join(' '), icon: 'suite', ms: Math.max(1000, a.until - Date.now()), buttons }
+      return this.tell(this.nearNotice, true)
+    }
     const answer = (yes: boolean) => () => void invoke('near_answer', { ask: a.id, answer: yes ? 'once' : 'no' }).catch(this.fail)
     this.nearNotice = { title: a.title, text: a.text, icon: 'ecranplus', ms: Math.max(1000, a.until - Date.now()), buttons: [{ label: s('common.decline'), run: answer(false) }, { label: s('common.accept'), run: answer(true), primary: true }] }
     this.tell(this.nearNotice, true)
@@ -904,11 +932,14 @@ export class Desk {
 
   private computer(): SessionFacts['computer'] {
     const i = this.info
+    const near = this.host ? this.elsewheres.get(this.id) : undefined
+    const device = (d: NearTaker) => ({ id: d.id, name: d.name, icon: (['phone', 'tablet', 'tv'].includes(d.kind) ? d.kind : 'laptop') as 'phone' | 'tablet' | 'tv' | 'laptop', busy: d.busy ? near?.busy : undefined })
     const others = this.computers.filter((c) => c.id !== this.id)
     return {
       displays: i && i.displays.length > 1 ? i.displays.map((d, n) => ({ id: d.id, name: s('displays.display', { n: n + 1 }), size: size(d.width, d.height) })) : [],
       shown: i?.shown ?? null,
       offers: [],
+      elsewhere: near?.passes ? { devices: near.devices.map(device), waiting: near.going ? device(near.going) : undefined, help: near.help, nobody: near.nobody, windows: [], window: 0 } : undefined,
       others: others.map((c) => ({
         id: c.id,
         name: c.name,
@@ -1366,6 +1397,10 @@ export class Desk {
         if (this.info) this.info = { ...this.info, shown: a.value }
         this.restarts()
         return void invoke('session_display', { id, display: a.value }).catch(this.fail)
+      case 'elsewhere-device':
+        return void invoke('near_send', { id: this.id, device: a.value }).catch(this.fail)
+      case 'elsewhere-cancel':
+        return void invoke('near_stay', { id: this.id, ask: null }).catch(this.fail)
       case 'other':
         return void this.other(a.value)
       case 'fullscreen':
