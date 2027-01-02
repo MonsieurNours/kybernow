@@ -20,7 +20,7 @@ fn session() -> Session {
     s.controls.pads = vec![Joypad { name: "Manette".into(), ..Joypad::default() }];
     s.computer.displays = vec![(2560, 1440), (1920, 1080)];
     s.computer.others = vec![Other { id: "deux".into(), name: "Mac".into(), online: true, ..Other::default() }];
-    s.computer.devices = vec![Apparatus { id: "t".into(), name: "Tablette".into(), kind: "tablet" }];
+    s.computer.devices = vec![Apparatus { id: "t".into(), name: "Tablette".into(), kind: "tablet", busy: false }];
     s
 }
 

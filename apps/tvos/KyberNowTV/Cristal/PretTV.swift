@@ -180,7 +180,7 @@ enum TVFriendSheet: Identifiable {
 
 extension AppModel {
     /// Rien d'autre n'est ouvert devant l'accueil, et l'on n'écrit pas.
-    private var roomForRequest: Bool {
+    var roomForRequest: Bool {
         switch journey.page { case .address?, .credentials?, .join?, .relay?: return false; default: break }
         return allTitles == nil && autoTest.panel == nil && !accountMenu && removing == nil && signingOut == nil && welcome.away == nil && store.stationConfirm == nil && store.stationNotice == nil
     }

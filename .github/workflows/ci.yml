@@ -176,6 +176,9 @@ jobs:
       # Jeux et apps à l'accueil : rangée, recherche, invité, titre gardé pendant le réveil.
       - name: Essai d'apps/macos/tests/titles
         run: apps/macos/tests/titles/run.sh
+      # Recherche ⌘K : ce qui répond, dans quel ordre, les derniers choix.
+      - name: Essai d'apps/macos/tests/recherche
+        run: apps/macos/tests/recherche/run.sh
       # Ajouter, rejoindre, connecter un compte : le vrai parcours, face à des ordinateurs simulés.
       - name: Essai d'apps/macos/tests/journey
         run: apps/macos/tests/journey/run.sh
@@ -198,6 +201,9 @@ jobs:
         run: apps/macos/tests/manette/run.sh
       - name: Essai d'apps/macos/tests/clock
         run: apps/macos/tests/clock/run.sh
+      # Écran de plus : attente annulée, refusée ou acceptée en retard, accords.
+      - name: Essai d'apps/macos/tests/near
+        run: apps/macos/tests/near/run.sh
       # Un appareil comme écran de plus : Mac, iPhone et iPad.
       - name: Essai d'apps/macos/tests/near-regles
         run: apps/macos/tests/near-regles/run.sh

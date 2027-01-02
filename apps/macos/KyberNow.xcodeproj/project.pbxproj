@@ -46,6 +46,7 @@
 		1E11D1538F13C7DF23510B45 /* SessionNear.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFD9A2F4DDFF7421B4162F1B /* SessionNear.swift */; };
 		1E87278117E5C3C85390A184 /* SurfacesPeintes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AB92AF62C3735B4A9102B95 /* SurfacesPeintes.swift */; };
 		1F0178DDF3E63484868995FF /* link-idleTemplate@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 177021C21B6BCA3208FC4F7A /* link-idleTemplate@2x.png */; };
+		20F610F4D9643D3ACEE1536E /* Recherche.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6A4E3E9EEC0887B24B9E757 /* Recherche.swift */; };
 		20FA623A35E73F0791EA660B /* ConsoleReglages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FAE54AE6015090B12E451DE /* ConsoleReglages.swift */; };
 		246EEAA66CD549C1AC384DA6 /* Block.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1001E0DA721843547E94E1BA /* Block.swift */; };
 		252AAE5DE844FA53BF18B2E0 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 8EB2368866E8C3CB15143EE9 /* Sparkle */; };
@@ -139,6 +140,7 @@
 		72E9A8A995ED8A7256B1D2D5 /* PadSticks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EB1ED079D634C121D0BB8E2 /* PadSticks.swift */; };
 		73369CA48A1A5A22C82DFFCD /* Model.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C0DDB25384557B8B551045E /* Model.swift */; };
 		747CFDCFC2ECE52A0AB3E7E2 /* petite-eteinte-nuit.webp in Resources */ = {isa = PBXBuildFile; fileRef = 9F18AD045A5685E663E9E2C6 /* petite-eteinte-nuit.webp */; };
+		748D48A5130A32E74EFBE2EA /* RechercheRegles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C5ECBDC04281ECACB92D340 /* RechercheRegles.swift */; };
 		751FAAAAF7F7DD5F61A856C9 /* ReglagesManettes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3B69B3B8F537245FA6D257D /* ReglagesManettes.swift */; };
 		75227C866A6518982A77082E /* Lend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63BF2BA66CBC3A62D9ADD43C /* Lend.swift */; };
 		7722544BA349FA3A8CC26F5E /* Notifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 376C853A2208FC82714BAC81 /* Notifications.swift */; };
@@ -479,6 +481,7 @@
 		9AB840EE5A0BDB6A64AD5E71 /* TitleRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleRow.swift; sourceTree = "<group>"; };
 		9AB92AF62C3735B4A9102B95 /* SurfacesPeintes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SurfacesPeintes.swift; sourceTree = "<group>"; };
 		9BAF36143C6BBC8C60969F93 /* PaintVeil.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaintVeil.swift; sourceTree = "<group>"; };
+		9C5ECBDC04281ECACB92D340 /* RechercheRegles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RechercheRegles.swift; sourceTree = "<group>"; };
 		9D624665559EC86B003EBDA3 /* CrystalStepMark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrystalStepMark.swift; sourceTree = "<group>"; };
 		9E65F421E347662BB777AEE6 /* SessionEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionEngine.swift; sourceTree = "<group>"; };
 		9F18AD045A5685E663E9E2C6 /* petite-eteinte-nuit.webp */ = {isa = PBXFileReference; path = "petite-eteinte-nuit.webp"; sourceTree = "<group>"; };
@@ -499,6 +502,7 @@
 		B4ED4A7AED04F3E6BFC4AD7D /* HDRCalibration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HDRCalibration.swift; sourceTree = "<group>"; };
 		B4ED9823FE738E797E819ACE /* HDRPatternView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HDRPatternView.swift; sourceTree = "<group>"; };
 		B5B2EC8B704608F092769F7C /* DisplayInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayInfo.swift; sourceTree = "<group>"; };
+		B6A4E3E9EEC0887B24B9E757 /* Recherche.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Recherche.swift; sourceTree = "<group>"; };
 		B6C279C041E0A450B7157ACF /* VitrinePret.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VitrinePret.swift; sourceTree = "<group>"; };
 		B7A8982B272CDFEFEC82E06D /* AutoProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoProfile.swift; sourceTree = "<group>"; };
 		B90F09FEE4025B97CA4461F8 /* knock.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = knock.wav; sourceTree = "<group>"; };
@@ -891,6 +895,8 @@
 				1BF826A44AACB5EF592A800B /* PretDialogues.swift */,
 				2607D5CAD83C0BBC1FBCE05E /* PretRegles.swift */,
 				FB1DFC2118AE0BB42B1B7371 /* PretSession.swift */,
+				B6A4E3E9EEC0887B24B9E757 /* Recherche.swift */,
+				9C5ECBDC04281ECACB92D340 /* RechercheRegles.swift */,
 				4386BB8A59B8DCA059DEFEF0 /* ReglagesApp.swift */,
 				2FEB4B17AFDA6E8D52E727E9 /* ReglagesDesk.swift */,
 				417A6787508756A57BAE7EE2 /* ReglagesImage.swift */,
@@ -1300,6 +1306,8 @@
 				B489DC807F431B2FC7F2C06C /* PretDialogues.swift in Sources */,
 				F5F2ACAB524E83FF9945F19A /* PretRegles.swift in Sources */,
 				0585492976DA08B3CD5DE83E /* PretSession.swift in Sources */,
+				20F610F4D9643D3ACEE1536E /* Recherche.swift in Sources */,
+				748D48A5130A32E74EFBE2EA /* RechercheRegles.swift in Sources */,
 				59E02AC8412F00899953074A /* ReglagesApp.swift in Sources */,
 				8D5A5DA054209C1209D4E671 /* ReglagesDesk.swift in Sources */,
 				8C829D96C64CE069764219BB /* ReglagesImage.swift in Sources */,

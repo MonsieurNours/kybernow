@@ -57,7 +57,9 @@ final class NearDesk: ObservableObject {
 
     func leave(_ on: Bool) {
         away = on
-        if on { center.stop() } else { refresh() }
+        guard on else { return refresh() }
+        center.abandon()
+        center.stop()
     }
 
     /// Les ordinateurs qui savent le faire, en ligne et à soi.

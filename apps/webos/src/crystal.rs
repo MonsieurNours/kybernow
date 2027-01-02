@@ -52,6 +52,7 @@ pub struct Crystal {
     pub live: crate::crystal_session::Flow,
     settings: crate::crystal_settings::Seen,
     pads: crate::crystal_pads::Seen,
+    near: kybernow_ui::appli::NearSeen,
 }
 
 /// L'accueil et les réglages se relisent à ce rythme quand rien n'a changé : le temps qui passe.
@@ -236,6 +237,7 @@ fn host(app: &App, h: &Host) -> Machine {
     let picture = app.images.contains_key(&h.id).then(|| picture_name(&h.id));
     let os = [h.os.as_deref(), app.origin(&h.id)].into_iter().flatten().collect::<Vec<_>>().join(" · ");
     Machine {
+        takes_display: app.near_free() && lent.is_none() && app.near.follows(&h.id),
         id: h.id.clone(),
         name: h.name.clone(),
         os,
@@ -368,7 +370,7 @@ pub fn stage(s: &SessionUi) -> Option<Stage> {
 impl Crystal {
     /// `size` : l'écran, en points.
     pub fn new(app: &App, size: (f32, f32), now: f64) -> Crystal {
-        let mut c = Crystal { ui: Ui::new(Place::Tv, size, World::default()), session: false, told: None, asked: false, toast: None, sounds: Vec::new(), woke: 0.0, given: HashMap::new(), world: String::new(), walking: false, ps: Default::default(), lend: Default::default(), read: 0.0, live: Default::default(), settings: Default::default(), pads: Default::default() };
+        let mut c = Crystal { ui: Ui::new(Place::Tv, size, World::default()), session: false, told: None, asked: false, toast: None, sounds: Vec::new(), woke: 0.0, given: HashMap::new(), world: String::new(), walking: false, ps: Default::default(), lend: Default::default(), read: 0.0, live: Default::default(), settings: Default::default(), pads: Default::default(), near: Default::default() };
         c.give_pictures(app);
         let w = world(app);
         c.world = mark(&w);
@@ -419,7 +421,7 @@ impl Crystal {
             self.toast = Some(*at);
             // Rendu : la page le dit déjà.
             if at.elapsed().as_secs() < 4 && !self.lend.given_back {
-                if away { crate::crystal_session::say(&mut self.ui, "", text) } else { self.ui.say("", text.clone()) }
+                if away { crate::crystal_session::say(&mut self.ui, "", text) } else { self.ui.say("info", text.clone()) }
             }
         }
         if let Some((id, answers)) = &app.reread { self.ui.reread(id, *answers) }
@@ -450,9 +452,11 @@ impl Crystal {
                 crate::crystal_ps::left(&mut self.ui, app, self.asked);
                 self.home(app);
                 crate::crystal_ps::sync(&mut self.ui, app, &mut self.ps);
+                self.ui.follow_near(&app.near, &mut self.near, app.near_free());
             }
         }
-        if let Some(s) = app.session.as_ref().filter(|s| s.ps.is_none()) { crate::crystal_session::sync(&mut self.ui, app, s, &mut self.live) }
+        if app.session.as_ref().is_some_and(|s| s.near.is_some()) && let Some(t) = app.near_leaving_text() { self.ui.display_leaves(t) }
+        if let Some(s) = app.session.as_ref().filter(|s| s.ps.is_none() && s.near.is_none()) { crate::crystal_session::sync(&mut self.ui, app, s, &mut self.live) }
         if app.session.is_none() { crate::crystal_pads::sync(&mut self.ui, app, &mut self.pads) }
         self.asked = false;
     }
@@ -478,7 +482,9 @@ impl Crystal {
         }
         self.told = None;
         if let Some(st) = stage(s) {
-            if self.ui.mode != Mode::Connecting {
+            if let Some(right) = s.near {
+                if self.ui.display_of().is_none() { self.ui.start_display(s.host.clone(), right) }
+            } else if self.ui.mode != Mode::Connecting {
                 self.ui.connecting_as(&s.host, &s.name);
             }
             self.session = true;
@@ -524,7 +530,7 @@ impl Crystal {
         self.told = None;
         if std::mem::take(&mut self.session) {
             self.leave();
-        } else if self.ui.mode == Mode::Connecting && !self.asked {
+        } else if self.ui.mode == Mode::Connecting && !self.asked && app.near.opening.is_none() && !self.ui.orders.iter().any(|o| matches!(o, Order::BecomeDisplay { .. } | Order::Answer(..))) {
             self.ui.go_home();
         }
         if let Some(id) = app.store.selected.as_deref() {
@@ -604,7 +610,7 @@ impl Crystal {
                 self.ui.orders.push(o);
                 continue;
             }
-            self.asked |= matches!(o, Order::Connect { .. } | Order::Console(ConsoleAsk::Play { .. }));
+            self.asked |= matches!(o, Order::Connect { .. } | Order::BecomeDisplay { .. } | Order::Answer(..) | Order::Console(ConsoleAsk::Play { .. }));
             // L'app garde peut-être autre chose que ce que l'écran vient de changer : il le relit.
             if let Some(a) = crate::crystal_session::obey(&mut self.ui, app, &o, &mut self.live) {
                 acts.extend(a);
@@ -671,6 +677,8 @@ fn failure(app: &App, s: &SessionUi, error: &str) -> (View, Form) {
     if s.elsewhere.is_some() {
         return tell(f, txv("session.openElsewhere.theSessionOnHasEnded", &[("n", &s.name)]), said, vec![command("relier", tx("session.openElsewhere.takeBackControl"), true), home()], false);
     }
+    // Un écran en plus : la raison, et rien à relancer d'ici.
+    if s.near.is_some() { return tell(f, said, String::new(), vec![Command { main: true, ..home() }], false) }
     // Un partage : la phrase de l'hôte, ou celle de la demande.
     if s.guest.is_some() {
         return tell(f, said, String::new(), vec![command("joindre", tx("link.start.join.joinWithACode"), true), home()], false);
@@ -709,7 +717,18 @@ fn obey(app: &mut App, o: Order) -> Vec<Action> {
             app.title_wanted = title.map(|t| (machine, t));
             app.activate(Target::Connect)
         }
-        Order::Cancel => vec![Action::CancelConnect],
+        Order::Cancel => {
+            let l = app.near.drop_opening();
+            let mut acts = app.near_do(l);
+            acts.push(Action::CancelConnect);
+            acts
+        }
+        Order::BecomeDisplay { machine, right } => {
+            let l = app.near.offer(&machine, right);
+            app.near_do(l)
+        }
+        Order::StopDisplay => vec![Action::Disconnect],
+        Order::Answer(id, a) => app.near_answer(&id, a),
         Order::Wake { machine } => {
             select(app, &machine);
             app.activate(Target::Connect)
@@ -737,7 +756,7 @@ fn obey(app: &mut App, o: Order) -> Vec<Action> {
         Order::SignOut(i) => app.activate(Target::AccountMenuSignOut(i as u8)),
         Order::Step { act, .. } => step(app, &act),
         // Fonctions qui ne se montrent pas encore (`vues::dispo`), et bruits que l'app Linux ne fait pas.
-        Order::TakeBack { .. } | Order::GiveBack { .. } | Order::BecomeDisplay { .. } | Order::StopDisplay | Order::Answer { .. } | Order::Recent(_) | Order::Window(_) | Order::Typed(_) | Order::Sound(_) => Vec::new(),
+        Order::TakeBack { .. } | Order::GiveBack { .. } | Order::Recent(_) | Order::Window(_) | Order::Typed(_) | Order::Sound(_) => Vec::new(),
     }
 }
 
@@ -885,7 +904,8 @@ pub(crate) mod tests {
             app.store.hosts.push(serde_json::from_value(serde_json::json!({ "id": "a", "name": "PC du salon", "address": "192.0.2.20", "port": 9443, "user": "u", "settings": {} })).unwrap());
             app.screen = Screen::Home;
             app.live.insert("a".into(), crate::app::HostLive { online: Online::Online, ..Default::default() });
-            let win = Window::new(kybernow_ui::vues::SHEET, Surface { w: 1920.0, h: 1080.0, k: 1.0, reduced: false });
+            let mut win = Window::new(kybernow_ui::vues::SHEET, Surface { w: 1920.0, h: 1080.0, k: 1.0, reduced: false });
+            win.lagging(0.0);
             let c = Crystal::new(&app, (1920.0, 1080.0), 0.0);
             let mut t = Test { app, c, win, now: 0.0 };
             t.run(50.0);

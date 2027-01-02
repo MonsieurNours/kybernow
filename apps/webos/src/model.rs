@@ -418,13 +418,16 @@ pub struct AppSettings {
     pub shortcuts_reminder: bool,
     /// « Sons de l'interface » (docs/sons.md), sur cet appareil ; allumés d'office.
     pub sounds: bool,
+    /// Les demandes d'écran acceptées pour toujours (`kybernow_ui::near::Center::given`).
+    #[serde(default, skip_serializing_if = "serde_json::Value::is_null")]
+    pub near: serde_json::Value,
     /// Les sticks corrigés, manette par manette (`pad_zone::Table::json`). Reste sur cet appareil.
     pub stick_zones: String,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
-        Self { language: "auto".into(), beta: false, share_name: String::new(), share_quality: String::new(), lend_warned: false, hdr_luminance: None, last_launched: String::new(), last_relay: String::new(), shortcuts_reminder: true, sounds: true, stick_zones: String::new() }
+        Self { language: "auto".into(), beta: false, share_name: String::new(), share_quality: String::new(), lend_warned: false, hdr_luminance: None, last_launched: String::new(), last_relay: String::new(), shortcuts_reminder: true, sounds: true, stick_zones: String::new(), near: Default::default() }
     }
 }
 

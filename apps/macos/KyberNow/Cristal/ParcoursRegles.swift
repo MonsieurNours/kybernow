@@ -21,6 +21,9 @@ final class ListGate {
         (shown, changed) = (ids, now())
     }
 
+    /// Ce qu'il reste à attendre.
+    var wait: TimeInterval { max(0, Self.pause - (now() - changed)) }
+
     func run(_ action: () -> Void) {
         if now() - changed >= Self.pause { action() }
     }

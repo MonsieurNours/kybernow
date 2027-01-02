@@ -63,6 +63,10 @@ impl Try {
     fn orders(&mut self) -> Vec<Order> {
         self.ui.orders.drain(..).filter(|o| !matches!(o, Order::Sound(_))).collect()
     }
+    fn text(&mut self) -> String {
+        self.ui.frame(&mut self.win, self.now);
+        self.win.dom.nodes.iter().map(|n| n.text.as_str()).collect::<Vec<_>>().join(" ")
+    }
     fn there(&self, q: &str) -> bool {
         self.win.find(q) != NONE
     }
@@ -232,17 +236,17 @@ fn la_telecommande() {
 #[test]
 fn une_demande_ne_s_accepte_pas_par_accident() {
     let mut t = Try::new(Place::Tv);
-    t.ui.asked(Ask { display: false, computer: "un".into(), from: "portable".into() });
+    t.ui.asked(Ask { id: String::new(), display: false, computer: "un".into(), from: "portable".into(), told: None });
     t.wait(100.0);
     t.key(Key::Enter);
     assert!(t.orders().is_empty());
     t.wait(700.0);
     t.key(Key::Enter);
-    assert_eq!(t.orders()[0], Order::Answer { accept: true, always: false });
+    assert_eq!(t.orders()[0], Order::Answer(String::new(), crate::near::Reply::Once));
     let mut t = Try::new(Place::Desk);
-    t.ui.asked(Ask { display: false, computer: "un".into(), from: "portable".into() });
+    t.ui.asked(Ask { id: String::new(), display: false, computer: "un".into(), from: "portable".into(), told: None });
     t.wait(61_000.0);
-    assert_eq!(t.orders(), [Order::Answer { accept: false, always: false }]);
+    assert_eq!(t.orders(), [Order::Answer(String::new(), crate::near::Reply::No)]);
 }
 
 #[test]
@@ -895,7 +899,7 @@ fn une_surface_garde_toutes_les_touches() {
                 assert_eq!(t.focus(), from, "{place:?}");
                 t.orders();
                 match what {
-                    "demande" => t.ui.asked(Ask { display: false, computer: "un".into(), from: "portable".into() }),
+                    "demande" => t.ui.asked(Ask { id: String::new(), display: false, computer: "un".into(), from: "portable".into(), told: None }),
                     "avis" => { let mut w = t.ui.world.clone(); w.notice = Some(crate::vues::avis::Notice::Away { name: "PC du grenier".into() }); t.ui.set_world(w) }
                     _ => t.key(Key::Enter),
                 }
@@ -1090,4 +1094,94 @@ fn une_fin_sans_panne_ne_sonne_pas_comme_un_echec() {
         let heard: Vec<_> = t.ui.orders.iter().filter_map(|o| if let Order::Sound(s) = o { Some(*s) } else { None }).collect();
         assert_eq!(heard, [sound]);
     }
+}
+
+/// Un écran en plus : il se propose, l'image entre, chaque geste va à l'ordinateur, et « Arrêter » revient d'un geste.
+#[test]
+fn cet_appareil_devient_un_ecran() {
+    for place in [Place::Desk, Place::Tv] {
+        let mut t = Try::new(place);
+        let mut w = t.ui.world.clone();
+        w.machines[0].takes_display = true;
+        t.ui.set_world(w);
+        t.wait(20.0);
+        if place == Place::Desk {
+            t.click("[data-a=plus]");
+            t.click(".sf [data-a=ecran]");
+            t.wait(400.0);
+            t.click("[data-a=ecCote][data-v=\"0\"]");
+            t.click("[data-a=ecGo]");
+        } else {
+            t.send(Event::Choose("[data-id=ecran]".into()));
+            t.wait(400.0);
+            t.send(Event::Choose("[data-id=ep-0]".into()));
+            t.send(Event::Choose("[data-id=ecGo]".into()));
+        }
+        assert!(t.orders().contains(&Order::BecomeDisplay { machine: "un".into(), right: false }), "{place:?}");
+        t.ui.stage(Step::FirstImages);
+        t.wait(400.0);
+        t.ui.first_image();
+        // « Arrêter » prend le foyer à l'arrivée : un OK déjà parti ne l'arrête pas.
+        for _ in 0..400 { if t.ui.mode != Mode::Display { t.wait(10.0) } }
+        t.wait(100.0);
+        t.key(Key::Enter);
+        if t.there("[data-a=stop]") { t.click("[data-a=stop]") }
+        assert!(t.ui.mode == Mode::Display && !t.orders().contains(&Order::StopDisplay), "{place:?}");
+        t.wait(500.0);
+        t.key(Key::Enter);
+        assert_eq!(t.orders(), [Order::StopDisplay], "{place:?}");
+        t.wait(3000.0);
+        assert!(t.ui.mode == Mode::Display && t.ui.in_session() && !t.ui.holds_input() && t.there("[data-a=stop]"), "{place:?}");
+        // Sans geste, l'image reste seule ; la première touche montre ; Retour cache, OK arrête.
+        t.wait(4300.0);
+        assert!(!t.there("[data-a=stop]") && !t.ui.shown(), "{place:?}");
+        t.key(Key::Escape);
+        assert!(t.orders().is_empty() && t.there("[data-a=stop]") && t.ui.shown());
+        t.key(Key::Escape);
+        assert!(t.orders().is_empty() && !t.there("[data-a=stop]"), "{place:?} : Retour n'arrête rien");
+        t.key(Key::Enter);
+        assert!(t.orders().is_empty() && t.there("[data-a=stop]"));
+        t.key(Key::Enter);
+        assert_eq!(t.orders(), [Order::StopDisplay]);
+        // Un doigt au milieu va à l'ordinateur ; tiré depuis le bord haut, il montre « Arrêter ».
+        t.wait(4300.0);
+        t.ui.display_touch(crate::appli::Touch::Down, 400.0, 400.0, &t.win);
+        t.ui.display_touch(crate::appli::Touch::Move, 400.0, 500.0, &t.win);
+        t.wait(20.0);
+        assert!(!t.there("[data-a=stop]"));
+        t.ui.display_touch(crate::appli::Touch::Down, 400.0, 2.0, &t.win);
+        t.ui.display_touch(crate::appli::Touch::Move, 400.0, 90.0, &t.win);
+        t.wait(20.0);
+        assert!(t.there("[data-a=stop]"));
+        // Une session commence là-bas : il le dit, puis se referme, et l'accueil revient.
+        t.ui.display_leaves("Une session commence".into());
+        t.wait(20.0);
+        assert!(t.text().contains("Une session commence") && !t.there("[data-a=stop]"));
+        t.ui.session_over();
+        t.wait(2600.0);
+        assert!(t.ui.mode == Mode::Home && t.text().contains("n’est plus un écran"), "{place:?} : {}", t.text());
+    }
+}
+
+/// Une vraie demande dit sa place et qui la fait, et ne s'accepte pas par un appui déjà parti.
+#[test]
+fn une_vraie_demande_d_ecran() {
+    let ask = || Ask { id: "q".into(), display: true, computer: "un".into(), from: String::new(), told: Some((false, ["Atelier veut utiliser cet écran".into(), "à gauche des siens".into(), "Demande faite sur l’ordinateur.".into()], 42)) };
+    let mut t = Try::new(Place::Desk);
+    t.ui.asked(ask());
+    t.wait(100.0);
+    let name = t.ui.world.machines[0].name.clone();
+    assert!(t.text().contains(&format!("vaut pour {name} seulement")), "{}", t.text());
+    assert!(t.text().contains("à gauche des siens") && t.text().contains("Ne plus demander") && t.text().contains("42"), "{}", t.text());
+    t.click("[data-a=demUne]");
+    assert!(t.orders().is_empty());
+    t.wait(700.0);
+    t.click("[data-a=demUne]");
+    assert_eq!(t.orders(), [Order::Answer("q".into(), crate::near::Reply::Once)]);
+    assert!(t.ui.mode == Mode::Connecting && t.ui.display_of() == Some(&("un".into(), false)));
+    let mut t = Try::new(Place::Desk);
+    t.ui.asked(ask());
+    t.wait(700.0);
+    t.click("[data-a=demJamais]");
+    assert_eq!(t.orders(), [Order::Answer("q".into(), crate::near::Reply::Never)]);
 }

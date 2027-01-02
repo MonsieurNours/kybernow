@@ -1,0 +1,190 @@
+// L'attente d'un écran de plus (KyberKit/NearCore.swift), par les vrais chemins : l'appel `ask`, puis les nouvelles.
+import Foundation
+
+let station = Station.shared
+var failed = 0
+func check(_ ok: Bool, _ what: String) { print(ok ? "ok      \(what)" : "ÉCHEC   \(what)"); if !ok { failed += 1 } }
+
+@MainActor final class Bench {
+    let near: NearCenter
+    var opened: [String] = []
+    let pc = NearComputer(id: "a", name: "Atelier", fingerprint: "AA", console: ConsoleClient())
+
+    init() {
+        station.reset()
+        station.replies("open", ["near": "n1", "place": "left", "display": ["width": 1920, "height": 1080, "refresh": 60]])
+        let d = UserDefaults(suiteName: "essai.near")!
+        d.removePersistentDomain(forName: "essai.near")
+        near = NearCenter(defaults: d)
+        near.onOpen = { [weak self] in self?.opened.append($0.id) }
+        start()
+    }
+    func start(_ list: [NearComputer]? = nil) { near.start(list ?? [pc], NearHello(screen: .init(width: 1920, height: 1080, refresh: 60), can: [.screen])) }
+    func until(_ ok: () -> Bool) async -> Bool {
+        for _ in 0 ..< 300 { if ok() { return true }; try? await Task.sleep(for: .milliseconds(5)) }
+        return ok()
+    }
+    /// Le temps que tout ce qui est parti soit arrivé.
+    func rest() async { try? await Task.sleep(for: .milliseconds(80)) }
+    func says(_ news: [String: Any]?) async { station.says("a", news); await rest() }
+    /// La télé se propose pendant la session d'un iPad : il doit répondre.
+    func waits() async {
+        station.replies("ask", mine("q1", "waiting"))
+        near.offer("a", place: .left)
+        _ = await until { station.heard.contains("ask") }
+        await rest()
+        await says(["asked": [mine("q1", "waiting")]])
+    }
+}
+/// Comme la Station : `to` est l'appareil qui doit répondre, jamais vide.
+func mine(_ id: String, _ state: String, ticket: String? = nil, end: String? = nil, what: String = "screen") -> [String: Any] {
+    var o: [String: Any] = ["id": id, "what": what, "to": "k", "to_name": "iPad", "state": state, "place": "left"]
+    o["ticket"] = ticket
+    o["end"] = end
+    return o
+}
+func asks(_ id: String) -> [String: Any] { ["ask": ["id": id, "what": "screen", "place": "left", "from": ["id": "k", "name": "iPad"], "expires_in": 60]] }
+func count(_ call: String) -> Int { station.heard.filter { $0 == call }.count }
+
+@MainActor func all() async {
+    var b = Bench()
+    await b.waits()
+    check(b.near.opening == "a" && b.near.openingName == "Atelier", "l'attente se montre, avec le nom de l'ordinateur")
+    for _ in 0 ..< 2 { await b.says(["asked": [mine("q1", "accepted", ticket: "t1")]]) }
+    check(b.opened == ["n1"] && count("open t1") == 1 && b.near.opening == nil && count("stop q1") == 0, "l'autre appareil accepte : l'écran s'ouvre, une fois")
+
+    b = Bench()
+    await b.waits()
+    b.near.abandon()
+    await b.rest()
+    check(b.near.opening == nil && count("stop q1") == 1, "annulée, la demande s'arrête aussi chez l'ordinateur")
+    await b.says(["asked": [mine("q1", "accepted", ticket: "t1")]])
+    check(b.opened.isEmpty && count("open t1") == 0 && b.near.opening == nil, "acceptée après l'annulation : rien ne s'ouvre")
+
+    b = Bench()
+    station.hold("ask", true)
+    station.replies("ask", mine("q1", "accepted", ticket: "t1"))
+    b.near.offer("a", place: .left)
+    await b.rest()
+    b.near.abandon()
+    station.hold("ask", false)
+    await b.rest()
+    check(b.opened.isEmpty && count("open t1") == 0 && count("stop q1") == 1, "annulée avant la réponse : le jeton est rendu")
+
+    b = Bench()
+    await b.waits()
+    b.near.abandon()
+    b.near.stop()
+    b.start()
+    await b.says(["asked": [mine("q1", "accepted", ticket: "t1")]])
+    check(b.opened.isEmpty && count("open t1") == 0 && count("stop q1") == 1, "passée en arrière-plan puis revenue : rien ne s'ouvre")
+    await b.says(["asked": [mine("q0", "accepted", ticket: "t0")]])
+    check(b.opened.isEmpty && count("stop q0") == 1, "le jeton d'une demande que l'app n'attend plus est rendu")
+
+    b = Bench()
+    await b.waits()
+    await b.says(["asked": [mine("q1", "ended", end: "refused")]])
+    check(b.near.opening == nil && b.near.problem == "refused iPad", "refusée : l'attente cesse et le dit (\(b.near.problem ?? "rien"))")
+    b.near.problem = nil
+    await b.says(["asked": [mine("q1", "ended", end: "refused")]])
+    check(b.near.problem == nil, "une seule fois")
+
+    b = Bench()
+    station.replies("ask", mine("q1", "ended", end: "refused"))
+    b.near.offer("a", place: .left)
+    await b.rest()
+    check(b.near.opening == nil && b.near.problem == "refused iPad", "refusée d'emblée : pareil")
+
+    b = Bench()
+    station.hold("ask", true)
+    station.replies("ask", mine("q1", "waiting"))
+    b.near.offer("a", place: .left)
+    await b.rest()
+    await b.says(["asked": [mine("q1", "accepted", ticket: "t1")]])
+    check(count("stop q1") == 0 && b.near.opening == "a", "le jeton avant la réponse : il attend")
+    station.hold("ask", false)
+    await b.rest()
+    check(b.opened == ["n1"] && count("open t1") == 1, "puis il sert")
+
+    b = Bench()
+    await b.waits()
+    b.near.abandon()
+    station.replies("ask", mine("q2", "waiting"))
+    b.near.offer("a", place: .left)
+    await b.rest()
+    await b.says(["asked": [mine("q1", "accepted", ticket: "t1"), mine("q2", "waiting")]])
+    check(b.opened.isEmpty && b.near.opening == "a" && count("open t1") == 0, "le jeton d'avant n'ouvre pas la demande d'après")
+    await b.says(["asked": [mine("q2", "accepted", ticket: "t2")]])
+    check(b.opened == ["n1"] && count("open t2") == 1, "elle s'ouvre avec le sien")
+
+    b = Bench()
+    await b.waits()
+    b.near.stop()
+    check(b.near.opening == "a" && count("stop q1") == 0, "une lecture ratée n'annule rien")
+    b.start()
+    await b.says(["asked": [mine("q1", "accepted", ticket: "t1")]])
+    check(b.opened == ["n1"], "l'ordinateur revient : l'écran s'ouvre")
+
+    NearCenter.patience = .milliseconds(150)
+    b = Bench()
+    await b.waits()
+    try? await Task.sleep(for: .milliseconds(250))
+    check(b.near.opening == "a" && b.near.problem == nil, "l'ordinateur parle encore : l'attente continue")
+    await b.says(nil)
+    check(b.near.opening == nil && b.near.problem == "expired Atelier" && count("stop q1") == 1, "il se tait : l'attente s'arrête, et le dit")
+    NearCenter.patience = .seconds(60)
+
+    b = Bench()
+    station.hold("answer", true)
+    station.replies("answer", mine("r1", "accepted", ticket: "t1"))
+    await b.says(asks("r1"))
+    b.near.answer(.always, for: "r1")
+    await b.says(["asked": [mine("r1", "accepted", ticket: "t1")]])
+    station.hold("answer", false)
+    await b.rest()
+    check(b.opened == ["n1"] && count("open t1") == 1 && count("stop r1") == 0, "demande acceptée, jeton avant la réponse : ouverte une fois")
+    b.opened = []
+    station.hold("answer", true)
+    station.replies("answer", mine("r2", "accepted", ticket: "t2"))
+    await b.says(asks("r2"))
+    await b.says(["asked": [mine("r2", "accepted", ticket: "t2")]])
+    station.hold("answer", false)
+    await b.rest()
+    check(b.near.request == nil && b.opened == ["n1"] && count("open t2") == 1 && count("stop r2") == 0, "pareil avec un accord gardé")
+
+    b = Bench()
+    station.replies("answer", mine("r1", "waiting"))
+    await b.says(asks("r1"))
+    b.near.answer(.once, for: "r1")
+    await b.rest()
+    check(b.near.opening == "a", "un autre appareil doit encore accepter : l'attente continue")
+    await b.says(["asked": [mine("r1", "accepted", ticket: "t1")]])
+    check(b.opened == ["n1"], "il accepte : l'écran s'ouvre")
+
+    b = Bench()
+    await b.says(["asked": [mine("s1", "accepted", ticket: "t1", what: "bring")]])
+    check(b.opened == ["n1"] && count("stop s1") == 0, "« Reprendre ici » accepté là-bas s'ouvre seul")
+
+    b = Bench()
+    station.replies("answer", mine("r1", "ended", end: "stopped"))
+    station.replies("agreements", [["id": "g1", "use": "display", "given": true, "other": ["id": "k", "name": "iPad"]]])
+    await b.says(asks("r1"))
+    b.near.answer(.always, for: "r1")
+    b.near.loadAgreements()
+    await b.rest()
+    check(b.near.accepted.map(\.agreement) == ["g1"], "l'accord que garde la Station")
+    b.start([NearComputer(id: "b", name: "Salon", fingerprint: "BB", console: ConsoleClient())])
+    check(b.near.accepted.count == 1 && b.near.accepted[0].agreement == nil, "l'ordinateur s'éteint : celui que garde l'app")
+    if let c = b.near.accepted.first { b.near.revoke(c) }
+    check(b.near.accepted.isEmpty, "« Retirer » l'efface")
+    b = Bench()
+    station.replies("agreements", [["id": "g1", "use": "display", "given": true, "other": ["id": "k", "name": "iPad"]]])
+    b.near.loadAgreements()
+    await b.rest()
+    b.near.forget(fingerprint: "AA")
+    check(b.near.accepted.isEmpty, "l'ordinateur retiré de l'app emporte ses accords")
+}
+
+await all()
+print(failed == 0 ? "Tout est bon." : "\(failed) échec(s)")
+exit(failed == 0 ? 0 : 1)

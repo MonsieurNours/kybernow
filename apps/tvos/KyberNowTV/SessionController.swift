@@ -585,7 +585,8 @@ final class SessionController: SessionModel {
     /// La première image est affichée, sous le bloc : il s'ouvre et l'on y entre.
     override func revealed() {
         steps.picture()
-        if near != nil {
+        // L'écran se retire déjà : l'image arrive trop tard pour rendre les commandes.
+        if near != nil, !withdrawing {
             streamView.holdsInputs = false
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in self?.showStop() }
         }

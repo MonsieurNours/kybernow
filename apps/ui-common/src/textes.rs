@@ -98,6 +98,18 @@ pub fn txv(key: &str, vars: &[(&str, &str)]) -> String {
     fill(tx(key), vars)
 }
 
+/// « d'Atelier », pas « de Atelier » : ce nom commence par une voyelle.
+pub fn elides(name: &str) -> bool {
+    name.chars().next().is_some_and(|c| "aeiouyàâäéèêëîïôöùûüœæ".contains(c.to_lowercase().next().unwrap_or(c)))
+}
+
+/// Ce texte avec ce nom, « de {n} » devenu « d'{n} » quand il le faut.
+pub fn owned(key: &str, n: &str) -> String {
+    let t = tx(key);
+    let t = if !crate::i18n::english() && elides(n) { t.replace("de {n}", "d’{n}") } else { t.to_string() };
+    fill(&t, &[("n", n)])
+}
+
 pub fn fill(t: &str, vars: &[(&str, &str)]) -> String {
     let mut o = String::with_capacity(t.len() + 16);
     let mut r = t;
