@@ -22,6 +22,24 @@ enum NearPage: Equatable {
     }
 }
 
+/// Ce que montrait la fenêtre : elle le garde pendant qu'elle se referme. Tenu par l'accueil,
+/// hors de la fenêtre, qui oublie tout en se refermant.
+@MainActor
+final class NearMemory<Request> {
+    /// Un second appui sur « Ajouter » ou « Accepter » n'annule pas l'attente qui prend leur place.
+    let gate: ListGate
+    private(set) var page: NearPage?
+    private(set) var request: Request?
+
+    init(gate: ListGate = ListGate()) { self.gate = gate }
+
+    func sees(_ page: NearPage?, _ request: Request?) {
+        if let page { self.page = page }
+        if let request { self.request = request }
+        gate.show([String(describing: page)])
+    }
+}
+
 enum NearRules {
     /// Rien ne part à l'ordinateur avant la première image, ni pendant que l'écran se retire.
     static func holds(display: Bool, shown: Bool, leaving: Bool) -> Bool { display && (!shown || leaving) }

@@ -59,12 +59,13 @@ extension AppModel {
 struct NearDialogs: View {
     @ObservedObject var near: NearDesk
     @ObservedObject var app: AppModel
-    @State private var gate = ListGate()
+    @State private var memory = NearMemory<NearRequest>()
 
     var body: some View {
         let page = NearPage.now(session: !app.sessions.isEmpty, opening: near.center.opening, offering: near.offering, request: near.center.request?.id)
-        KNDialog(shown: page != nil, cancel: { near.close(page, gate) }) {
-            KNNearPages(near: near, page: page, gate: gate, chosen: app.selectedID?.uuidString) { UUID(uuidString: $0).flatMap(app.store.host)?.name ?? "" }
+        let _ = memory.sees(page, near.center.request)
+        KNDialog(shown: page != nil, cancel: { near.close(page, memory.gate) }) {
+            KNNearPages(near: near, page: page, memory: memory, chosen: app.selectedID?.uuidString) { UUID(uuidString: $0).flatMap(app.store.host)?.name ?? "" }
         }
     }
 }

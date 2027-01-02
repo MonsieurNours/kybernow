@@ -17,6 +17,18 @@ MainActor.assumeIsolated {
     check(NearPage.now(session: false, opening: nil, offering: false, request: "1") != NearPage.now(session: false, opening: nil, offering: false, request: "2"), "une autre demande est une autre fenêtre")
     check(NearPage.now(session: true, opening: "pc", offering: true, request: "1") == nil, "en session, l'accueil ne montre rien")
 
+    // La fenêtre se referme avec ce qu'elle montrait, et un double appui n'annule pas l'attente.
+    var clock = 10.0, cancels = 0
+    let memory = NearMemory<String>(gate: ListGate { clock })
+    memory.sees(.asked("1"), "demande 1"); clock += 5
+    memory.sees(.waits("pc"), nil); clock += 0.2
+    memory.sees(.waits("pc"), nil); memory.gate.run { cancels += 1 }
+    check(cancels == 0, "un second appui sur « Accepter » n'annule pas l'attente")
+    clock += 0.4; memory.gate.run { cancels += 1 }
+    check(cancels == 1, "ensuite, « Annuler » annule")
+    memory.sees(nil, nil)
+    check(memory.page == .waits("pc") && memory.request == "demande 1", "refermée, elle garde ses mots")
+
     // Les commandes.
     check(NearRules.holds(display: true, shown: false, leaving: false), "avant la première image : retenues")
     check(!NearRules.holds(display: true, shown: true, leaving: false), "l'image est là : elles partent")

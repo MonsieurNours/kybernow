@@ -9,7 +9,8 @@ tient() { grep -qF -- "$2" "$APPS/$1" || { echo "ÉCHEC : $3"; exit 1; }; }
 MAC=macos/KyberNow; IOS=ios/KyberNowIOS; VUES=apple/Cristal/KNNear.swift
 for f in $MAC/Near.swift $IOS/Cristal/NearTouch.swift; do
     tient $f "opening: near.center.opening" "$f : la préparation de l'écran ne se voit plus"
-    tient $f "near.close(page, gate)" "$f : l'attente ne s'annule plus, ou un double appui l'annule"
+    tient $f "near.close(page, memory.gate)" "$f : l'attente ne s'annule plus, ou un double appui l'annule"
+    tient $f "memory.sees(page, near.center.request)" "$f : la fenêtre se vide pendant qu'elle se referme"
     tient $f "center.onKept = " "$f : « Toujours accepter » n'est plus confirmé"
     tient $f "self?.leave(\$0)" "$f : l'appareil que personne ne regarde se propose encore"
 done

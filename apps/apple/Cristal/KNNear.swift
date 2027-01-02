@@ -183,37 +183,26 @@ struct KNNearRequest: View {
 struct KNNearPages: View {
     @ObservedObject var near: NearDesk
     let page: NearPage?
-    /// Un second appui sur « Ajouter » ou « Accepter » n'annule pas l'attente qui prend leur place.
-    let gate: ListGate
+    let memory: NearMemory<NearRequest>
     var chosen: String?
     var stacked = false
     /// Le nom d'un ordinateur.
     let name: (String) -> String
-    /// Ce qu'elle montrait garde ses mots pendant qu'elle se referme.
-    @State private var last: NearPage?
-    @State private var asked: NearRequest?
 
     var body: some View {
-        Group {
-            switch page ?? last {
-            case .offer?:
-                // Seulement ceux qui peuvent, maintenant : les autres ne feraient qu'allonger la liste.
-                KNUseAsDisplay(computers: near.computers.map { .init(id: $0.id.uuidString, name: $0.name, tint: $0.crystal) }, chosen: chosen, stacked: stacked) { id, place in
-                    near.offering = false
-                    near.propose(id, place)
-                } cancel: { near.offering = false }
-            case .asked?:
-                // La réponse porte le numéro de ce qu'on lit : elle ne vaut pas pour la demande qui l'aurait remplacée.
-                if let r = near.center.request ?? asked { KNNearRequest(request: r, stacked: stacked) { near.answer($0, for: r.id) }.id(r.id) }
-            case let .waits(id)?: KNNearWaiting(name: name(id), stacked: stacked) { near.close(page, gate) }
-            case nil: EmptyView()
-            }
+        switch memory.page {
+        case .offer?:
+            // Seulement ceux qui peuvent, maintenant : les autres ne feraient qu'allonger la liste.
+            KNUseAsDisplay(computers: near.computers.map { .init(id: $0.id.uuidString, name: $0.name, tint: $0.crystal) }, chosen: chosen, stacked: stacked) { id, place in
+                near.offering = false
+                near.propose(id, place)
+            } cancel: { near.offering = false }
+        case .asked?:
+            // La réponse porte le numéro de ce qu'on lit : elle ne vaut pas pour la demande qui l'aurait remplacée.
+            if let r = memory.request { KNNearRequest(request: r, stacked: stacked) { near.answer($0, for: r.id) }.id(r.id) }
+        case let .waits(id)?: KNNearWaiting(name: name(id), stacked: stacked) { near.close(page, memory.gate) }
+        case nil: EmptyView()
         }
-        .onChange(of: page, initial: true) { _, p in
-            if let p { last = p }
-            gate.show(["\(String(describing: p))"])
-        }
-        .onChange(of: near.center.request, initial: true) { _, r in if let r { asked = r } }
     }
 }
 
