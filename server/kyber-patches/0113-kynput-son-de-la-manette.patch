@@ -1,5 +1,5 @@
 diff --git a/kynput/src/dualsense_driver.rs b/kynput/src/dualsense_driver.rs
-index 065905c..521ce2a 100644
+index 065905c..50c057d 100644
 --- a/kynput/src/dualsense_driver.rs
 +++ b/kynput/src/dualsense_driver.rs
 @@ -31,20 +31,44 @@ use std::time::Instant;
@@ -77,9 +77,13 @@ index 065905c..521ce2a 100644
              None
          }
      }
-@@ -74,19 +101,29 @@ pub(crate) struct Device {
+@@ -72,21 +99,32 @@ pub(crate) struct Device {
+     id: u32,
+     /// `None` once unplugged.
      plugged: Option<Box<dyn Plugged>>,
-     state: PadState,
+-    state: PadState,
++    /// What is held right now; a gamepad that takes over starts from it.
++    pub(crate) state: PadState,
      effects: Arc<Mutex<Effects>>,
 +    sound: Arc<Mutex<Sound>>,
      consumer: Weak<dyn InputConsumer>,
@@ -110,7 +114,7 @@ index 065905c..521ce2a 100644
                  if let Some(rumble) = rumble_from_output(report)
                      && rumble != last_rumble
                  {
-@@ -100,7 +137,7 @@ impl Device {
+@@ -100,7 +138,7 @@ impl Device {
              }),
          )?;
          let mut device =
@@ -119,7 +123,7 @@ index 065905c..521ce2a 100644
          device.send()?;
          Ok(device)
      }
-@@ -134,6 +171,13 @@ fn send_rumble(consumer: &Weak<dyn InputConsumer>, id: u32, (large_motor, small_
+@@ -134,6 +172,13 @@ fn send_rumble(consumer: &Weak<dyn InputConsumer>, id: u32, (large_motor, small_
      }
  }
  
@@ -133,7 +137,7 @@ index 065905c..521ce2a 100644
  impl Device {
      pub(crate) fn unplug(&mut self) {
          self.plugged = None;
-@@ -150,7 +194,10 @@ impl Device {
+@@ -150,7 +195,10 @@ impl Device {
      }
  
      pub(crate) fn extra(&mut self, extra: &GamepadExtra) -> Result<()> {
@@ -145,7 +149,7 @@ index 065905c..521ce2a 100644
              // What games asked before the client could be told.
              let effect = self.effects.lock().ok().and_then(|mut e| e.wanted());
              if let Some(report) = effect {
-@@ -175,18 +222,22 @@ mod tests {
+@@ -175,18 +223,22 @@ mod tests {
      #[derive(Default)]
      struct FakeDriver {
          reports: Arc<Mutex<Vec<Vec<u8>>>>,
@@ -171,7 +175,7 @@ index 065905c..521ce2a 100644
              Ok(Box::new(FakePad(self.reports.clone())))
          }
      }
-@@ -235,7 +286,7 @@ mod tests {
+@@ -235,7 +287,7 @@ mod tests {
          early[0] = 0x02;
          early[2] = 0x04;
          early[47] = 64;
@@ -180,7 +184,7 @@ index 065905c..521ce2a 100644
          assert!(client.0.lock().unwrap().is_empty(), "an older client would not know it");
          pad.extra(&GamepadExtra::Caps { id: 3, features: 0 }).unwrap();
          let told = std::mem::take(&mut *client.0.lock().unwrap());
-@@ -246,14 +297,32 @@ mod tests {
+@@ -246,14 +298,32 @@ mod tests {
          report[..5].copy_from_slice(&[0x02, 0x04 | 0x03, 0x04, 0x00, 0xff]);
          report[11] = 0x21;
          report[45] = 200;
@@ -931,7 +935,7 @@ index 558a88e..a20f116 100644
  mod events;
  mod filters;
 diff --git a/kynput/src/windows/host_gamepad/mod.rs b/kynput/src/windows/host_gamepad/mod.rs
-index 1ff7b73..d21a2da 100644
+index 1ff7b73..3ff7909 100644
 --- a/kynput/src/windows/host_gamepad/mod.rs
 +++ b/kynput/src/windows/host_gamepad/mod.rs
 @@ -28,7 +28,7 @@ use std::time::Duration;
@@ -1029,40 +1033,45 @@ index 1ff7b73..d21a2da 100644
  
          if let Some(mut device) = self.devices.remove(&id) {
              device.unplug()?;
-@@ -230,7 +250,8 @@ impl Backend {
+@@ -230,7 +250,10 @@ impl Backend {
          match event {
              GamepadEvent::Button { id, type_, pressed } => {
                  if let Some(device) = self.devices.get_mut(id) {
 -                    device.inject_button(type_, pressed)?;
 +                    let done = device.inject_button(type_, pressed);
-+                    self.or_dualshock(*id, done)?;
++                    if self.or_dualshock(*id, done)? {
++                        return self.handle_event(event);
++                    }
                  } else {
                      warn!("Got Button for unknown gamepad {}", id);
                      return Err(Error::Rejected);
-@@ -238,7 +259,8 @@ impl Backend {
+@@ -238,7 +261,10 @@ impl Backend {
              }
              GamepadEvent::Axis { id, type_, value } => {
                  if let Some(device) = self.devices.get_mut(id) {
 -                    device.inject_axis(type_, value)?;
 +                    let done = device.inject_axis(type_, value);
-+                    self.or_dualshock(*id, done)?;
++                    if self.or_dualshock(*id, done)? {
++                        return self.handle_event(event);
++                    }
                  } else {
                      warn!("Got Axis for unknown gamepad {}", id);
                      return Err(Error::Rejected);
-@@ -262,8 +284,27 @@ impl Backend {
+@@ -262,8 +288,29 @@ impl Backend {
          if matches!(extra, GamepadExtra::Caps { .. }) {
              let (model, features) = device.seen();
              send_extra(&self.consumer, GamepadExtra::Model { id, model, features });
 +            self.caps.insert(id, extra.clone());
 +        }
 +        let done = device.extra(extra);
-+        self.or_dualshock(id, done)
++        if self.or_dualshock(id, done)? && !matches!(extra, GamepadExtra::Caps { .. }) { self.handle_extra(extra) } else { Ok(()) }
 +    }
 +
 +    /// A DualSense lost in the middle of a game comes back as a DualShock 4,
-+    /// and the client is told.
-+    fn or_dualshock(&mut self, id: u32, done: Result<()>) -> Result<()> {
-+        let Err(err) = done else { return Ok(()) };
++    /// and the client is told. `true`: what just failed is to be given to that
++    /// one.
++    fn or_dualshock(&mut self, id: u32, done: Result<()>) -> Result<bool> {
++        let Err(err) = done else { return Ok(false) };
 +        if !self.devices.get(&id).is_some_and(|device| device.can_be_lost()) {
 +            return Err(err);
 +        }
@@ -1071,10 +1080,11 @@ index 1ff7b73..d21a2da 100644
 +        self.devices.remove(&id);
 +        self.handle_plug(id, &Some(0x054c), &Some(0x0ce6))?;
 +        match self.caps.get(&id).cloned() {
-+            Some(caps) => self.handle_extra(&caps),
-+            None => Ok(()),
++            Some(caps) => self.handle_extra(&caps)?,
++            None => {}
          }
 -        device.extra(extra)
++        Ok(true)
      }
  }
  

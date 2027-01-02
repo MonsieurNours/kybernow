@@ -6,6 +6,10 @@
 [Unit]
 Description=KyberNow Station (manette USB de l'appareil)
 CollectMode=inactive-or-failed
+# Débranchée avant la mise en veille : le contrôleur virtuel du noyau la refuse
+# tant qu'une manette y est (« active connection. Do not suspend »).
+Conflicts=sleep.target
+Before=sleep.target
 
 [Service]
 ExecStart=/usr/lib/kybernow-station/bin/kyber-admin gamepad serve

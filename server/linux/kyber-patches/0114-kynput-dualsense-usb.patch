@@ -24,7 +24,7 @@ index 5e2a43f..d48996f 100644
      return crate::windows::host_gamepad::announcement();
      #[cfg(not(any(target_os = "windows", target_os = "linux")))]
 diff --git a/kynput/src/linux/host_gamepad.rs b/kynput/src/linux/host_gamepad.rs
-index d6b2564..da55921 100644
+index d6b2564..0b236d1 100644
 --- a/kynput/src/linux/host_gamepad.rs
 +++ b/kynput/src/linux/host_gamepad.rs
 @@ -35,6 +35,7 @@ use mio::unix::SourceFd;
@@ -56,7 +56,18 @@ index d6b2564..da55921 100644
              force_xbox,
              uhid_failed: None,
          })
-@@ -424,6 +432,16 @@ impl Backend {
+@@ -358,7 +366,9 @@ impl Backend {
+         let mut events = Events::with_capacity(8);
+ 
+         'outer: loop {
+-            self.poll.poll(&mut events, None)?;
++            // Une manette qui vient de naître répète son état.
++            let wait = self.dualsenses.values_mut().filter_map(DualSense::settle).min();
++            self.poll.poll(&mut events, wait)?;
+ 
+             for event in events.iter() {
+                 match event.token() {
+@@ -424,6 +434,16 @@ impl Backend {
      /// Ce qu'une manette de l'appareil a de plus que ses touches.
      fn handle_extra(&mut self, extra: &GamepadExtra) -> Result<()> {
          let Some(id) = extra.id() else { return Ok(()) };
@@ -73,23 +84,30 @@ index d6b2564..da55921 100644
          let dualsense = self.dualsenses.get_mut(&id);
          if matches!(extra, GamepadExtra::Caps { .. }) {
              let (model, features, effect) = match dualsense {
-@@ -442,6 +460,39 @@ impl Backend {
+@@ -442,6 +462,46 @@ impl Backend {
          Ok(())
      }
  
 +    /// Ce qui va à une manette entière en USB ; `None` : elle ne l'est pas. Si
 +    /// l'aide s'est arrêtée, la manette renaît par uhid, et l'appareil
-+    /// l'apprend.
++    /// l'apprend. Celle-là reprend tout ce qui est tenu, avec ce qui vient
++    /// d'échouer.
 +    fn on_usb(&mut self, id: u32, to: impl FnOnce(&mut dualsense_driver::Device) -> Result<()>) -> Option<Result<()>> {
 +        let (pad, _) = self.usb.get_mut(&id)?;
 +        let Err(err) = to(pad) else { return Some(Ok(())) };
 +        warn!("DualSense {id} on USB lost ({err:?}); uhid instead");
++        let state = std::mem::take(&mut pad.state);
 +        let caps = self.usb.remove(&id).and_then(|(_, caps)| caps);
 +        self.usb_failed = Some(std::time::Instant::now());
 +        if !self.plug_dualsense(id) {
 +            return Some(Err(err));
 +        }
-+        caps.map(|caps| self.handle_extra(&caps)).or(Some(Ok(())))
++        if let Some(pad) = self.dualsenses.get_mut(&id)
++            && let Err(err) = pad.resume(state)
++        {
++            return Some(Err(err.into()));
++        }
++        Some(caps.map_or(Ok(()), |caps| self.handle_extra(&caps)))
 +    }
 +
 +    fn plug_usb(&mut self, id: u32) -> bool {
@@ -113,7 +131,7 @@ index d6b2564..da55921 100644
      /// KyberNow : une manette PlayStation de l'appareil devient une DualSense
      /// (uhid), sauf avec « Toutes les manettes en Xbox 360 » ; si uhid n'est
      /// pas là (module absent, droits), une manette Xbox.
-@@ -472,12 +523,12 @@ impl Backend {
+@@ -472,12 +532,12 @@ impl Backend {
      }
  
      fn handle_plug(&mut self, id: u32, vendor_id: Option<u16>, product_id: Option<u16>) -> Result<()> {
@@ -128,7 +146,7 @@ index d6b2564..da55921 100644
              return Ok(());
          }
  
-@@ -509,7 +560,12 @@ impl Backend {
+@@ -509,7 +569,12 @@ impl Backend {
      fn handle_unplug(&mut self, id: u32) -> Result<()> {
          info!("Unplug gamepad {}", id);
  
@@ -142,7 +160,7 @@ index d6b2564..da55921 100644
          if ret.is_none() {
              warn!("Tried to remove unknown gamepad {}", id);
          }
-@@ -537,6 +593,8 @@ impl Backend {
+@@ -537,6 +602,8 @@ impl Backend {
                      device.inject_button(type_, pressed)?;
                  } else if let Some(pad) = self.dualsenses.get_mut(id) {
                      pad.set_button(*type_, *pressed)?;
@@ -151,7 +169,7 @@ index d6b2564..da55921 100644
                  } else {
                      warn!("Got Button for unknown gamepad {}", id);
                      return Err(Error::Rejected);
-@@ -547,6 +605,8 @@ impl Backend {
+@@ -547,6 +614,8 @@ impl Backend {
                      device.inject_axis(type_, value)?;
                  } else if let Some(pad) = self.dualsenses.get_mut(id) {
                      pad.set_axis(*type_, *value)?;
@@ -160,3 +178,124 @@ index d6b2564..da55921 100644
                  } else {
                      warn!("Got Axis for unknown gamepad {}", id);
                      return Err(Error::Rejected);
+diff --git a/kynput/src/linux/uhid_gamepad.rs b/kynput/src/linux/uhid_gamepad.rs
+index ff95226..6554397 100644
+--- a/kynput/src/linux/uhid_gamepad.rs
++++ b/kynput/src/linux/uhid_gamepad.rs
+@@ -40,7 +40,7 @@
+ use std::fs::{File, OpenOptions};
+ use std::io::{ErrorKind, Read, Write};
+ use std::os::unix::fs::OpenOptionsExt;
+-use std::time::Instant;
++use std::time::{Duration, Instant};
+ 
+ use crate::dualsense::{DESCRIPTOR, Effects, PadState, feature_report, rumble_from_output, serial};
+ use crate::types::gamepad_extra::{EFFECT_SIZE, GamepadExtra};
+@@ -166,12 +166,41 @@ pub(crate) struct DualSense {
+     file: File,
+     state: PadState,
+     started: bool,
++    settling: Option<Settling>,
+     born: Instant,
+     /// Dernière vibration renvoyée (une vibration nulle ne part qu'après une vraie).
+     rumble: (u16, u16),
+     effects: Effects,
+ }
+ 
++/// Une manette qui vient de naître répète son état : le noyau jette les
++/// rapports tant que son pilote n'a pas fini de l'accueillir, sans le dire. Une
++/// touche tenue sans plus rien bouger s'y perdrait.
++struct Settling {
++    next: Instant,
++    left: u8,
++}
++
++impl Settling {
++    const EVERY: Duration = Duration::from_millis(50);
++
++    /// Deux secondes ; l'accueil prend un dixième de seconde, plus sur un
++    /// ordinateur chargé.
++    fn new(now: Instant) -> Self {
++        Self { next: now + Self::EVERY, left: 40 }
++    }
++
++    /// Est-ce l'heure de répéter ? et la prochaine attente, s'il y en a une.
++    fn due(&mut self, now: Instant) -> (bool, Option<Duration>) {
++        let due = now >= self.next;
++        if due {
++            self.left -= 1;
++            self.next = now + Self::EVERY;
++        }
++        (due, (self.left > 0).then(|| self.next - now))
++    }
++}
++
+ /// Ce que les jeux demandent à la manette de l'appareil depuis la dernière
+ /// lecture : le dernier état de chaque sorte.
+ #[derive(Debug, Default, PartialEq, Eq)]
+@@ -188,7 +217,7 @@ impl DualSense {
+             .custom_flags(libc::O_NONBLOCK)
+             .open(UHID_PATH)?;
+         file.write_all(&create_event(pad))?;
+-        Ok(Self { pad, file, state: PadState::default(), started: false, born: Instant::now(), rumble: (0, 0), effects: Effects::default() })
++        Ok(Self { pad, file, state: PadState::default(), started: false, settling: None, born: Instant::now(), rumble: (0, 0), effects: Effects::default() })
+     }
+ 
+     pub(crate) fn file(&self) -> &File {
+@@ -205,6 +234,24 @@ impl DualSense {
+         self.send_report()
+     }
+ 
++    /// Prend la suite d'une autre manette, avec tout ce qui y est tenu.
++    pub(crate) fn resume(&mut self, state: PadState) -> std::io::Result<()> {
++        self.state = state;
++        self.send_report()
++    }
++
++    /// Répète l'état s'il est temps ; rend l'attente jusqu'à la prochaine fois.
++    pub(crate) fn settle(&mut self) -> Option<Duration> {
++        let (due, wait) = self.settling.as_mut()?.due(Instant::now());
++        if due && let Err(err) = self.send_report() {
++            log::debug!("DualSense {}: {err}", self.pad);
++        }
++        if wait.is_none() {
++            self.settling = None;
++        }
++        wait
++    }
++
+     /// Capteurs, pavé tactile, batterie. Rien ne part si rien n'a changé
+     /// pour le jeu.
+     pub(crate) fn set_extra(&mut self, extra: &GamepadExtra) -> std::io::Result<()> {
+@@ -249,9 +296,10 @@ impl DualSense {
+                 Some(Incoming::Started) => {
+                     log::info!("DualSense {} started by the kernel", self.pad);
+                     self.started = true;
++                    self.settling = Some(Settling::new(Instant::now()));
+                     self.send_report()?;
+                 }
+-                Some(Incoming::Stopped) => self.started = false,
++                Some(Incoming::Stopped) => (self.started, self.settling) = (false, None),
+                 Some(Incoming::GetReport { id, rnum }) => {
+                     let report = feature_report(rnum, self.pad);
+                     if report.is_none() {
+@@ -296,6 +344,19 @@ mod tests {
+         assert_eq!(UHID_EVENT_SIZE, 4380 - 4);
+     }
+ 
++    #[test]
++    fn a_newborn_repeats_itself_then_stops() {
++        let start = Instant::now();
++        let mut settling = Settling::new(start);
++        assert_eq!(settling.due(start), (false, Some(Settling::EVERY)));
++        let (mut at, mut sent) = (start, 0);
++        while let (due, Some(wait)) = settling.due(at) {
++            sent += u32::from(due);
++            at += wait;
++        }
++        assert_eq!((sent + 1, at - start), (40, Duration::from_secs(2)));
++    }
++
+     #[test]
+     fn create_event_layout() {
+         let e = create_event(7);

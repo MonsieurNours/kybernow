@@ -42,6 +42,10 @@ fn due(until: Option<Instant>, now: Instant, packets: usize) -> Instant {
 const MICRO_BYTES: usize = 192;
 /// Rapports d'entrée gardés quand l'ordinateur tarde à lire.
 const WAITING_REPORTS: usize = 8;
+/// Une vraie manette redit son état sans arrêt. Celle-ci ne le redit que si rien
+/// ne bouge : Linux jette les premiers rapports le temps de l'accueillir, et un
+/// jeu qui s'ouvre tard doit voir la touche déjà tenue.
+const AGAIN: Duration = Duration::from_millis(50);
 
 pub const INPUT_SIZE: usize = 64;
 
@@ -62,6 +66,8 @@ struct State {
     features: BTreeMap<u8, Vec<u8>>,
     last: [u8; INPUT_SIZE],
     reports: VecDeque<[u8; INPUT_SIZE]>,
+    /// Quand redire le dernier rapport ; rien avant le premier.
+    again: Option<Instant>,
     /// Lectures de la manette en attente d'un rapport : numéro, taille.
     asking: VecDeque<(u32, usize)>,
     /// Réponses du son, à leur heure.
@@ -131,6 +137,7 @@ impl Pad {
             features,
             last,
             reports: VecDeque::new(),
+            again: None,
             asking: VecDeque::new(),
             timed: BTreeMap::new(),
             until: [None; 2],
@@ -150,6 +157,9 @@ impl Pad {
     pub fn report(&self, report: &[u8; INPUT_SIZE]) {
         let mut s = self.0.state.lock().unwrap();
         s.last = *report;
+        if s.again.replace(Instant::now() + AGAIN).is_none() {
+            self.0.due.ring();
+        }
         match s.asking.pop_front() {
             Some((seq, length)) => {
                 let n = length.min(INPUT_SIZE);
@@ -164,7 +174,7 @@ impl Pad {
         }
     }
 
-    /// Les réponses du son, à leur heure.
+    /// Les réponses du son, à leur heure, et la manette qui se répète.
     fn keep_time(&self) {
         Alarm::hurry();
         loop {
@@ -175,10 +185,18 @@ impl Pad {
                         s.write(&packet);
                     }
                 }
+                if s.again.is_some_and(|at| at <= Instant::now()) {
+                    s.again = Some(Instant::now() + AGAIN);
+                    if let Some((seq, length)) = s.asking.pop_front() {
+                        let n = length.min(INPUT_SIZE);
+                        let packet = answer(seq, 0, n, 0, 0, &s.last[..n]);
+                        s.write(&packet);
+                    }
+                }
                 if s.over {
                     return;
                 }
-                s.timed.keys().next().map(|key| key.0)
+                s.timed.keys().next().map(|key| key.0).into_iter().chain(s.again).min()
             };
             self.0.due.wait(next);
         }
@@ -594,7 +612,12 @@ mod tests {
         let seq = k.submit(EP_OUTPUT, false, 3, [0; 8], &[2, 3, 4], &[]);
         assert_eq!(k.header().seq, seq);
         assert_eq!(k.told.recv().unwrap(), (0, vec![2, 3, 4]));
+        // Rien de nouveau : la manette redit ce qu'elle tient.
+        k.submit(EP_INPUT, true, 64, [0; 8], &[], &[]);
+        assert_eq!(k.header().length, 64);
+        assert_eq!(k.bytes(64)[8], 8);
         // Une lecture reprise avant tout rapport, puis une déjà rendue.
+        k.pad.0.state.lock().unwrap().again = None;
         let asked = k.submit(EP_INPUT, true, 64, [0; 8], &[], &[]);
         for (victim, status) in [(asked, ECONNRESET), (asked, 0)] {
             let mut p = Vec::new();
