@@ -27,6 +27,11 @@ mod computer;
 /// Ce que l'appareil a retenu de ses décodeurs.
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 mod decoders;
+/// L'image agrandie à la taille de l'écran (docs/agrandissement.md).
+#[cfg(target_os = "android")]
+mod enlarge;
+#[cfg(target_os = "android")]
+mod enlarge_gl;
 #[cfg(target_os = "android")]
 mod exports;
 /// La surface retirée, attendue (AND-04).
@@ -44,6 +49,9 @@ mod journal;
 mod lend;
 #[cfg(target_os = "android")]
 mod media;
+/// Les appareils proches (docs/ecran-en-plus.md).
+#[cfg(target_os = "android")]
+mod near;
 #[cfg(target_os = "android")]
 mod playstation;
 /// Les images à écarter jusqu'à Android 11, essayées hors d'Android.

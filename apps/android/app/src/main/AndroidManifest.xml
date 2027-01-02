@@ -39,6 +39,10 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.HOME" />
         </intent>
+        <!-- Les entrées HDMI d'un téléviseur : il agrandit déjà l'image lui-même (docs/agrandissement.md). -->
+        <intent>
+            <action android:name="android.media.tv.TvInputService" />
+        </intent>
     </queries>
 
     <application
@@ -96,6 +100,17 @@
              Le clavier de la console (champ de texte) pousse l'interface au-dessus du clavier du système. -->
         <activity
             android:name=".session.PsSessionActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|colorMode|fontScale|locale|layoutDirection|touchscreen|fontWeightAdjustment|grammaticalGender|mcc|mnc"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:theme="@style/Theme.KyberNow.Session"
+            android:enableOnBackInvokedCallback="false"
+            android:windowSoftInputMode="adjustNothing" />
+
+        <!-- Cet appareil est un écran de plus d'un ordinateur (docs/ecran-en-plus.md) : l'image seule. -->
+        <activity
+            android:name=".session.DisplayActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|colorMode|fontScale|locale|layoutDirection|touchscreen|fontWeightAdjustment|grammaticalGender|mcc|mnc"
             android:launchMode="singleTask"

@@ -94,17 +94,19 @@ class ReviewedSessionTest {
         ui.state.capsule.value = Capsule.Reconnecting(2, 5)
         rule.waitForIdle()
         // Celui de la question, pas celui du menu resté dessous.
-        fun leave() = rule.onNode(hasText("Se déconnecter") and hasAnyAncestor(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "La connexion est coupée")))
-        leave().assertIsFocused()
+        val inside = hasAnyAncestor(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "La connexion est coupée"))
+        fun on(name: String) = rule.onNode(hasText(name) and inside).assertIsFocused()
+        // D'office sur « Réessayer » : un OK de trop ne déconnecte pas.
+        on("Réessayer")
         for (k in listOf(Key.DirectionDown, Key.DirectionLeft, Key.DirectionUp, Key.DirectionRight)) {
             rule.onRoot().performKeyInput { pressKey(k) }
             rule.waitForIdle()
-            leave().assertIsFocused()
+            on(if (k == Key.DirectionLeft || k == Key.DirectionUp) "Se déconnecter" else "Réessayer")
         }
         ui.menuOpen = false
         rule.mainClock.advanceTimeBy(200)
         rule.waitForIdle()
-        leave().assertIsFocused()
+        on("Réessayer")
     }
 
     /** On martèle A dans le jeu, l'image se coupe : l'appui de trop ne déconnecte pas, une nouvelle tentative non plus. */

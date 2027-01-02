@@ -139,7 +139,7 @@ fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, 
             Row(Modifier.align(Alignment.TopEnd).padding(top = 46.dp, end = 86.dp).stopsAtEdges(), Arrangement.spacedBy(6.dp)) {
                 TvButton(t.link("tv.home.add"), a.add, mark(TvFocus.Top, 0).command("ajout"), TvLook.Action, Icons.plus)
                 TvButton(t.link("tv.home.join"), a.join, mark(TvFocus.Top, 1).command("joindre"), TvLook.Action, Icons.code)
-                if (Available.extraDisplay) TvButton(t.link("titles.useAsDisplay.court"), a.display, mark(TvFocus.Top, 2).command("ecran"), TvLook.Action, Icons.ecranplus, label = t.link("titles.useAsDisplay.menu"))
+                if (a.display != null || Available.everything) TvButton(t.link("titles.useAsDisplay.court"), a.display ?: {}, mark(TvFocus.Top, 2).command("ecran"), TvLook.Action, Icons.ecranplus, label = t.link("titles.useAsDisplay.menu"))
                 TvButton(t.link("tv.home.settings"), a.settings, mark(TvFocus.Top, 3).command("reglages"), TvLook.Action, Icons.reglages)
             }
             Column(Modifier.offset(if (roomy) 830.dp else 706.dp, if (roomy) (if (silent) 220.dp else 300.dp) else if (silent) 112.dp else 136.dp).width(if (roomy) 994.dp else 1118.dp)
@@ -160,7 +160,7 @@ fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, 
                     profiles(item.profile).forEach { (i, name) -> TvButton(name, { a.profile(i) }, mark(TvFocus.Profile, i), TvLook.Choice, active = i == item.profile) }
                 }
                 // Une phrase longue tient sur sa ligne : le bandeau va jusqu'au bord de la page, plus loin que le reste de la colonne.
-                if (banner != null) Box(Modifier.padding(top = 14.dp).wrapContentWidth(Alignment.Start, unbounded = true).widthIn(max = 1140.dp)) { banner() }
+                if (banner != null) Box(Modifier.padding(top = 14.dp).wrapContentWidth(Alignment.Start, unbounded = true).widthIn(max = if (roomy) 980.dp else 1140.dp)) { banner() }
             }
             TvShelf(item, a.shelf, onTitle, { onTitle = it }, Modifier.offset(y = if (banner != null) 614.dp else 586.dp), if (focus == TvFocus.Titles) focusAt to target else null, solo)
             if (items.size > 1) Column(Modifier.offset(110.dp, 984.dp).semantics { contentDescription = t.link("tv.home.others") }) {

@@ -33,6 +33,7 @@ import fr.leslignesclaires.kybernow.ui.cristal.KButton
 import fr.leslignesclaires.kybernow.ui.cristal.KText
 import fr.leslignesclaires.kybernow.ui.cristal.Kind
 import fr.leslignesclaires.kybernow.ui.cristal.KnStyle
+import fr.leslignesclaires.kybernow.core.Near
 import fr.leslignesclaires.kybernow.ui.cristal.LocalCristal
 import fr.leslignesclaires.kybernow.ui.cristal.LocalTv
 import fr.leslignesclaires.kybernow.ui.account.signInLabel
@@ -82,6 +83,7 @@ internal fun appSections(state: AppSettingsState, actions: AppSettingsActions, s
         // Une télé reste sombre.
         if (tv) null else Setting("apparence", t.settings("setting.apparence.label"), t.settings("setting.apparence.help"), Control.Choice(looks.map { Option(it.second) }, looks.indexOfFirst { it.first == state.appearance }.coerceAtLeast(0)) { actions.setAppearance(looks[it].first) }),
         Setting("sons", t.settings("setting.sons.label"), t.settings("setting.sons.help"), Control.Switch(state.sounds, actions.setSounds)),
+        state.mobile?.let { on -> Setting("mobile", stringResource(R.string.mobile_setting), if (on) "" else stringResource(R.string.mobile_setting_help), Control.Switch(on, actions.setMobile), said = if (on) stringResource(R.string.mobile_cost) else "", warn = on) },
         Setting("accueil", t.settings("setting.accueil.label"), t.settings("setting.accueil.help"), Control.Button(t.settings("button.accueil.label"), go = actions.replayWelcome)),
     ), card = { TvHello() })
 
@@ -123,7 +125,7 @@ internal fun appSections(state: AppSettingsState, actions: AppSettingsActions, s
         mics?.let { Setting("echo", t.settings("setting.echo.label"), t.settings("setting.echo.help"), Control.Switch(state.voiceProcessing, actions.setVoiceProcessing)) },
         if (tv) pads else null,
         if (tv) journal else null,
-    ), title = thisDevice(), lead = if (tv) null else ({ Decodes(state.deviceName to size, formats) }), card = { TvFacts(t.settings("tv.faits.whatThisTvCanDo"), tvFacts) })
+    ), *listOfNotNull(accepted(state, actions, tv)).toTypedArray(), title = thisDevice(), lead = if (tv) null else ({ Decodes(state.deviceName to size, formats) }), card = { TvFacts(t.settings("tv.faits.whatThisTvCanDo"), tvFacts) })
 
     // Manettes : sa page à elle, la même qu'à la télé.
     if (!tv) list += section("manettes", Icons.sticks, one(pads), open = actions.gamepads)
@@ -150,6 +152,15 @@ internal fun appSections(state: AppSettingsState, actions: AppSettingsActions, s
     val made = Setting("apropos", "KyberNow Link", stringResource(R.string.app_settings_about_body), Control.Fact(""))
     list += section("apropos", Icons.info, SettingGroup(null, if (tv) updates + made + licences else listOf(journal, made, licences)), lead = if (tv) null else ({ AboutLead(version + " · " + state.deviceOs) }), card = { TvAbout(version) })
     return list
+}
+
+/** « Appareils acceptés » : absent tant qu'il n'y en a pas. Retirés, ils poseront de nouveau la question. */
+private fun accepted(state: AppSettingsState, actions: AppSettingsActions, tv: Boolean): SettingGroup? = state.accepted.takeIf { it.isNotEmpty() }?.let { list ->
+    SettingGroup(Near.word("accepted"), list.map { c ->
+        val about = if (c.never) Near.word("accepted_never", "computer" to c.computerName) else if (c.from == null) Near.word("accepted_here") else Near.word("accepted_from", "computer" to c.computerName)
+        // Les lignes de la télé n'ont pas de titre de groupe : l'aide le dit.
+        Setting("accepte.${c.id}", c.from?.name ?: c.computerName, if (tv) Near.word("accepted") + ". " + about else about, Control.Button(Near.word("accepted_drop")) { actions.dropAccepted(c) })
+    })
 }
 
 /** Les comptes de cet appareil : gérer, se déconnecter après confirmation, en ajouter un. */

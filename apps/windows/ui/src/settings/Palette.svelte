@@ -9,23 +9,31 @@
   import { known, tx } from '$cristal/texts'
   import { marker } from '../../../../../brand/v3/produits/web/mouvement.js'
   import { available } from '../cristal/available.svelte'
+  import { canBorrow } from '../cristal/loans.svelte'
   import TitleArt from '../cristal/TitleArt.svelte'
   import { tintOf } from '../cristal/tints.svelte'
-  import { plain, titles, type Title } from '../cristal/titles.svelte'
-  import type { Computer, PsConsole } from '../lib/api'
+  import { plain, steady, titles, type Title } from '../cristal/titles.svelte'
+  import { friendStateText, invoke, values, watchRight, type Computer, type Friend, type MicSettings, type PsConsole, type WatchWords } from '../lib/api'
+  import { t } from '../lib/i18n/index.svelte'
   import { page } from './page.svelte'
-  import { ABSENT, APP, MINE, THEIRS, type Place } from './rubrics'
+  import { ABSENT, APP, hasRubric, MINE, missing, THEIRS, type Place } from './rubrics'
+  import { lastRights, lastSeen } from './station.svelte'
 
   export type Choice =
-    | { do: 'computer'; id: string }
+    /** `see` : le montrer seulement, ses propres boutons disent quoi faire. */
+    | { do: 'computer'; id: string; act: 'show' | 'connect' | 'watch' | 'wake' | 'see' }
+    | { do: 'friend'; id: string; borrow: boolean }
     | { do: 'console'; id: string }
     | { do: 'title'; id: string; title: Title; art: Element | null }
     | { do: 'setting'; app: boolean; at: string }
     | { do: 'action'; id: string }
 
-  let { open, computers, selected, consoles, listOf, consoleState, display = false, from, onclose, onpick }: {
+  let { open, computers, friends = [], sessions = [], selected, consoles, listOf, consoleState, display = false, from, onclose, onpick }: {
     open: boolean
     computers: Computer[]
+    /** Les ordinateurs d'amis, avec les droits de leur tuile. */
+    friends?: Friend[]
+    sessions?: string[]
     selected: Computer | null
     consoles: PsConsole[]
     /** Où est rangé un ordinateur : « Chez vous », une équipe. */
@@ -40,28 +48,58 @@
 
   const S = (k: string, v = {}) => tx('link', `titles.search.${k}`, v)
   type Group = 'recents' | 'ordis' | 'titres' | 'reglages' | 'actions'
-  type Item = { group: Group; id: string; name: string; detail: string; verb: string; more: string; icon?: IconName; computer?: Computer; title?: Title; choice: Choice }
+  type Item = { group: Group; id: string; name: string; detail: string; verb: string; more: string; icon?: IconName; computer?: Computer; friend?: Friend; title?: Title; choice: Choice; /** Se voit sans s'ouvrir : `detail` dit pourquoi. */ shut?: boolean }
 
   $effect(() => {
     if (open) for (const c of computers) void titles.read(c.id)
   })
-  const settings = (places: Place[], app: boolean, about: string): Item[] =>
+  let mic = $state(true)
+  let watchWord = $state('')
+  $effect(() => {
+    if (!open) return
+    void invoke<MicSettings>('mic_settings').then((m) => (mic = m.devices.length > 0), () => {})
+    if (computers.some((c) => watchRight(c)?.only)) void invoke<WatchWords>('share_watch_words', { name: '' }).then((w) => (watchWord = w.action), () => {})
+  })
+  const full = $derived(sessions.length >= values.max_sessions)
+  /** Ce que fait un choix, comme le bouton de sa page : prêté, avec un problème à régler ou déjà occupé, il se montre. */
+  function actOf(c: Computer): { act: 'show' | 'connect' | 'watch' | 'wake' | 'see'; verb: string } {
+    if (sessions.includes(c.id)) return { act: 'show', verb: tx('link', 'home.showSession') }
+    const see = { act: 'see' as const, verb: S('aller') }
+    if (c.lend || c.problem || c.waking || c.info?.station?.restarting) return see
+    if (c.online === false) return { act: 'wake', verb: tx('link', 'titles.reveiller') }
+    if (full) return see
+    if (watchRight(c)?.only) return watchWord ? { act: 'watch', verb: watchWord } : see
+    return { act: 'connect', verb: S('connecter') }
+  }
+  const settings = (places: Place[], app: boolean, about: string, without = new Set<string>()): Item[] =>
     places.flatMap((p) => {
       const rubric = tx('settings', `section.${p.id}.title`)
       const title = p.id === 'appareil' ? page.here.moi : rubric
       return p.rows
-        .filter((r) => !(r in ABSENT) || available[ABSENT[r as keyof typeof ABSENT]])
+        .filter((r) => !without.has(r) && (!(r in ABSENT) || available[ABSENT[r as keyof typeof ABSENT]]))
         .map((r) => ({ group: 'reglages', id: `rg:${app ? 'app' : 'pc'}:${p.id}:${r}`, name: tx('settings', `setting.${r}.label`, { version: '' }).trim(), detail: `${about} · ${title}`, verb: S('regler'), more: `${known('settings', `searchWords.${r}`)} ${title}`, icon: 'reglages', choice: { do: 'setting', app, at: `${p.id}:${r}` } }))
     })
   const all = $derived.by((): Item[] => {
     if (!open) return []
     const wake = tx('link', 'titles.reveiller')
-    const items: Item[] = computers.map((c) => ({ group: 'ordis', id: `pc:${c.id}`, name: c.name, detail: `${tx('link', `home.states.${c.online === false ? 'offline' : 'online'}`)} · ${listOf(c)}`, verb: c.online === false ? wake : S('connecter'), more: c.os, computer: c, choice: { do: 'computer', id: c.id } }))
+    const items: Item[] = computers.map((c) => ({ group: 'ordis', id: `pc:${c.id}`, name: c.name, detail: `${tx('link', `home.states.${c.online === false ? 'offline' : 'online'}`)} · ${listOf(c)}`, verb: actOf(c).verb, more: c.os, computer: c, choice: { do: 'computer', id: c.id, act: actOf(c).act } }))
+    // « Ordinateur de Camille » se trouve aussi par le nom de la machine.
+    for (const f of friends) {
+      const borrow = canBorrow(f) && !full
+      items.push({ group: 'ordis', id: `am:${f.id}`, name: t('lend.computer_of', { host: f.owner }), detail: friendStateText(f.state) || f.computer, verb: !borrow ? S('aller') : f.state === 'busy' ? tx('settings', 'lend.ask', { h: f.owner }) : tx('settings', 'lend.borrow'), more: f.computer, friend: f, choice: { do: 'friend', id: f.id, borrow } })
+    }
     for (const c of consoles) items.push({ group: 'ordis', id: `ps:${c.id}`, name: c.name, detail: consoleState(c), verb: S('jouer'), more: 'playstation console', icon: 'pad', choice: { do: 'console', id: c.id } })
-    // Un titre que cet appareil n'ouvre pas, ou d'un ordinateur prêté, ne se propose pas.
-    for (const c of computers.filter((c) => titles.of(c.id).can_launch && !c.lend))
-      for (const x of titles.of(c.id).titles) items.push({ group: 'titres', id: `ti:${c.id}:${x.id}`, name: x.name, detail: x.game ? `${c.name} · ${x.source_text}` : c.name, verb: c.online === false ? wake : S('lancer'), more: x.source_text, computer: c, title: x, choice: { do: 'title', id: c.id, title: x, art: null } })
-    if (selected) items.push(...settings([...MINE, ...THEIRS], false, selected.name))
+    // D'un ordinateur prêté, ou montré à un invité, un titre se voit sans s'ouvrir, avec la raison écrite sous sa rangée.
+    for (const c of computers.filter((c) => !watchRight(c)?.only)) {
+      const v = titles.of(c.id)
+      const why = !v.can_launch ? tx('link', 'titles.inviteT', { personne: c.name }) : c.lend ? `${c.name} · ${tx('link', 'titles.prete')}` : ''
+      for (const x of v.titles) items.push({ group: 'titres', id: `ti:${c.id}:${x.id}`, name: x.name, detail: why || (x.game ? `${c.name} · ${x.source_text}` : c.name), verb: why ? '' : c.online === false ? wake : S('lancer'), more: `${c.name} ${x.source_text}`, computer: c, title: x, shut: !!why, choice: { do: 'title', id: c.id, title: x, art: null } })
+    }
+    if (selected) {
+      const all = lastSeen(selected.id)
+      const without = missing(selected, computers.filter((c) => c.id !== selected.id), all, lastRights(selected.id), mic, !!page.mock)
+      items.push(...settings([...MINE, ...THEIRS.filter((p) => hasRubric(p.id, all))], false, selected.name, without))
+    }
     items.push(...settings(APP, true, S('app')))
     const actions: [string, string, IconName][] = [['installer', tx('link', 'home.add'), 'plus'], ['rejoindre', tx('link', 'home.join'), 'code'], ...(available.extraDisplay && display ? [['ecran', tx('link', 'titles.useAsDisplay.menu'), 'ecranplus'] as [string, string, IconName]] : []), ['reglagesapp', tx('link', 'home.settings'), 'reglages'], ['compte', tx('link', 'home.accountMenu.switch'), 'accounts']]
     for (const [id, name, icon] of actions) items.push({ group: 'actions', id: `ac:${id}`, name, detail: '', verb: S('aller'), more: S(`mots.${id}`), icon, choice: { do: 'action', id } })
@@ -125,9 +163,11 @@
 
   let box: HTMLElement | undefined = $state()
   async function move(to: number, jump = false) {
-    if (!flat.length) return
+    if (!flat.length) return void (chosen = '')
     at = (to + flat.length) % flat.length
-    chosen = `${flat[at].group} ${flat[at].id}`
+    const now = `${flat[at].group} ${flat[at].id}`
+    if (now !== chosen) said = ''
+    chosen = now
     await tick()
     const el = box?.querySelector<HTMLElement>(`#po-${at}`)
     if (!box || !el) return
@@ -151,8 +191,25 @@
   $effect(() => {
     if (!open) query = ''
   })
+  $effect(() => {
+    void query
+    untrack(() => (asked++, (said = '')))
+  })
+  /** Une ligne, et ce qu'elle ferait : « Emprunter » devenu « Demander à… » n'est plus le même choix. */
+  const aim = (x: Item | undefined) => (x ? `${x.group} ${x.id} ${x.verb}` : '')
+  /** Une ligne qui vient de se poser, ou de changer d'action, ne prend pas un double appui. */
+  const held = steady(() => flat.map(aim).join('\n'))
+  let said = $state('')
+  let asked = 0
+  /** Entrée, tapée aussitôt après les lettres, attend la fin de la demi-seconde ; la ligne choisie ou son action change, elle s'annule. */
+  function enter(n = ++asked, mine = aim(flat[at])) {
+    if (n !== asked || !open || !mine || aim(flat[at]) !== mine) return
+    if (!held()) pick(flat[at])
+    else if (query.trim()) setTimeout(() => enter(n, mine), 40)
+  }
   function pick(x: Item | undefined, i = at) {
-    if (!x) return
+    if (!x || held()) return
+    if (x.shut) return void (said = x.detail)
     try {
       localStorage.setItem(KEY, JSON.stringify([x.id, ...recents().filter((id) => id !== x.id)].slice(0, 6)))
     } catch {}
@@ -165,7 +222,7 @@
       void move(at + (e.key === 'ArrowDown' ? 1 : -1))
     } else if (e.key === 'Enter' && !e.isComposing) {
       e.preventDefault()
-      pick(flat[at])
+      if (!e.repeat) enter()
     }
   }
 </script>
@@ -181,10 +238,10 @@
           {@const [a, b, c] = cut(x.name)}
           <!-- Le clavier passe par le champ. -->
           <!-- svelte-ignore a11y_click_events_have_key_events -->
-          <div role="option" id="po-{i}" tabindex="-1" aria-selected={i === at} onpointermove={() => i !== at && move(i)} onclick={() => pick(x, i)}>
-            <span class="i">{#if x.title && x.computer}<TitleArt computer={x.computer.id} title={x.title} />{:else if x.computer}<BlockThumb tint={tintOf(x.computer.id)} off={x.computer.online === false} />{:else if x.icon}<Icon name={x.icon} />{/if}</span>
+          <div role="option" id="po-{i}" tabindex="-1" aria-selected={i === at} aria-disabled={x.shut} onpointermove={() => i !== at && move(i)} onclick={() => pick(x, i)}>
+            <span class="i">{#if x.title && x.computer}<TitleArt computer={x.computer.id} title={x.title} />{:else if x.computer}<BlockThumb tint={tintOf(x.computer.id)} off={x.computer.online === false} />{:else if x.friend}<BlockThumb tint="spectre" off={x.friend.state === 'offline'} />{:else if x.icon}<Icon name={x.icon} />{/if}</span>
             <span class="n"><b>{a}{#if b}<mark>{b}</mark>{/if}{c}</b>{#if x.detail}<small>{x.detail}</small>{/if}</span>
-            <span class="v">{x.verb}<kbd>↵</kbd></span>
+            {#if !x.shut}<span class="v">{x.verb}<kbd>↵</kbd></span>{/if}
           </div>
         {/each}
       </div>
@@ -192,7 +249,7 @@
       <div class="none"><b>{S('rien', { q: query.trim() })}</b><p>{S('rienT')}</p></div>
     {/each}
   </div>
-  <p class="kn-sr" role="status">{!query.trim() ? '' : !flat.length ? S('rien', { q: query.trim() }) : flat.length === 1 ? S('countOne') : S('count', { x: flat.length })}</p>
+  <p class="kn-sr" role="status">{said ? said : !query.trim() ? '' : !flat.length ? S('rien', { q: query.trim() }) : flat.length === 1 ? S('countOne') : S('count', { x: flat.length })}</p>
   <footer aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd>{S('touches.0')}</span><span><kbd>↵</kbd>{S('touches.1')}</span><span><kbd>Esc</kbd>{S('touches.2')}</span></footer>
 </Surface>
 

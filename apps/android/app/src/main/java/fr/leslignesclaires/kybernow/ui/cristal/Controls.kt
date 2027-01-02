@@ -165,11 +165,11 @@ private fun Modifier.buttonGround(p: Cristal, kind: Kind, s: Press, fill: Color,
 
 /** Un bouton rond ou carré, un picto seul. */
 @Composable
-fun IconButton(icon: String, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, side: Dp = 44.dp, text: Float = 16f, radius: Dp = Radius.group, color: Color = Color.Unspecified, enabled: Boolean = true) {
+fun IconButton(icon: String, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, side: Dp = 44.dp, text: Float = 16f, radius: Dp = Radius.group, color: Color = Color.Unspecified, enabled: Boolean = true, filled: Boolean = false) {
     val p = LocalCristal.current
     Pressable(onClick, modifier, enabled, label = label, focus = FocusLook(radius)) { s ->
         Box(Modifier.size(side).ground(s.wash(p), CutShape(radius)), Alignment.Center) {
-            Picto(icon, sideFor(text), color = if (color != Color.Unspecified) color else if (s.hover) p.text else p.textSecond)
+            Picto(icon, sideFor(text), color = if (color != Color.Unspecified) color else if (s.hover) p.text else p.textSecond, filled = filled)
         }
     }
 }

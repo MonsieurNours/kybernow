@@ -46,6 +46,7 @@ import fr.leslignesclaires.kybernow.core.PsNative
 import fr.leslignesclaires.kybernow.playstation.PsAccount
 import fr.leslignesclaires.kybernow.playstation.PsConsole
 import fr.leslignesclaires.kybernow.playstation.PsKeys
+import fr.leslignesclaires.kybernow.model.Upscaling
 import fr.leslignesclaires.kybernow.playstation.PsStatus
 import fr.leslignesclaires.kybernow.ui.KnTokens
 import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
@@ -69,6 +70,7 @@ import fr.leslignesclaires.kybernow.ui.cristal.ground
 import fr.leslignesclaires.kybernow.ui.cristal.texts
 import fr.leslignesclaires.kybernow.ui.gamepads.PadDrawing
 import fr.leslignesclaires.kybernow.ui.gamepads.PadSigns
+import fr.leslignesclaires.kybernow.ui.playstation.PsHdr
 import fr.leslignesclaires.kybernow.ui.playstation.accountName
 import fr.leslignesclaires.kybernow.ui.playstation.psStatusLabel
 import java.text.NumberFormat
@@ -122,17 +124,21 @@ fun ConsoleSettingsScreen(consoleId: String, onBack: () -> Unit, onRemoved: () -
     val found by ps.found.collectAsState()
     DisposableEffect(Unit) { ps.start(); onDispose { ps.stop() } }
     val c = consoles.firstOrNull { it.id == consoleId } ?: return
+    val context = androidx.compose.ui.platform.LocalContext.current
     val accounts = remember(c, pairings) { ps.store.pairedAccounts(c) }
     ConsoleSettingsContent(
         c, remember(found, c) { ps.status(c) }, accounts, { f -> ps.store.update(c.id, f) }, onBack, { ps.store.remove(c); onRemoved() }, tryPad,
         if (ps.store.unpairedAccounts(c.hostId).isNotEmpty() || accounts.isEmpty()) ({ pairOther(c) }) else null,
+        screen = remember { fr.leslignesclaires.kybernow.model.Screen.of(context).current.let { it.width to it.height } },
+        hdr = remember(c) { c.hdr && c.ps5 && PsHdr.screen(context) && PsHdr.decoder && JSONObject(c.settings ?: "{}").optString("codec") != "h264" },
     )
 }
 
-/** Les mêmes, sans l'app (essais, vitrine). [start] : la rubrique ouverte. */
+/** Les mêmes, sans l'app (essais, vitrine). [start] : la rubrique ouverte ; [screen] : les pixels de cet écran ; [hdr] : la partie sera en HDR. */
 @Composable
 fun ConsoleSettingsContent(
     c: PsConsole, status: PsStatus?, accounts: List<PsAccount>, update: ((PsConsole) -> PsConsole) -> Unit, onBack: () -> Unit, remove: () -> Unit, tryPad: () -> Unit, pairOther: (() -> Unit)?, start: String? = null,
+    screen: Pair<Int, Int>? = null, hdr: Boolean = false,
 ) {
     val t = texts()
     fun g(k: String, vararg v: Pair<String, String>) = t.games("settings.$k", *v)
@@ -155,6 +161,11 @@ fun ConsoleSettingsContent(
     val kbps = settings.takeIf { !it.isNull("bitrate_kbps") && it.has("bitrate_kbps") }?.optInt("bitrate_kbps")
     val codecs = listOf("auto" to g("auto"), "h264" to "H.264", "h265" to "H.265")
     val codec = settings.optString("codec", "auto")
+    val sent = when (size) { "p720" -> 1280 to 720; "p540" -> 960 to 540; "p360" -> 640 to 360; else -> 1920 to 1080 }
+    val enlarge = screen?.let { to ->
+        upscaling("ps.", g("upscaleThePictureToThe"), "", g("sharpness"), "", c.id, c.upscale, Upscaling.CONSOLE, c.sharpness, sent, to, hdr,
+            { on -> save { it.put("upscale", on).put("upscale_chosen", true) } }, { n -> save { it.put("sharpness", n) } })
+    }.orEmpty()
     val picture = Section("console.image", Icons.ecran, g("picture"), g("theConsoleSends1080pAt"), Side.APP, listOf(SettingGroup(null, listOf(
         Setting("ps.definition", g("resolution"), g(if (size == "auto" || size == "p1080") "theHighestTheConsoleAccepts" else "lessDetailButLessBitrate"), Control.Choice(sizes.map { Option(it.second) }, sizes.indexOfFirst { it.first == size }) { i -> save { it.put("resolution", sizes[i].first) } }),
         Setting("ps.images", g("framesPerSecond"), "", Control.Choice(rates.map { Option(g("fps", "x" to "$it")) }, rates.indexOf(settings.optInt("fps", 60))) { i -> save { it.put("fps", rates[i]) } }),
@@ -164,7 +175,7 @@ fun ConsoleSettingsContent(
         if (c.ps5) Setting("ps.format", g("videoFormat"), g(when (codec) { "h264" -> "noHdr"; "h265" -> "sharperThanH264At"; else -> "h265IfThisDevice" }), Control.Choice(codecs.map { Option(it.second) }, codecs.indexOfFirst { it.first == codec }) { i -> save { it.put("codec", codecs[i].first) } })
         else Setting("ps.format", g("videoFormat"), g("thePs4OnlySendsH"), Control.Fact("H.264", mono = true)),
         Setting("ps.garder", t.settings("setting.garder.label"), stringResource(R.string.ps_keep_picture_help), Control.Switch(c.keepPicture) { on -> update { it.copy(keepPicture = on) } }),
-    ))), card = { TvFacts(g("picture"), listOf(g("resolution") to sizes.first { it.first == size }.second, g("framesPerSecond") to g("fps", "x" to "${settings.optInt("fps", 60)}"), g("bitrate") to if (kbps == null) g("auto") else g("mbitS", "x" to "${kbps / 1000}"))) })
+    ) + enlarge)), card = { TvFacts(g("picture"), listOf(g("resolution") to sizes.first { it.first == size }.second, g("framesPerSecond") to g("fps", "x" to "${settings.optInt("fps", 60)}"), g("bitrate") to if (kbps == null) g("auto") else g("mbitS", "x" to "${kbps / 1000}"))) })
 
     // Clavier et souris
     val said = bindings.groupBy({ it.second }, { it.first })

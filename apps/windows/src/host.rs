@@ -798,6 +798,10 @@ impl InputPlatform for WinInputs {
             app.pad_key(key);
         }
     }
+
+    fn pad_sound(&self, wanted: bool) {
+        if wanted { crate::ps_haptics::retain() } else { crate::ps_haptics::release() }
+    }
 }
 
 /// Une chaîne d'entrées remplacée ou finie : plus rien n'en part (FlushKeys,

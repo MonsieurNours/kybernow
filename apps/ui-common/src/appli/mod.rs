@@ -400,6 +400,8 @@ enum Later {
     Backdrop(String),
     /// L'image de l'emprunt prend l'écran.
     Session,
+    /// L'Entrée tapée trop tôt dans la recherche.
+    Chosen,
 }
 
 /// À l'ouverture, l'interface paraît quand le trait a fini de passer.
@@ -731,6 +733,7 @@ impl Ui {
             _ => {}
         }
         self.at = self.world.machines.iter().position(|m| m.id == before.id).unwrap_or(0);
+        if self.is_open(Kind::Search) { self.look_again() }
         let lists = self.world.lists.len().max(1);
         if self.last.len() != lists { self.last = vec![self.at; lists] }
         for l in 0..lists {
@@ -1420,7 +1423,7 @@ impl Ui {
             "favori" => self.favourite(value),
             "tout" => self.open_all(),
             "palette" => self.search(),
-            "palva" => { self.pal.on = value.parse().unwrap_or(0); self.taken = cover_of(win, on); self.found() }
+            "palva" => { self.pal.on = value.parse().unwrap_or(0); self.pal.waits_no_more(); self.taken = cover_of(win, on); self.found() }
             // Sans compte, ce bouton en connecte un.
             "menu" if self.world.account.is_none() => self.orders.push(Order::Page { name: "compte", value: String::new() }),
             "menu" => self.toggle(Kind::Account, "a=menu"),
@@ -1839,7 +1842,7 @@ impl Ui {
             match k {
                 Key::Down if n > 0 => self.pal.on = (self.pal.on + 1) % n,
                 Key::Up if n > 0 => self.pal.on = (self.pal.on + n - 1) % n,
-                Key::Enter => { let n = win.find(".pal [aria-selected=true]"); self.taken = if n == NONE { None } else { cover_of(win, n) }; self.found() }
+                Key::Enter => { let n = win.find(".pal [aria-selected=true]"); self.taken = if n == NONE { None } else { cover_of(win, n) }; if !repeat { self.enter() } }
                 Key::Back => self.erase(),
                 _ => {}
             }
@@ -2116,6 +2119,7 @@ impl Ui {
                 Later::Say(i, t) => self.say(i, t),
                 Later::Backdrop(b) => self.backdrop = Some(b),
                 Later::Look => {}
+                Later::Chosen => self.enter_waited(),
                 Later::Session => if self.mode == Mode::Lend {
                     // On entre dans l'image, comme dans une session.
                     self.mode = Mode::Session;

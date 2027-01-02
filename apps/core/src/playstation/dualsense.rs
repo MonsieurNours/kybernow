@@ -16,15 +16,20 @@
 //! échantillons ([`HdHaptics::fill`]). Sans cette sortie (Bluetooth, autre
 //! manette), les vibrations simples tirées du même flux, comme avant.
 //!
+//! Une partie sur un **ordinateur** s'en sert aussi (docs/dualsense.md, « Son
+//! de la manette ») : mêmes vibrations ([`HdHaptics::play_haptics`]), et le
+//! haut-parleur de la manette, sur les voies 1 et 2 ([`HdHaptics::play_speaker`]).
+//!
 //! **Intensités.** De 0 à 100 % par console ([`Intensities`]), changées
 //! tout de suite pendant une partie : les vibrations (HD et simples) sont
 //! multipliées par la leur ; pour les gâchettes, la force de chaque effet
 //! ([`scale_trigger`]) : 0 % rend la gâchette libre.
 
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::audio::ring::Ring;
+use kynput_rs::gamepad_extra::SpeakerCode;
 
 use super::takion::AvPacket;
 
@@ -247,18 +252,52 @@ pub struct HdHaptics {
     output: AtomicBool,
     /// Consommateur seul : l'avance est faite, la sortie joue.
     playing: AtomicBool,
+    /// Le haut-parleur de la manette : une voie à 48 kHz ; une seconde.
+    speaker: Ring,
+    speaking: AtomicBool,
+    /// Un seul producteur à la fois (console ou ordinateur) : le dernier
+    /// échantillon des vibrations de l'ordinateur, raccord avec les suivants.
+    producer: Mutex<[f32; 2]>,
+    /// « Vibrations » éteintes pour la session devant.
+    still: AtomicBool,
+}
+
+/// Fil temps réel : combien d'images jouer maintenant, trop d'avance jetée ;
+/// 0 tant que celle de départ n'est pas là.
+fn ready(ring: &Ring, voices: usize, playing: &AtomicBool, frames: usize) -> usize {
+    let mut queued = ring.len() / voices;
+    if queued > MOST_QUEUED_FRAMES {
+        ring.advance((queued - PREFILL_FRAMES) * voices);
+        queued = ring.len() / voices;
+    }
+    if !playing.load(Ordering::Relaxed) && queued < PREFILL_FRAMES {
+        return 0;
+    }
+    // Plus rien après celles-ci : la prochaine reprise refait l'avance.
+    playing.store(queued >= frames, Ordering::Relaxed);
+    frames.min(queued)
 }
 
 impl HdHaptics {
     fn new() -> Self {
-        HdHaptics { ring: Ring::new(OUTPUT_RATE as usize * 2), output: AtomicBool::new(false), playing: AtomicBool::new(false) }
+        HdHaptics {
+            ring: Ring::new(OUTPUT_RATE as usize * 2),
+            output: AtomicBool::new(false),
+            playing: AtomicBool::new(false),
+            speaker: Ring::new(OUTPUT_RATE as usize),
+            speaking: AtomicBool::new(false),
+            producer: Mutex::new([0.0; 2]),
+            still: AtomicBool::new(false),
+        }
     }
 
     /// L'app a ouvert (`true`) ou fermé la sortie de la manette (débranchée,
     /// fin de la partie).
     pub fn set_output(&self, on: bool) {
         if self.output.swap(on, Ordering::SeqCst) != on {
-            log::info!("PlayStation : vibrations HD {}", if on { "sur la carte son de la DualSense (USB)" } else { "coupées (pas de DualSense en USB) : vibrations simples" });
+            log::info!("DualSense : vibrations HD {}", if on { "sur la carte son de la manette (USB)" } else { "coupées (pas de DualSense en USB) : vibrations simples" });
+            // L'ordinateur n'envoie le son de la manette qu'à qui sait le jouer.
+            crate::gamepads::global().sound_output(on);
         }
     }
 
@@ -269,12 +308,40 @@ impl HdHaptics {
 
     /// Producteur seul : des échantillons de [`upsample`].
     pub(crate) fn push(&self, samples: &[f32]) {
+        let _one = self.producer.lock().unwrap();
         self.ring.push(samples);
+    }
+
+    /// Vibrations d'un jeu de l'ordinateur : PCM 16 bits stéréo à 3 kHz, comme
+    /// celles d'une console.
+    pub(crate) fn play_haptics(&self, pcm: &[u8]) {
+        if self.still.load(Ordering::Relaxed) {
+            return;
+        }
+        let mut last = self.producer.lock().unwrap();
+        let mut samples = Vec::with_capacity(pcm.len() / 2 * UPSAMPLE);
+        upsample(pcm, 1.0, &mut last, &mut samples);
+        self.ring.push(&samples);
+    }
+
+    /// « Vibrations » éteintes dans le menu de la session devant : celles d'un
+    /// ordinateur ne jouent plus ; le haut-parleur, si.
+    pub fn set_still(&self, still: bool) {
+        self.still.store(still, Ordering::Relaxed);
+    }
+
+    /// Ce qu'un jeu de l'ordinateur joue dans le haut-parleur de la manette.
+    pub(crate) fn play_speaker(&self, start: SpeakerCode, data: &[u8]) {
+        let samples: Vec<f32> = start.samples(data).map(|v| f32::from(v) / 32768.0).collect();
+        let _one = self.producer.lock().unwrap();
+        self.speaker.push(&samples);
     }
 
     /// Fil temps réel de la sortie : `frames` images de `channels` voies
     /// dans `out` ; les vibrations (gauche, droite) sur les voies `first` et
-    /// `first + 1`, du silence ailleurs (et sans avance, ou après un trou).
+    /// `first + 1`, le haut-parleur sur les deux premières si elles sont à
+    /// lui (`first` vaut 2), du silence ailleurs (et sans avance, ou après un
+    /// trou).
     pub fn fill(&self, out: &mut [f32], frames: usize, channels: usize, first: usize) {
         let n = (frames * channels).min(out.len());
         out[..n].fill(0.0);
@@ -282,21 +349,8 @@ impl HdHaptics {
             return;
         }
         let frames = n / channels;
-        let queued = self.ring.len() / 2;
-        // Trop d'avance : retour à celle de départ.
-        if queued > MOST_QUEUED_FRAMES {
-            self.ring.advance((queued - PREFILL_FRAMES) * 2);
-        }
-        let queued = self.ring.len() / 2;
-        if !self.playing.load(Ordering::Relaxed) {
-            if queued < PREFILL_FRAMES {
-                return;
-            }
-            self.playing.store(true, Ordering::Relaxed);
-        }
-        let take = frames.min(queued);
         let mut pair = [0.0f32; 2];
-        for i in 0..take {
+        for i in 0..ready(&self.ring, 2, &self.playing, frames) {
             if !self.ring.peek(&mut pair) {
                 break;
             }
@@ -304,9 +358,17 @@ impl HdHaptics {
             out[i * channels + first] = pair[0];
             out[i * channels + first + 1] = pair[1];
         }
-        // Plus rien : la prochaine reprise refait l'avance.
-        if take < frames {
-            self.playing.store(false, Ordering::Relaxed);
+        if first < 2 {
+            return;
+        }
+        let mut voice = [0.0f32];
+        for i in 0..ready(&self.speaker, 1, &self.speaking, frames) {
+            if !self.speaker.peek(&mut voice) {
+                break;
+            }
+            self.speaker.advance(1);
+            // Le haut-parleur prend la voie de droite, un casque les deux.
+            out[i * channels..i * channels + 2].fill(voice[0]);
         }
     }
 }
@@ -440,6 +502,35 @@ mod tests {
         // Voies impossibles : silence, sans paniquer.
         out.fill(&mut two, 8, 2, 1);
         assert!(two.iter().all(|&s| s == 0.0));
+    }
+
+    #[test]
+    fn speaker_and_haptics_of_a_computer() {
+        let out = HdHaptics::new();
+        let mut code = SpeakerCode::default();
+        for seq in 0..4 {
+            let kynput_rs::GamepadExtra::Speaker { start, data, .. } = code.packet(0, seq, &[8_192; 480]) else { panic!() };
+            out.play_speaker(start, &data);
+        }
+        let mut buf = vec![1.0f32; 480 * 4];
+        out.fill(&mut buf, 480, 4, 2);
+        out.fill(&mut buf, 480, 4, 2);
+        for f in buf.chunks(4) {
+            assert!((f[0] - 0.25).abs() < 0.02 && f[0] == f[1], "{f:?}");
+            assert_eq!(f[2..], [0.0, 0.0], "pas de vibrations");
+        }
+        // Les vibrations seules : le haut-parleur finit, puis se tait.
+        for _ in 0..6 {
+            out.play_haptics(&[0, 0x40, 0, 0xc0].repeat(30));
+        }
+        out.fill(&mut buf, 480, 4, 2);
+        out.fill(&mut buf, 480, 4, 2);
+        out.fill(&mut buf, 480, 4, 2);
+        assert!(buf.chunks(4).all(|f| f == [0.0, 0.0, 0.5, -0.5]));
+        // Une sortie qui n'a que les moteurs laisse le haut-parleur de côté.
+        let mut two = vec![0.0f32; 48 * 2];
+        out.fill(&mut two, 48, 2, 0);
+        assert!(two.chunks(2).all(|f| f == [0.5, -0.5]));
     }
 
     #[test]

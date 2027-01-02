@@ -5,7 +5,7 @@ title: KyberNow Link sur Windows · KyberNow
 description: Installez KyberNow Link sur un PC Windows x64 ou ARM64, sans droits d'administrateur, puis ajoutez votre ordinateur par un code ou un lien.
 rubrique: Connecter un appareil
 univers: commun
-relu: 2026-12-29
+relu: 2027-01-02
 duree: 2 min
 connexes: [connecter-un-appareil, clavier-et-raccourcis, plusieurs-ecrans-et-ordinateurs, compte-kybernow]
 ---
@@ -42,7 +42,7 @@ Choisissez ensuite un profil (Jeu, Bureau, Max ou Auto), puis « Se connecter�
 ## À l'accueil
 
 - **Vos jeux et vos apps** : sous l'ordinateur choisi, celui que vous venez de quitter, vos favoris, puis les derniers ouverts. Un clic ouvre la session et lance le titre. Si l'ordinateur est en veille, l'app le réveille, et le titre s'ouvre quand il répond. « Tout voir » donne la liste entière, avec une recherche. La Station doit être à jour.
-- **La recherche** : Ctrl+K trouve un ordinateur, un jeu ou un réglage.
+- **La recherche** : Ctrl+K trouve un ordinateur, même celui d'un ami, un jeu ou un réglage.
 - **Les réglages de l'ordinateur** sont rangés par lieu : d'un côté ce PC, de l'autre l'ordinateur, que seul un appareil de confiance peut régler. L'app suit le thème de Windows, ou celui que vous choisissez.
 
 ## Pendant la session

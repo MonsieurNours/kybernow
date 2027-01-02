@@ -132,6 +132,10 @@ sealed class Capsule {
     data class ShareNotice(val text: String) : Capsule()
     /** Caméra de l'appareil : un refus ou un problème (le texte du cœur). */
     data class CameraNotice(val text: String) : Capsule()
+    /** « Alléger l'image » est fait. */
+    data object PictureLightened : Capsule()
+    /** Un réglage vient de changer, qui vaut « À partir de la prochaine connexion ». */
+    data object NextTime : Capsule()
     /** Hôte : un invité demande à rejoindre par le relais (« Léa demande à rejoindre »), à accepter ou à refuser dans le panneau. */
     data class ShareRequest(val name: String) : Capsule()
     /** Emprunt : le préavis de 2 min (« Fin du prêt dans 2 min : sauvegardez votre partie. ») ; [text] : celui du cœur. */
@@ -151,6 +155,8 @@ sealed class Capsule {
     data class ResolutionLowered(val text: String) : Capsule()
     /** PyroWave n'a pas pu démarrer sur l'appareil : « Image en HEVC : PyroWave n'a pas pu démarrer sur cet appareil. » (le cœur). */
     data class PyroWaveFallback(val text: String) : Capsule()
+    /** L'agrandissement de l'image s'est coupé tout seul (le texte du cœur), une fois par session. */
+    data class UpscaleCut(val text: String) : Capsule()
     /** Le décodeur de l'appareil n'affichait rien : l'image est revenue autrement (« Image en H.264 : … »). */
     data class DecoderFallback(val text: String) : Capsule()
     /**
@@ -217,6 +223,10 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
     val ended = MutableStateFlow<Ended?>(null)
     val second = MutableStateFlow<Second?>(null)
     val capsule = MutableStateFlow<Capsule?>(null)
+    /** « Agrandir l'image à la taille de l'écran » en session ; nul : pas proposé (téléviseur, puce qui ne sait pas, invité). */
+    val upscale = MutableStateFlow<fr.leslignesclaires.kybernow.model.Upscaling.View?>(null)
+    /** Lit [upscale] dans la session, chaque seconde et après chaque changement ; posé par l'activité. */
+    @Volatile var readUpscale: (() -> fr.leslignesclaires.kybernow.model.Upscaling.View?)? = null
     val restoreOffer = MutableStateFlow<Pair<Int, Int>?>(null)
     val display = MutableStateFlow<DisplayInfo?>(null)
     val displays = MutableStateFlow<List<DisplayInfo>>(emptyList())
@@ -359,7 +369,11 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
     private var capsuleClear: Runnable? = null
 
     /** Depuis quand l'image est coupée ; 0 : elle ne l'est pas. */
-    private var cutAt = 0L
+    @Volatile private var cutAt = 0L
+    /** La liaison est coupée, et l'image pas encore revenue. */
+    val cut get() = cutAt != 0L
+    /** L'ordinateur a refait l'écran de la session (vrai), ou l'a refusé. Sur le fil principal. */
+    @Volatile var onAdapted: ((Boolean) -> Unit)? = null
 
     /** L'avis suivant : une demande à laquelle on n'a pas répondu garde sa place, et reprend la sienne après une coupure. */
     private var waiting: Pair<Capsule, Long>? = null
@@ -367,7 +381,12 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
 
     fun show(c: Capsule, ms: Long = 4000) = main.post {
         val now = capsule.value
+        // « Alléger l'image » a déjà dit la nouvelle taille.
+        if (now == Capsule.PictureLightened && (c is Capsule.Adapting || c is Capsule.ModeChanged)) return@post
         when {
+            // La liaison est coupée : sa question, « Se déconnecter » et la manette restent. L'avis passe une fois l'image revenue ;
+            // sauf l'ordinateur qui refait son écran : il répond de nouveau.
+            now is Capsule.Reconnecting && c !is Capsule.Reconnecting && c !is Capsule.Back && c !is Capsule.Adapting -> { if (asks(c) || !asks(waiting?.first)) waiting = c to ms; return@post }
             !asks(now) -> {}
             c is Capsule.Reconnecting -> waiting = now!! to if (now is Capsule.LendRequest) lendLeft(now.id) else SHARE_ASK_MS
             else -> { if (!asks(waiting?.first)) waiting = c to ms; return@post }
@@ -474,6 +493,7 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
 
     override fun onSecond(values: DoubleArray) {
         onPadSecond()
+        upscale.value = readUpscale?.invoke()
         val chain = if (values[10] > 0.5) values.copyOfRange(11, 17) else null
         second.value = Second(
             latencyMs = values[0].takeIf { it >= 0 },
@@ -528,11 +548,11 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         when (kind) {
             SessionListener.NOTICE_STATION_RESTARTING -> stationRestarting.value = true
             0 -> show(Capsule.Relaunched)
-            1 -> show(Capsule.ModeChanged(width, height, back))
+            1 -> { main.post { onAdapted?.invoke(true) }; show(Capsule.ModeChanged(width, height, back)) }
             2 -> show(Capsule.Fallback(level, mbps), 6000)
             3 -> show(Capsule.Adapting(width, height))
-            4 -> main.post { if (capsule.value is Capsule.Adapting) dismiss() }
-            5 -> show(Capsule.AdaptFailed(error ?: ""), 6000)
+            4 -> main.post { onAdapted?.invoke(true); if (capsule.value is Capsule.Adapting) dismiss() }
+            5 -> { main.post { onAdapted?.invoke(false) }; show(Capsule.AdaptFailed(error ?: ""), 6000) }
             6 -> restoreOffer.value = if (hasMode) width to height else null
             SessionListener.NOTICE_HDR_REFUSED -> show(Capsule.HdrRefused(error ?: ""), 6000)
             // PyroWave : « Définition ramenée à {l} × {h} pour tenir dans {n} Mbit/s. » (le texte du cœur) ; revenue : rien à dire.
@@ -663,6 +683,12 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         onIdleNotice?.invoke(n)
     }
 
+    /** Écran en plus : pourquoi l'ordinateur y a mis fin ; nul s'il n'a rien dit. */
+    @Volatile var nearEnd: String? = null
+        private set
+
+    override fun onNearEnd(end: String) { nearEnd = end }
+
     override fun onIdleEnd(json: String) {
         idleEnd = IdleEnd.parse(json)
         idle.value = null
@@ -687,6 +713,11 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         lendEnd = LendEnd.of(end)
         lendEndText = text
         android.util.Log.i("KyberNow", "prêt : fin ${lendEnd}")
+    }
+
+    override fun onUpscaleCut(text: String) {
+        upscale.value = readUpscale?.invoke()
+        show(Capsule.UpscaleCut(text), 6000)
     }
 
     override fun onPyroWaveFallback(format: String, text: String) {

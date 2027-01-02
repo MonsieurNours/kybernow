@@ -104,6 +104,21 @@ class SettingsUiTest {
         rule.onNodeWithText("Pour jouer avec le moins de délai possible.").assertExists()
     }
 
+    /** Le texte net se choisit ; ce que le profil donne déjà n'est pas une retouche. */
+    @Test
+    fun le_texte_net_se_choisit_quel_que_soit_le_profil() {
+        set = HostSettings()
+        show(FormFactor.PHONE)
+        rule.onNodeWithContentDescription("Image").performClick()
+        rule.onNodeWithText("Texte net").performScrollTo().performClick()
+        assertEquals(true, set.sharp)
+        assertTrue(set.custom)
+        assertEquals(null, set.apply(fr.leslignesclaires.kybernow.model.Profile.DESKTOP).sharp)
+        assertEquals(null, set.withSharp(false, byProfile = false).sharp)
+        assertEquals(false, HostSettings(profile = fr.leslignesclaires.kybernow.model.Profile.DESKTOP).withSharp(false, byProfile = true).sharp)
+        assertEquals(set, HostSettings.parse(set.json()))
+    }
+
     @Test
     fun la_recherche_comprend_les_mots_des_habitues() {
         show(FormFactor.PHONE)

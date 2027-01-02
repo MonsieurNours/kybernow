@@ -88,6 +88,7 @@ pub(super) fn image(s: &Session, v: &View) -> Html {
         )
     };
     let up = has(Fonction::Agrandissement).then(|| {
+        if i.upscale_hdr { return lsw("agr", false, tx("settings.setting.agrandir.label"), "", Some(&crate::vues::stretched())) }
         let help = if i.upscale_failed { tx("session.upscaling.turnedItselfOffThisDevice").to_string() } else if i.upscale_battery { tx("session.upscaling.offOnBatteryYouCanTurn").into() } else if !i.smaller { tx("session.upscaling.thePictureAlreadyMatchesThis").into() } else if i.upscale { txv("session.upscaling.fromToThisScreens", &[("n", &size_text(i.size.0, i.size.1)), ("m", &size_text(i.screen.0, i.screen.1))]) } else { tx("session.upscaling.sharpensThePictureWhenIt").into() };
         html!("{}{}", lsw_c("agr", i.upscale, tx("settings.setting.agrandir.label"), &help, None, if i.upscale_failed { " averti" } else { "" }), when(i.upscale, || fold("nette", sharpness(i, tv))))
     });

@@ -102,6 +102,11 @@ struct Pad {
     answered: bool,
     /// Un jeu tient ses gâchettes ou ses lumières.
     effect: bool,
+    /// Son haut-parleur est allumé ([`speaker_effect`]).
+    speaker: bool,
+    /// Le dernier son joué, vibrations HD puis haut-parleur : le son voyage
+    /// par paquets simples, un plus vieux peut arriver après.
+    sound_seq: [Option<u16>; 2],
 }
 
 impl Pad {
@@ -173,7 +178,7 @@ impl PadExtras {
         let pad = self.pads.get_mut(&id)?;
         // Une autre manette chez l'ordinateur : tout est à redire. Celle de
         // l'appareil est la même : tenue par un jeu, elle est toujours à rendre.
-        let known = Pad { has: pad.has, battery: pad.battery, touch: pad.touch, contacts: pad.contacts, last_contact: pad.last_contact, effect: pad.effect, ..Pad::default() };
+        let known = Pad { has: pad.has, battery: pad.battery, touch: pad.touch, contacts: pad.contacts, last_contact: pad.last_contact, effect: pad.effect, speaker: pad.speaker, ..Pad::default() };
         *pad = known;
         let features = pad.has & host.1;
         (pad.has != 0).then_some(GamepadExtra::Caps { id, features })
@@ -188,6 +193,8 @@ impl PadExtras {
     pub fn seen(&mut self, id: PadId, model: PadModel, features: u32) -> Vec<GamepadExtra> {
         let Some(pad) = self.pads.get_mut(&id) else { return vec![] };
         pad.seen = Some((model, features));
+        // Une manette recréée par l'ordinateur compte de nouveau depuis le début.
+        pad.sound_seq = [None; 2];
         let mut out: Vec<GamepadExtra> = self.battery_due(id).into_iter().collect();
         out.extend(self.touch_due(id));
         out
@@ -356,6 +363,31 @@ impl PadExtras {
         takes
     }
 
+    /// Le son d'un jeu pour cette manette ([`feature::HD_HAPTICS`] ou
+    /// [`feature::SPEAKER`]) : `true` si elle le joue. Un son arrivé après un
+    /// plus récent ne se joue plus.
+    pub fn sounds(&mut self, id: PadId, feature: u32, seq: u16) -> bool {
+        let Some(pad) = self.pads.get_mut(&id).filter(|p| p.answered && p.sends(feature)) else { return false };
+        let last = &mut pad.sound_seq[usize::from(feature == feature::SPEAKER)];
+        let newer = last.is_none_or(|last| (seq.wrapping_sub(last) as i16) > 0);
+        if newer {
+            *last = Some(seq);
+        }
+        newer
+    }
+
+    /// Son haut-parleur va servir : `true` s'il faut d'abord l'allumer.
+    pub fn speaker_on(&mut self, id: PadId) -> bool {
+        self.pads.get_mut(&id).is_some_and(|p| !std::mem::replace(&mut p.speaker, true))
+    }
+
+    /// Les haut-parleurs allumés par un jeu, à rendre à eux-mêmes ; d'une
+    /// seule manette ou de toutes.
+    pub fn take_speakers(&mut self, only: Option<PadId>) -> Vec<PadId> {
+        let one = |id: &PadId| only.is_none_or(|o| o == *id);
+        self.pads.iter_mut().filter_map(|(id, p)| (one(id) && std::mem::take(&mut p.speaker)).then_some(*id)).collect()
+    }
+
     /// L'ordinateur va perdre cette manette (elle y change de forme, ou la
     /// liaison repart) : ses effets ne comptent plus. `true` : un jeu la
     /// tenait, elle est à rendre à elle-même ([`reset_effect`]).
@@ -392,6 +424,23 @@ pub fn reset_effect(id: PadId) -> [u8; EFFECT_SIZE] {
     r[21] = 0x05;
     r[43] = LEDS[player] | 0x20;
     r[44..47].copy_from_slice(&COLORS[player]);
+    r
+}
+
+/// Rapport d'effets qui envoie le son au haut-parleur de la manette, au volume
+/// que lui donne Linux, ou qui lui rend son chemin d'origine : sans lui, une
+/// DualSense garde son haut-parleur muet. Jamais demandé par l'ordinateur : ce
+/// n'est pas à un jeu de régler le volume de la manette ([`safe_effect`]).
+pub fn speaker_effect(on: bool) -> [u8; EFFECT_SIZE] {
+    let mut r = [0u8; EFFECT_SIZE];
+    r[0] = 0x80;
+    if on {
+        r[0] |= 0x20;
+        r[1] = 0x80;
+        r[5] = 0x64;
+        r[7] = 0x30;
+        r[37] = 0x02;
+    }
     r
 }
 

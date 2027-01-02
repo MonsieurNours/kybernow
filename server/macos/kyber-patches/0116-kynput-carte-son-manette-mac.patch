@@ -1,0 +1,610 @@
+diff --git a/kynput/src/dualsense.rs b/kynput/src/dualsense.rs
+index e4cf122..318a92e 100644
+--- a/kynput/src/dualsense.rs
++++ b/kynput/src/dualsense.rs
+@@ -55,7 +55,7 @@ const DUALSHOCK4_TOUCHPAD: (u32, u32) = (1920, 942);
+ pub(crate) fn host_announcement() -> Option<GamepadExtra> {
+     #[cfg(target_os = "macos")]
+     return crate::macos::host_gamepad::helper_present()
+-        .then_some(GamepadExtra::Host { model: crate::types::gamepad_extra::PadModel::DualSense, features: DUALSENSE_FEATURES });
++        .then_some(GamepadExtra::Host { model: crate::types::gamepad_extra::PadModel::DualSense, features: crate::macos::host_gamepad::dualsense_features() });
+     #[cfg(target_os = "windows")]
+     return crate::windows::host_gamepad::announcement();
+     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+diff --git a/kynput/src/dualsense_sound.rs b/kynput/src/dualsense_sound.rs
+index 6a4a24d..6fbc331 100644
+--- a/kynput/src/dualsense_sound.rs
++++ b/kynput/src/dualsense_sound.rs
+@@ -31,7 +31,7 @@
+ //!
+ //! Nothing leaves while the game is silent. Only `std` here.
+ 
+-#![cfg_attr(not(any(target_os = "windows", target_os = "linux", test)), allow(dead_code))]
++#![cfg_attr(not(any(target_os = "windows", target_os = "linux", target_os = "macos", test)), allow(dead_code))]
+ 
+ use crate::types::gamepad_extra::{GamepadExtra, SpeakerCode, feature};
+ 
+diff --git a/kynput/src/macos/host_gamepad.rs b/kynput/src/macos/host_gamepad.rs
+index db2b0b5..6823f0d 100644
+--- a/kynput/src/macos/host_gamepad.rs
++++ b/kynput/src/macos/host_gamepad.rs
+@@ -50,6 +50,8 @@ use std::time::{Duration, Instant};
+ use log::{error, info, warn};
+ 
+ use crate::dualsense::{self, DUALSENSE_FEATURES, Effects, PadState};
++use crate::dualsense_sound::{Played, SOUND_FEATURES, Sound};
++use crate::macos::pad_card::{self, Shown};
+ use crate::pipeline::{InputConsumerHandle, InputHandler};
+ use crate::types::gamepad_extra::{GamepadExtra, PadModel};
+ use crate::utils::threaded_consumer::{ThreadedConsumer, ThreadedConsumerBackend};
+@@ -194,6 +196,77 @@ pub(crate) fn helper_present() -> bool {
+     Helper::path().is_some_and(|p| p.is_file())
+ }
+ 
++/// Ce qui passe par une DualSense de ce Mac : avec sa carte son si le module
++/// son de la Station sait la montrer.
++pub(crate) fn dualsense_features() -> u32 {
++    DUALSENSE_FEATURES | if pad_card::available() { SOUND_FEATURES } else { 0 }
++}
++
++/// La carte son d'une DualSense, et ce qu'on en fait.
++struct PadSound {
++    sound: Arc<Mutex<Sound>>,
++    told: Arc<Mutex<Told>>,
++    _card: Shown,
++}
++
++/// La carte s'ouvre sur un autre fil, avant ou après la question de l'app : le
++/// son n'est annoncé qu'une fois la carte ouverte.
++#[derive(Default)]
++struct Told {
++    open: bool,
++    /// L'app a déjà eu une réponse.
++    answered: bool,
++}
++
++impl Told {
++    /// L'app demande ce que voient les jeux.
++    fn asked(&mut self) -> u32 {
++        self.answered = true;
++        DUALSENSE_FEATURES | if self.open { SOUND_FEATURES } else { 0 }
++    }
++
++    /// La carte est là : ce qu'il faut redire à l'app, si elle a déjà demandé.
++    fn opened(&mut self) -> Option<u32> {
++        self.open = true;
++        self.answered.then_some(DUALSENSE_FEATURES | SOUND_FEATURES)
++    }
++}
++
++impl PadSound {
++    fn show(id: u32, consumer: &Weak<dyn InputConsumer>) -> Self {
++        let sound = Arc::new(Mutex::new(Sound::new(id)));
++        let told = Arc::new(Mutex::new(Told::default()));
++        let (heard, client) = (sound.clone(), consumer.clone());
++        let (answer, app) = (told.clone(), consumer.clone());
++        let card = pad_card::show(move |pcm| {
++            if let Ok(mut sound) = heard.lock() {
++                sound.pcm(pcm, &mut |played| send_played(&client, id, played));
++            }
++        }, move || {
++            // Envoyé sous le verrou : jamais avant la première réponse, ni dépassé par elle.
++            let Ok(mut told) = answer.lock() else { return };
++            if let Some(features) = told.opened() {
++                send_extra(&app, GamepadExtra::Model { id, model: PadModel::DualSense, features });
++            }
++        });
++        Self { sound, told, _card: card }
++    }
++}
++
++fn send_played(consumer: &Weak<dyn InputConsumer>, id: u32, played: Played) {
++    match played {
++        Played::Extra(extra) => send_extra(consumer, extra),
++        Played::Rumble(large, small) => send_rumble(consumer, id, large, small),
++    }
++}
++
++fn send_rumble(consumer: &Weak<dyn InputConsumer>, id: u32, large_motor: u16, small_motor: u16) {
++    if let Some(c) = consumer.upgrade() {
++        let rumble = GamepadEvent::Rumble { id, large_motor, small_motor, duration: -1 };
++        let _ = c.consume(InputPacket::new(InputTarget::Client, Payload::GamepadEvent(rumble)));
++    }
++}
++
+ /// Manettes branchées, partagées avec le fil qui lit l'aide.
+ struct Pads {
+     models: HashMap<u32, Model>,
+@@ -202,17 +275,28 @@ struct Pads {
+     rumbled: HashMap<u32, (u16, u16)>,
+     /// Gâchettes et lumières demandées par les jeux aux DualSense.
+     effects: HashMap<u32, Effects>,
++    /// La carte son est à une seule DualSense, la première branchée.
++    sound: Option<(u32, PadSound)>,
+ }
+ 
+ impl Pads {
++    fn sound_of(&self, id: u32) -> Option<Arc<Mutex<Sound>>> {
++        self.sound.as_ref().filter(|(owner, _)| *owner == id).map(|(_, s)| s.sound.clone())
++    }
++
++    fn told_of(&self, id: u32) -> Option<Arc<Mutex<Told>>> {
++        self.sound.as_ref().filter(|(owner, _)| *owner == id).map(|(_, s)| s.told.clone())
++    }
++
+     fn new() -> Self {
+-        Self { models: HashMap::new(), rumbled: HashMap::new(), effects: HashMap::new() }
++        Self { models: HashMap::new(), rumbled: HashMap::new(), effects: HashMap::new(), sound: None }
+     }
+ 
+     fn forget(&mut self, id: u32) {
+         self.models.remove(&id);
+         self.rumbled.remove(&id);
+         self.effects.remove(&id);
++        self.sound.take_if(|(owner, _)| *owner == id);
+     }
+ }
+ 
+@@ -318,6 +402,10 @@ fn read_helper(mut out: impl Read, pads: Arc<Mutex<Pads>>, consumer: Weak<dyn In
+                 if model == Model::DualSense
+                     && let Some(report) = dualsense_output(data[1], &data[2..])
+                 {
++                    let sound = pads.lock().ok().and_then(|p| p.sound_of(id));
++                    if let Some(mut sound) = sound.as_ref().and_then(|s| s.lock().ok()) {
++                        sound.output(report);
++                    }
+                     let effect = pads.lock().ok().and_then(|mut p| p.effects.entry(id).or_default().merge(report));
+                     if let Some(report) = effect {
+                         send_extra(&consumer, GamepadExtra::Effect { id, report });
+@@ -335,17 +423,7 @@ fn read_helper(mut out: impl Read, pads: Arc<Mutex<Pads>>, consumer: Weak<dyn In
+                     }
+                     p.rumbled.insert(id, (large, small));
+                 }
+-                if let Some(c) = consumer.upgrade() {
+-                    let _ = c.consume(InputPacket::new(
+-                        InputTarget::Client,
+-                        Payload::GamepadEvent(GamepadEvent::Rumble {
+-                            id,
+-                            large_motor: large,
+-                            small_motor: small,
+-                            duration: -1,
+-                        }),
+-                    ));
+-                }
++                send_rumble(&consumer, id, large, small);
+             }
+             _ => {}
+         }
+@@ -433,6 +511,9 @@ impl Backend {
+         if let Ok(mut p) = self.pads.lock() {
+             p.forget(id);
+             p.models.insert(id, model);
++            if model == Model::DualSense && p.sound.is_none() {
++                p.sound = Some((id, PadSound::show(id, &self.consumer)));
++            }
+         }
+         self.devices.insert(id, Pad { model, state: PadState::default() });
+         // Une aide (re)lancée n'a aucune manette : elle les reçoit toutes.
+@@ -503,12 +584,19 @@ impl Backend {
+         let ticks = self.ticks();
+         let Some(id) = extra.id() else { return Ok(()) };
+         let Some(pad) = self.devices.get_mut(&id) else { return Ok(()) };
+-        if matches!(extra, GamepadExtra::Caps { .. }) {
++        if let GamepadExtra::Caps { features: has, .. } = *extra {
++            let sound = self.pads.lock().ok().and_then(|p| p.sound_of(id));
++            let told = self.pads.lock().ok().and_then(|p| p.told_of(id));
++            let mut told = told.as_ref().and_then(|t| t.lock().ok());
+             let (model, features) = match pad.model {
+-                Model::DualSense => (PadModel::DualSense, DUALSENSE_FEATURES),
++                Model::DualSense => (PadModel::DualSense, told.as_mut().map_or(DUALSENSE_FEATURES, |t| t.asked())),
+                 Model::Xbox => (PadModel::Xbox, 0),
+             };
+             send_extra(&self.consumer, GamepadExtra::Model { id, model, features });
++            drop(told);
++            if let Some(mut sound) = sound.as_ref().and_then(|s| s.lock().ok()) {
++                sound.wanted(has, &mut |played| send_played(&self.consumer, id, played));
++            }
+             // Ce que des jeux ont déjà demandé ; la suite part dès maintenant.
+             let effect = self.pads.lock().ok().and_then(|mut p| p.effects.entry(id).or_default().wanted());
+             if let Some(report) = effect {
+@@ -632,6 +720,17 @@ mod tests {
+         s
+     }
+ 
++    #[test]
++    fn sound_is_announced_once_its_card_is_open() {
++        let (plain, sound) = (DUALSENSE_FEATURES, DUALSENSE_FEATURES | SOUND_FEATURES);
++        // L'app demande d'abord ; la carte s'ouvre ensuite : redit.
++        let mut told = Told::default();
++        assert_eq!((told.asked(), told.opened(), told.asked()), (plain, Some(sound), sound));
++        // La carte d'abord : dit une seule fois.
++        let mut told = Told::default();
++        assert_eq!((told.opened(), told.asked()), (None, sound));
++    }
++
+     #[test]
+     fn xbox_report_layout() {
+         use GamepadButton as B;
+diff --git a/kynput/src/macos/mod.rs b/kynput/src/macos/mod.rs
+index cb41572..958f2eb 100644
+--- a/kynput/src/macos/mod.rs
++++ b/kynput/src/macos/mod.rs
+@@ -23,6 +23,7 @@ mod clipboard;
+ mod host_cursor;
+ pub(crate) mod host_gamepad;
+ mod host_keyboard_mouse;
++pub(crate) mod pad_card;
+ mod pipeline_config;
+ 
+ pub use client_keyboard_mouse::ClientKeyboardMouseHandler;
+diff --git a/kynput/src/macos/pad_card.rs b/kynput/src/macos/pad_card.rs
+new file mode 100644
+index 0000000..89ada73
+--- /dev/null
++++ b/kynput/src/macos/pad_card.rs
+@@ -0,0 +1,365 @@
++// Project Kyber: macos/pad_card.rs
++// Copyright © 2022-2026 Kyber SAS
++// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
++//
++// This file is both under dual license: AGPLv3 and a Commercial one.
++//
++// ----
++// This program is free software: you can redistribute it and/or modify
++// it under the terms of the GNU Affero General Public License as published by
++// the Free Software Foundation, either version 3 of the License, or
++// (at your option) any later version.
++//
++// This program is distributed in the hope that it will be useful,
++// but WITHOUT ANY WARRANTY; without even the implied warranty of
++// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++// GNU Affero General Public License for more details.
++//
++// You should have received a copy of the GNU Affero General Public License
++// along with this program.  If not, see <http://www.gnu.org/licenses/>.
++
++//! KyberNow (Mac 0116) : ce que les jeux jouent sur la carte son « DualSense
++//! Wireless Controller » du module son de la Station
++//! (server/macos/audio-driver/KyberNowPad.h). CoreHID crée la manette, pas sa
++//! carte son.
++//!
++//! La carte n'existe que tant qu'on lit son entrée de retour : ouvrir ce
++//! lecteur la fait apparaître, le lâcher la retire, même si la Station
++//! s'arrête d'un coup. Un module plus ancien n'a pas cette entrée : rien ne
++//! s'ouvre, la manette reste sans son.
++
++use std::ffi::c_void;
++use std::sync::{Arc, Mutex, PoisonError, mpsc};
++use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
++use std::thread::{self, JoinHandle, Thread};
++use std::time::Duration;
++
++use core_foundation::base::TCFType;
++use core_foundation::string::{CFString, CFStringRef};
++use log::{info, warn};
++
++use crate::dualsense_sound::CHANNELS;
++
++const RETURN_UID: &str = "fr.leslignesclaires.kybernow.manette.retour";
++
++type AudioObjectID = u32;
++type OSStatus = i32;
++
++#[repr(C)]
++struct Address {
++    selector: u32,
++    scope: u32,
++    element: u32,
++}
++
++#[repr(C)]
++struct AudioBuffer {
++    channels: u32,
++    size: u32,
++    data: *mut c_void,
++}
++
++#[repr(C)]
++struct AudioBufferList {
++    count: u32,
++    first: AudioBuffer,
++}
++
++type IOProc = unsafe extern "C" fn(
++    AudioObjectID,
++    *const c_void,
++    *const AudioBufferList,
++    *const c_void,
++    *mut AudioBufferList,
++    *const c_void,
++    *mut c_void,
++) -> OSStatus;
++type IOProcID = *mut c_void;
++
++#[link(name = "CoreAudio", kind = "framework")]
++unsafe extern "C" {
++    fn AudioObjectGetPropertyData(
++        id: AudioObjectID,
++        address: *const Address,
++        qualifier_size: u32,
++        qualifier: *const c_void,
++        size: *mut u32,
++        data: *mut c_void,
++    ) -> OSStatus;
++    fn AudioObjectSetPropertyData(
++        id: AudioObjectID,
++        address: *const Address,
++        qualifier_size: u32,
++        qualifier: *const c_void,
++        size: u32,
++        data: *const c_void,
++    ) -> OSStatus;
++    fn AudioDeviceCreateIOProcID(id: AudioObjectID, proc_: IOProc, client: *mut c_void, out: *mut IOProcID) -> OSStatus;
++    fn AudioDeviceDestroyIOProcID(id: AudioObjectID, proc_: IOProcID) -> OSStatus;
++    fn AudioDeviceStart(id: AudioObjectID, proc_: IOProcID) -> OSStatus;
++    fn AudioDeviceStop(id: AudioObjectID, proc_: IOProcID) -> OSStatus;
++}
++
++const SYSTEM: AudioObjectID = 1;
++const fn code(c: &[u8; 4]) -> u32 {
++    u32::from_be_bytes(*c)
++}
++const DEVICE_FOR_UID: u32 = code(b"uidd");
++const RUNNING_SOMEWHERE: u32 = code(b"gone");
++const BUFFER_FRAMES: u32 = code(b"fsiz");
++
++fn global(selector: u32) -> Address {
++    Address { selector, scope: code(b"glob"), element: 0 }
++}
++
++/// L'entrée de retour de la carte, si le module son l'a.
++fn return_device() -> Option<AudioObjectID> {
++    let uid = CFString::new(RETURN_UID);
++    let uid: CFStringRef = uid.as_concrete_TypeRef();
++    let (mut id, mut size) = (0u32, 4u32);
++    // SAFETY: l'adresse, l'identifiant et la réponse vivent pendant l'appel, aux tailles dites.
++    let err = unsafe {
++        AudioObjectGetPropertyData(
++            SYSTEM,
++            &global(DEVICE_FOR_UID),
++            size_of::<CFStringRef>() as u32,
++            (&raw const uid).cast(),
++            &mut size,
++            (&raw mut id).cast(),
++        )
++    };
++    (err == 0 && id != 0).then_some(id)
++}
++
++/// Le module son de cette Station sait montrer la carte.
++pub(crate) fn available() -> bool {
++    return_device().is_some()
++}
++
++/// Un quart de seconde : au-delà, le lecteur est bloqué et le son n'a plus
++/// d'intérêt.
++const RING: usize = 48_000 / 4 * CHANNELS;
++
++/// Du fil temps réel de Core Audio au nôtre, sans verrou ni attente.
++struct Shared {
++    samples: Box<[AtomicU32]>,
++    written: AtomicUsize,
++    read: AtomicUsize,
++    over: AtomicBool,
++    reader: std::sync::OnceLock<Thread>,
++}
++
++impl Shared {
++    fn new() -> Self {
++        Self {
++            samples: (0..RING).map(|_| AtomicU32::new(0)).collect(),
++            written: AtomicUsize::new(0),
++            read: AtomicUsize::new(0),
++            over: AtomicBool::new(false),
++            reader: std::sync::OnceLock::new(),
++        }
++    }
++
++    /// Fil temps réel. Plus de place : ce qui dépasse est perdu, par images
++    /// entières.
++    fn push(&self, samples: &[f32]) {
++        let written = self.written.load(Ordering::Relaxed);
++        let free = RING - written.wrapping_sub(self.read.load(Ordering::Acquire));
++        let n = samples.len().min(free) / CHANNELS * CHANNELS;
++        for (i, v) in samples[..n].iter().enumerate() {
++            self.samples[(written + i) % RING].store(v.to_bits(), Ordering::Relaxed);
++        }
++        self.written.store(written.wrapping_add(n), Ordering::Release);
++        if let Some(reader) = self.reader.get() {
++            reader.unpark();
++        }
++    }
++
++    /// Notre fil : tout ce qui attend, en 16 bits comme une carte USB.
++    fn take(&self, pcm: &mut Vec<u8>) {
++        pcm.clear();
++        let read = self.read.load(Ordering::Relaxed);
++        let n = self.written.load(Ordering::Acquire).wrapping_sub(read);
++        for i in 0..n {
++            let v = f32::from_bits(self.samples[(read + i) % RING].load(Ordering::Relaxed));
++            pcm.extend(((v.clamp(-1.0, 1.0) * 32_767.0) as i16).to_le_bytes());
++        }
++        self.read.store(read.wrapping_add(n), Ordering::Release);
++    }
++}
++
++unsafe extern "C" fn on_input(
++    _: AudioObjectID,
++    _: *const c_void,
++    input: *const AudioBufferList,
++    _: *const c_void,
++    _: *mut AudioBufferList,
++    _: *const c_void,
++    client: *mut c_void,
++) -> OSStatus {
++    // SAFETY: `client` est le `Shared` du lecteur, rendu après l'arrêt de ce rappel.
++    let shared = unsafe { &*client.cast::<Shared>() };
++    // SAFETY: Core Audio donne une liste valable pendant l'appel, ou nulle.
++    let Some(list) = (unsafe { input.as_ref() }) else { return 0 };
++    if list.count > 0 && list.first.channels as usize == CHANNELS && !list.first.data.is_null() {
++        // SAFETY: tampon de `size` octets, en flottants de 32 bits (le seul format de l'entrée).
++        shared.push(unsafe { std::slice::from_raw_parts(list.first.data.cast(), list.first.size as usize / 4) });
++    }
++    0
++}
++
++/// La carte montrée aux jeux, jusqu'à ce que ceci soit lâché. Tout se passe sur
++/// un fil à part : Core Audio peut mettre des centaines de millisecondes à
++/// ouvrir ou à fermer, et toutes les manettes partagent le fil qui branche.
++pub(crate) struct Shown(#[allow(dead_code)] mpsc::Sender<()>);
++
++/// Une carte à la fois : celle d'une manette débranchée finit de se fermer
++/// avant que la suivante ne s'ouvre.
++static TURN: Mutex<()> = Mutex::new(());
++
++/// `opened` : la carte est là, les jeux la voient. Rien sinon.
++pub(crate) fn show(heard: impl FnMut(&[u8]) + Send + 'static, opened: impl FnOnce() + Send + 'static) -> Shown {
++    let (held, dropped) = mpsc::channel();
++    let apart = thread::Builder::new().name("kybernow-pad-card-open".into()).spawn(move || {
++        let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
++        let unplugged = || matches!(dropped.try_recv(), Err(mpsc::TryRecvError::Disconnected));
++        // Pendant l'attente, puis pendant l'ouverture.
++        if unplugged() {
++            return;
++        }
++        let card = Card::open(heard);
++        if card.is_some() && !unplugged() {
++            opened();
++            let _ = dropped.recv();
++        }
++    });
++    if let Err(e) = apart {
++        warn!("Gamepads: no thread for the DualSense sound card ({e})");
++    }
++    Shown(held)
++}
++
++/// La carte son, tant qu'on la tient.
++struct Card {
++    device: AudioObjectID,
++    io: IOProcID,
++    shared: Arc<Shared>,
++    thread: Option<JoinHandle<()>>,
++}
++
++// SAFETY: `io` n'est qu'un identifiant rendu à Core Audio par `drop`.
++unsafe impl Send for Card {}
++
++impl Card {
++    /// `None` : pas de module, ou la carte est à une autre session (rien n'y dit
++    /// à quelle manette un jeu s'adresse : elle reste à la première).
++    /// `heard` : 48 kHz, quatre voies, 16 bits.
++    fn open(mut heard: impl FnMut(&[u8]) + Send + 'static) -> Option<Self> {
++        let device = return_device()?;
++        let (mut taken, mut size) = (0u32, 4u32);
++        // SAFETY: réponse de 4 octets, vivante pendant l'appel.
++        unsafe {
++            AudioObjectGetPropertyData(device, &global(RUNNING_SOMEWHERE), 0, std::ptr::null(), &mut size, (&raw mut taken).cast());
++        }
++        if taken != 0 {
++            info!("Gamepads: the DualSense sound card belongs to another session");
++            return None;
++        }
++        // 5 ms à la fois ; refusé, la taille d'origine sert.
++        let frames = 240u32;
++        // SAFETY: valeur de 4 octets, vivante pendant l'appel.
++        unsafe { AudioObjectSetPropertyData(device, &global(BUFFER_FRAMES), 0, std::ptr::null(), 4, (&raw const frames).cast()) };
++
++        let shared = Arc::new(Shared::new());
++        let ours = shared.clone();
++        let thread = thread::Builder::new()
++            .name("kybernow-pad-card".into())
++            .spawn(move || {
++                let mut pcm = Vec::with_capacity(RING * 2);
++                while !ours.over.load(Ordering::Acquire) {
++                    ours.take(&mut pcm);
++                    if pcm.is_empty() {
++                        thread::park_timeout(Duration::from_millis(200));
++                    } else {
++                        heard(&pcm);
++                    }
++                }
++            })
++            .ok()?;
++        let _ = shared.reader.set(thread.thread().clone());
++        let mut card = Self { device, io: std::ptr::null_mut(), shared, thread: Some(thread) };
++        // SAFETY: `shared` survit au rappel : `drop` l'arrête avant de le rendre.
++        let err = unsafe {
++            match AudioDeviceCreateIOProcID(device, on_input, Arc::as_ptr(&card.shared).cast_mut().cast(), &mut card.io) {
++                0 => AudioDeviceStart(device, card.io),
++                err => err,
++            }
++        };
++        if err != 0 {
++            warn!("Gamepads: DualSense sound card not opened ({err})");
++            return None;
++        }
++        info!("Gamepads: DualSense sound card shown to games");
++        Some(card)
++    }
++}
++
++impl Drop for Card {
++    fn drop(&mut self) {
++        if !self.io.is_null() {
++            // SAFETY: rendu par Core Audio pour ce même appareil. Après cet
++            // appel, le rappel ne tourne plus.
++            unsafe {
++                AudioDeviceStop(self.device, self.io);
++                AudioDeviceDestroyIOProcID(self.device, self.io);
++            }
++        }
++        self.shared.over.store(true, Ordering::Release);
++        if let Some(thread) = self.thread.take() {
++            thread.thread().unpark();
++            let _ = thread.join();
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn from_one_thread_to_the_other() {
++        let s = Shared::new();
++        let mut pcm = vec![9];
++        s.take(&mut pcm);
++        assert!(pcm.is_empty());
++        s.push(&[0.0, 1.0, -1.0, 2.0]);
++        s.take(&mut pcm);
++        assert_eq!(pcm, [0, 0, 0xff, 0x7f, 0x01, 0x80, 0xff, 0x7f], "clipped, not wrapped");
++        // Trop d'un coup : ce qui tient, par images entières, puis la suite.
++        s.push(&vec![0.5; RING + 6]);
++        s.push(&[0.5; 4]);
++        s.take(&mut pcm);
++        assert_eq!(pcm.len(), RING * 2);
++        s.push(&[0.25; 7]);
++        s.take(&mut pcm);
++        assert_eq!(pcm.len(), 8, "four channels or nothing");
++    }
++
++    /// Sans le nouveau module son (ce Mac compris), rien ne s'ouvre ; et
++    /// montrer la carte n'attend jamais, même quand une autre se ferme.
++    #[test]
++    fn nothing_without_the_module() {
++        if available() {
++            return;
++        }
++        assert!(Card::open(|_| {}).is_none());
++        let busy = TURN.lock().unwrap_or_else(PoisonError::into_inner);
++        let begin = std::time::Instant::now();
++        let (told, heard) = mpsc::channel::<()>();
++        let shown = show(move |_| drop(told.send(())), || panic!("no card, nothing to announce"));
++        drop(shown);
++        assert!(begin.elapsed() < Duration::from_secs(2), "the turn is still taken");
++        drop(busy);
++        assert!(heard.recv_timeout(Duration::from_secs(5)).is_err(), "the thread ends and gives back what it held");
++    }
++}

@@ -69,6 +69,18 @@ enum
 // Une image entière (paquets PyroWave bout à bout).
 KN_PW_API int kn_pw_frame(kn_pw_session *session, const uint8_t *data, size_t size);
 
+// Les images suivantes sont agrandies à `width` × `height` pixels, puis rendues
+// plus nettes (0 à 1) ; 0 × 0 : comme avant, sans rien de plus sur la puce
+// graphique (docs/agrandissement.md). `LATER` : les nuanceurs se préparent à
+// côté, l'image reste comme avant d'ici là, à redemander ; `LOST` : surface
+// perdue, session à refaire ; `NEVER` : cette puce ne sait pas.
+enum { KN_PW_ENLARGE_LOST = 0, KN_PW_ENLARGE_DONE = 1, KN_PW_ENLARGE_LATER = 2, KN_PW_ENLARGE_NEVER = 3 };
+KN_PW_API int kn_pw_enlarge(kn_pw_session *session, uint32_t width, uint32_t height, float sharpness);
+
+// Ce que la dernière image agrandie a pris à la puce, décodage compris (ms) ;
+// négatif : elle ne sait pas agrandir.
+KN_PW_API double kn_pw_cost(kn_pw_session *session);
+
 // « PyroWave, Vulkan, <GPU>, fragment|compute, HDR10 » pour les statistiques.
 KN_PW_API const char *kn_pw_describe(kn_pw_session *session);
 

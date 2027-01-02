@@ -395,6 +395,24 @@ object Native {
     /** L'ordinateur crée les manettes de l'appareil (`gamepads` de l'info, JSON de [consoleInfo]) ; vrai sans le champ. */
     @JvmStatic external fun gamepadsAvailable(infoJson: String): Boolean
 
+    // Agrandir l'image (docs/agrandissement.md). `choice` : −1, rien de choisi ; 0, éteint ; 1, allumé.
+    /** Où retenir les profils où cet appareil n'a pas suivi. Au lancement, avant toute session. */
+    @JvmStatic external fun upscaleMemory(path: String)
+    /** Hors session : `{on, help, cut}`, [help] disant pourquoi il est éteint sans que la personne l'ait choisi ; [hdr] : la session sera en HDR, où l'image reste étirée ; nul : cette puce ne sait pas agrandir. */
+    @JvmStatic external fun upscaleSetting(choice: Int, profile: String, battery: Boolean, hdr: Boolean): String?
+    /** La personne l'allume : la coupure retenue pour ce profil s'efface. */
+    @JvmStatic external fun upscaleForgive(profile: String)
+    /** Pourquoi il n'y a rien à agrandir de [w] × [h] à [toW] × [toH] pixels. */
+    @JvmStatic external fun upscaleNothing(w: Int, h: Int, toW: Int, toH: Int): String
+    /** Une image de [w] × [h] montrée dans [toW] × [toH] pixels vaut-elle d'être agrandie ? */
+    @JvmStatic external fun upscaleWorth(w: Int, h: Int, toW: Int, toH: Int): Boolean
+    /** Les réglages de l'ordinateur, au départ puis à chaque changement, batterie comprise ; [again] : la personne vient de l'allumer. */
+    @JvmStatic external fun sessionSetUpscale(handle: Long, choice: Int, profile: String, sharpness: Int, battery: Boolean, again: Boolean)
+    /** L'image occupe tant de pixels de l'écran, sans les bandes noires. */
+    @JvmStatic external fun sessionSetPicture(handle: Long, width: Int, height: Int)
+    /** Pour le panneau Image : `{on, help, cut, worth}` ; nul : ne pas proposer le réglage. */
+    @JvmStatic external fun sessionUpscale(handle: Long): String?
+
     // Session.
     @JvmStatic external fun sessionStart(params: String, surface: Surface?, listener: SessionListener, refresh: Int): Long
     @JvmStatic external fun sessionStop(handle: Long)
@@ -490,6 +508,10 @@ object Native {
     // HDR (docs/hdr.md).
     /** Le choix « HDR » changé en session (barre, menu) : l'image est relancée, [SessionListener.onHdr] suit. */
     @JvmStatic external fun sessionSetHdr(handle: Long, hdr: Boolean)
+    /** « Couper le son ici » : l'appareil se tait, l'ordinateur continue de jouer. */
+    @JvmStatic external fun sessionSetSilent(handle: Long, on: Boolean)
+    /** « Alléger l'image » : l'écran de la session refait à ce mode, pour cette session. */
+    @JvmStatic external fun sessionSetMode(handle: Long, width: Int, height: Int, refresh: Int)
     /** « Connexion directe » allumée ou éteinte pendant la session, sans arrêter l'image ; [SessionListener.onDirect] suit. */
     @JvmStatic external fun sessionSetDirect(handle: Long, on: Boolean)
     /** L'écran de l'appareil gagne ou perd le HDR, ou ses valeurs changent (`luminanceJson` : `{max, full_frame, min, sdr_white}`, nul : par défaut). */
@@ -717,6 +739,8 @@ interface SessionListener {
     fun onIdle(json: String?) {}
     /** La session se ferme faute d'activité, juste avant [onShareEnd] ou [onLendEnd] et la fin ([IdleEnd]). */
     fun onIdleEnd(json: String) {}
+    /** Écran en plus : l'ordinateur y a mis fin (`session`, `stopped`…), juste avant le dernier état. L'image se referme, sans échec. */
+    fun onNearEnd(end: String) {}
     /**
      * Par le relais, la session finit faute de joindre l'ordinateur, juste avant la fin : `code` 32 accès coupé dans
      * Admin, 31 éteint ou en veille, 30 relais muet ; `text` : la raison de la fin (link-ui). Choisir l'état de
@@ -755,6 +779,8 @@ interface SessionListener {
      * l'avis de link-ui à montrer une fois (« Image en HEVC : PyroWave n'a pas pu démarrer sur cet appareil. »).
      */
     fun onPyroWaveFallback(format: String, text: String) {}
+    /** L'agrandissement de l'image vient de se couper tout seul ; une fois par session, [text] du cœur. */
+    fun onUpscaleCut(text: String) {}
 }
 
 /**

@@ -102,6 +102,8 @@ private struct HomeStage: View {
     @State private var finder: SearchDesk?
     /// Une question ou une feuille par-dessus l'accueil : la recherche attend.
     @State private var asked = false
+    /// Une fenêtre de l'écran de plus est devant (Near.swift).
+    @State private var nearOpen = false
     @StateObject private var hdr = HDRScreenWatch()
 
     // MARK: Ce qui est choisi
@@ -435,8 +437,13 @@ private struct HomeStage: View {
 
     /// À l'accueil et à la fin d'une session ; ni pendant un parcours, ni sous une question.
     private var searches: Bool {
-        guard Available.palette, !asked, !welcome.showing, journey.page == nil else { return false }
+        guard Available.palette, !asked, !nearOpen, !welcome.showing, journey.page == nil else { return false }
         switch app.homePage { case .home, .ended, .consoleEnded: return true; case .password, .reinstalled: return false }
+    }
+    /// Un parcours, un mot de passe, une recherche.
+    private var typing: Bool {
+        if welcome.showing || journey.page != nil || menu == .search || menu == .titles { return true }
+        switch app.homePage { case .password, .reinstalled: return true; case .home, .ended, .consoleEnded: return false }
     }
     private func toggleSearch() {
         if menu == .search { menu = nil; return }
@@ -542,7 +549,9 @@ private struct HomeStage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
         ConfirmUpdate(app: app)
         HomeDialogs(app: app, found: found)
-        NearDialogs(near: app.near, app: app)
+        NearDialogs(near: app.near, app: app, auto: app.autoTest, busy: asked || typing) { on in nearOpen = on; if on, menu == .search { menu = nil } }
+            // `asked` : les autres questions, pas celle-ci, qui se cacherait elle-même.
+            .transformPreference(KNDialogShown.self) { $0 = false }
     }
 
     private func notice(_ u: CGFloat) -> some View { HomeNotice(app: app, u: u) }

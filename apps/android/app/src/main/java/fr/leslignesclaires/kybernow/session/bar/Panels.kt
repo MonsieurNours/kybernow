@@ -96,12 +96,14 @@ internal fun PicturePanel(ui: SessionUi) {
         Effect(Signs.now, t.session("effet.appliesRightAway"), first = true)
         Bitrate(ui, set)
         Switch(t.session("common.adaptiveBitrate"), set.adaptive, if (LocalTv.current) t.session("adapt.lowersTheBitrateWhenThe") else "") { on -> ui.actions.change { it.copy(adaptive = on) } }
-        if (Available.sharpUpscale) {
-            Switch(t.session("common.upscaleThePictureToThe"), true, if (LocalTv.current) t.session("upscaling.thePictureAlreadyMatchesThis") else "") {}
-            Row(Modifier.fillMaxWidth().heightIn(min = if (LocalTv.current) 66.dp else 44.dp).drawBehind { drawRect(Glass.thin, size = Size(size.width, 1.dp.toPx())) }, Arrangement.spacedBy(0.8f.em), Alignment.CenterVertically) {
-                KText(t.session("common.sharpness"), KnStyle.body(LocalEm.current, 560), color = Glass.text, shaded = false)
+        // Un boîtier dont la sortie a la taille de l'image n'a rien à en dire ; ailleurs, l'aide l'explique.
+        val up by ui.state.upscale.collectAsState()
+        up?.takeIf { it.worth || !ui.tv }?.let { u ->
+            Switch(t.session("common.upscaleThePictureToThe"), u.on, u.help, enabled = !u.hdr, warn = u.cut) { on -> ui.actions.setUpscale(on) }
+            if (!u.hdr) Row(Modifier.fillMaxWidth().heightIn(min = if (LocalTv.current) 66.dp else 44.dp).drawBehind { drawRect(Glass.thin, size = Size(size.width, 1.dp.toPx())) }, Arrangement.spacedBy(0.8f.em), Alignment.CenterVertically) {
+                KText(t.session("common.sharpness"), KnStyle.body(LocalEm.current, 560), color = if (u.on) Glass.text else Glass.text.copy(alpha = 0.45f), shaded = false)
                 if (LocalTv.current) Spacer(Modifier.weight(1f))
-                Slider(t.session("common.sharpness"), 40f, 0f..100f, 5f, t.session("common.pct", "n" to "40"), if (LocalTv.current) Modifier else Modifier.weight(1f)) {}
+                Slider(t.session("common.sharpness"), set.sharpness.toFloat(), 0f..100f, 5f, t.session("common.pct", "n" to "${set.sharpness}"), if (LocalTv.current) Modifier else Modifier.weight(1f), enabled = u.on) { v -> ui.actions.change { it.copy(sharpness = v.roundToInt()) } }
             }
         }
         Effect(Icons.update, t.session("effet.restartsThePictureBriefly"))
@@ -116,18 +118,18 @@ internal fun PicturePanel(ui: SessionUi) {
             }
         }
         Hdr(ui, false)
-        // Gardés pour la prochaine connexion : l'écran de l'ordinateur se prépare avec elle.
+        // La définition suit tout de suite quand elle le peut ; la cadence attend la prochaine connexion, et le dit.
         val next = t.settings("prochaine")
         Line(t.settings("setting.def.label"), if ("def" in ui.later) next else "", under = true) {
             val sizes = listOf(0 to t.settings("value.def.0"), 2160 to t.settings("value.def.1"), 1440 to "1440p", 1080 to "1080p", 720 to "720p")
-            Segments(t.settings("setting.def.label"), sizes, set.resolution) { v -> ui.keep("def") { it.copy(resolution = v) } }
+            Segments(t.settings("setting.def.label"), sizes, set.resolution) { v -> ui.actions.change { it.copy(resolution = v) } }
         }
         Line(t.settings("setting.hz.label"), if ("hz" in ui.later) next else "", under = true) {
             val rates = (listOf(0, 60, 30) + set.refresh).distinct()
             Segments(t.settings("setting.hz.label"), rates.map { it to if (it == 0) t.settings("value.hz.0") else "$it" }, set.refresh) { v -> ui.keep("hz") { it.copy(refresh = v) } }
         }
         Restore(ui)
-        if (Available.settingsInSession) Act(t.session("common.allSettings"), {}, icon = Icons.reglages, bare = true)
+        if (ui.settingsPage != null || Available.everything) Act(t.session("common.allSettings"), { ui.actions.openSettings() }, icon = Icons.reglages, bare = true)
     } }
 }
 
@@ -142,9 +144,14 @@ private fun Restore(ui: SessionUi) {
 private fun Hdr(ui: SessionUi, first: Boolean) {
     val t = texts()
     val h = ui.hdrState
-    if (!h.shown) return
-    Line(t.settings("setting.couleurs.label"), h.reason ?: t.session("hdr.richerColoursAndBrighterHighlights"), under = true, first = first) {
-        Segments(t.settings("setting.couleurs.label"), listOfNotNull(0 to t.settings("value.couleurs.0"), (1 to t.settings("value.couleurs.1")).takeIf { Available.sharpText }, 2 to t.session("common.hdr")), if (h.on(ui.hdrChoice)) 2 else 0, off = { it == 2 && !h.available }) { if (it != 1) ui.actions.setHdr(it == 2) }
+    val c = ui.colours
+    val sharp = c != null || Available.everything
+    if (!h.shown && !sharp) return
+    val now = if (h.on(ui.hdrChoice)) 2 else if (c?.sharp == true) 1 else 0
+    val no = fr.leslignesclaires.kybernow.ui.settings.sharpRefused(t, c?.refused)
+    val help = when { h.shown && h.reason != null -> h.reason; now == 2 -> t.session("hdr.richerColoursAndBrighterHighlights"); !sharp -> t.session("hdr.richerColoursAndBrighterHighlights"); now == 0 && no != null -> no; else -> t.settings("couleursT.$now") }
+    Line(t.settings("setting.couleurs.label"), help, under = true, first = first) {
+        Segments(t.settings("setting.couleurs.label"), listOfNotNull(0 to t.settings("value.couleurs.0"), (1 to t.settings("value.couleurs.1")).takeIf { sharp }, (2 to t.session("common.hdr")).takeIf { h.shown }), now, off = { it == 2 && !h.available || it == 1 && no != null }) { if (it == 2 || c == null) ui.actions.setHdr(it == 2) else ui.actions.setSharp(it == 1) }
     }
 }
 
@@ -234,7 +241,7 @@ internal fun SoundPanel(ui: SessionUi) {
             }
             first = false
         }
-        if (Available.muteHere && ui.console == null) Switch(t.session("common.muteHere"), false, t.session("muted.soundKeepsPlayingOnThe")) {}
+        if (ui.console == null) { Switch(t.session("common.muteHere"), ui.silent, t.session("muted.soundKeepsPlayingOnThe"), first = first) { ui.actions.setSilent(it) }; first = false }
         if (ui.micShown) { Switch(t.session("common.microphone"), ui.micChoice, t.session("micro.sendsThisDevicesMicrophoneTo"), first = first) { ui.actions.setMicrophone(it) }; first = false }
         val offered by ui.state.cameraOffered.collectAsState()
         val camera by ui.state.cameraState.collectAsState()
@@ -284,8 +291,8 @@ internal fun ControlsPanel(ui: SessionUi) {
             if (tv && allowed && ui.console == null) {
                 Switch(t.session("tvMouse.remoteAsMouse"), ui.remoteMouse) { ui.actions.setRemoteMouse(it) }
                 Switch(t.session("tvMouse.controllerAsMouse"), ui.padMouse, t.session("tvMouse.leftStickPointerAClick")) { ui.actions.setPadMouse(it) }
-                if (Available.rumbleSwitch) Switch(t.session("common.rumble"), true) {}
             }
+            ui.vibrates?.let { on -> Switch(t.session("common.rumble"), on) { ui.actions.setVibrates(it) } }
             FlowRow(Modifier.padding(top = 1f.em), Arrangement.spacedBy(0.5f.em), Arrangement.spacedBy(0.5f.em)) {
                 if (tv && allowed && ui.console == null) Act(t.session("tvMouse.typeText"), { ui.typing = true }, icon = Icons.texte)
                 // Un APK d'essai seulement : le réglage suivant, dit par le bouton.
@@ -424,6 +431,9 @@ internal fun ComputerPanel(ui: SessionUi) {
     val current by ui.state.display.collectAsState()
     val watched by ui.state.watchDisplay.collectAsState()
     val watch = ui.watch
+    val near = ui.near
+    if (near?.adding == true) return AddDisplay(near, ui.computerName)
+    val asked = near?.center?.asked?.collectAsState()?.value.orEmpty()
     val list = if (watch != null) watch.screens.map { Triple(it.first, it.second.substringBefore(" — "), it.second.substringAfter(" — ", "")) } else displays.mapIndexed { i, d -> Triple(d.id, t.session("displays.display", "n" to "${i + 1}"), if (d.width > 0) "${d.width} × ${d.height}" else "") }
     val on = if (watch != null) watched else current?.id
     Column {
@@ -439,7 +449,7 @@ internal fun ComputerPanel(ui: SessionUi) {
                         }
                     }
                 }
-                if (Available.extraDisplay && watch == null) Command({}, Modifier.weight(0.9f), 6.dp) {
+                if (if (near != null) near.canAdd && near.added(asked)?.stage != fr.leslignesclaires.kybernow.core.NearAsk.Stage.OPEN else Available.everything && watch == null) Command({ near?.adding = true }, Modifier.weight(0.9f), 6.dp) {
                     Column(Modifier.drawBehind { drawRoundRect(Color(0x73E3EDF0), Offset(0.5.dp.toPx(), 0.5.dp.toPx()), Size(size.width - 1.dp.toPx(), size.height - 1.dp.toPx()), CornerRadius(6.dp.toPx()), Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))) }.heightIn(min = (if (tv) 4.416f else 4.8f).em).padding(horizontal = 0.4f.em), Arrangement.Center, Alignment.CenterHorizontally) {
                         Sign(Icons.plus, 1.1f)
                         KText(t.session("displays.addADisplay"), KnStyle.body(e * (if (tv) 0.92f else 0.94f), if (tv) 560 else 400, 1.2f), color = ink(Glass.soft), align = 0, wrap = Wrap.Balance, shaded = false)
@@ -447,19 +457,21 @@ internal fun ComputerPanel(ui: SessionUi) {
                 }
             }
         }
+        if (near != null) AddedDisplay(near)
         if (Available.handoff && watch == null) Line(t.session("continueOn.continueOn"), t.session("continueOn.yourSessionOrJustOne"), under = !LocalTv.current) { Act(t.session("continueOn.choose"), {}, if (LocalTv.current) Modifier else Modifier.fillMaxWidth()) }
-        if (Available.otherComputers && watch == null) {
+        if (ui.others.isNotEmpty() && watch == null) {
             Heading(t.session("displays.yourOtherComputers"), Modifier.padding(top = 1f.em, bottom = (if (tv) 0.37f else 0.3f).em))
             ui.others.forEachIndexed { i, o ->
                 Row(Modifier.fillMaxWidth().heightIn(min = if (LocalTv.current) 96.dp else 60.dp).drawBehind { if (i > 0) drawRect(Glass.thin, size = Size(size.width, 1.dp.toPx())) }, Arrangement.spacedBy(0.9f.em), Alignment.CenterVertically) {
                     fr.leslignesclaires.kybernow.ui.cristal.MiniBlock(if (tv) 70.dp else 42.dp, tint = o.tint, alive = o.on)
-                    Column(Modifier.weight(1f)) { KText(o.name, KnStyle.body(e, 600, 1.25f), color = Glass.text, maxLines = 1, shaded = false, fit = true); KText(t.session(if (o.on) "displays.online" else "displays.offline"), KnStyle.body(e * 0.9f, leading = 1.35f), color = Glass.soft, maxLines = 1, shaded = false) }
-                    Act(t.session(if (o.on) "displays.open" else "displays.wake"), {})
+                    Column(Modifier.weight(1f)) { KText(o.name, KnStyle.body(e, 600, 1.25f), color = Glass.text, maxLines = 1, shaded = false, fit = true); KText(t.session(if (o.waking) "displays.wakingTheComputer" else if (o.on) "displays.online" else "displays.offline"), KnStyle.body(e * 0.9f, leading = 1.35f), color = Glass.soft, maxLines = 1, shaded = false) }
+                    // Le temps du réveil, la commande reste, grisée : à la télé, le focus y est.
+                    if (o.on || o.wakes) Act(t.session(if (o.on) "displays.open" else "displays.wake"), { if (o.on) ui.goTo(o.id) else ui.actions.wakeOther(o.id) }, enabled = o.on || !o.waking, spoken = t.session(if (o.on) "displays.open" else "displays.wake") + ", " + o.name)
                 }
             }
         }
         Restore(ui)
-        if (Available.settingsInSession && watch == null) Act(t.session("displays.yourComputer"), {}, icon = Icons.reglages, bare = true)
+        if ((ui.settingsPage != null || Available.everything) && watch == null) Act(t.session("displays.yourComputer"), { ui.actions.openSettings() }, icon = Icons.reglages, bare = true)
     }
 }
 

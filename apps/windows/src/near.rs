@@ -94,7 +94,10 @@ impl Desk {
             Some(a) if consents.covers(&from.print, &a) => {
                 self.answered.insert(a.id.clone());
                 self.unask(&from.id);
-                todo.push(Todo::Accept(from.id.clone(), a));
+                // Déjà un écran : ce PC n'en ouvre pas un second, et l'ordinateur n'entend pas un oui pour rien.
+                if a.adds || self.receiving.values().all(HashSet::is_empty) {
+                    todo.push(Todo::Accept(from.id.clone(), a));
+                }
             }
             Some(a) => {
                 let free = self.request.as_ref().is_none_or(|r| r.from.id == from.id);
@@ -331,6 +334,19 @@ mod tests {
         assert_eq!(d.heard(&atelier(), Some(news(Some(asked("2", true)))), &c, 0, Lang::Fr), [Todo::Accept("a".into(), asked("2", true))]);
         assert!(d.request.is_none());
         assert!(d.heard(&atelier(), Some(news(Some(asked("2", true)))), &c, 0, Lang::Fr).is_empty(), "une seule réponse");
+    }
+
+    #[test]
+    fn deja_un_ecran_un_autre_ordinateur_accepte_n_ouvre_rien() {
+        let (mut d, mut c) = (Desk::default(), Consents::default());
+        let other = Station { id: "b".into(), name: "Salon".into(), print: "sha256:bb".into() };
+        c.give("sha256:bb", "Salon", &asked("0", false));
+        d.opened("a", "1");
+        assert!(d.heard(&other, Some(news(Some(asked("2", true)))), &c, 0, Lang::Fr).is_empty());
+        assert!(d.request.is_none(), "ni ouvert, ni demandé");
+        d.stopped("a");
+        assert!(d.heard(&other, Some(news(Some(asked("2", true)))), &c, 0, Lang::Fr).is_empty(), "l'écran fini, la vieille demande n'ouvre rien");
+        assert_eq!(d.heard(&other, Some(news(Some(asked("3", true)))), &c, 0, Lang::Fr), [Todo::Accept("b".into(), asked("3", true))]);
     }
 
     #[test]

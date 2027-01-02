@@ -223,6 +223,7 @@ Rangés dans `server/linux/kyber-patches`, posés après les correctifs communs 
 | `0107-kymedia-fin-du-son-pulse` | Fin de la capture du son : les rappels de PulseAudio partent avant le flux ; le serveur vidéo pouvait planter |
 | `0108-kyavservice-image-attente-linux` | Image d'attente « Ordinateur verrouillé » : un fond uni et un texte, reconnus par un nom réservé ; toute autre source passe comme avant |
 | `0109-kyavservice-dmabuf-depart-compte` | Un départ en DMA-BUF se compte avant la mise en place du flux : un échec très tôt fait passer le suivant par la mémoire ; le journal le dit à chaque flux |
+| `0114-kynput-dualsense-usb` | DualSense entière en USB, carte son comprise, par l'aide root et `vhci_hcd` ; éteinte d'office, uhid sinon ([dualsense.md](dualsense.md)) |
 
 **Revenir à la mémoire** (0105). Une image qui ne vient pas en DMA-BUF n'arrête pas les sessions : après un échec, même avant le premier envoi, ou deux départs de suite sans image, les flux suivants passent par la mémoire. La session où cela arrive peut rester allégée jusqu'à sa fin (débit plus bas, ou couleurs en 4:2:0) : l'app baisse le flux quand aucune image ne vient, sans savoir pourquoi. Se reconnecter rend la qualité choisie. C'est noté dans `$XDG_RUNTIME_DIR/kybernow-dmabuf`, oublié au redémarrage de l'ordinateur et à chaque mise à jour de la Station ; le journal le dit à chaque flux. Pour s'en passer tout à fait, dans `kyber_config.toml` :
 

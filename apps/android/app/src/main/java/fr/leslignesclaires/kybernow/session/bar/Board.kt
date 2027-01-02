@@ -30,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -144,7 +145,7 @@ private fun pictureState(ui: SessionUi): String {
 private fun soundState(ui: SessionUi): String {
     val t = texts()
     val a by ui.state.audioOutput.collectAsState()
-    if (ui.console?.muted == true) return t.session("common.soundOff")
+    if (ui.console?.muted == true || ui.silent) return t.session("common.soundOff")
     return when (a?.first) { null -> ""; 6 -> "5.1"; 8 -> "7.1"; else -> t.session("channels.stereo") }
 }
 
@@ -221,7 +222,7 @@ private fun PanelBody(ui: SessionUi, p: Panel) = when (p) {
 @Composable
 internal fun hasComputer(ui: SessionUi): Boolean {
     val displays by ui.state.displays.collectAsState()
-    return ui.console == null && !ui.borrower && if (ui.guest) ui.watch?.screens?.isNotEmpty() == true else displays.isNotEmpty() || Available.handoff || Available.otherComputers
+    return ui.console == null && !ui.borrower && if (ui.guest) ui.watch?.screens?.isNotEmpty() == true else displays.isNotEmpty() || Available.handoff || ui.others.isNotEmpty()
 }
 
 // Au toucher : le tiroir
@@ -429,13 +430,27 @@ fun TvBoard(ui: SessionUi, covered: Boolean = false) = CompositionLocalProvider(
     // aucune touche ne répondrait.
     var under by remember { mutableStateOf(false) }
     var kept by remember { mutableStateOf<Pair<Panel?, Boolean>>(null to false) }
+    val touch = androidx.compose.ui.platform.LocalInputModeManager.current
     LaunchedEffect(ui.menuOpen, ui.recenter, covered) {
         if (covered) { if (!under) kept = ui.panel to ui.inside; under = true; return@LaunchedEffect }
         // Là où l'on était : en perdant la question, le focus a pu passer par une autre commande, qui a ouvert son panneau.
         if (under) { under = false; withFrameNanos { }; if (ui.menuOpen) { ui.panel = kept.first; ui.inside = kept.second } }
+        // Un toucher ou un clic (télécommande à pointeur) met Android en mode toucher : rien n'y prend le focus, et les flèches n'entraient pas.
+        if (ui.menuOpen) touch.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)
         if (ui.menuOpen && ui.inside) runCatching { inside.requestFocus() } else if (ui.menuOpen) runCatching { (ui.panel?.let { groups.getValue(it) } ?: resume).requestFocus() } }
+    // La commande visée s'en est allée (une demande partie, annulée, un écran retiré) et le focus avec elle, vers la barre ou vers
+    // l'image, où plus aucune touche ne répondrait : il revient dans le panneau.
+    var lost by remember { mutableIntStateOf(0) }
+    val asks by androidx.compose.runtime.rememberUpdatedState(covered)
+    LaunchedEffect(lost) {
+        if (lost == 0) return@LaunchedEffect
+        repeat(2) { withFrameNanos { } }
+        val p = ui.panel
+        if (p == null || ui.inPanel || !ui.menuOpen || asks || ui.shortcutsOpen) return@LaunchedEffect
+        if (runCatching { inside.requestFocus() }.getOrDefault(false) != true) runCatching { groups.getValue(p).requestFocus() }
+    }
     Box(Modifier.fillMaxSize()) {
-        TvPanel(ui, at, inside, groups)
+        TvPanel(ui, at, inside, groups) { lost++ }
         val l = link(ui)
         val shape = CutShape(14.dp, 30.dp)
         Surface45(ui.menuOpen, Modifier.align(Alignment.BottomCenter).padding(start = 64.dp, end = 64.dp, bottom = 92.dp).fillMaxWidth(), shape = shape) {
@@ -562,7 +577,7 @@ private val LocalSlim = androidx.compose.runtime.compositionLocalOf { false }
 
 /** Le panneau suit le groupe qui a le focus, au-dessus de lui, jamais hors de l'image. */
 @Composable
-private fun BoxScope.TvPanel(ui: SessionUi, at: Map<Panel, Pair<Float, Float>>, inside: FocusRequester, groups: Map<Panel, FocusRequester>) {
+private fun BoxScope.TvPanel(ui: SessionUi, at: Map<Panel, Pair<Float, Float>>, inside: FocusRequester, groups: Map<Panel, FocusRequester>, gone: () -> Unit) {
     val p = ui.panel.takeIf { ui.menuOpen && it != null } ?: return
     val shape = CutShape(14.dp, 34.dp, top = true)
     val w = when (p) { Panel.STATS, Panel.CONTROLS -> if (ui.console != null) 858f else 1638f; Panel.PICTURE -> 832f; else -> 858f }
@@ -577,7 +592,7 @@ private fun BoxScope.TvPanel(ui: SessionUi, at: Map<Panel, Pair<Float, Float>>, 
                 KText(title(ui, p), KnStyle(false, 640, 112f, 31.2f, 1.06f, -0.02f), color = Glass.text, maxLines = 2, title = true, shaded = false, fit = true)
                 if (p == Panel.PICTURE) KText(receivedLine(ui), KnStyle(false, 450, 84f, 20.8f, 1.3f), Modifier.padding(top = 0.15f.em), Glass.text, maxLines = 1, shaded = false, fit = true)
             }
-            Scrolled(ui.bottom, Modifier.weight(1f, fill = false)) { Box(Modifier.padding(start = 1.5f.em, end = 1.5f.em, bottom = 1.3f.em)) { PanelBody(ui, p) } }
+            Scrolled(ui.bottom, Modifier.weight(1f, fill = false)) { Box(Modifier.padding(start = 1.5f.em, end = 1.5f.em, bottom = 1.3f.em)) { CompositionLocalProvider(fr.leslignesclaires.kybernow.ui.cristal.LocalGone provides gone) { PanelBody(ui, p) } } }
         }
     }
 }

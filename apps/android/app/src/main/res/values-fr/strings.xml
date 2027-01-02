@@ -383,9 +383,14 @@
     <string name="keys_delete">Suppr</string>
     <string name="this_phone">Ce téléphone</string>
     <string name="this_tablet">Cette tablette</string>
-    <string name="settings_sharp_by_profile">Vient avec les profils Bureau et Max.</string>
-    <string name="settings_standard_by_profile" formatted="true">Le profil %1$s envoie toujours le texte net.</string>
-    <string name="settings_sharp_or_hdr" formatted="true">Avec %1$s, c\'est le texte net ou le HDR.</string>
+    <string name="mobile_ask">Se connecter en données mobiles ?</string>
+    <string name="mobile_cost">Une session peut consommer plusieurs gigaoctets par heure sur votre forfait.</string>
+    <string name="mobile_always">Toujours autoriser</string>
+    <string name="mobile_setting">Sessions en données mobiles</string>
+    <string name="mobile_setting_help">En données mobiles, KyberNow Link demande avant de se connecter.</string>
+    <string name="mobile_rate" formatted="true">En données mobiles : environ %1$s Go par heure à ce débit.</string>
+    <string name="mobile_rate_high" formatted="true">Gros débit en données mobiles : environ %1$s Go par heure, et des images perdues si le réseau faiblit.</string>
+    <string name="settings_no_sharp_here">Cet appareil ne décode pas le texte net en matériel.</string>
     <plurals name="share_guests">
         <item quantity="one">%d invité</item>
         <item quantity="many">%d invités</item>

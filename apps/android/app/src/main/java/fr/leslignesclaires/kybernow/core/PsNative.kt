@@ -50,6 +50,12 @@ object PsNative {
     @JvmStatic external fun mouseMove(play: Long, dx: Float, dy: Float)
     @JvmStatic external fun releaseAll(play: Long)
     @JvmStatic external fun setLayout(play: Long, json: String): Boolean
+    /** L'agrandissement de la partie, comme [Native.sessionSetUpscale] ; une console n'a pas de profil. */
+    @JvmStatic external fun setUpscale(play: Long, choice: Int, sharpness: Int, battery: Boolean, again: Boolean)
+    /** L'image occupe tant de pixels de l'écran, sans les bandes noires. */
+    @JvmStatic external fun setPicture(play: Long, width: Int, height: Int)
+    /** `{on, help, cut, worth}` ; nul : rien à proposer. */
+    @JvmStatic external fun upscale(play: Long): String?
     @JvmStatic external fun setIntensities(play: Long, rumble: Int, triggers: Int)
     @JvmStatic external fun setCaptured(play: Long, on: Boolean)
     @JvmStatic external fun setMuted(play: Long, muted: Boolean)
@@ -123,6 +129,8 @@ interface PsListener {
     /** Vibration de la console pour la manette [pad] (0 à 65535 ; [durationMs] 0 : arrêt). */
     fun onPsRumble(pad: Int, large: Int, small: Int, durationMs: Int)
     fun onDecoder(name: String)
+    /** L'agrandissement s'est coupé tout seul : l'avis à montrer. */
+    fun onUpscaleCut(text: String)
     fun onVideoSize(width: Int, height: Int)
     fun onAudioOutput(channels: Int, bufferMs: Double)
 }

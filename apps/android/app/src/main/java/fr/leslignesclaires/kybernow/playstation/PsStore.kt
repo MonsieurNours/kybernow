@@ -50,6 +50,10 @@ data class PsConsole(
 ) {
     val ps5 get() = model == "PS5"
 
+    /** « Agrandir l'image » (docs/agrandissement.md) : ce que la personne a choisi ; nul : rien encore. */
+    val upscale: Boolean? get() = settings?.let { JSONObject(it) }?.takeIf { it.optBoolean("upscale_chosen") }?.optBoolean("upscale")
+    val sharpness: Int get() = settings?.let { JSONObject(it) }?.optInt("sharpness", 40)?.coerceIn(0, 100) ?: 40
+
     fun json(): JSONObject = JSONObject()
         .put("id", id).put("host_id", hostId).put("name", name).put("model", model).put("address", address).put("target", target)
         .put("hdr", hdr).put("settings", settings ?: JSONObject.NULL).put("layout", layout ?: JSONObject.NULL).put("account", account ?: JSONObject.NULL).put("keep_picture", keepPicture)

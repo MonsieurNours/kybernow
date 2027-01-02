@@ -1,5 +1,7 @@
 package fr.leslignesclaires.kybernow.session
 
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.focusGroup
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -104,7 +106,8 @@ import fr.leslignesclaires.kybernow.ui.panel
 enum class ShareCopy { COPIED, FAILED }
 
 /** Un autre ordinateur, dans le panneau de celui de la session. */
-class Other(val name: String, val on: Boolean, val tint: fr.leslignesclaires.kybernow.ui.KnTokens.Tint)
+/** Un autre ordinateur, dans le panneau de celui-ci. [waking] : on le réveille ; [wakes] : on sait le faire. */
+class Other(val name: String, val on: Boolean, val tint: fr.leslignesclaires.kybernow.ui.KnTokens.Tint, val id: String = "", val waking: Boolean = false, val wakes: Boolean = true)
 
 /** Ce que l'interface de session montre et ce qu'elle peut demander. */
 class SessionUi(
@@ -175,12 +178,17 @@ class SessionUi(
     var audioChanged by mutableStateOf(false)
     /** Les autres réglages changés en session et gardés pour la prochaine connexion. */
     val later = androidx.compose.runtime.mutableStateListOf<String>()
+    fun keepLater(id: String) { if (id !in later) later += id }
     /** Une souris est branchée : son choix se montre. */
     var mousePlugged by mutableStateOf(false)
     /** « Garder à l'écran » : trois chiffres, en bas à droite. */
     var pinned by mutableStateOf(false)
     /** Partir arrêterait un enregistrement ou un partage : la question est posée. */
-    var leaveAsk by mutableStateOf(false)
+    private var asked by mutableStateOf(false)
+    /** « Se déconnecter ? » ; refermée sans partir, l'ordinateur qui devait suivre est oublié. */
+    var leaveAsk: Boolean
+        get() = asked
+        set(v) { asked = v; if (!v) next = null }
     /** La session a quelque chose à montrer par-dessus l'image ; faux : l'interface n'est même pas composée. */
     var overlaid by mutableStateOf(true)
     /** À la télé, Retour depuis un panneau : le focus revient sur « Reprendre ». */
@@ -193,13 +201,36 @@ class SessionUi(
     /** L'emprunt coupé : jusqu'à quand on peut y revenir (`elapsedRealtime`), et s'il a fini entre-temps. */
     var comeBackUntil by mutableStateOf(0L)
     var comeBackOver by mutableStateOf(false)
+    /** Les appareils proches : « Ajouter un écran », la demande d'un autre appareil. Nul hors de la session d'un de ses ordinateurs. */
+    var near: fr.leslignesclaires.kybernow.session.bar.SessionNear? = null
+    /** Un autre appareil veut quelque chose de cet ordinateur : l'avis à montrer. */
+    var nearAsks by mutableStateOf(false)
     /** Vitrine seulement : le panneau montre sa fin. */
     var bottom = false
-    /** Vitrine seulement, tant qu'on ne change pas d'ordinateur en session : les autres, et s'ils sont en ligne. */
-    var others: List<Other> = emptyList()
+    /** Les autres ordinateurs de la personne, et s'ils sont en ligne ; vide chez un invité ou un ami. */
+    var others by mutableStateOf<List<Other>>(emptyList())
+    /** Celui qui s'ouvrira à la fin de cette session ; nul : l'accueil. */
+    var next: String? = null
+    /** « Vibrations » ; nul : une console, qui a les siennes. */
+    var vibrates by mutableStateOf<Boolean?>(null)
+    /** Les réglages de l'ordinateur, ouverts par-dessus la session ; [settingsPage] : leur page, nulle sans ordinateur à soi. */
+    var settingsOpen by mutableStateOf(false)
+    var settingsPage: (@Composable () -> Unit)? = null
+    /** « Texte net » demandé, et pourquoi il ne se choisit pas ; nul : chez un ami, on n'y touche pas. */
+    var colours by mutableStateOf<fr.leslignesclaires.kybernow.model.SessionMode.Colours?>(null)
+    /** « Couper le son ici », pour cette session. */
+    var silent by mutableStateOf(false)
+    /** L'image s'est déjà allégée : une fois par session. */
+    var lightened by mutableStateOf(false)
+
+    /** L'image peut encore s'alléger : plus grande que 1080p à 60 images par seconde, sur un écran fait pour la session. */
+    fun canLighten(): Boolean { val m = state.mode.value ?: return false; return !guest && !borrower && !lightened && state.virtualDisplay.value && m.first.toLong() * m.second * maxOf(m.third, 60) > 1920L * 1080 * 60 }
     /** Vitrine seulement : le focus commence dans le panneau. */
     var inside = false
-    fun leave() { if (!guest && !borrower && (state.recording.value?.active == true || state.share.value?.guests?.isNotEmpty() == true)) leaveAsk = true else actions.quit() }
+    /** Passer à un autre ordinateur : cette session finit d'abord, avec la même question qu'en partant. */
+    fun goTo(id: String) { depart(id) }
+    fun leave() { depart(null) }
+    private fun depart(to: String?) { next = to; if (!guest && !borrower && (state.recording.value?.active == true || state.share.value?.guests?.isNotEmpty() == true)) leaveAsk = true else actions.quit() }
     var keyboardOpen by mutableStateOf(false)
     /** Ouvert par l'ordinateur sur un champ de texte (docs/clavier-automatique.md), et les touches de ce champ. */
     var keyboardAuto by mutableStateOf(false)
@@ -342,10 +373,10 @@ class SessionUi(
     fun keyboardMouseAllowed(role: ShareRole = state.shareRole.value) = !guest || role.keyboardMouse
 
     /** Un menu, une feuille, la barre, le clavier… par-dessus l'image (la manette à part). */
-    val covering get() = leaving || !passageDone || menuOpen || barOpen || keyboardOpen || typing || leaveAsk || giveBackConfirm || shortcutsOpen
+    val covering get() = leaving || !passageDone || menuOpen || barOpen || keyboardOpen || typing || leaveAsk || giveBackConfirm || shortcutsOpen || settingsOpen
 
     /** Quelque chose est à l'écran par-dessus l'image (l'avis des raccourcis compris, qui ne prend rien). */
-    val anything get() = passageDone && !leaving && (covering || padShown || pinned || reminder != null || pyroBanner || otherNetwork || mic.sent)
+    val anything get() = passageDone && !leaving && (covering || padShown || pinned || reminder != null || nearAsks || pyroBanner || otherNetwork || mic.sent)
 
     /** Suit ce qu'il y a à montrer ; [extra] : ce qu'une partie PlayStation ajoute. Au départ d'un menu, le temps de son mouvement. */
     suspend fun followOverlay(extra: () -> Boolean = { false }, show: (Boolean) -> Unit) {
@@ -358,7 +389,7 @@ class SessionUi(
 
     /** La session s'arrête : plus un menu ni une feuille. */
     fun closeAll() {
-        menuOpen = false; barOpen = false; keyboardOpen = false; typing = false; leaveAsk = false; giveBackConfirm = false; pinned = false; shortcuts = null; reminder = null
+        settingsOpen = false; menuOpen = false; barOpen = false; keyboardOpen = false; typing = false; leaveAsk = false; giveBackConfirm = false; pinned = false; shortcuts = null; reminder = null
     }
 }
 
@@ -377,10 +408,26 @@ interface SessionActions {
     fun setProfile(p: Profile)
     /** « HDR » coché ou non en session : gardé pour cet ordinateur, l'image est relancée. */
     fun setHdr(on: Boolean) {}
+    /** « Texte net » ou non : gardé pour cet ordinateur, l'image est relancée. Le HDR s'éteint avec lui. */
+    fun setSharp(on: Boolean) {}
+    /** « Tous les réglages » : ceux de l'ordinateur, par-dessus la session. */
+    fun openSettings() {}
+    /** L'agrandissement, allumé ou éteint ; l'allumer redonne sa chance à un appareil qui n'avait pas suivi. */
+    fun setUpscale(on: Boolean) {}
     /** Un réglage de l'ordinateur change en session : gardé, et donné au cœur. */
     fun change(f: (fr.leslignesclaires.kybernow.model.HostSettings) -> fr.leslignesclaires.kybernow.model.HostSettings) {}
     /** « Micro » allumé ou coupé (barre, raccourci V) ; refusé par l'ordinateur : la raison en avis. */
     fun setMicrophone(on: Boolean) {}
+    /** « Couper le son ici » : l'appareil se tait, l'ordinateur continue. */
+    fun setSilent(on: Boolean) {}
+    /** « Réessayer », pendant une coupure : une nouvelle session, tout de suite. */
+    fun tryAgain() {}
+    /** « Alléger l'image » : 1920 × 1080 à 60 Hz, pour cette session seulement. */
+    fun lighten() {}
+    /** Réveiller un autre ordinateur, sans quitter celui-ci. */
+    fun wakeOther(id: String) {}
+    /** « Vibrations » : celles des jeux, sur toutes les manettes. */
+    fun setVibrates(on: Boolean) {}
     /** « Stylet » : bascule entre « Pression » et « Souris » (tuile, raccourci P) ; retenu pour l'ordinateur. */
     fun togglePen() {}
     /** « Passer en HEVC » du bandeau PyroWave : l'image repart en HEVC, pour cette session seulement. */
@@ -488,7 +535,9 @@ fun SessionOverlay(ui: SessionUi, handle: () -> androidx.compose.ui.geometry.Rec
     networkWatch(ui)
     // Rien à montrer : rien de composé non plus. L'image a l'écran pour elle, aucune mesure ne fait travailler l'interface.
     if (!ui.overlaid) return
-    AppFrame(if (ui.tv) fr.leslignesclaires.kybernow.core.FormFactor.TV else fr.leslignesclaires.kybernow.core.FormFactor.PHONE, Appearance.DARK, alwaysDark = true) { fr.leslignesclaires.kybernow.ui.cristal.Tinted(fr.leslignesclaires.kybernow.ui.cristal.LocalCristal.current.copy(tint = ui.tint)) {
+    // Les réglages prennent tout l'écran : rien n'est composé dessous. Les avis passent devant : une demande a peu de temps pour être lue.
+    if (ui.settingsOpen) return SettingsOver(ui)
+    SessionFrame(ui) {
         Box(Modifier.fillMaxSize()) {
             // Sous la liste des raccourcis ouverte, rien ne s'atteint (lecteur d'écran compris) : elle garde la main.
             Box(Modifier.fillMaxSize().then(if (ui.shortcutsOpen) Modifier.clearAndSetSemantics { } else Modifier)) {
@@ -515,7 +564,40 @@ fun SessionOverlay(ui: SessionUi, handle: () -> androidx.compose.ui.geometry.Rec
             // La liste des raccourcis, par-dessus tout (le tiroir, le menu) : elle garde le clavier et la manette.
             ui.shortcuts?.takeIf { ended == null }?.let { ShortcutsSheet(it, { ui.shortcuts = null }) }
         }
-    } }
+    }
+}
+
+/** La page des réglages, et les avis devant. Au toucher, une demande pousse la page : « Reprendre » et le titre restent libres. */
+@Composable
+private fun SettingsOver(ui: SessionUi) {
+    val over = remember { fr.leslignesclaires.kybernow.session.bar.OnPage() }
+    SessionFrame(ui) {
+        val still = fr.leslignesclaires.kybernow.ui.cristal.LocalReduced.current
+        val px by androidx.compose.animation.core.animateIntAsState(if (ui.tv) 0 else over.taken, if (still) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(220), label = "place")
+        val top = with(androidx.compose.ui.platform.LocalDensity.current) { px.toDp() }
+        val ground = fr.leslignesclaires.kybernow.ui.cristal.LocalCristal.current.background
+        Box(Modifier.fillMaxSize().background(ground)) {
+            Box((if (ui.tv) Modifier.toNotice(ui) else Modifier.padding(top = top).consumeWindowInsets(androidx.compose.foundation.layout.PaddingValues(top = top)))) { ui.settingsPage?.invoke() }
+            androidx.compose.runtime.CompositionLocalProvider(fr.leslignesclaires.kybernow.session.bar.LocalOnPage provides over) { Notices(ui, Modifier.align(Alignment.TopCenter)) }
+        }
+    }
+}
+
+/** À la télé, réglages ouverts : arrivée en haut de la page, la flèche du haut passe à l'avis qui attend une réponse. */
+@Composable
+private fun Modifier.toNotice(ui: SessionUi): Modifier {
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    return onKeyEvent { e ->
+        if (!ui.noticeAsks || e.key != Key.DirectionUp || e.type != KeyEventType.KeyDown) return@onKeyEvent false
+        if (!focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Up)) runCatching { ui.notice.requestFocus() }
+        true
+    }
+}
+
+/** Le cadre de ce qui se pose sur l'image : toujours sombre, à la teinte de l'ordinateur. */
+@Composable
+private fun SessionFrame(ui: SessionUi, content: @Composable () -> Unit) = AppFrame(if (ui.tv) fr.leslignesclaires.kybernow.core.FormFactor.TV else fr.leslignesclaires.kybernow.core.FormFactor.PHONE, Appearance.DARK, alwaysDark = true) {
+    fr.leslignesclaires.kybernow.ui.cristal.Tinted(fr.leslignesclaires.kybernow.ui.cristal.LocalCristal.current.copy(tint = ui.tint), content)
 }
 
 @Composable
@@ -526,6 +608,7 @@ internal fun capsuleText(c: Capsule): String = when (c) {
     Capsule.ByRelay -> texts().session("relayNotice.awayFromHomeThePicture")
     is Capsule.Weak -> texts().session("weakNetwork.theNetworkIsSlowingDown")
     Capsule.WhereMenu -> texts().session("arrival.pullTheMenuInFrom")
+    Capsule.NextTime -> texts().settings("prochaine")
     is Capsule.ModeChanged -> stringResource(if (c.back) R.string.capsule_mode_back else R.string.capsule_mode_changed, c.width, c.height)
     is Capsule.Fallback -> if (c.level >= 2) stringResource(R.string.capsule_fallback_420) else stringResource(R.string.capsule_fallback_bitrate, c.mbps)
     is Capsule.Adapting -> stringResource(R.string.capsule_adapting, c.width, c.height)
@@ -550,9 +633,11 @@ internal fun capsuleText(c: Capsule): String = when (c) {
     is Capsule.MicNotice -> c.text
     is Capsule.PathNotice -> c.text
     is Capsule.PyroWaveFallback -> c.text
+    is Capsule.UpscaleCut -> c.text
     is Capsule.DecoderFallback -> c.text
     is Capsule.PenNotice -> c.text
     is Capsule.TitleNotice -> c.text
+    Capsule.PictureLightened -> fr.leslignesclaires.kybernow.ui.cristal.texts().session("weakNetwork.pictureAt19201080And")
     Capsule.MicNoAccess -> stringResource(R.string.mic_no_access)
 }
 

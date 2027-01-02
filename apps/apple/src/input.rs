@@ -336,6 +336,9 @@ pub struct KnInputCallbacks {
     pub on_pad_effect: Option<unsafe extern "C" fn(userdata: *mut c_void, pad: u32, report: *const u8, len: usize)>,
     /// Les mouvements de cette manette servent, ou ne servent plus.
     pub on_pad_motion_wanted: Option<unsafe extern "C" fn(userdata: *mut c_void, pad: u32, wanted: bool)>,
+    /// L'ordinateur a le son des manettes, jusqu'à `false` : l'app du Mac ouvre
+    /// la carte son d'une DualSense branchée en USB (`kn_ps_haptics_fill`).
+    pub on_pad_sound: Option<unsafe extern "C" fn(userdata: *mut c_void, wanted: bool)>,
 }
 
 unsafe impl Send for KnInputCallbacks {}
@@ -396,6 +399,12 @@ impl InputPlatform for Callbacks {
     fn pad_motion_wanted(&self, pad: PadId, wanted: bool) {
         if let Some(f) = self.0.on_pad_motion_wanted {
             unsafe { f(self.0.userdata, pad, wanted) };
+        }
+    }
+
+    fn pad_sound(&self, wanted: bool) {
+        if let Some(f) = self.0.on_pad_sound {
+            unsafe { f(self.0.userdata, wanted) };
         }
     }
 

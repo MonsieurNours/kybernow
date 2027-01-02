@@ -2,11 +2,13 @@ package fr.leslignesclaires.kybernow.session
 
 import android.os.SystemClock
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import fr.leslignesclaires.kybernow.model.HostStore
 import fr.leslignesclaires.kybernow.session.bar.Panel
 import android.Manifest
+import androidx.activity.viewModels
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
@@ -57,6 +59,10 @@ import fr.leslignesclaires.kybernow.core.Loan
 import fr.leslignesclaires.kybernow.core.FormFactor
 import fr.leslignesclaires.kybernow.core.HostInfo
 import fr.leslignesclaires.kybernow.core.Native
+import fr.leslignesclaires.kybernow.core.Near
+import fr.leslignesclaires.kybernow.core.NearNative
+import fr.leslignesclaires.kybernow.core.NearWhat
+import fr.leslignesclaires.kybernow.model.NearCenter
 import fr.leslignesclaires.kybernow.core.Relays
 import fr.leslignesclaires.kybernow.core.Reply
 import fr.leslignesclaires.kybernow.core.Share
@@ -90,6 +96,7 @@ import fr.leslignesclaires.kybernow.model.ScreenMode
 import fr.leslignesclaires.kybernow.model.SessionMode
 import fr.leslignesclaires.kybernow.model.screenDisplay
 import fr.leslignesclaires.kybernow.model.UiSound
+import fr.leslignesclaires.kybernow.model.Upscaling
 import fr.leslignesclaires.kybernow.ui.KnTheme
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
@@ -247,6 +254,34 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         android.util.Log.i("KyberNow", "manette : essai $t (vibrations ${if (t.rumble) "permises" else "coupées"}, Wi-Fi faible latence ${if (t.wifiLock) "permis" else "coupé"})")
     }
 
+    override fun setSilent(on: Boolean) {
+        ui.silent = on
+        if (handle != 0L) Native.sessionSetSilent(handle, on)
+    }
+
+    override fun lighten() {
+        state.dismiss()
+        if (!ui.canLighten() || handle == 0L) return
+        ui.lightened = true
+        // Un réglage changé ensuite se calcule pour cette image-là.
+        sessionMode = Triple(1920, 1080, 60)
+        Native.sessionSetMode(handle, 1920, 1080, 60)
+        state.show(Capsule.PictureLightened, 5000)
+        // À la télé, l'avis choisi s'en va : on revient à l'image, pas à une barre sans rien de choisi.
+        if (tv) resume()
+    }
+
+    override fun setVibrates(on: Boolean) = app.gamepads.setVibrates(on)
+
+    override fun wakeOther(id: String) { app.peers?.wake?.invoke(id) }
+
+    /** Les autres ordinateurs, tels que l'accueil les connaît ; relus à l'ouverture de leur panneau. */
+    private suspend fun followPeers() = coroutineScope {
+        val peers = app.peers ?: return@coroutineScope
+        launch { peers.list.collect { l -> ui.others = l.filter { it.id != host.id }.map { Other(it.name, it.online, it.tint, it.id, it.waking, it.wakes) } } }
+        launch { snapshotFlow { ui.panel == Panel.COMPUTER }.collect { if (it) peers.refresh(host.id) } }
+    }
+
     override fun nextTrial() {
         trial?.let { applyTrial(it.next()) }
     }
@@ -331,6 +366,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             borrower = loan != null, lender = loan?.host ?: "", lendUntil = loan?.until, mac = mac, lendWarningText = Core.lendWarning(host.os), watch = watchUi,
         ).apply {
             lendWarning = !app.lendWarned
+            if (hostSession) near = fr.leslignesclaires.kybernow.session.bar.SessionNear(app.near.center, host.id)
             profile = host.settings.profile
             // PyroWave choisi à la main hors câble : le bandeau du début et la puce de la barre (docs/link-ui.md).
             pyroChosen = hostSession && host.settings.codec == "pyrowave"
@@ -355,6 +391,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             pad.onTapOutside = { if (keyboardOpen) openKeyboard(false) }
             autoKeyboard = !tv && host.settings.autoKeyboard
             settings = host.settings.takeIf { hostSession }
+            if (hostSession) settingsPage = { SettingsPage() }
             pyroOffered = hostSession && fr.leslignesclaires.kybernow.model.PyroWaveChoice.of(host, PyroWave.decodes, PyroWave.wired(this@SessionActivity), false).usable
             av1Offered = host.av1
             hevc = app.decoders.hevc != null
@@ -376,7 +413,9 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             // La manette à l'écran prend les doigts au-dessus (vue d'interface) : l'image ne sert plus de souris.
             // Un invité sans le clavier et la souris : l'image ne sert pas de souris (rien ne partirait).
             // Le stylet passe avant le doigt : il écrit là où il touche, quel que soit le mode du toucher (link-ui, « Stylet »).
-            setOnTouchListener { _, e ->
+            setOnTouchListener { v, e ->
+                // Compté depuis l'image ; le calcul ([viewToHost]) le veut depuis la fenêtre, comme la souris. Entre deux bandes noires, le doigt visait à côté.
+                e.offsetLocation(v.left.toFloat(), v.top.toFloat())
                 if (stylus.claims(e)) {
                     if (ui.keyboardMouseAllowed()) stylus.onTouch(e) else true
                 } else if (!e.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)) false
@@ -423,6 +462,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         state.onInputConnected = { pads.reconnected() }
         state.onKeyboard = ::autoKeyboard
         // L'image refusée par l'encodeur de l'ordinateur : son plafond, gardé avec lui (docs/profil-auto.md).
+        state.onAdapted = ::adapted
         state.onEncoderCeiling = { mbps -> saveSettings { it.copy(encoderMax = mbps) } }
         start()
         observe()
@@ -531,6 +571,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     private fun checkDisplay() {
         if (!::state.isInitialized || handle == 0L) return
         val d = screenDisplay ?: return
+        // La sortie d'un boîtier a pu changer de définition : l'image y couvre d'autres pixels.
+        state.videoSize.value?.let { (w, h) -> fitSurface(w, h) }
         if (d.displayId == displayId) return
         displayId = d.displayId
         android.util.Log.i("KyberNow", "écran : fenêtre passée sur l'écran ${d.displayId}")
@@ -654,7 +696,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             return
         }
         handle = Native.sessionStart(params.toString(), null, state, refresh)
-        if (handle != 0L) watchLink()
+        if (handle != 0L) { watchLink(); watchPower() }
         // Un clavier physique : rien à ouvrir, tant qu'il est là.
         if (handle != 0L && ui.autoKeyboard) lifecycleScope.launch {
             snapshotFlow { ui.keyboardPlugged }.collect { Native.sessionSetAutoKeyboard(handle, !it) }
@@ -667,6 +709,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             finish()
             return
         }
+        updateColours()
         updateHdrState()
         refreshHdr()
         watchHdr()
@@ -752,6 +795,9 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                     }
                 }
                 if (!tv) launch { grip.follow(ui) }
+                ui.near?.let { near -> launch { followNear(near) } }
+                if (hostSession) launch { followPeers() }
+                launch { app.gamepads.vibrates.collect { ui.vibrates = it } }
                 if (ui.micShown) launch { state.mic.collect { onMic(it) } }
                 launch { state.mic.collect { app.sounds.microphone(state, it.lit) } }
                 // Avant que la sortie ne s'ouvre, ce qui est demandé.
@@ -865,6 +911,14 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                     }
                 }
                 launch {
+                    // Une coupure, « Vous êtes toujours là ? » : la question passe devant les réglages.
+                    combine(state.capsule, state.idle) { c, i -> c is Capsule.Reconnecting || i?.visible == true }.collect { if (it) closeSettings() }
+                }
+                launch {
+                    // Un avis lu par-dessus les réglages ouvre son panneau (« Voir pourquoi ») : il prend leur place.
+                    snapshotFlow { ui.settingsOpen && (ui.menuOpen || ui.barOpen) }.collect { if (it) closeSettings() }
+                }
+                launch {
                     // La liste des raccourcis se ferme, quelle que soit la façon : la manette qu'elle avait prise revient
                     // à l'ordinateur (ouverte par-dessus la barre ou le menu, elle leur revient).
                     snapshotFlow { ui.shortcutsOpen }.collect { open ->
@@ -884,7 +938,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                     snapshotFlow { ui.barOpen }.collect { open ->
                         if (!open && ui.padBar) {
                             ui.padBar = false
-                            if (!quitting) {
+                            // « Tous les réglages » ouverts de la barre : la manette les pilote à son tour.
+                            if (!quitting && !ui.settingsOpen) {
                                 padDowns.clear()
                                 pads.release()
                                 // Le clavier de l'écran (ouvert depuis la barre) garde son champ.
@@ -914,9 +969,45 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         main.postDelayed({ if (state.capsule.value == null && state.ended.value == null && !ui.barOpen) state.show(Capsule.WhereMenu, 5000) }, if (relay) 6200L else 0L)
     }
 
+    /** Les appareils proches : la demande d'un autre appareil en avis, et le pointeur qui passe sur l'écran ajouté. */
+    private suspend fun followNear(near: fr.leslignesclaires.kybernow.session.bar.SessionNear) = coroutineScope {
+        launch { near.center.request.collect { ui.nearAsks = near.request(it) != null } }
+        launch { near.center.events.collect { if (it is NearCenter.Event.Problem) near.problem = it.text } }
+        launch { near.center.extras.map { it[host.id]?.display ?: 0 }.distinctUntilChanged().collect { if (handle != 0L) NearNative.sessionExtra(handle, it) } }
+    }
+
     /** L'image garde son format, centrée (bandes d'encre). */
     private fun fitSurface(vw: Int, vh: Int) {
-        SessionSurface.fit(surfaceView, vw, vh)?.let { r -> stage.video(r.left, r.top, r.width(), r.height()) }
+        SessionSurface.fit(surfaceView, vw, vh)?.let { r ->
+            stage.video(r.left, r.top, r.width(), r.height())
+            val (w, h) = Upscaling.pixels(r.width(), r.height(), screenDisplay)
+            if (handle != 0L) Native.sessionSetPicture(handle, w, h)
+        }
+        // L'image a bougé (rotation, fenêtre) : le pointeur la suit sans attendre un geste.
+        surfaceView.post { if (!left) placePointer(state.pointer.value) }
+    }
+
+    // MARK: - Agrandir l'image (docs/agrandissement.md)
+
+    /** Un invité, un ami, ou un téléviseur, qui agrandit lui-même : éteint, et rien ne s'en montre. */
+    private val upscales by lazy { hostSession && !Upscaling.television(this, screenDisplay) }
+    private var power: Upscaling.Power? = null
+
+    /** Le réglage de l'ordinateur, au départ et à chaque changement ; [again] : la personne vient de l'allumer. */
+    private fun applyUpscale(again: Boolean = false) {
+        if (handle == 0L || !upscales) return
+        val set = host.settings
+        Native.sessionSetUpscale(handle, Upscaling.choice(set.upscale), ui.profile.id, set.sharpness, power?.onBattery == true, again)
+        state.upscale.value = state.readUpscale?.invoke()
+    }
+
+    /** Branché ou débranché en pleine session. */
+    private fun watchPower() {
+        if (!upscales) return
+        state.readUpscale = { handle.takeIf { it != 0L }?.let { Upscaling.View.parse(Native.sessionUpscale(it)) } }
+        power = Upscaling.Power(this) { applyUpscale() }
+        applyUpscale()
+        Upscaling.live = Upscaling.Live(host.id, state.upscale) { applyUpscale(again = true) }
     }
 
     // MARK: - Surface
@@ -1035,6 +1126,11 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         displayWatch?.let { getSystemService(android.hardware.display.DisplayManager::class.java)?.unregisterDisplayListener(it) }
         displayWatch = null
         if (::ui.isInitialized && ui.micShown) micCapture.stop()
+        power?.let {
+            it.close()
+            if (Upscaling.live?.view === state.upscale) Upscaling.live = null
+        }
+        power = null
         linkWatch?.let { runCatching { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
         linkWatch = null
         // La manette à l'écran n'existe qu'en session : sa place se libère.
@@ -1066,6 +1162,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             return
         }
         quitting = true
+        going = ui.next
         ui.menuOpen = false
         ui.barOpen = false
         ui.shortcuts = null
@@ -1105,10 +1202,12 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (isFinishing || left) return
         left = true
         overlay.visibility = View.GONE
-        Handovers.back(Handovers.Return(host.id, picture.takeIf { keepsPicture }, then, intent.getStringExtra(EXTRA_TITLE).takeIf { !ui.passageDone }))
+        Handovers.back(Handovers.Return(host.id, picture.takeIf { keepsPicture }, if (going != null) Handovers.Then.OPEN else then, intent.getStringExtra(EXTRA_TITLE).takeIf { !ui.passageDone }, next = going))
         stage.leave(picture) { finishSession() }
     }
     private var left = false
+    /** « Ouvrir » un autre ordinateur : il suit cette session. */
+    private var going: String? = null
 
     private val problems = ProblemState()
 
@@ -1336,6 +1435,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         state.idle.value?.visible == true -> { stay(); true }
         ui.shortcutsOpen -> { ui.shortcuts = null; true }
         ui.typing -> { ui.typing = false; true }
+        // La page remonte d'un niveau ; à sa racine, elle rend l'image.
+        ui.settingsOpen -> { onBackPressedDispatcher.onBackPressed(); true }
         ui.leaveAsk -> { ui.leaveAsk = false; true }
         ui.giveBackConfirm -> { ui.giveBackConfirm = false; true }
         // Un niveau à la fois : du panneau à la barre, puis de la barre à l'image.
@@ -1349,6 +1450,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     }
 
     override fun resume() {
+        closeSettings()
         ui.menuOpen = false
         ui.shortcuts = null
         ui.shareOpen = false
@@ -1369,8 +1471,11 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             if (tv) resume()
             return
         }
-        ui.profile = p
-        Native.sessionSetSettings(handle, settingsJson(p).toString())
+        // Comme à l'accueil : gardé, et les retouches (format, débit, texte net, transport) s'en vont. Chez un ami, pour cette session.
+        if (hostSession) change { it.apply(p) } else {
+            ui.profile = p
+            Native.sessionSetSettings(handle, settingsJson(p).toString())
+        }
         if (tv) resume()
     }
 
@@ -1409,12 +1514,24 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     /** « Passer en HEVC » du bandeau PyroWave : l'image repart en HEVC, pour cette session seulement. */
     private var hevcInstead = false
 
+    /** Coupé tout seul puis rallumé, le choix gardé n'a pas changé : c'est le geste qui lui redonne sa chance. */
+    override fun setUpscale(on: Boolean) {
+        change { it.copy(upscale = on) }
+        if (on) applyUpscale(again = true)
+    }
+
     override fun change(f: (fr.leslignesclaires.kybernow.model.HostSettings) -> fr.leslignesclaires.kybernow.model.HostSettings) {
         if (!hostSession) return
         val was = host.settings
         saveSettings(f)
+        applied(was)
+    }
+
+    /** Ce qui vient de changer depuis [was], donné tout de suite à la session ; le reste vaut à la prochaine connexion. */
+    private fun applied(was: fr.leslignesclaires.kybernow.model.HostSettings) {
         val now = host.settings
         ui.settings = now
+        if (now.profile != was.profile) ui.profile = now.profile
         // Un format pris à la main : ce que l'appareil avait retenu de ses décodeurs ne s'impose plus.
         if (now.codec != was.codec) { runCatching { Native.decoderForget() }; hevcInstead = false; ui.pyroChosen = now.codec == "pyrowave" }
         haptics.level = now.padHaptics
@@ -1424,7 +1541,123 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         // La manette se reconnecte un instant.
         if (now.padView != was.padView) Native.setPadView(handle, now.padView)
         // Le son, lui, se prépare avec la session : il change à la prochaine connexion.
-        if (now.codec != was.codec || now.mbps != was.mbps || now.adaptive != was.adaptive || now.transport != was.transport) Native.sessionSetSettings(handle, settingsJson(ui.profile).toString())
+        // Sans choix de la personne, l'agrandissement suit le profil.
+        if (now.upscale != was.upscale || now.sharpness != was.sharpness || now.profile != was.profile) applyUpscale()
+        if (now.profile != was.profile || now.codec != was.codec || now.mbps != was.mbps || now.sharp != was.sharp || now.adaptive != was.adaptive || now.transport != was.transport) Native.sessionSetSettings(handle, settingsJson(ui.profile).toString())
+        updateColours()
+        if (now.resolution != was.resolution) { if (resize()) ui.later -= "def" else ui.keepLater("def") }
+    }
+
+    /**
+     * Une autre définition, tout de suite : l'ordinateur refait l'écran de la session et l'image repart. Faux : elle attend la
+     * prochaine connexion (les écrans de l'ordinateur tels quels, une cadence que cet écran ne tient pas à cette taille, ou une coupure).
+     */
+    private fun resize(): Boolean {
+        val able = handle != 0L && host.virtualDisplay && host.settings.virtualDisplay && state.virtualDisplay.value
+        val mode = SessionMode.plan(host, app.decoders, Screen.of(screenDisplay ?: return false), ui.profile).mode
+        when (SessionMode.resize(mode, sessionMode, state.mode.value, able, state.cut)) {
+            SessionMode.Resize.LATER -> return false
+            SessionMode.Resize.DONE -> return true
+            SessionMode.Resize.ASK -> {}
+        }
+        sessionMode = mode
+        resizing = true
+        Native.sessionSetMode(handle, mode.first, mode.second, mode.third)
+        return true
+    }
+
+    /** Une définition choisie en session attend la réponse de l'ordinateur. */
+    private var resizing = false
+
+    /** L'ordinateur a refait l'écran, ou refusé : la définition choisie vaut alors à la prochaine connexion, et sa ligne le dit. */
+    private fun adapted(done: Boolean) {
+        if (!done) {
+            state.mode.value?.let { sessionMode = it }
+            if (resizing) ui.keepLater("def")
+        }
+        resizing = false
+    }
+
+    override fun tryAgain() {
+        if (!hostSession) return
+        ui.next = host.id
+        quit()
+    }
+
+    /** « Texte net » tel que la session le demande maintenant. */
+    private fun updateColours() {
+        if (hostSession) ui.colours = SessionMode.colours(host, app.decoders, sessionMode, ui.profile)
+    }
+
+    override fun setSharp(on: Boolean) {
+        val c = ui.colours ?: return
+        val hdr = ui.hdrState.on(ui.hdrChoice)
+        // Dans cet ordre, l'image ne repart qu'une fois : tant que le HDR est là, le cœur reste en 4:2:0 et ne change que le débit ;
+        // le HDR éteint, il relance l'image, qui prend le texte net du même coup.
+        if (on != c.sharp) change { it.withSharp(on, c.byProfile) }
+        if (hdr) setHdr(false)
+    }
+
+    // MARK: - « Tous les réglages »
+
+    /** Le modèle de l'accueil ; le sien si l'accueil n'est plus là (Android l'a fermé). */
+    private val ownModel: fr.leslignesclaires.kybernow.ui.AppModel by viewModels()
+
+    @androidx.compose.runtime.Composable
+    private fun SettingsPage() {
+        val model = androidx.compose.runtime.remember { app.home ?: ownModel }
+        fr.leslignesclaires.kybernow.ui.AppFrame(app.form, fr.leslignesclaires.kybernow.ui.cristal.Appearance.DARK, alwaysDark = true) {
+            // Posé d'abord : la page, dessous, répond avant lui tant qu'elle a un niveau à remonter.
+            androidx.activity.compose.BackHandler { closeSettings() }
+            fr.leslignesclaires.kybernow.ui.settings.HostSettingsScreen(model, host.id, onBack = ::closeSettings, onRemoved = { closeSettings(); quit() }, testLater = { closeSettings(); retestAuto() })
+        }
+    }
+
+    override fun openSettings() {
+        if (!hostSession || ui.settingsOpen) return
+        if (ui.keyboardOpen) openKeyboard(false)
+        ui.settingsOpen = true
+        ui.menuOpen = false
+        ui.barOpen = false
+        // Ses champs de texte restent au-dessus du clavier ; l'image, elle, ne bouge jamais pour lui.
+        @Suppress("DEPRECATION")
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        overlay.requestFocus()
+    }
+
+    /** La session reprend l'ordinateur tel que les réglages l'ont laissé. */
+    private fun closeSettings() {
+        if (!::ui.isInitialized || !ui.settingsOpen) return
+        ui.settingsOpen = false
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+        // Ouverts du menu, c'est lui qui avait pris la manette : elle revient au jeu d'ici, sauf si une question la garde.
+        if (!quitting && !ui.anythingModal()) {
+            if (reconnecting() || tv && state.idle.value?.visible == true) panelCaptured = true
+            else { panelCaptured = false; padDowns.clear(); pads.release(); focusPicture() }
+        } else panelCaptured = true
+        val saved = app.hosts.get(host.id)?.settings ?: return
+        val was = host.settings
+        if (saved == was || handle == 0L) return
+        // Le HDR et le micro ont chacun leur chemin, qui les garde lui-même (le micro peut être refusé).
+        host = host.copy(settings = saved.copy(hdr = was.hdr, microphone = was.microphone))
+        applied(was)
+        if (saved.mouse != was.mouse) setMouseMode(saved.mouse)
+        if (saved.directTouch != was.directTouch) setDirectTouch(saved.directTouch)
+        if (saved.pen != was.pen) setPen(saved.pen, notice = false)
+        if (saved.backOpensMenu != was.backOpensMenu) ui.backOpensMenu = saved.backOpensMenu
+        if (saved.combo != was.combo) ui.combo = saved.combo
+        if (saved.guide != was.guide) pads.guide = saved.guide
+        if (saved.padLayout != was.padLayout) ui.pad.setLayout(saved.padSimple)
+        ui.padSize = saved.padSize
+        ui.padOpacity = saved.padOpacity
+        if (saved.onScreenPad != was.onScreenPad) setOnScreenPad(saved.onScreenPad)
+        if (saved.hdr != was.hdr) setHdr(saved.hdr)
+        if (saved.microphone != was.microphone) { saveSettings { it.copy(microphone = was.microphone) }; setMicrophone(saved.microphone) }
+        // Ce qui se prépare avec la session.
+        if (saved.audio != was.audio) ui.audioChanged = true
+        if (saved.refresh != was.refresh && "hz" !in ui.later) ui.later += "hz"
+        fun next(s: fr.leslignesclaires.kybernow.model.HostSettings) = listOf(s.audio, s.refresh, s.virtualDisplay, s.matchDisplay, s.gameMode, s.clipboard, s.combo, s.ctrlCommand, s.reconnect)
+        if (next(saved) != next(was) || saved.resolution != was.resolution && "def" in ui.later) state.show(Capsule.NextTime)
     }
 
     override fun switchToHevc() {
@@ -1753,6 +1986,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             ui.shareAvailability = a
             ui.shareUnavailable = Share.availabilityText(a)
             ui.lendAvailable = info.lend
+            ui.near?.canAdd = Near.can(info, NearWhat.SCREEN, during = true)
             hdrInfo = info
             updateHdrState()
             // Le prêt possible : sa vue (les demandes, le code), que le signe de vie tient ensuite à jour.
@@ -2186,7 +2420,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                 if (down && host.settings.combo && MENU_COMBO.all { it in padDowns } && !reconnecting()) {
                     padDowns.clear()
                     ui.leaveAsk = false
-                    if (tv) resume() else { ui.typing = false; ui.giveBackConfirm = false; ui.shortcuts = null; ui.barOpen = false }
+                    if (tv) resume() else { closeSettings(); ui.typing = false; ui.giveBackConfirm = false; ui.shortcuts = null; ui.barOpen = false }
                     return true
                 }
                 if (code == KeyEvent.KEYCODE_BUTTON_B || code == KeyEvent.KEYCODE_BACK) { if (!down) closeTop(); return true }
@@ -2222,11 +2456,15 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             // Ctrl+Alt+Maj+/ (la touche qui écrit « / », avec ou sans Maj) : la liste des raccourcis, ouverte ou fermée,
             // même par-dessus un menu ; Échap la ferme.
             if (event.isCtrlPressed && event.isAltPressed && event.isShiftPressed && ShortcutKeys.isListKey(event)) {
-                if (down && event.repeatCount == 0) toggleShortcuts()
+                if (down && event.repeatCount == 0 && !ui.settingsOpen) toggleShortcuts()
                 return true
             }
             if (ui.shortcutsOpen && code == KeyEvent.KEYCODE_ESCAPE) {
                 if (!down) ui.shortcuts = null
+                return true
+            }
+            if (ui.settingsOpen && code == KeyEvent.KEYCODE_ESCAPE) {
+                if (!down) closeTop()
                 return true
             }
         }
@@ -2282,7 +2520,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
      * Ce qui prend les touches (clavier, manette). La barre pilotée à la manette passe par `pads.captured`. La souris, elle,
      * s'arrête dès que quelque chose recouvre l'image (`SessionUi.covering`).
      */
-    private fun SessionUi.anythingModal() = tv && this@SessionActivity.state.idle.value?.visible == true || menuOpen || panel != null || typing || leaveAsk || giveBackConfirm || shortcutsOpen
+    private fun SessionUi.anythingModal() = tv && this@SessionActivity.state.idle.value?.visible == true || menuOpen || panel != null || typing || leaveAsk || giveBackConfirm || shortcutsOpen || settingsOpen
 
     /**
      * Une touche d'un vrai clavier : un clavier alphabétique qui donne le code matériel de la touche. Un appareil virtuel

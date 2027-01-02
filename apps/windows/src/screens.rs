@@ -16,3 +16,25 @@ static LINK: Catalog = Catalog::new(include_str!("../../core/src/i18n/ecrans/lin
 pub fn link(lang: Lang, key: &str, params: &[(&str, &str)]) -> String {
     crate::text::fill(&LINK.tr(lang, key, &[]), params, lang == Lang::Fr)
 }
+
+/// Pourquoi un titre de `computer` ne s'ouvre pas d'ici, avec les mots de sa rangée ; rien : il s'ouvre. `can_launch` : ce
+/// que sa liste permet à cet appareil, faux sans liste.
+pub fn closed_title(lang: Lang, computer: &str, can_launch: bool, lent: bool) -> Option<String> {
+    if !can_launch {
+        return Some(link(lang, "titles.inviteT", &[("personne", computer)]));
+    }
+    lent.then(|| link(lang, "titles.prete", &[]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn un_titre_ferme_dit_pourquoi() {
+        assert_eq!(closed_title(Lang::Fr, "Atelier", true, false), None);
+        assert_eq!(closed_title(Lang::Fr, "Atelier", false, false).as_deref(), Some("Atelier vous montre ses jeux et ses apps."));
+        assert_eq!(closed_title(Lang::En, "Atelier", true, true).as_deref(), Some("Take the computer back to open a title."));
+        assert!(closed_title(Lang::Fr, "Atelier", false, true).is_some());
+    }
+}

@@ -118,6 +118,8 @@ final class AppModel: ObservableObject {
     /// Écran où revient l'écran du code (accueil ou comptes).
     /// Les premiers pas : ajouter, rejoindre, un compte (Cristal/ParcoursTV.swift) ; et l'écran où ils ramènent.
     let journey = JourneyModel()
+    /// Les appareils proches : devenir un écran de plus, ou en demander un (EcranEnPlusTV.swift).
+    let near: NearDesk
     /// Associer une console, ses comptes, envoyer et recevoir.
     lazy var consoles = ConsoleSheets(app: self)
     /// Le mot de passe d'un ordinateur prêté, demandé à « Emprunter ».
@@ -159,6 +161,7 @@ final class AppModel: ObservableObject {
         // La clé de cet appareil (relais privé), avant tout relais ou tunnel.
         DeviceKey.install()
         store = HostStore(demo: demo)
+        near = NearDesk(store: store, defaults: demo ? UserDefaults(suiteName: "demo.near") ?? .standard : .standard)
         accounts = AccountStore(hosts: store)
         welcome = WelcomeStore(accounts: accounts, demo: demo)
         borrowed = BorrowedStore(demo: demo)
@@ -211,6 +214,7 @@ final class AppModel: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.accounts.noteNetwork($0) }
             .store(in: &bag)
+        near.attach(self)
         // Une démonstration et la vitrine n'écoutent ni ne parlent au réseau.
         if !demo {
             discovery.start()
@@ -352,6 +356,30 @@ final class AppModel: ObservableObject {
         if let section = UserDefaults.standard.string(forKey: "section").flatMap(ComputerSection.init(rawValue:)) {
             settingsSection = section
         }
+        // `-demoNearby YES` : les ordinateurs savent recevoir un écran, et deux appareils sont prêts ;
+        // `-demoAsked YES` : le premier ordinateur demande celui-ci, quatre secondes plus tard ; `-demoAskedTwice 8` : une
+        // autre demande la remplace alors. `-demoPatience 3` : au lieu de 60 s. `-demoAccepted 20 [-demoForget YES]` : des
+        // appareils acceptés, d'un ordinateur qui est retiré au bout de trois secondes.
+        near.demo = UserDefaults.standard.bool(forKey: "demoNearby")
+        if near.demo, let h = store.ordered.first {
+            let devices = [h.id.uuidString: [NearDevice(id: "1", name: "Tablette de la cuisine", kind: "tablet"), NearDevice(id: "2", name: "iPhone de Camille", kind: "phone", busy: true)]]
+            near.center.show(devices: devices)
+            let args = UserDefaults.standard, patience = args.double(forKey: "demoPatience")
+            if patience > 0 { NearCenter.patience = .seconds(patience) }
+            near.center.pose(accepted: args.integer(forKey: "demoAccepted"), computer: h.name, fingerprint: h.consoleFingerprint ?? "demo")
+            if args.bool(forKey: "demoForget") { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.store.remove(h) } }
+            let twice = args.double(forKey: "demoAskedTwice")
+            if twice > 0 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + twice) { [weak self] in
+                    self?.near.center.show(request: NearRequest(id: "2", what: .screen, place: .left, from: NearWho(id: "9", name: "iPad de Léa"), computerID: h.id.uuidString, computer: h.name, until: Date().addingTimeInterval(60)), devices: devices)
+                }
+            }
+            if UserDefaults.standard.bool(forKey: "demoAsked") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+                    self?.near.center.show(request: NearRequest(id: "1", what: .screen, place: .right, from: nil, computerID: h.id.uuidString, computer: h.name, until: Date().addingTimeInterval(60)), devices: devices)
+                }
+            }
+        }
         // Accueil et compte KyberNow : `-demoWelcome 1|2|3`, `-demoAccountCard YES|final`,
         // `-demoPairedHint YES`, `-demoAway YES` (Welcome.swift).
         welcome.applyDemo(selected: selected.flatMap(store.host) ?? store.ordered.first)
@@ -373,6 +401,13 @@ final class AppModel: ObservableObject {
             }
             journey.add()
         case "join": journey.join()
+        // `-screen display [-demoPlace left] [-demoDisplayThen leaving|lost|touch]` : cette télé, écran de plus du premier ordinateur.
+        case "display":
+            if let h = store.ordered.first, let o = NearOpened(demo: "1", computer: h.id.uuidString, name: h.name, place: UserDefaults.standard.string(forKey: "demoPlace") == "left" ? .left : .right) { open(o) }
+            let then = UserDefaults.standard.string(forKey: "demoDisplayThen")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 9) { [weak self] in
+                if then == "leaving" { self?.session?.withdraw() } else if then == "lost" { self?.session?.phase = .reconnecting(1) } else if then == "touch" { GamepadBridge.shared.onDisplayPress?() }
+            }
         // `-screen journey -demoPage joinWaiting|joinDeclined|joinSilent|connected|askAccess|waitingAccess|accessGranted|accessRefused`.
         case "journey":
             let pages: [JourneyModel.Page] = [.joinWaiting, .joinDeclined, .joinSilent, .connected, .askAccess, .waitingAccess, .accessGranted, .accessRefused]
@@ -618,6 +653,25 @@ final class AppModel: ObservableObject {
             controller.demoWatch(menu: UserDefaults.standard.string(forKey: "screen") == "watch-menu")
             return
         }
+        #endif
+        controller.start()
+    }
+
+    /// Ce que l'appareil reçoit : un écran de plus. « Continuer sur… » passera par ici aussi.
+    func open(_ opened: NearOpened) {
+        guard let id = UUID(uuidString: opened.computerID), let host = store.host(id), !inSession else { return near.center.end(opened.computerID, opened.id) }
+        near.offering = false
+        closeWindows()
+        selected = id
+        let controller = SessionController(near: opened, host: host, store: store) { [weak self] s in
+            self?.session = nil
+            self?.screen = .home
+            if s.revealedAt != nil { self?.show(Ecran.link("titles.useAsDisplay.fin", ["n": s.host.name]), icon: .ecranplus) }
+        }
+        session = controller
+        screen = .session(id)
+        #if DEBUG
+        if store.demo { return controller.demo(.passage) }
         #endif
         controller.start()
     }
