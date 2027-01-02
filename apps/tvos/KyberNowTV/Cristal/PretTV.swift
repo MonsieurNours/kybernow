@@ -250,7 +250,7 @@ struct TVDialog<Content: View>: View {
             VStack(alignment: .leading, spacing: 0) { content($focus) }
                 .frame(width: (look == .wide ? 880 : look == .display ? 980 : 798) * u, alignment: .leading)
                 .padding(look == .display ? EdgeInsets(top: 64 * u, leading: 70 * u, bottom: 50 * u, trailing: 70 * u) : look == .wide ? EdgeInsets(top: 76 * u, leading: 180 * u, bottom: 70 * u, trailing: 180 * u) : EdgeInsets(top: 48 * u, leading: 51 * u, bottom: 48 * u, trailing: 51 * u))
-                .background { r.fill(kn.surface).overlay { r.strokeBorder(kn.lineStrong, lineWidth: 1) }.shadow(color: .black.opacity(0.5), radius: 40 * u, y: 24 * u) }
+                .background { r.fill(kn.surface).overlay { r.strokeBorder(look == .display ? kn.line : kn.lineStrong, lineWidth: 1) }.shadow(color: .black.opacity(look == .display ? 0 : 0.5), radius: 40 * u, y: 24 * u) }
         }
         .frame(width: 1920, height: 1080)
         .environment(\.knTextShadowOff, true)
