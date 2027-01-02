@@ -24,6 +24,8 @@ struct AddDisplayFacts {
 
 enum AddDisplayAction { case ask(String), place(NearPlace), cancel, back }
 
+// Celui de l'Apple TV, lu de loin, est dans Cristal/EcranEnPlusTV.swift.
+#if !os(tvOS)
 struct AddDisplayPanel: View {
     let facts: AddDisplayFacts
     var maxHeight: CGFloat = 722
@@ -84,6 +86,7 @@ struct AddDisplayPanel: View {
         .accessibilityElement(children: .contain)
     }
 }
+#endif
 
 /// Les mots que les catalogues d'écrans n'ont pas : ils viennent du cœur.
 enum NearText {
@@ -139,7 +142,7 @@ extension SessionController {
     /// Un autre appareil demande quelque chose à l'ordinateur de cette session.
     var nearNotice: NoticeFacts? {
         guard !isVisitor, let r = desk?.center.request, r.computerID == computerID else { return nil }
-        return NearNotice.asks(r) { [weak self] yes in self?.desk?.answer(yes ? .once : .no) }
+        return NearNotice.asks(r) { [weak self] yes in self?.desk?.answer(yes ? .once : .no, for: r.id) }
     }
 
     /// L'écran en plus de cette session, ou la demande en cours.

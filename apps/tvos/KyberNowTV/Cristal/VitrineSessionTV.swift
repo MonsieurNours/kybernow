@@ -93,6 +93,10 @@ struct TVVitrineSession {
             var f = V.computer(d)
             f.displays = [.init(id: 1, name: f.displays[0].name, size: size), f.displays[1]]
             panel(.computer, "écran/1", ComputerPanel(facts: f, maxHeight: high, close: {}) { _ in })
+        case "etat.ecran", "etat.ecran.attente":
+            var f = AddDisplayFacts(computer: name, devices: [.init(id: "1", name: d.device("tablet"), icon: .tablet), .init(id: "2", name: d.device("phone"), icon: .phone), .init(id: "3", name: d.device("laptop"), icon: .laptop)])
+            if id.hasSuffix("attente") { f.waiting = f.devices[0] }
+            panel(.computer, TVAddDisplay.first(f), TVAddDisplay(facts: f, maxHeight: high, close: {}) { _ in })
         case "pan.stats": panel(.state, t("statistics.keepOnScreen"), FiguresPanel(facts: V.figures(rate: 60, size: size, display: 4.1, hz: 60), maxHeight: high, close: {}) { _ in })
         case "pan.image": panel(.picture, "profil/0", PicturePanel(facts: picture(), maxHeight: high, close: {}) { _ in })
         case "pan.image.perso", "pan.image.relance", "pan.image.pyrowave":

@@ -73,7 +73,11 @@ struct KNNearDrawing: View {
             c.fill(Path(r), with: .color(kn.plaster))
             var half = Path()
             half.addLines([CGPoint(x: 65 * s, y: 0), CGPoint(x: size.width, y: 0), CGPoint(x: size.width, y: size.height), CGPoint(x: 20 * s, y: size.height)])
+            #if os(tvOS)
+            c.fill(half, with: .color(kn.fill))
+            #else
             c.fill(half, with: .color(kn.accent))
+            #endif
             var cut = Path()
             cut.move(to: CGPoint(x: 65 * s, y: 0)); cut.addLine(to: CGPoint(x: 20 * s, y: size.height))
             c.stroke(cut, with: .color(kn.beam), lineWidth: 1.6 * s)
@@ -89,6 +93,9 @@ struct KNNearDrawing: View {
         .stroke(color, lineWidth: 1.6 * s).frame(width: 26 * s, height: 10 * s)
     }
 }
+
+// L'Apple TV a ses propres fenêtres, à la télécommande (Cristal/EcranEnPlusTV.swift).
+#if !os(tvOS)
 
 // MARK: - Une demande reçue
 
@@ -308,3 +315,4 @@ struct KNAsDisplay: View {
         }
     }
 }
+#endif

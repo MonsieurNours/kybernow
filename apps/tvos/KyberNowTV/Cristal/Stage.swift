@@ -75,6 +75,8 @@ final class StageDirector: ObservableObject {
     var inside: Bool { gate.inside }
     /// Une page d'échec est à l'écran.
     private var failed = false
+    /// Cet appareil est un écran de plus : le côté où il est posé, par où l'image entre et sort.
+    private var side: NearPlace?
     /// L'accueil se lit : pas tant que le bloc se referme.
     @Published private(set) var homeShown = true
 
@@ -111,12 +113,20 @@ final class StageDirector: ObservableObject {
     }
 
     /// Où se tient le bloc : à côté d'une page, au centre pour une carte du Top Shelf, sinon à l'accueil.
-    private var spot: CrystalBlock.Place { page ?? (fromShelf ? TVLayout().block(.start) : home) }
+    private var spot: CrystalBlock.Place { page ?? edge ?? (fromShelf ? TVLayout().block(.start) : home) }
+
+    private var edge: CrystalBlock.Place? { side.map { NearEdge.place($0, in: CGSize(width: 1920, height: 1080)) } }
+
+    /// L'écran en plus : le bloc va se tenir au bord d'où vient l'image.
+    func byEdge(_ s: NearPlace) {
+        side = s
+        if let edge { driver.block.move(to: edge, ms: still ? 0 : NearEdge.slide) }
+    }
 
     /// L'accueil dit où il garde la place du bloc, et s'il le tourne vers son bouton.
     func homePlace(_ p: CrystalBlock.Place, facing: Bool, moving: Bool) {
         home = p
-        guard page == nil, !inside, left == nil, launch == nil, !fromShelf else { return }
+        guard page == nil, !inside, left == nil, launch == nil, !fromShelf, side == nil else { return }
         driver.block.lean(x: facing ? -13 / 9 : 0, y: facing ? -2 / 9 : 0, now: !moving || still)
         driver.show(scene, at: p, animated: false, glide: moving && !still, ms: 340)
     }
@@ -131,7 +141,7 @@ final class StageDirector: ObservableObject {
         if p != nil { driver.block.lean(x: 0, y: 0, now: still) }
         // Pendant le lancement, il y ira de lui-même.
         if launch != nil { return }
-        if p != nil { fromShelf = false }
+        if p != nil { (fromShelf, side) = (false, nil) }
         driver.show(scene, at: p ?? home, animated: false, glide: !still)
     }
 
@@ -181,7 +191,7 @@ final class StageDirector: ObservableObject {
     func sessionBegins() {
         gate.begins()
         // Demandée avant même l'accueil : une carte du Top Shelf, l'app fermée.
-        (left, failed, fromShelf) = (nil, false, arriving || !launched)
+        (left, failed, side, fromShelf) = (nil, false, nil, arriving || !launched)
         if fromShelf {
             if !launched { launched = true; settle() }
             (arriving, launch, homeShown) = (false, nil, true)
@@ -210,7 +220,7 @@ final class StageDirector: ObservableObject {
         // La surface du bloc revient dans la hiérarchie d'abord.
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            self.driver.block.close(to: self.home)
+            self.driver.block.close(to: self.edge ?? self.home)
         }
         // Une vue cachée ne joue pas ses animations : la fin ne l'attend pas plus de 1,5 s.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
@@ -222,7 +232,7 @@ final class StageDirector: ObservableObject {
     /// Annulée ou échouée avant l'image : le trait s'éteint, l'accueil revient.
     func cancel() {
         gate.out()
-        failed = false
+        (failed, side) = (false, nil)
         driver.block.close(to: home)
         (page, fromShelf) = (nil, false)
         driver.show(scene, at: home, animated: false, glide: !still)
@@ -232,7 +242,7 @@ final class StageDirector: ObservableObject {
     /// Un échec : le bloc fait place au message, à demi éteint.
     func trouble() {
         gate.out()
-        failed = true
+        (failed, side) = (true, nil)
         driver.block.close(to: page ?? home)
     }
 
@@ -248,7 +258,13 @@ final class StageDirector: ObservableObject {
         // Tombée au moment d'entrer : sa page garde la place.
         case .gone: if left == nil, !failed { gate.entered() }
         // Les moitiés sont jointes : l'accueil prend la suite pendant que le trait s'éteint.
-        case .dimming, .rest: if left != nil { back() }
+        case .dimming, .rest:
+            if left != nil { back() }
+            // Refermé au bord, il retourne à l'accueil.
+            if side != nil {
+                side = nil
+                driver.show(scene, at: spot, animated: false, glide: !still)
+            }
         default: break
         }
     }
@@ -389,7 +405,7 @@ struct TVStageView: View {
 
     private func scene(_ board: HomeBoard) -> BlockScene {
         if let s = app.session {
-            return BlockScene(id: s.isVisitor ? s.sceneID : s.host.id, tint: s.host.crystal, alive: true, faded: s.problem != nil, dark: true,
+            return BlockScene(id: s.isVisitor && s.near == nil ? s.sceneID : s.host.id, tint: s.host.crystal, alive: true, faded: s.problem != nil, dark: true,
                               picture: s.isVisitor || stage.fromShelf ? nil : imagery.cgImage(s.host.id), glow: s.problem?.life)
         }
         if let c = app.consoleSession {
