@@ -44,6 +44,7 @@ import fr.leslignesclaires.kybernow.core.ShareQuality
 import fr.leslignesclaires.kybernow.model.Gamepads
 import fr.leslignesclaires.kybernow.model.PadAxes
 import fr.leslignesclaires.kybernow.model.Profile
+import fr.leslignesclaires.kybernow.model.Upscaling
 import fr.leslignesclaires.kybernow.model.screenDisplay
 import fr.leslignesclaires.kybernow.playstation.PsConsole
 import fr.leslignesclaires.kybernow.playstation.PsKeys
@@ -212,6 +213,33 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
             return
         }
         console.layout?.let { PsNative.setLayout(handle, it) }
+        if (!Upscaling.television(this, screenDisplay)) {
+            state.readUpscale = { handle.takeIf { it != 0L }?.let { Upscaling.View.parse(PsNative.upscale(it)) } }
+            power = Upscaling.Power(this) { applyUpscale() }
+            applyUpscale()
+            Upscaling.live = Upscaling.Live(console.id, state.upscale) { applyUpscale(again = true) }
+        }
+    }
+
+    // MARK: - Agrandir l'image (docs/agrandissement.md)
+
+    /** Nul : un téléviseur, qui agrandit lui-même ; éteint. */
+    private var power: Upscaling.Power? = null
+    private var shown: android.graphics.Rect? = null
+
+    /** Le réglage de la console, au départ et à chaque changement ; [again] : la personne vient de l'allumer. */
+    private fun applyUpscale(again: Boolean = false) {
+        val p = power ?: return
+        if (handle == 0L) return
+        PsNative.setUpscale(handle, Upscaling.choice(console.upscale), console.sharpness, p.onBattery, again)
+        state.upscale.value = state.readUpscale?.invoke()
+    }
+
+    /** Les pixels que couvre l'image ; la sortie d'un boîtier peut en changer pendant la partie. */
+    private fun sayPicture() {
+        val r = shown ?: return
+        val (w, h) = Upscaling.pixels(r.width(), r.height(), screenDisplay)
+        if (handle != 0L) PsNative.setPicture(handle, w, h)
     }
 
     private fun observe() {
@@ -264,13 +292,17 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
                         val o = JSONObject(c.settings ?: PsNative.defaultSettings())
                         PsNative.setIntensities(handle, o.optInt("rumble", 100), o.optInt("triggers", 100))
                         if (c.layout != console.layout) PsNative.setLayout(handle, c.layout ?: PsNative.defaultLayout())
+                        val upscaled = c.upscale != console.upscale || c.sharpness != console.sharpness
                         console = c
+                        if (upscaled) applyUpscale()
                     }
                 }
                 launch {
                     // Les mesures, une fois par seconde (puce de la barre, panneau des statistiques).
                     while (isActive) {
                         delay(1000)
+                        sayPicture()
+                        state.upscale.value = state.readUpscale?.invoke()
                         val st = PsStats.parse(PsNative.stats(handle)) ?: continue
                         cui.stats = st
                         cui.lostTotal += st.lost
@@ -285,7 +317,11 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
     }
 
     private fun fitSurface(vw: Int, vh: Int) {
-        SessionSurface.fit(surfaceView, vw, vh)?.let { r -> stage.video(r.left, r.top, r.width(), r.height()) }
+        SessionSurface.fit(surfaceView, vw, vh)?.let { r ->
+            stage.video(r.left, r.top, r.width(), r.height())
+            shown = r
+            sayPicture()
+        }
     }
 
     // MARK: - Rappels de la partie (fils du cœur)
@@ -344,6 +380,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
         }
 
         override fun onDecoder(name: String) = state.onDecoder(name)
+        override fun onUpscaleCut(text: String) = state.onUpscaleCut(text)
 
         override fun onVideoSize(width: Int, height: Int) {
             state.onVideoSize(width, height)
@@ -404,6 +441,9 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
         state.rumbleGate.close()
         vsync.stop()
         app.gamepads.onScreenRumble = null
+        power?.close()
+        power = null
+        if (Upscaling.live?.view === state.upscale) Upscaling.live = null
         app.gamepads.stop()
         state.close()
         val h = handle

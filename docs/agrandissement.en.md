@@ -86,7 +86,8 @@ VideoToolbox super-resolution was ruled out: its “low latency” version refus
 - **A chip that can't** (OpenGL ES 3 without what it takes, drawing by the processor): the setting shows neither in the session nor in the settings.
 - On battery: Android says so, and a box never is.
 - **Checked** in the emulator (Android 17, the Mac's chip), with `apps/android/tests/agrandir/run.sh`: off, the decoder never leaves the screen; turning it on, off and the automatic cut in mid-session keep the same decoder, in H.264 and HEVC; a still desktop follows the setting; a page of text looks more like the original upscaled than stretched, and keeps its colours, in OpenGL ES as in Vulkan.
-- **Not tried**: a real device (cost, cut), a real session, PyroWave in a session, HDR, a Shield's 4K output.
+- **A console** follows the same path and its own rule (`Upscale::console()`). Its setting is on its page, under Picture.
+- **Not tried**: a real console, a real device (cost, cut), a real session, PyroWave in a session, HDR, a Shield's 4K output.
 
 ## Measured
 
@@ -146,7 +147,7 @@ After `Wait`, draw the last picture again once the delay is over: a still deskto
 ## Not there yet
 
 - LG TVs and the web client have no upscaler: they stretch the picture, and the setting doesn't show there.
-- Android: for a computer only, and in SDR. A game on a console is stretched there, and the setting doesn't show.
+- Android: for a computer and for a console, in SDR.
 - Linux: for a computer and for a console, in SDR. An HDR picture has its own surface, which nothing upscales yet. On a Raspberry Pi, never: its graphics chip isn't strong enough.
 - Windows: for a computer only. A game on a console is stretched there, and the setting doesn't show.
 - Apple TV: for a console only. For a computer, the setting stays hidden: the TV already upscales the picture itself, and it would have to be measured first.

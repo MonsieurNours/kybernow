@@ -142,11 +142,11 @@ private fun picture(t: Texts, state: HostSettingsState, actions: HostSettingsAct
 
     // Quel que soit le profil
     val context = androidx.compose.ui.platform.LocalContext.current
-    val television = remember { Upscaling.television(context, context.getSystemService(android.hardware.display.DisplayManager::class.java)?.getDisplay(android.view.Display.DEFAULT_DISPLAY)) }
-    // Un choix « allumé » coupé en pleine session : seule la session le sait.
-    val live = remember { Upscaling.live?.takeIf { it.host == state.host.id } }
-    val cut = live?.view?.collectAsState()?.value?.takeIf { it.cut && set.upscale == true }
-    val up = cut ?: remember(set.upscale, set.profile) { if (television) null else Upscaling.setting(set, Upscaling.onBattery(context)) }
+    val enlarge = upscaling(
+        "", t.settings("setting.agrandir.label"), t.settings("setting.agrandir.help", "lemoi" to me), t.settings("setting.nettete.label"), t.settings("setting.nettete.help"),
+        state.host.id, set.upscale, set.profile.id, set.sharpness, now.width to now.height, state.screen.current.width to state.screen.current.height, hdrOn,
+        { on -> actions.update { it.copy(upscale = on) } }, { n -> actions.update { it.copy(sharpness = n) } },
+    )
     val adaptive = Setting("adaptatif", t.settings("setting.adaptatif.label"), t.settings("setting.adaptatif.help"), Control.Switch(set.adaptive) { on -> actions.update { it.copy(adaptive = on) } }, said = if (now.codec == "pyrowave" || pyro) t.settings("debit.pause") else "")
     val sizes = listOf(0, 2160, 1440, 1080, 720)
     val size = Setting(
@@ -162,24 +162,7 @@ private fun picture(t: Texts, state: HostSettingsState, actions: HostSettingsAct
     val always = buildList {
         add(adaptive)
         add(size)
-        // Ce que la session demandera, sur les pixels de cet écran. Un boîtier qui n'a rien à agrandir n'en parle pas.
-        val (from, to) = (now.width to now.height) to (state.screen.current.width to state.screen.current.height)
-        val small = Upscaling.worth(from, to)
-        // En HDR, l'image reste étirée.
-        up?.takeIf { (small || !tv) && !hdrOn }?.let { u ->
-            fun said(s: Pair<Int, Int>) = "${s.first} × ${s.second}"
-            add(Setting(
-                "agrandir", t.settings("setting.agrandir.label"), t.settings("setting.agrandir.help", "lemoi" to me),
-                Control.Switch(u.on) { on ->
-                    if (on) runCatching { Native.upscaleForgive(set.profile.id) }
-                    actions.update { it.copy(upscale = on) }
-                    if (on) live?.again?.invoke()
-                },
-                said = u.help.ifEmpty { if (!small) Core.upscaleNothing(from, to) else t.settings(if (u.on) "upscaling.etat" else "upscaling.coupe", "a" to said(from), "b" to said(to)) },
-                warn = u.cut,
-            ))
-            add(Setting("nettete", t.settings("setting.nettete.label"), t.settings("setting.nettete.help"), Control.Level(set.sharpness, 0, 100, 5, "%") { n -> actions.update { it.copy(sharpness = n) } }, enabled = u.on))
-        }
+        addAll(enlarge)
         add(hz)
         add(Setting(
             "virtuelici", stringResource(R.string.settings_virtual_display), stringResource(if (state.host.virtualDisplay) R.string.settings_virtual_display_help else R.string.settings_virtual_display_none),
@@ -206,6 +189,42 @@ private fun picture(t: Texts, state: HostSettingsState, actions: HostSettingsAct
         "image", Icons.image, t.settings("section.image.title"), t.settings("section.image.help"), Side.DEVICE,
         listOf(SettingGroup(t.settings("groupes.0"), chosen), SettingGroup(t.settings("groupes.1"), always)),
         lead = { PictureLead(state, actions, now) },
+    )
+}
+
+/**
+ * « Agrandir l'image » et « Netteté » d'un ordinateur ou d'une console (docs/agrandissement.md) ; [choice] nul : rien de
+ * choisi. [from] : l'image que la session demandera ; [to] : cet écran. Vide : un téléviseur, une puce qui ne sait pas,
+ * le HDR, ou un boîtier qui n'a rien à agrandir.
+ */
+@Composable
+internal fun upscaling(
+    prefix: String, label: String, help: String, sharpLabel: String, sharpHelp: String, host: String, choice: Boolean?, profile: String, sharpness: Int,
+    from: Pair<Int, Int>, to: Pair<Int, Int>, hdr: Boolean, set: (Boolean) -> Unit, sharpen: (Int) -> Unit,
+): List<Setting> {
+    val t = texts()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val television = remember { Upscaling.television(context, context.getSystemService(android.hardware.display.DisplayManager::class.java)?.getDisplay(android.view.Display.DEFAULT_DISPLAY)) }
+    // Un choix « allumé » coupé en pleine session : seule la session le sait.
+    val live = remember { Upscaling.live?.takeIf { it.host == host } }
+    val cut = live?.view?.collectAsState()?.value?.takeIf { it.cut && choice == true }
+    val kept = remember(choice, profile) { if (television) null else Upscaling.setting(choice, profile, Upscaling.onBattery(context)) }
+    val u = cut ?: kept
+    val small = Upscaling.worth(from, to)
+    if (u == null || hdr || (!small && LocalTv.current)) return emptyList()
+    fun said(s: Pair<Int, Int>) = "${s.first} × ${s.second}"
+    return listOf(
+        Setting(
+            "${prefix}agrandir", label, help,
+            Control.Switch(u.on) { on ->
+                if (on) runCatching { Native.upscaleForgive(profile) }
+                set(on)
+                if (on) live?.again?.invoke()
+            },
+            said = u.help.ifEmpty { if (!small) Core.upscaleNothing(from, to) else t.settings(if (u.on) "upscaling.etat" else "upscaling.coupe", "a" to said(from), "b" to said(to)) },
+            warn = u.cut,
+        ),
+        Setting("${prefix}nettete", sharpLabel, sharpHelp, Control.Level(sharpness, 0, 100, 5, "%", go = sharpen), enabled = u.on),
     )
 }
 

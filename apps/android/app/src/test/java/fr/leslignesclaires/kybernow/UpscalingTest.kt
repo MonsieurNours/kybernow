@@ -154,6 +154,41 @@ class UpscalingTest {
         rule.onNode(hasText("Déjà la taille.")).assertExists()
     }
 
+    private fun console(screen: Pair<Int, Int> = 2400 to 1080, hdr: Boolean = false) {
+        rule.setContent {
+            AppFrame(FormFactor.PHONE, Appearance.DARK) {
+                fr.leslignesclaires.kybernow.ui.settings.ConsoleSettingsContent(
+                    ps, fr.leslignesclaires.kybernow.playstation.PsStatus.ON, emptyList(), { f -> ps = f(ps) }, {}, {}, {}, null, start = "console.image", screen = screen, hdr = hdr,
+                )
+            }
+        }
+        rule.waitForIdle()
+    }
+    private var ps by mutableStateOf(fr.leslignesclaires.kybernow.playstation.PsConsole("c", "c", "PS5 du salon", "PS5", "", "", settings = """{"resolution":"p720","fps":60,"upscale":true,"sharpness":40}""", layout = "{}"))
+
+    /** Allumé d'office pour une console, sans que ce soit un choix ; l'éteindre en est un. */
+    @Test
+    fun une_console_a_son_reglage() {
+        rule.activity.sendStickyBroadcast(power(BatteryManager.BATTERY_PLUGGED_AC))
+        assertNull(ps.upscale)
+        console()
+        rule.onNode(hasContentDescription(agrandir)).performScrollTo()
+        rule.onNode(hasText("1280 × 720", substring = true)).assertExists()
+        rule.onNode(hasContentDescription(agrandir)).performClick()
+        rule.waitForIdle()
+        assertEquals(false, ps.upscale)
+        rule.onNode(hasContentDescription(agrandir)).performClick()
+        rule.waitForIdle()
+        assertEquals(true, ps.upscale)
+        assertEquals(40, ps.sharpness)
+    }
+
+    @Test
+    fun une_console_en_hdr_n_en_parle_pas() {
+        console(hdr = true)
+        rule.onNode(hasContentDescription(agrandir)).assertDoesNotExist()
+    }
+
     /** L'image y reste étirée : rien ne doit annoncer le contraire. */
     @Test
     fun en_hdr_les_reglages_n_en_parlent_pas() {
