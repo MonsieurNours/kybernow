@@ -3,6 +3,7 @@
 //! ```text
 //! essai_windows present | install <dossier> | remove
 //! essai_windows manette            une manette entière : rapports, son, sortie par défaut
+//! essai_windows aide               la même par kybernow-gamepad.exe, comme le fera kynput ; puis l'aide tuée
 //! essai_windows boucle <n>         n branchements et débranchements
 //! essai_windows coupure            la liaison coupée pendant que le son joue
 //! essai_windows tenir <secondes>   son et rapports sans arrêt (veille, arrêt de Windows, endurance)
@@ -28,6 +29,7 @@ fn main() {
         Some("manette") => essai::whole(),
         Some("boucle") => essai::again(number(1)),
         Some("coupure") => essai::cut(),
+        Some("aide") => essai::helper(),
         Some("tenir") => essai::hold(number(1)),
         _ => Err("present | install <dossier> | remove | manette | boucle <n> | coupure | tenir <s>".into()),
     };
@@ -454,6 +456,73 @@ mod essai {
         }
         println!("{n} tours, le plus lent {slowest:?}, {bad} en défaut");
         if bad == 0 { Ok(()) } else { Err(format!("{bad} tours en défaut")) }
+    }
+
+    /// kynput lance l'aide et lui parle par son entrée et sa sortie.
+    pub fn helper() -> Done {
+        use std::io::{Read, Write};
+        use std::process::{Command, Stdio};
+        let program = told("dossier", std::env::current_exe())?.with_file_name("kybernow-gamepad.exe");
+        for turn in 0..2 {
+            let mut child = told("aide", Command::new(&program).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn())?;
+            let (mut to, mut from) = (child.stdin.take().ok_or("entrée")?, child.stdout.take().ok_or("sortie")?);
+            let mut say = move |kind: u8, body: &[u8]| {
+                let mut m = (body.len() as u16).to_le_bytes().to_vec();
+                m.push(kind);
+                m.extend(body);
+                to.write_all(&m).and_then(|()| to.flush())
+            };
+            let mut hello = vec![1u8];
+            for f in features() {
+                hello.push(f.len() as u8);
+                hello.extend(f);
+            }
+            told("bonjour", say(1, &hello))?;
+            let heard = Arc::new((AtomicU64::new(0), AtomicU32::new(0), AtomicU32::new(0)));
+            let h = heard.clone();
+            let listener = std::thread::spawn(move || {
+                let mut head = [0u8; 3];
+                while from.read_exact(&mut head).is_ok() {
+                    let mut body = vec![0u8; usize::from(u16::from_le_bytes([head[0], head[1]]))];
+                    if from.read_exact(&mut body).is_err() {
+                        break;
+                    }
+                    match head[2] {
+                        0x81 => println!("  aide prête"),
+                        0x82 => println!("  aide : {}", String::from_utf8_lossy(&body)),
+                        0x83 => drop(h.1.fetch_add(1, SeqCst)),
+                        0x84 => {
+                            h.0.fetch_add(body.len() as u64 / 8, SeqCst);
+                            for f in body.chunks_exact(8) {
+                                h.2.fetch_max(i16::from_le_bytes([f[4], f[5]]).unsigned_abs().into(), SeqCst);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            });
+            told("rapport", say(2, &rest(0)))?;
+            let (d, t) = until(Duration::from_secs(20), || card(eRender)).ok_or("aucune carte son par l'aide")?;
+            println!("carte vue après {t:?}");
+            play(&d, &AtomicBool::new(false), Duration::from_secs(3))?;
+            let (frames, peak) = (heard.0.load(SeqCst), heard.2.load(SeqCst));
+            println!("reçu de l'aide : {frames} images, vibration gauche au plus {peak}");
+            drop(d);
+            if turn == 0 {
+                drop(say); // kynput raccroche
+            } else {
+                let _ = child.kill(); // l'aide tombe
+            }
+            let ended = until(Duration::from_secs(10), || child.try_wait().ok().flatten());
+            let gone = until(Duration::from_secs(10), || (hid().is_none() && card(eRender).is_none()).then_some(()));
+            println!("aide finie {}, manette partie après {:?}", ended.is_some(), gone.as_ref().map(|g| g.1));
+            let _ = child.kill();
+            let _ = listener.join();
+            if frames < 24_000 || peak < 16_000 || ended.is_none() || gone.is_none() {
+                return Err(format!("tour {turn}"));
+            }
+        }
+        Ok(())
     }
 
     pub fn cut() -> Done {

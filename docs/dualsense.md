@@ -110,7 +110,7 @@ uhid ne crée que la manette, pas sa carte son. Le noyau a un contrôleur USB vi
 
 **Qui fait quoi.**
 
-1. kynput, avec le compte de l'utilisateur, se connecte à `/run/kybernow-station/gamepad.sock` pour chaque manette PlayStation (correctif Linux `0114`, `dualsense_usb.rs`).
+1. kynput, avec le compte de l'utilisateur, se connecte à `/run/kybernow-station/gamepad.sock` pour chaque manette PlayStation (correctifs `0113`, `dualsense_usb.rs`, et Linux `0114`).
 2. systemd lance l'aide root, `kyber-admin gamepad serve`. Elle vérifie que le compte est celui de la Station, crée une paire de sockets et en donne un bout au noyau.
 3. Le noyau parle USB/IP sur ce bout ; l'aide répond comme la manette (`server/gamepad-usb`, sans dépendance). La connexion fermée, la manette se débranche.
 
@@ -168,6 +168,16 @@ Avec un flux à part, une touche n'attend pas plus qu'avant, et moins quand le r
 - **Windows** (`0098`) : la DualShock 4 de ViGEmBus reçoit le rapport complet (ViGEmBus 1.17 et après ; plus ancien, le rapport court comme avant), et sa lumière revient. Le pilote oublie un rapport arrivé sans lecture en attente : un bouton, un stick ou un doigt est maintenant réessayé, pendant 3 ms environ. Toutes les manettes partagent un fil : si le pilote se tait, il n'est attendu qu'une fois, jusqu'à ce qu'il reprenne un rapport. Ce qu'il a refusé lui est redonné toutes les 10 ms jusqu'à ce qu'il le prenne : un bouton relâché ne reste pas enfoncé, une manette arrêtée ne tourne plus. Simulé sur un Mac, 400 touches refusées de suite : 2,6 ms d'attente en tout, contre 3,9 s sans cette règle. Un seul mouvement par manette attend dans la file, toujours le dernier. Rien de cela n'a tourné sous Windows.
 
 ## Une vraie DualSense sous Windows : à décider
+
+**Essai du 02/01/2027, dans une machine virtuelle seulement ; rien n'est livré ni posé chez personne.** usbip-win2 0.9.8.1, Windows 11 en ARM (26300), démarrage sécurisé actif (`server/gamepad-usb/src/windows.rs`, programme d'essai `examples/essai_windows.rs`) :
+
+- **Pose à notre façon**, sans l'installateur du projet : 22 secondes, sans redémarrage ; le filtre n'est inscrit que sur le concentrateur de notre contrôleur virtuel, aucun autre port USB n'a bougé. Le mode de réception qui provoque l'écran bleu connu n'est jamais demandé.
+- **Manette vue entière** : contrôleur de jeu, haut-parleur, micro. 500 touches sur 500 relues, 0,2 ms en médiane ; rapports de sortie et de fonction ; les quatre voies du son arrivent au niveau joué.
+- **Vingt branchements**, une coupure en plein son, une hibernation manette branchée : aucun écran bleu.
+- **Windows en fait la sortie son par défaut** tant qu'elle est branchée, et protège le réglage qui l'interdirait : la Station devra remettre celle d'avant.
+- **Liaison** : le pilote vient à nous par TCP, sur 127.0.0.1, un port au hasard ouvert le temps d'un branchement ; la connexion doit être celle du système, et connaître un nom tiré au sort.
+
+Reste : arrêt de Windows manette branchée, retrait, endurance, un second passage, et un vrai PC (x64, veille ordinaire, jeux). Le programme qui la tiendrait pour kynput (`kybernow-gamepad.exe`) existe ; sans pilote posé par nous, kynput ne le cherche pas et la DualShock 4 reste.
 
 Étude du 29/12/2026, sur documents seulement ; **aucun pilote n'a été installé ni essayé**. Windows n'offre pas de quoi créer une manette sans pilote. Tout le reste est écrit et essayé contre un faux pilote (`kynput/src/dualsense_driver.rs`) ; sans pilote choisi, rien ne change.
 

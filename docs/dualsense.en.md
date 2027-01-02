@@ -110,7 +110,7 @@ uhid only creates the controller, not its sound card. The kernel has a virtual U
 
 **Who does what.**
 
-1. kynput, with the user's account, connects to `/run/kybernow-station/gamepad.sock` for each PlayStation controller (Linux patch `0114`, `dualsense_usb.rs`).
+1. kynput, with the user's account, connects to `/run/kybernow-station/gamepad.sock` for each PlayStation controller (patches `0113`, `dualsense_usb.rs`, and Linux `0114`).
 2. systemd starts the root helper, `kyber-admin gamepad serve`. It checks that the account is the Station's, makes a pair of sockets and hands one end to the kernel.
 3. The kernel speaks USB/IP on that end; the helper answers as the controller would (`server/gamepad-usb`, no dependency). When the connection closes, the controller unplugs.
 
@@ -168,6 +168,16 @@ With its own stream, a button never waits longer than before, and less when the 
 - **Windows** (`0098`): ViGEmBus's DualShock 4 gets the complete report (ViGEmBus 1.17 and later; older, the short report as before), and its light comes back. The driver forgets a report that arrives with no pending read: a button, a stick or a finger is now tried again, for about 3 ms. All controllers share one thread: if the driver stays silent, it is waited for once only, until it takes a report again. What it refused is given to it again every 10 ms until it takes it: a released button does not stay down, a controller that stopped no longer turns. Simulated on a Mac, 400 buttons refused in a row: 2.6 ms of waiting in all, against 3.9 s without this rule. Only one motion per controller waits in the queue, always the last. None of this has run on Windows.
 
 ## A real DualSense on Windows: to be decided
+
+**Test of 2027-01-02, in a virtual machine only; nothing is shipped nor installed for anyone.** usbip-win2 0.9.8.1, Windows 11 on ARM (26300), secure boot on (`server/gamepad-usb/src/windows.rs`, test program `examples/essai_windows.rs`):
+
+- **Installed our way**, without the project's installer: 22 seconds, no restart; the filter is only listed on our virtual controller's hub, no other USB port moved. The receive mode behind the known blue screen is never asked for.
+- **The whole controller is seen**: game controller, speaker, microphone. 500 button presses out of 500 read back, 0.2 ms median; output and feature reports; the four sound channels arrive at the level played.
+- **Twenty plugs**, a cut in the middle of a sound, a hibernation with the controller plugged in: no blue screen.
+- **Windows makes it the default sound output** while it is plugged in, and protects the setting that would forbid it: the Station will have to put the former one back.
+- **Link**: the driver comes to us over TCP, on 127.0.0.1, a random port open for the length of a plug; the connection must be the system's, and know a name drawn at random.
+
+Left: shutting Windows down with the controller plugged in, removal, endurance, a second run, and a real PC (x64, ordinary sleep, games). The program that would hold it for kynput (`kybernow-gamepad.exe`) exists; without a driver installed by us, kynput does not look for it and the DualShock 4 stays.
 
 Study of 29/12/2026, on documents only; **no driver was installed or tried**. Windows offers no way to create a controller without a driver. Everything else is written and tried against a fake driver (`kynput/src/dualsense_driver.rs`); with no driver chosen, nothing changes.
 

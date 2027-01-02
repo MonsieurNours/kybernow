@@ -5,7 +5,6 @@
 mod alarm;
 pub mod descriptors;
 pub mod usbip;
-#[cfg(unix)]
 pub mod helper;
 #[cfg(windows)]
 pub mod windows;

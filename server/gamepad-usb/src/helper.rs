@@ -1,5 +1,6 @@
-//! L'aide root d'une Station Linux : elle tient la manette USB, et la Station,
-//! qui n'est pas root, lui parle par un socket local.
+//! L'aide qui tient la manette USB pour la Station (kynput) : sous Linux, un
+//! service root, au bout d'un socket local ; sous Windows, un programme que
+//! kynput lance, au bout de son entrée et de sa sortie ([`hold`]).
 //!
 //! Brancher un périphérique USB par `vhci_hcd` demande les droits
 //! d'administrateur, et donnerait à qui les a n'importe quel périphérique :
@@ -10,11 +11,9 @@
 //! Messages : taille (2 octets, petit bout d'abord), sorte, contenu.
 
 use std::io::{self, Read, Write};
-use std::net::Shutdown;
-use std::os::fd::OwnedFd;
-use std::os::unix::net::UnixStream;
+#[cfg(unix)]
+use std::{net::Shutdown, os::fd::OwnedFd, os::unix::net::UnixStream, time::Duration};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use crate::usbip::{FromHost, INPUT_SIZE, Pad};
 
@@ -65,26 +64,44 @@ fn features(hello: &[u8]) -> Option<Vec<Vec<u8>>> {
     Some(out)
 }
 
-/// Tient une manette pour la Station, jusqu'à ce qu'elle raccroche. `attach`
-/// donne au noyau l'autre bout du tuyau.
-pub fn serve(station: UnixStream, attach: impl FnOnce(OwnedFd) -> io::Result<()>) -> io::Result<()> {
-    // Une connexion muette, ou une Station figée, ne garde pas l'aide.
-    station.set_read_timeout(Some(Duration::from_secs(5)))?;
-    station.set_write_timeout(Some(Duration::from_secs(2)))?;
-    let (mut from, to) = (station.try_clone()?, Arc::new(Mutex::new(station.try_clone()?)));
+/// La liaison USB d'une manette : ce que l'ordinateur y écrit, ce que nous lui
+/// répondons, et comment la couper.
+pub struct Link {
+    pub from: Box<dyn Read + Send>,
+    pub to: Box<dyn Write + Send>,
+    pub cut: Box<dyn Fn() + Send>,
+    /// Ce qui tient le branchement ; lâché après la coupure.
+    pub held: Box<dyn std::any::Any + Send>,
+}
+
+/// Tient une manette pour la Station, jusqu'à ce que `from` se ferme. `plug`
+/// branche la manette ; `hang_up` raccroche quand l'ordinateur la débranche ou
+/// que la Station n'écoute plus.
+pub fn hold(
+    mut from: impl Read,
+    to: impl Write + Send + 'static,
+    hang_up: impl Fn() + Send + 'static,
+    plug: impl FnOnce() -> io::Result<Link>,
+) -> io::Result<()> {
+    let to = Arc::new(Mutex::new(to));
+    let say = |kind: u8, body: &[u8]| write(&mut *to.lock().unwrap(), kind, body);
     let hello = match read(&mut from, 1024)? {
         (HELLO, body) => features(&body),
         _ => None,
     };
     let Some(features) = hello else {
-        return write(&mut *to.lock().unwrap(), FAILED, "demande inconnue".as_bytes());
+        return say(FAILED, "demande inconnue".as_bytes());
     };
-    let (ours, kernel) = UnixStream::pair()?;
-    let pad = Pad::new(Box::new(ours.try_clone()?), features);
+    let link = match plug() {
+        Ok(link) => link,
+        Err(e) => return say(FAILED, e.to_string().as_bytes()),
+    };
+    let Link { from: usb_from, to: usb_to, cut, held } = link;
+    let pad = Pad::new(usb_to, features);
     let usb = {
-        let (pad, pipe, to, station) = (pad.clone(), ours.try_clone()?, to.clone(), station.try_clone()?);
+        let (pad, to) = (pad.clone(), to.clone());
         std::thread::spawn(move || {
-            let ended = pad.run(pipe, &mut |from| {
+            let ended = pad.run(usb_from, &mut |from| {
                 let mut to = to.lock().unwrap();
                 let sent = match from {
                     FromHost::Output(report) => write(&mut *to, OUTPUT, &report[..report.len().min(64)]),
@@ -93,51 +110,105 @@ pub fn serve(station: UnixStream, attach: impl FnOnce(OwnedFd) -> io::Result<()>
                     FromHost::SoundClosed => write(&mut *to, SOUND_CLOSED, &[]),
                 };
                 if sent.is_err() {
-                    let _ = station.shutdown(Shutdown::Both);
+                    hang_up();
                 }
             });
-            // Le noyau a débranché la manette : la Station l'apprend.
-            let _ = station.shutdown(Shutdown::Both);
+            // L'ordinateur a débranché la manette : la Station l'apprend.
+            hang_up();
             ended
         })
     };
-    let attached = attach(kernel.into());
-    // Le verrou se rend avant la boucle : l'autre fil écrit aussi à la Station.
-    let told = match &attached {
-        Ok(()) => write(&mut *to.lock().unwrap(), READY, &[]),
-        Err(e) => write(&mut *to.lock().unwrap(), FAILED, e.to_string().as_bytes()),
-    };
-    let result = match attached {
-        Err(_) => told,
-        Ok(()) => told.and_then(|()| {
-            station.set_read_timeout(None)?;
-            loop {
-                match read(&mut from, 256) {
-                    Ok((INPUT, body)) => match <&[u8; INPUT_SIZE]>::try_from(&body[..]) {
-                        Ok(report) => pad.report(report),
-                        Err(_) => break Err(io::ErrorKind::InvalidData.into()),
-                    },
-                    // Une Station plus récente.
-                    Ok(_) => {}
-                    Err(e) if e.kind() == io::ErrorKind::InvalidData => break Err(e),
-                    Err(_) => break Ok(()),
-                }
+    let result = say(READY, &[]).and_then(|()| {
+        loop {
+            match read(&mut from, 256) {
+                Ok((INPUT, body)) => match <&[u8; INPUT_SIZE]>::try_from(&body[..]) {
+                    Ok(report) => pad.report(report),
+                    Err(_) => break Err(io::ErrorKind::InvalidData.into()),
+                },
+                // Une Station plus récente.
+                Ok(_) => {}
+                Err(e) if e.kind() == io::ErrorKind::InvalidData => break Err(e),
+                Err(_) => break Ok(()),
             }
-        }),
-    };
-    let _ = ours.shutdown(Shutdown::Both);
+        }
+    });
+    cut();
     let _ = usb.join();
+    drop(held);
     result
+}
+
+/// L'aide de Linux : la Station au bout d'un socket local. `attach` donne au
+/// noyau l'autre bout du tuyau.
+#[cfg(unix)]
+pub fn serve(station: UnixStream, attach: impl FnOnce(OwnedFd) -> io::Result<()>) -> io::Result<()> {
+    // Une connexion muette, ou une Station figée, ne garde pas l'aide.
+    station.set_read_timeout(Some(Duration::from_secs(5)))?;
+    station.set_write_timeout(Some(Duration::from_secs(2)))?;
+    let (talk, listen, end) = (station.try_clone()?, station.try_clone()?, station.try_clone()?);
+    hold(
+        listen,
+        talk,
+        move || {
+            let _ = end.shutdown(Shutdown::Both);
+        },
+        || {
+            let (ours, kernel) = UnixStream::pair()?;
+            let link = Link { from: Box::new(ours.try_clone()?), to: Box::new(ours.try_clone()?), cut: Box::new(move || drop(ours.shutdown(Shutdown::Both))), held: Box::new(()) };
+            attach(kernel.into())?;
+            station.set_read_timeout(None)?;
+            Ok(link)
+        },
+    )
+}
+
+/// L'aide de Windows : la Station au bout de l'entrée et de la sortie de ce
+/// programme, le pilote usbip-win2 au bout d'une connexion locale.
+#[cfg(windows)]
+pub fn serve() -> io::Result<()> {
+    use std::hash::{BuildHasher, RandomState};
+    use std::net::Shutdown;
+    use std::time::Duration;
+
+    use crate::windows::{Listener, attach};
+    hold(
+        io::stdin().lock(),
+        io::stdout(),
+        // L'entrée ne se ferme pas de ce côté : le programme entier s'arrête,
+        // et Windows débranche la manette en perdant sa connexion.
+        || std::process::exit(0),
+        || {
+            let listener = Listener::new()?;
+            let port = listener.port()?;
+            let name = format!("kn-{:016x}", RandomState::new().hash_one((port, std::process::id())));
+            let asked = name.clone();
+            let attached = std::thread::spawn(move || attach(port, &asked, ""));
+            let mut pipe = listener.accept(Duration::from_secs(5))?;
+            crate::usbip::introduce(&mut pipe, &name)?;
+            let (from, to) = (pipe.try_clone()?, pipe.try_clone()?);
+            // Le branchement ne se termine qu'après les premières réponses de la
+            // manette : il est attendu par qui le tient, pas ici.
+            Ok(Link {
+                from: Box::new(from),
+                to: Box::new(to),
+                cut: Box::new(move || drop(pipe.shutdown(Shutdown::Both))),
+                held: Box::new(attached),
+            })
+        },
+    )
 }
 
 /// Le contrôleur USB virtuel de Linux (module `vhci_hcd`, dans le noyau de
 /// toutes les distributions).
+#[cfg(unix)]
 const VHCI: &str = "/sys/devices/platform/vhci_hcd.0";
 /// `USB_SPEED_HIGH`, celle d'une DualSense.
+#[cfg(unix)]
 const HIGH_SPEED: u32 = 3;
 
 /// Les ports libres du contrôleur à la vitesse de la manette, d'après son
 /// fichier `status` (`hub port sta spd dev sockfd local_busid` ; 4 : libre).
+#[cfg(unix)]
 fn free_ports(status: &str) -> Vec<u32> {
     status
         .lines()
@@ -151,6 +222,7 @@ fn free_ports(status: &str) -> Vec<u32> {
 }
 
 /// Donne le tuyau au noyau : la manette se branche.
+#[cfg(unix)]
 pub fn attach(pipe: OwnedFd) -> io::Result<()> {
     use std::os::fd::AsRawFd;
     let status = std::fs::read_to_string(format!("{VHCI}/status")).map_err(|e| io::Error::new(e.kind(), format!("vhci_hcd absent ({e})")))?;
@@ -167,7 +239,7 @@ pub fn attach(pipe: OwnedFd) -> io::Result<()> {
     Err(last)
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 
