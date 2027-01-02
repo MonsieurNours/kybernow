@@ -57,6 +57,7 @@ class SessionGesturesTest {
             override fun setVibrates(on: Boolean) { ui.vibrates = on; asked += "vibrations $on" }
             override fun setSharp(on: Boolean) { asked += "texte net $on" }
             override fun openSettings() { asked += "réglages"; ui.barOpen = false; ui.settingsOpen = true }
+            override fun tryAgain() { asked += "réessayer" }
             override fun lighten() { asked += "alléger" }
             override fun wakeOther(id: String) { asked += "réveiller $id" }
         }, guest = guest, computerName = "Atelier").apply { passageDone = true; settings = inner.settings; vibrates = true }
@@ -213,6 +214,36 @@ class SessionGesturesTest {
         rule.runOnIdle { ui.others = ui.others.map { if (it.name == "Grenier") Other(it.name, it.on, it.tint, it.id, waking = true, wakes = true) else it } }
         rule.waitForIdle()
         rule.onNodeWithContentDescription("Réveiller, Grenier").performScrollTo().assertIsNotEnabled()
+    }
+
+    /** Une coupure : « Réessayer » pour son ordinateur ; un invité n'a que « Quitter ». */
+    @Test fun une_coupure_propose_de_reessayer() {
+        val ui = session(); show(ui)
+        rule.runOnIdle { ui.barOpen = false; ui.state.capsule.value = Capsule.Reconnecting(1, 5) }
+        rule.waitForIdle(); afterHold()
+        rule.onNodeWithText("Réessayer").performClick()
+        assertEquals(listOf("réessayer"), asked)
+        rule.runOnIdle { ui.settings = null }
+        rule.onNodeWithText("Réessayer").assertDoesNotExist()
+        rule.onNodeWithText("Se déconnecter").assertExists()
+    }
+
+    /** Au toucher, une demande pousse la page des réglages : rien de ce qui est en haut n'est couvert. Un avis bref, lui, passe devant. */
+    @Test fun une_demande_laisse_la_page_lisible() {
+        val ui = session(); ui.settingsPage = { androidx.compose.foundation.text.BasicText("Reprendre") }
+        show(ui); rule.runOnIdle { ui.barOpen = false; ui.settingsOpen = true }
+        rule.waitForIdle()
+        fun top() = rule.onNodeWithText("Reprendre").fetchSemanticsNode().boundsInRoot.top
+        assertEquals(0f, top())
+        rule.runOnIdle { ui.state.capsule.value = Capsule.NextTime }
+        rule.waitForIdle(); assertEquals(0f, top())
+        rule.runOnIdle { ui.state.capsule.value = Capsule.Weak(49, 17) }
+        rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
+        val card = rule.onNodeWithText("Voir pourquoi").fetchSemanticsNode().boundsInRoot
+        assertTrue("${top()} sous ${card.bottom}", top() >= card.bottom)
+        rule.runOnIdle { ui.state.capsule.value = null }
+        rule.mainClock.advanceTimeBy(600); rule.waitForIdle()
+        assertEquals(0f, top())
     }
 
     private fun others(ui: SessionUi) { ui.others = listOf(Other("Studio", true, KnTokens.Tint.Glacier, "s"), Other("Grenier", false, KnTokens.Tint.Spectre, "g"), Other("Cave", false, KnTokens.Tint.Spectre, "c", wakes = false)) }

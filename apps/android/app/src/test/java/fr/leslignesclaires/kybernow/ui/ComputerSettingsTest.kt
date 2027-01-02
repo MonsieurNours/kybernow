@@ -90,7 +90,7 @@ private class FakeComputer(val all: JSONObject) : ComputerLink {
     val asked = ArrayList<String>()
     var hold: CompletableDeferred<Unit>? = null
     var refuse: ComputerReply.Refused? = null
-    val devices = JSONArray("""[{"id":"tel","name":"Téléphone de Sam","launch":null},{"id":"tele","name":"Télé du salon","launch":null}]""")
+    var devices = JSONArray("""[{"id":"tel","name":"Téléphone de Sam","launch":null},{"id":"tele","name":"Télé du salon","launch":null}]""")
     var download: (DownloadProgress) -> ComputerReply = { ComputerReply.Ok("stopped") }
 
     override suspend fun computer(method: String, path: String, body: JSONObject?): ComputerReply {
@@ -149,6 +149,32 @@ class ComputerSettingsTest {
     private fun key(k: Key) { rule.onNode(isFocused()).performKeyInput { pressKey(k) }; rule.waitForIdle() }
     /** À la télé : descend jusqu'à la ligne [name]. */
     private fun aim(name: String) { repeat(20) { if (rule.onAllNodes(isFocused() and hasContentDescription(name, substring = true)).fetchSemanticsNodes().isNotEmpty()) return; key(Key.DirectionDown) }; rule.onNode(hasContentDescription(name, substring = true)).assertIsFocused() }
+
+    /** L'app du début de session : la fermer à la fin, ne rien ouvrir en profil Bureau ; l'autre choix ne change pas. */
+    @Test
+    fun l_app_du_debut_se_ferme_ou_non_a_la_fin() {
+        far.devices = JSONArray("""[{"id":"tel","name":"Téléphone de Sam","launch":null},{"id":"tele","name":"Télé du salon","launch":{"kind":"steam","target":"","name":"Steam Big Picture","close_at_end":true,"can_close":true,"skip_desktop":true}}]""")
+        show(FormFactor.PHONE, start = "apps")
+        rule.onNodeWithText("Ne rien ouvrir en profil Bureau").assertExists()
+        rule.onNodeWithText("Fermer l’app à la fin").performScrollTo().performClick()
+        rule.waitForIdle()
+        val sent = far.asked.single { it.startsWith("PUT") }
+        assertTrue(sent, sent.startsWith("PUT apps/devices/tele ") && "\"close_at_end\":false" in sent && "\"skip_desktop\":true" in sent && "\"kind\":\"steam\"" in sent)
+    }
+
+    /** « Laisser les invités parler » ne vaut que pour un partage en cours. */
+    @Test
+    fun les_invites_parlent_pendant_un_partage_seulement() {
+        far.all.put("share", JSONObject("""{"enabled":true,"open":false,"guests_speak":false}"""))
+        show(FormFactor.PHONE, start = "invites")
+        rule.onNodeWithText("Laisser les invités parler").performScrollTo().performClick()
+        assertTrue("${far.asked}", far.asked.none { it.startsWith("PUT") })
+        far.all.getJSONObject("share").put("open", true)
+        computer.load(); rule.waitForIdle()
+        rule.onNodeWithText("Laisser les invités parler").performClick()
+        rule.waitForIdle()
+        assertTrue("${far.asked}", far.asked.any { it.startsWith("PUT share") && "\"guests_speak\":true" in it })
+    }
 
     // 1
 

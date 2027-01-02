@@ -65,13 +65,13 @@ Where the items of the old bar and the old TV menu went:
 | Share, Lend, Record | Share, three tabs |
 | "Via the relay" chip | Under the computer's name, and in "Statistics" |
 | Statistics over the picture | "Keep on screen": latency, frames per second, bitrate |
-| "Reconnecting…" capsule | A question in the centre, with "Disconnect" |
+| "Reconnecting…" capsule | A question in the centre, with "Disconnect" and, on your own computer, "Try again": a new session, right away |
 
-A setting the session cannot change (sound, resolution, frames per second, clipboard) is kept, and its line says "From the next connection". "Controller seen by games" changes right away: the controller reconnects to the computer for a moment.
+A setting the session cannot change (sound, frames per second, clipboard) is kept, and its line says "From the next connection". "Controller seen by games" changes right away: the controller reconnects to the computer for a moment. So does the **resolution**, when the computer made a display for the session and this screen keeps the same rate at that size; otherwise it waits like the others.
 
-**All settings** (Picture panel; "Your computer" in the computer's panel): the computer's settings page, over the session, which keeps running. Nothing else is composed meanwhile. Once closed, the session takes everything that changed at once (`SessionActivity.closeSettings`); what waits for the next connection says so. A dropout or "Are you still there?" closes it. The Auto profile's test waits for the end of the session. Guests and friends do not have it. **Profile**: chosen in a session, it is kept for the computer and clears manual changes, as on the home screen; at a friend's, it lasts for the session.
+**All settings** (Picture panel; "Your computer" in the computer's panel): the computer's settings page, over the session, which keeps running. Nothing else is composed meanwhile. Once closed, the session takes everything that changed at once (`SessionActivity.closeSettings`); what waits for the next connection says so. A dropout or "Are you still there?" closes it. A request (loan, guest, extra display) shows in front; on touch screens, it pushes the page down. The Auto profile's test waits for the end of the session. Guests and friends do not have it. **Profile**: chosen in a session, it is kept for the computer and clears manual changes, as on the home screen; at a friend's, it lasts for the session.
 
-Drawn in the showcase, not in the app yet (`Available.kt`): upscaling and sharpness, "Continue on…", "Try again" while the connection is down, shortcuts B and O.
+Drawn in the showcase, not in the app yet (`Available.kt`): upscaling and sharpness, "Continue on…", shortcuts B and O.
 
 Where the former settings went (`ui/settings/`, one description for the phone, the tablet, the TV and the search: `Setting.kt`):
 

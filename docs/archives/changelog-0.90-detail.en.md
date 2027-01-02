@@ -113,4 +113,5 @@ What was written as changes were merged since 0.13.5. The published notes, short
 - **A withdrawn access is cut faster, everywhere.** Device removed or blocked, “Access away from home” turned off, relay changed: whatever goes through the relay closes at once, even if the computer's engine doesn't answer. A session asked to end is cut after 20 seconds if the app doesn't do it. Updating the Station is enough.
 - **Android and Android TV: small sounds go with the app.** Opening a session, an access request, a failure. They stay silent during a session and while your microphone is on; turn them off in App settings, General.
 - **Android 10 to 12: the language chosen in the app is kept**, everywhere and after a restart.
+- **Android and Android TV: try again right away after a dropout**, and the resolution changes without leaving the session.
 - **Android and Android TV: all settings without leaving the session.** “All settings”, in the Picture panel, opens the computer's settings over the picture. Sharp text can be chosen with every profile, and a profile chosen during a session is kept.

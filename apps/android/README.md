@@ -65,13 +65,13 @@ Où sont passés les éléments de l'ancienne barre et de l'ancien menu de la t�
 | Partager, Prêter, Enregistrer | Partager, trois onglets |
 | Puce « Par le relais » | Sous le nom de l'ordinateur, et dans « Statistiques » |
 | Statistiques posées sur l'image | « Garder à l'écran » : latence, images par seconde, débit |
-| Capsule « Reconnexion… » | Une question au centre, avec « Se déconnecter » |
+| Capsule « Reconnexion… » | Une question au centre, avec « Se déconnecter » et, sur son ordinateur, « Réessayer » : une nouvelle session, tout de suite |
 
-Un réglage que la session ne peut pas changer (son, définition, images par seconde, presse-papiers) est gardé, et sa ligne dit « À partir de la prochaine connexion ». « Manette vue par les jeux » change tout de suite : la manette se reconnecte un instant pour l'ordinateur.
+Un réglage que la session ne peut pas changer (son, images par seconde, presse-papiers) est gardé, et sa ligne dit « À partir de la prochaine connexion ». « Manette vue par les jeux » change tout de suite : la manette se reconnecte un instant pour l'ordinateur. La **définition** aussi, quand l'ordinateur a fait un écran pour la session et que cet écran-ci garde la même cadence à cette taille ; sinon, elle attend comme les autres.
 
-**Tous les réglages** (panneau Image ; « Votre ordinateur » dans celui de l'ordinateur) : la page des réglages de l'ordinateur, par-dessus la session, qui continue. Rien d'autre n'est composé pendant ce temps. Fermée, la session prend d'un coup ce qui a changé (`SessionActivity.closeSettings`) ; ce qui attend la prochaine connexion le dit. Une coupure ou « Vous êtes toujours là ? » la referme. Le test du profil Auto attend la fin de la session. Un invité et un ami ne l'ont pas. **Profil** : choisi en session, il est gardé pour l'ordinateur et efface les retouches, comme à l'accueil ; chez un ami, il vaut pour la session.
+**Tous les réglages** (panneau Image ; « Votre ordinateur » dans celui de l'ordinateur) : la page des réglages de l'ordinateur, par-dessus la session, qui continue. Rien d'autre n'est composé pendant ce temps. Fermée, la session prend d'un coup ce qui a changé (`SessionActivity.closeSettings`) ; ce qui attend la prochaine connexion le dit. Une coupure ou « Vous êtes toujours là ? » la referme. Une demande (emprunt, invité, écran en plus) s'affiche devant ; au toucher, elle pousse la page. Le test du profil Auto attend la fin de la session. Un invité et un ami ne l'ont pas. **Profil** : choisi en session, il est gardé pour l'ordinateur et efface les retouches, comme à l'accueil ; chez un ami, il vaut pour la session.
 
-Dessinés dans la vitrine, pas encore dans l'app (`Available.kt`) : agrandissement et netteté, « Continuer sur… », « Réessayer » pendant une coupure, raccourcis B et O.
+Dessinés dans la vitrine, pas encore dans l'app (`Available.kt`) : agrandissement et netteté, « Continuer sur… », raccourcis B et O.
 
 Où sont passés les anciens réglages (`ui/settings/`, une seule description pour le téléphone, la tablette, la télé et la recherche : `Setting.kt`) :
 

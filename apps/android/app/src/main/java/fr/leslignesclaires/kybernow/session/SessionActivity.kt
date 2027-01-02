@@ -1501,6 +1501,27 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         // Le son, lui, se prépare avec la session : il change à la prochaine connexion.
         if (now.profile != was.profile || now.codec != was.codec || now.mbps != was.mbps || now.sharp != was.sharp || now.adaptive != was.adaptive || now.transport != was.transport) Native.sessionSetSettings(handle, settingsJson(ui.profile).toString())
         updateColours()
+        if (now.resolution != was.resolution) { if (resize()) ui.later -= "def" else if ("def" !in ui.later) ui.later += "def" }
+    }
+
+    /**
+     * Une autre définition, tout de suite : l'ordinateur refait l'écran de la session et l'image repart. Faux : elle attend la
+     * prochaine connexion (les écrans de l'ordinateur tels quels, ou une cadence que cet écran ne tient pas à cette taille).
+     */
+    private fun resize(): Boolean {
+        if (handle == 0L || !host.virtualDisplay || !host.settings.virtualDisplay || !state.virtualDisplay.value) return false
+        val mode = SessionMode.plan(host, app.decoders, Screen.of(screenDisplay ?: return false), ui.profile).mode
+        if (mode.third != sessionMode.third) return false
+        if (mode == (state.mode.value ?: sessionMode)) return true
+        sessionMode = mode
+        Native.sessionSetMode(handle, mode.first, mode.second, mode.third)
+        return true
+    }
+
+    override fun tryAgain() {
+        if (!hostSession) return
+        ui.next = host.id
+        quit()
     }
 
     /** « Texte net » tel que la session le demande maintenant. */
@@ -1574,10 +1595,9 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (saved.microphone != was.microphone) { saveSettings { it.copy(microphone = was.microphone) }; setMicrophone(saved.microphone) }
         // Ce qui se prépare avec la session.
         if (saved.audio != was.audio) ui.audioChanged = true
-        if (saved.resolution != was.resolution && "def" !in ui.later) ui.later += "def"
         if (saved.refresh != was.refresh && "hz" !in ui.later) ui.later += "hz"
-        fun next(s: fr.leslignesclaires.kybernow.model.HostSettings) = listOf(s.audio, s.resolution, s.refresh, s.virtualDisplay, s.matchDisplay, s.gameMode, s.clipboard, s.combo, s.ctrlCommand, s.reconnect)
-        if (next(saved) != next(was)) state.show(Capsule.NextTime)
+        fun next(s: fr.leslignesclaires.kybernow.model.HostSettings) = listOf(s.audio, s.refresh, s.virtualDisplay, s.matchDisplay, s.gameMode, s.clipboard, s.combo, s.ctrlCommand, s.reconnect)
+        if (next(saved) != next(was) || saved.resolution != was.resolution && "def" in ui.later) state.show(Capsule.NextTime)
     }
 
     override fun switchToHevc() {

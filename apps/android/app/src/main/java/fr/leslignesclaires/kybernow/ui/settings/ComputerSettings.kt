@@ -279,25 +279,34 @@ internal fun computerSections(state: HostSettingsState, actions: HostSettingsAct
     val devices = model.devices?.let { a -> List(a.length()) { a.getJSONObject(it) } }.orEmpty()
     val apps = model.apps?.let { a -> List(a.length()) { a.getJSONObject(it) } }.orEmpty()
     list += section("apps", Icons.apps,
-        SettingGroup(t.settings("setting.ouvrir.label").takeIf { devices.isNotEmpty() }, devices.map { d ->
+        SettingGroup(t.settings("setting.ouvrir.label").takeIf { devices.isNotEmpty() }, devices.flatMap { d ->
             val launch = d.optJSONObject("launch")
             fun key(a: JSONObject?) = a?.let { it.optString("kind") + it.optString("target") }
             val offered = (apps + listOfNotNull(launch)).distinctBy { key(it) }
             val names = listOf(t.settings("apps.liste.0")) + offered.map { it.optString("name") }
-            fun put(app: JSONObject?) = model.launch(d.optString("id"), app?.let { of("kind" to it.optString("kind"), "target" to it.optString("target"), "close_at_end" to it.optBoolean("close_at_end", true), "skip_desktop" to it.optBoolean("skip_desktop", false)) })
+            fun put(app: JSONObject?, close: Boolean = app?.optBoolean("close_at_end", true) ?: true, skip: Boolean = app?.optBoolean("skip_desktop", false) ?: false) = model.launch(d.optString("id"), app?.let { of("kind" to it.optString("kind"), "target" to it.optString("target"), "close_at_end" to close, "skip_desktop" to skip) })
+            // Les lignes de la télé n'ont que leur titre : l'aide dit de quel appareil il s'agit.
+            fun sub(id: String, on: Boolean, can: Boolean, go: (Boolean) -> Unit) = Setting("$id:" + d.optString("id"), t.settings("setting.$id.label"), (if (tv) d.optString("name") + ". " else "") + t.settings("setting.$id.help"), Control.Switch(on, go), enabled = able && can)
             // Chaque appareil a le sien : la télé se repère à l'identifiant.
-            Setting("ouvrir:" + d.optString("id"), d.optString("name"), "", Control.Choice(names.map { Option(it) }, if (launch == null) 0 else 1 + offered.indexOfFirst { key(it) == key(launch) }, list = true) { i -> put(if (i == 0) null else offered[i - 1]) }, enabled = able)
+            listOfNotNull(Setting("ouvrir:" + d.optString("id"), d.optString("name"), "", Control.Choice(names.map { Option(it) }, if (launch == null) 0 else 1 + offered.indexOfFirst { key(it) == key(launch) }, list = true) { i -> put(if (i == 0) null else offered[i - 1]) }, enabled = able),
+                launch?.let { l -> sub("fermer", l.optBoolean("close_at_end"), l.optBoolean("can_close", true)) { put(l, close = it) } },
+                launch?.let { l -> sub("saufbureau", l.optBoolean("skip_desktop"), true) { put(l, skip = it) } })
         }),
         SettingGroup(null, buildList {
             titles?.let { s ->
                 add(switch("titres", s.optBoolean("show")) { model.put("titles", of("show" to it)) })
                 add(choice("titresinv", listOf("none", "favourites", "home"), s.text("guests")) { model.put("titles", of("guests" to it)) })
+                // Ce qu'un ami voit se règle dans Prêt.
+                val lent = o.optJSONObject("lend")?.optJSONArray("apps")?.let { a -> List(a.length()) { a.getJSONObject(it).optString("name") } }.orEmpty()
+                if (o.has("lend")) add(Setting("titrespret", t.settings("setting.titrespret.label"), t.settings("setting.titrespret.help", "a" to lent.joinToString(", ").ifEmpty { t.settings("apps.liste.0") }), Control.Fact("${lent.size}")))
             }
         }),
     )
 
     // Invités, prêt
-    o.optJSONObject("share")?.let { s -> list += section("invites", Icons.guests, SettingGroup(null, listOf(switch("partage", s.optBoolean("enabled")) { model.put("share", of("enabled" to it)) }))) }
+    o.optJSONObject("share")?.let { s -> list += section("invites", Icons.guests, SettingGroup(null, listOf(switch("partage", s.optBoolean("enabled")) { model.put("share", of("enabled" to it)) },
+        // Pour le partage en cours seulement.
+        Setting("parler", t.settings("setting.parler.label"), t.settings("setting.parler.help"), Control.Switch(s.optBoolean("guests_speak")) { model.put("share", of("guests_speak" to it)) }, enabled = able && s.optBoolean("open"))))) }
     o.optJSONObject("lend")?.let { s ->
         list += section("pret", Icons.lend, SettingGroup(null, buildList {
             add(switch("pretok", s.optBoolean("enabled")) { model.put("lend", of("enabled" to it)) })

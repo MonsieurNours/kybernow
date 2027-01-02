@@ -116,11 +116,11 @@ internal fun PicturePanel(ui: SessionUi) {
             }
         }
         Hdr(ui, false)
-        // Gardés pour la prochaine connexion : l'écran de l'ordinateur se prépare avec elle.
+        // La définition suit tout de suite quand elle le peut ; la cadence attend la prochaine connexion, et le dit.
         val next = t.settings("prochaine")
         Line(t.settings("setting.def.label"), if ("def" in ui.later) next else "", under = true) {
             val sizes = listOf(0 to t.settings("value.def.0"), 2160 to t.settings("value.def.1"), 1440 to "1440p", 1080 to "1080p", 720 to "720p")
-            Segments(t.settings("setting.def.label"), sizes, set.resolution) { v -> ui.keep("def") { it.copy(resolution = v) } }
+            Segments(t.settings("setting.def.label"), sizes, set.resolution) { v -> ui.actions.change { it.copy(resolution = v) } }
         }
         Line(t.settings("setting.hz.label"), if ("hz" in ui.later) next else "", under = true) {
             val rates = (listOf(0, 60, 30) + set.refresh).distinct()
