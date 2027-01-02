@@ -321,14 +321,14 @@ fn console(app: &App, c: &PsConsole) -> Machine {
 }
 
 /// Les réglages que la recherche sait ouvrir, avec leur rubrique.
-fn search(app: &App) -> Vec<(&'static str, &'static str, &'static str)> {
+fn places(app: &App) -> Vec<(&'static str, &'static str, &'static str)> {
     const COMPUTER: [(&str, &str); 10] = [
         ("image", "codec debit couleurs transport adaptatif def agrandir nettete hz sync vus garder"),
         ("son", "voies micro camera"),
         ("commandes", "souris stylet immersif menu presse"),
         ("connexion", "reconnexion"),
         ("ecrans", "virtuel jeudef hdrpc gamma sonpc qualite essai"),
-        ("veille", "reveil reveilpar reveille eveille inactif demarrer"),
+        ("veille", "reveil reveilpar reveille eveille inactives demarrer"),
         ("apps", "ouvrir fermer saufbureau titres titresinv"),
         ("invites", "partage"),
         ("videos", "enreg gardervid dossier"),
@@ -341,9 +341,25 @@ fn search(app: &App) -> Vec<(&'static str, &'static str, &'static str)> {
     l
 }
 
+/// Ceux que l'ordinateur choisi et cet appareil ont : les lignes de leurs pages, et rien d'autre. Tant que sa Station n'a pas
+/// été lue, ce qu'elle seule connaît se propose ; le gamma du HDR, seulement face à Windows.
+fn search(app: &App) -> Vec<(&'static str, &'static str, &'static str)> {
+    let rows = |l: &[kybernow_ui::vues::reglages::Section]| l.iter().flat_map(|s| s.rows.iter().map(|r| (s.key, r.key))).collect::<std::collections::HashSet<_>>();
+    let host = app.selected();
+    let theirs = host.map(|h| rows(&crate::crystal_settings::computer(app, h).sections)).unwrap_or_default();
+    let ours = rows(&crate::crystal_app::settings(app).sections);
+    let read = host.is_some_and(|h| app.desks.get(&h.id).is_some_and(|d| d.read()));
+    let windows = host.is_some_and(|h| h.os.as_deref().is_none_or(|o| o.starts_with("Windows")));
+    places(app).into_iter().filter(|(page, section, key)| match *page {
+        "computer" if !read && matches!(*section, "ecrans" | "veille" | "apps" | "invites" | "videos" | "maj") => *key != "gamma" || windows,
+        "computer" => theirs.contains(&(*section, *key)),
+        _ => ours.contains(&(*section, *key)),
+    }).collect()
+}
+
 /// Une rubrique que la recherche connaît.
 fn known(app: &App, key: &str) -> &'static str {
-    search(app).into_iter().map(|s| s.1).find(|s| *s == key).unwrap_or("")
+    places(app).into_iter().map(|s| s.1).find(|s| *s == key).unwrap_or("")
 }
 
 /// Ce qui désigne un ordinateur du réseau : son empreinte et son adresse, jamais son rang.

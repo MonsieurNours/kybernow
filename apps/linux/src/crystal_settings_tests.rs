@@ -918,3 +918,31 @@ fn la_moitie_d_un_ecran_16_10() {
         }
     }
 }
+
+/// La recherche ne propose que ce que la page de l'ordinateur choisi, et celle de l'app, montrent.
+#[test]
+fn la_recherche_suit_l_ordinateur_choisi() {
+    let found = |t: &Test| crate::crystal::world(&t.app).settings.into_iter().map(|s| s.2).collect::<Vec<_>>();
+    let mut t = page(Layout::Desktop);
+    let l = found(&t);
+    for k in ["codec", "gamma", "inactives", "enreg", "demarrer", "langue"] { assert!(l.contains(&k), "{k} : {l:?}") }
+    assert!(!l.contains(&"camera") && !l.contains(&"quelmicro"), "ni caméra, ni micro ici : {l:?}");
+    // Sa Station ne connaît ni l'un ni l'autre.
+    let mut all = everything();
+    for k in ["recordings", "startup"] { all.as_object_mut().unwrap().remove(k); }
+    t.app.desks.get_mut("a").unwrap().take(Reply::Read { turn: 0, all, parts: parts() });
+    let l = found(&t);
+    assert!(!l.contains(&"enreg") && !l.contains(&"demarrer") && l.contains(&"codec"), "{l:?}");
+    // Pas encore lue : ce qu'elle seule sait se propose, sauf le gamma face à un Mac.
+    t.app.desks.clear();
+    for (os, gamma) in [("Windows 11 Pro", true), ("macOS 26", false), ("Ubuntu 24.04", false)] {
+        t.app.store.hosts[0].os = Some(os.into());
+        let l = found(&t);
+        assert!(l.contains(&"gamma") == gamma && l.contains(&"demarrer"), "{os} : {l:?}");
+    }
+    // Aucun ordinateur : ceux de l'app.
+    t.app.store.hosts.clear();
+    t.app.store.selected = None;
+    let l = found(&t);
+    assert!(l.contains(&"langue") && !l.contains(&"codec"), "{l:?}");
+}
