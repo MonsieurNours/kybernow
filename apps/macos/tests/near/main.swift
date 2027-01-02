@@ -1,4 +1,5 @@
 // L'attente d'un écran de plus (KyberKit/NearCore.swift), par les vrais chemins : l'appel `ask`, puis les nouvelles.
+import Combine
 import Foundation
 
 let station = Station.shared
@@ -286,6 +287,31 @@ func count(_ call: String) -> Int { station.heard.filter { $0 == call }.count }
     station.hold("open", false)
     await b.rest()
     check(b.opened.isEmpty && count("stop n1") == 1, "partie pendant l'ouverture : rien ne s'ouvre")
+
+    // Partie plus tôt, avant même la réponse de l'ordinateur : pareil, et la demande est rendue.
+    b = Bench()
+    station.hold("ask", true)
+    station.replies("ask", mine("s1", "accepted", ticket: "t1", what: "bring"))
+    b.near.bring("a")
+    await b.rest()
+    b.near.leave()
+    station.hold("ask", false)
+    await b.rest()
+    check(b.opened.isEmpty && count("open t1") == 0 && count("stop s1") == 1, "partie avant la réponse : rien ne s'ouvre non plus")
+
+    // La page du départ relit l'état à chaque changement. Plus aucun ordinateur : elle le fait une fois, pas sans fin.
+    b = Bench()
+    await b.says(["session": ["id": "k", "name": "iPad"]])
+    check(b.near.sessions["a"] != nil, "un autre appareil est en session")
+    var reads = 0
+    let page = b.near.sessionChanges.receive(on: DispatchQueue.main).sink { [near = b.near] _ in
+        reads += 1
+        if reads < 20 { DispatchQueue.main.async { MainActor.assumeIsolated { near.stop() } } }
+    }
+    b.near.stop()
+    for _ in 0 ..< 5 { await b.rest() }
+    page.cancel()
+    check(reads == 1, "la page du départ ne tourne pas en rond : \(reads)")
 
     // Une session qui arrive pendant qu'un écran se prépare : elle prend la place, et l'écran est rendu.
     b = Bench()

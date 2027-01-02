@@ -25,7 +25,7 @@ extension NearDesk {
         ended = { [weak app] id, text in
             if let s = app?.session, !s.isVisitor, s.phase == .streaming, s.host.id.uuidString == id { s.show(notice: text, for: 6) } else { app?.show(text, warning: true) }
         }
-        center.$sessions.dropFirst().receive(on: DispatchQueue.main).sink { [weak app] _ in app?.session?.movedChanged() }.store(in: &watchers)
+        center.sessionChanges.receive(on: DispatchQueue.main).sink { [weak app] _ in app?.session?.movedChanged() }.store(in: &watchers)
         center.onLeaving = { [weak app] id in if app?.session?.near?.computerID == id { app?.session?.withdraw() } }
         center.onEnd = { [weak app] id in if app?.session?.near?.computerID == id { app?.session?.end() } }
         center.$problem.compactMap { $0 }.sink { [weak app] in app?.show($0, warning: true) }.store(in: &watchers)

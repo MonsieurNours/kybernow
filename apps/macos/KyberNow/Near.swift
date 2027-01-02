@@ -23,7 +23,7 @@ extension NearDesk {
         ended = { [weak app] id, text in
             if let s = app?.sessions.all.first(where: { $0.host.id.uuidString == id && !$0.isVisitor && $0.phase == .streaming }) { s.nearHint(text) } else { app?.show(text, warning: true) }
         }
-        center.$sessions.dropFirst().receive(on: DispatchQueue.main).sink { [weak app] _ in for s in app?.sessions.all ?? [] { s.movedChanged() } }.store(in: &watchers)
+        center.sessionChanges.receive(on: DispatchQueue.main).sink { [weak app] _ in for s in app?.sessions.all ?? [] { s.movedChanged() } }.store(in: &watchers)
         center.onEnd = { [weak app] id in app?.sessions.all.first { $0.near?.computerID == id }?.end() }
         center.$extras.sink { [weak app] extras in
             for s in app?.sessions.all ?? [] where !s.isVisitor { s.extraDisplayChanged(extras[s.host.id.uuidString]) }

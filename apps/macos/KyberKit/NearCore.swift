@@ -16,6 +16,7 @@
 //   near.onEnd                            l'ordinateur y a mis fin
 //   near.onLeaving                        une session commence : l'écran va se retirer
 
+import Combine
 import Foundation
 @_implementationOnly import CKyberNow
 
@@ -351,6 +352,8 @@ public final class NearCenter: ObservableObject {
     @Published public private(set) var extras: [String: NearExtra] = [:]
     /// Qui est en session sur chaque ordinateur ; absent : personne, ou rien à lui demander.
     @Published public private(set) var sessions: [String: NearSession] = [:]
+    /// Ses vrais changements : réécrire la même valeur ne réveille personne, et la page qui relit l'état après un départ ne tourne pas en rond.
+    public var sessionChanges: AnyPublisher<[String: NearSession], Never> { $sessions.dropFirst().removeDuplicates().eraseToAnyPublisher() }
     /// Qui prend la suite de la session d'ici, par ordinateur : elle reste ici jusqu'à sa première image.
     @Published public private(set) var leaving: [String: NearLeaving] = [:]
     /// L'écran de cet ordinateur se prépare.
@@ -616,7 +619,7 @@ public final class NearCenter: ObservableObject {
 
     /// `asked` : la personne vient de répondre ; faux, un accord gardé l'a fait pour elle.
     private func reply(_ r: NearRequest, _ computer: NearComputer, _ answer: Answer, asked: Bool = false) async {
-        let yes = answer == .always || answer == .once, mineTurn = turn
+        let yes = answer == .always || answer == .once, mineTurn = turn, here = departures
         do {
             let mine = try await computer.console.call { console -> NearAsk? in
                 (try Near.call(console, "answer", ["ask": r.id, "reply": answer.rawValue]) as? [String: Any]).flatMap(NearAsk.init)
@@ -626,7 +629,7 @@ public final class NearCenter: ObservableObject {
             guard let mine, yes, !r.adds else { return }
             if r.opens { return named(mine, computer, mineTurn) }
             guard mine.ticket != nil else { return }
-            open(mine, computer)
+            open(mine, computer, since: here)
         } catch {
             guard yes else { return }
             if !r.opens { tells(error) } else if turn == mineTurn { said(error) }
@@ -673,7 +676,7 @@ public final class NearCenter: ObservableObject {
         // « Reprendre ici » n'a pas de `to` non plus : ce n'est pas un écran que l'on prépare.
         let offers = fields["to"] == nil && fields["what"] == NearWhat.screen.rawValue
         if offers { prepares(id, computer.name) }
-        let mineTurn = turn
+        let mineTurn = turn, here = departures
         Task {
             do {
                 let mine = try await computer.console.call { console -> NearAsk? in
@@ -682,7 +685,7 @@ public final class NearCenter: ObservableObject {
                 if offers { return named(mine, computer, mineTurn) }
                 // Connue dès la réponse : un refus arrivé avant toute nouvelle se dit aussi.
                 if let mine, mine.what == .session || mine.what == .bring, mine.stage != .ended { pending.insert(mine.id) }
-                if let mine, mine.ticket != nil { open(mine, computer) }
+                if let mine, mine.ticket != nil { open(mine, computer, since: here) }
             } catch { if !offers { tells(error) } else if turn == mineTurn { said(error) } }
         }
     }
@@ -694,10 +697,11 @@ public final class NearCenter: ObservableObject {
         Task { try? await computer.console.call { _ = try Near.call($0, "stop", ["ask": ask]) } }
     }
 
-    private func open(_ mine: NearAsk, _ computer: NearComputer) {
+    /// `since` : les départs comptés au geste de la personne ; l'app partie depuis, une session ne s'ouvre pas.
+    private func open(_ mine: NearAsk, _ computer: NearComputer, since: Int? = nil) {
         guard let ticket = mine.ticket, spent.insert(mine.id).inserted else { return }
         let (id, name) = (computer.id, computer.name)
-        if mine.what != .screen { return follow(mine, ticket, computer) }
+        if mine.what != .screen { return follow(mine, ticket, computer, since: since ?? departures) }
         if opening != id { prepares(id, name) }
         own = mine.id
         let mineTurn = turn
@@ -720,15 +724,15 @@ public final class NearCenter: ObservableObject {
     }
 
     /// La session d'un autre appareil vient ici : rien ne se prépare, l'image arrive. Un écran attendu n'a plus de place.
-    private func follow(_ mine: NearAsk, _ ticket: String, _ computer: NearComputer) {
+    private func follow(_ mine: NearAsk, _ ticket: String, _ computer: NearComputer, since here: Int) {
         let (id, name, ask) = (computer.id, computer.name, mine.id)
+        guard departures == here else { return giveBack(id, ask) }
         guard mine.readable else {
             pending.remove(ask)
             Task { try? await computer.console.call { _ = try Near.call($0, "unreadable", ["ask": ask]) } }
             onEnding?(id, Near.word("take_format"))
             return
         }
-        let here = departures
         Task {
             do {
                 let opened = try await computer.console.call { console -> NearOpened? in
