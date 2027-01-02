@@ -17,7 +17,7 @@ await p.d('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, devi
 const PC = `{ id: 'a', name: 'Atelier', host: '10.0.0.2', port: 9443, user: 'u', fingerprint: 'sha256:aa', fingerprint_short: 'AA', address: '10.0.0.2', relay_label: '', os: 'Ubuntu', gpu: null, settings: { profile: 'jeu', custom: null }, last: null, wake: [], online: true, info: null, preview: null, preview_source: null }`
 // Le pont avec l'app : `rep[commande]` répond ; `appels` garde ce qui est parti.
 await p.d('Page.addScriptToEvaluateOnNewDocument', {
-  source: `window.rep = { common_values: { manual_mbps: { min: 5, step: 5, max: 500, max_pyrowave: 2500, lg_tv_max: 100 }, max_sessions: 4, max_guests: 3, default_relay: 'share.kybernow.app', address_example: '192.168.1.24', admin_port: 31544 }, lend_friends: [], accounts: [], account_list: [], ps_state: { accounts: [], consoles: [], found: [], searched: true } }; window.appels = []; window.dit = [];
+  source: `window.rep = { common_values: { manual_mbps: { min: 5, step: 5, max: 500, max_pyrowave: 2500, lg_tv_max: 100 }, max_sessions: 4, max_guests: 3, default_relay: 'share.kybernow.app', address_example: '192.168.1.24', admin_port: 31544 }, share_defaults: { name: '', quality: 'auto' }, lend_friends: [], accounts: [], account_list: [], ps_state: { accounts: [], consoles: [], found: [], searched: true } }; window.appels = []; window.dit = [];
     if (location.pathname === '/') Object.assign(rep, { snapshot: { computers: [${PC}], discovered: [], this_pc: null, version: '0', sessions: [] }, near_state: { ask: null, computers: ['a'], waits: null }, app_info: { update: null, battery: 'alleger', interface_sounds: false, lang: 'fr' }, welcome_state: { show: false, card: null, relay: 'x' } });
     window.ecoutes = {}; window.nouvelle = (n, payload) => { for (const f of ecoutes[n] ?? []) f({ payload }) };
     window.plus_tard = () => { let ok; const p = new Promise((r) => (ok = r)); p.ok = ok; return p };
@@ -56,6 +56,9 @@ const css = (sel, prop) => p.js(`getComputedStyle(document.querySelector(${JSON.
 
 const CONSOLE = `{ host_id: '1', name: 'PS5', target: 'ps5', address: '', model: 'PS5' }`
 const PS = `{ accounts: [], consoles: [], found: [], searched: true }`
+// L'essai tient l'horloge des demi-secondes : une machine lente n'y change rien.
+const fige = () => p.js(`(() => { const t = performance.now(); window.avance = 0; performance.now = () => t + avance })()`)
+const passe = (ms) => p.js(`avance += ${ms}`)
 // La vraie page de l'accueil, avec un ordinateur en ligne qui sait se servir de ce PC.
 const accueil = async () => {
   await p.va(serveur.url + '?lang=fr')
@@ -585,12 +588,14 @@ const essais = {
   },
 
   'Écran en plus : un appui déjà parti ne répond pas, et une seule réponse part': async () => {
+    await fige()
     await p.js(`window.dites = []; window.demande = essai.pose('NearAsk', { ask: { id: '1', computer: 'a', name: 'Atelier', screen: true, place: 'left', title: 'Atelier veut utiliser cet écran', text: 'À gauche des siens.', origin: 'Demande faite sur l’ordinateur.', until: Date.now() + 60000, adds: false, never: 'Ne plus demander' }, gone: false, onanswer: (x) => dites.push(x), onexpire: () => dites.push('expirée'), onclose: () => dites.push('fermée') }); 0`)
     assert.ok(await attends(`document.querySelector('.near-ask .acts button')`))
+    await passe(499)
     await p.js(`document.querySelector('.near-ask .acts button').click()`)
     assert.equal(await p.js('dites.join()'), '', 'trop tôt')
     assert.match(await texte(), /Sans réponse, la demande est refusée dans (60|59)\ss\./)
-    await pause(600)
+    await passe(1)
     await p.js(`for (const b of document.querySelectorAll('.near-ask .acts button')) b.click()`)
     await pause(600)
     assert.equal(await p.js('dites.join()'), 'once,fermée')
@@ -656,14 +661,16 @@ const essais = {
     assert.equal(await p.js(vue), false, 'par-dessus une saisie')
     assert.equal(await p.js(`document.querySelector('form input').value`), '10.0.0')
     await echap()
+    await fige()
     await echap()
     assert.ok(await attends(vue), 'la saisie finie, elle se montre')
-    // Sa demi-seconde compte à partir de là, et Entrée n'accorde jamais pour toujours.
+    // Sa demi-seconde compte à partir de là, pas de son arrivée ; et Entrée n'accorde jamais pour toujours.
     const entree = () => p.js(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))`)
     await p.js(`window.reponses = []; rep.near_answer = (a) => void reponses.push([a.ask, a.answer]); 0`)
+    await passe(499)
     await entree()
     assert.deepEqual(await p.js('reponses'), [], 'trop tôt')
-    await pause(600)
+    await passe(1)
     await entree()
     assert.deepEqual(await p.js('reponses'), [['d1', 'once']])
     // On se propose : ni fermé, ni recouvert. Une autre demande prend la suite, une fois la place libre.
@@ -688,12 +695,14 @@ const essais = {
     await accueil()
     const annule = `[...document.querySelectorAll('.say button')].find((b) => b.textContent.trim() === 'Annuler')`
     const partis = () => p.js(`appels.filter((x) => x === 'near_cancel').length`)
+    await fige()
     await p.js(`nouvelle('near', { ask: null, computers: ['a'], waits: 'Atelier' })`)
     assert.ok(await attends(annule))
     assert.match(await p.js(`document.querySelector('.say').innerText`), /Atelier · Préparation de l’écran/)
+    await passe(499)
     await p.js(`${annule}.click()`)
     assert.equal(await partis(), 0, 'un clic déjà parti')
-    await pause(600)
+    await passe(1)
     await p.js(`demande('d3', 'Salon', 'Atelier')`)
     await pause(500)
     assert.equal(await p.js(`!!document.querySelector('.near-ask')`), false, 'une demande attend aussi la fin de l’attente')
