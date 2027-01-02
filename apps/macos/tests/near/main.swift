@@ -5,17 +5,32 @@ let station = Station.shared
 var failed = 0
 func check(_ ok: Bool, _ what: String) { print(ok ? "ok      \(what)" : "ÉCHEC   \(what)"); if !ok { failed += 1 } }
 
+/// L'horloge de l'attente : les 60 secondes passent quand l'essai le dit, jamais d'elles-mêmes.
+@MainActor enum Hand {
+    private static var waiting: [CheckedContinuation<Void, Never>] = []
+    static func take() { NearCenter.sleeps = { _ in await withCheckedContinuation { waiting.append($0) } } }
+    static func passes() { let all = waiting; waiting = []; all.forEach { $0.resume() } }
+}
+
+/// Des réglages en mémoire : rien ne s'écrit sur ce Mac.
+final class Kept: UserDefaults {
+    private var all: [String: Any] = [:]
+    override func string(forKey key: String) -> String? { all[key] as? String }
+    override func set(_ value: Any?, forKey key: String) { all[key] = value }
+}
+
 @MainActor final class Bench {
     let near: NearCenter
     var opened: [String] = []
     let pc = NearComputer(id: "a", name: "Atelier", fingerprint: "AA", console: ConsoleClient())
+    /// Un second ordinateur.
+    let salon = NearComputer(id: "b", name: "Salon", fingerprint: "BB", console: ConsoleClient())
 
     init() {
+        Hand.passes()
         station.reset()
         station.replies("open", ["near": "n1", "place": "left", "display": ["width": 1920, "height": 1080, "refresh": 60]])
-        let d = UserDefaults(suiteName: "essai.near")!
-        d.removePersistentDomain(forName: "essai.near")
-        near = NearCenter(defaults: d)
+        near = NearCenter(defaults: Kept())
         near.onOpen = { [weak self] in self?.opened.append($0.id) }
         start()
     }
@@ -25,7 +40,17 @@ func check(_ ok: Bool, _ what: String) { print(ok ? "ok      \(what)" : "ÉCHEC 
         return ok()
     }
     /// Le temps que tout ce qui est parti soit arrivé.
-    func rest() async { try? await Task.sleep(for: .milliseconds(80)) }
+    /// Chaque appel passe par la file de son ordinateur, puis par le fil principal : on y passe derrière lui.
+    /// Une réponse retenue bloque sa file : là seulement, un instant d'attente.
+    func rest() async {
+        if station.holds { try? await Task.sleep(for: .milliseconds(80)); return }
+        for _ in 0 ..< 8 {
+            for c in [pc.console, salon.console] { _ = try? await c.call { _ in 0 } }
+            await withCheckedContinuation { c in DispatchQueue.main.async { c.resume() } }
+        }
+    }
+    /// Le délai est passé.
+    func sixty() async { Hand.passes(); await rest() }
     func says(_ news: [String: Any]?) async { station.says("a", news); await rest() }
     /// La télé se propose pendant la session d'un iPad : il doit répondre.
     func waits() async {
@@ -125,35 +150,34 @@ func count(_ call: String) -> Int { station.heard.filter { $0 == call }.count }
     await b.says(["asked": [mine("q1", "accepted", ticket: "t1")]])
     check(b.opened == ["n1"], "l'ordinateur revient : l'écran s'ouvre")
 
-    NearCenter.patience = .milliseconds(150)
     b = Bench()
     await b.waits()
-    try? await Task.sleep(for: .milliseconds(250))
+    await b.says(nil)
+    check(b.near.opening == "a", "l'ordinateur se tait un instant : l'attente continue jusqu'à son délai")
+    b = Bench()
+    await b.waits()
+    await b.sixty()
     check(b.near.opening == "a" && b.near.problem == nil, "l'ordinateur parle encore : l'attente continue")
     await b.says(nil)
     check(b.near.opening == nil && b.near.problem == "expired Atelier" && count("stop q1") == 1, "il se tait : l'attente s'arrête, et le dit")
 
-    NearCenter.patience = .milliseconds(700)
     b = Bench()
     await b.waits()
     await b.says(nil)
     await b.says(["asked": []])
     check(b.near.opening == "a" && b.near.problem == nil, "l'ordinateur redémarre : l'attente continue jusqu'à son délai")
-    try? await Task.sleep(for: .milliseconds(700))
+    await b.sixty()
     check(b.near.opening == nil && b.near.problem == "expired Atelier", "redémarré, il a oublié la demande : l'attente s'arrête, et le dit")
-    NearCenter.patience = .milliseconds(150)
     b = Bench()
     await b.waits()
-    try? await Task.sleep(for: .milliseconds(250))
+    await b.sixty()
     await b.says(["asked": []])
     check(b.near.opening == nil && b.near.problem == "expired Atelier", "pareil s'il l'oublie après le délai")
-    NearCenter.patience = .seconds(60)
 
     // Deux ordinateurs ; « Salon » a un accord gardé.
-    let salon = NearComputer(id: "b", name: "Salon", fingerprint: "BB", console: ConsoleClient())
     func two() async {
         b = Bench()
-        b.start([b.pc, salon])
+        b.start([b.pc, b.salon])
         station.replies("answer", mine("r0", "ended", end: "stopped"))
         station.says("b", asks("r0")); await b.rest()
         b.near.answer(.always, for: "r0"); await b.rest()
@@ -231,6 +255,7 @@ func count(_ call: String) -> Int { station.heard.filter { $0 == call }.count }
     check(b.near.accepted.isEmpty, "l'ordinateur retiré de l'app emporte ses accords")
 }
 
+Hand.take()
 await all()
 print(failed == 0 ? "Tout est bon." : "\(failed) échec(s)")
 exit(failed == 0 ? 0 : 1)

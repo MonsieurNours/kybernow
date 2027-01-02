@@ -326,6 +326,8 @@ public final class NearCenter: ObservableObject {
 
     /// Un écran qui se prépare : au-delà, si l'ordinateur s'est tu, on n'attend plus.
     public static var patience = Duration.seconds(60)
+    /// Ce délai qui passe ; l'essai tient l'horloge lui-même.
+    static var sleeps: (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     /// Chaque préparation a son numéro : la réponse d'une préparation abandonnée n'ouvre rien.
     private var turn = 0
     /// La demande que cette préparation attend ; nul tant que l'ordinateur ne l'a pas nommée.
@@ -347,7 +349,7 @@ public final class NearCenter: ObservableObject {
         opening = id
         let mine = turn
         limit = Task { [weak self] in
-            try? await Task.sleep(for: Self.patience)
+            await Self.sleeps(Self.patience)
             guard let self, !Task.isCancelled, self.turn == mine else { return }
             self.late = true
             self.lapse()
