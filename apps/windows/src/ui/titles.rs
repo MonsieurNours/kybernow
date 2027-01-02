@@ -89,6 +89,14 @@ pub(super) fn recents(computers: &[crate::menu::Computer]) -> Vec<crate::menu::R
     list
 }
 
+/// Ouvrir un titre de cet ordinateur est permis d'ici ; sinon, pourquoi. La page le sait déjà : rien d'autre ne passe non plus.
+pub(super) fn allowed(state: &UiState, id: &str) -> Result<(), String> {
+    let name = state.with_store(|s| s.get(id).map(|c| c.name.clone())).unwrap_or_default();
+    let lent = state.live.locked().get(id).and_then(|l| l.lend.as_ref()).and_then(crate::lending::HomeLend::of).is_some();
+    let can_launch = store().load(id).is_some_and(|t| t.can_launch);
+    crate::screens::closed_title(i18n::lang(), &name, can_launch, lent).map_or(Ok(()), Err)
+}
+
 /// La rangée et « Tout voir » de cet ordinateur. `utc_offset` : en secondes, pour « hier ».
 #[tauri::command(async)]
 pub fn titles_view(id: String, utc_offset: i64) -> Value {
